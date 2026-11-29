@@ -12,6 +12,7 @@ import { issueCourseShortLink } from "@/lib/short-links/browser";
 import { MAX_FAQ_QUESTIONS, type ReplayGuide, type GuideState, type ReplayQuestion } from "@/lib/replay-guide/model";
 import { GuideView } from "./guide";
 import { GuideImageEditor } from "./image-editor";
+import { GuideTemplateDialog } from "./template-dialog";
 
 type Section = ReplayGuide["sections"][number];
 function ItemImages({ item, onRemove, onUpload }: {
@@ -156,6 +157,24 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
       <h1 className="text-2xl font-bold">다시보기 안내문 편집</h1>
       <div className="flex flex-wrap items-center gap-2">
         <span role="status" className="text-xs text-muted-foreground">{conflict ? "자동저장 중지 · 새로고침 필요" : pending === "auto" ? "자동저장 중…" : draft !== savedDraft ? "미저장 변경사항" : "30초 자동저장"}</span>
+        <GuideTemplateDialog api={api} draft={draft} busy={busy} onApply={(templateId, close) => run(async () => {
+          const response = await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "applyTemplate", revision: state.revision, templateId }) });
+          const result = await response.json();
+          if (!response.ok) {
+            if (response.status === 409) setConflict(true);
+            throw new Error(result.message || "안내문 템플릿을 적용하지 못했습니다.");
+          }
+          setState(result.state);
+          setDraft(result.draft);
+          setSavedDraft(result.draft);
+          setRemovedSections([]);
+          setActiveSectionId(null);
+          setConflict(false);
+          toast("템플릿을 초안에 적용했습니다.");
+          close();
+          router.refresh();
+        })} />
         <Button variant="outline" disabled={pending === "manual" || !removedSections.length || draft.sections.length >= 20} onClick={undoRemoval}>섹션 되돌리기</Button>
         <Button variant="outline" disabled={busy} onClick={() => save("save")}>초안 저장</Button>
         <Button disabled={busy} onClick={() => save("publish")}>{state.path ? "편집 내용 공개" : "외부 공개"}</Button>
