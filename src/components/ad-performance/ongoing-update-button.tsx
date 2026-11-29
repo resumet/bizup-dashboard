@@ -10,7 +10,7 @@ import { toast } from "@/components/ui/toast";
 import { ChatMemberPreview } from "./chat-member-preview";
 import type { ChatMemberBaseline } from "@/lib/ad-performance/chat-member-preview";
 
-type Target = { courseId: string; dashboardId: string | null; name: string; kakaoUrl: string };
+type Target = { courseId: string; dashboardId: string | null; batchId?: string; name: string; kakaoUrl: string };
 type Progress = Target & { status: "waiting" | "running" | "updated" | "skipped" | "failed"; message: string; chatBaseline?: ChatMemberBaseline | null };
 
 async function postUpdate<T>(url: string, body?: object): Promise<T> {
@@ -101,7 +101,7 @@ export function OngoingUpdateButton({ disabled }: { disabled: boolean }) {
         mark(row.courseId, "running", "업데이트 중");
         try {
           const result = await postUpdate<{ saved: boolean; metricCount: number; chatBaseline: ChatMemberBaseline | null }>(`/api/ad-performance/${row.dashboardId}/update`, {
-            action: "update-ongoing", courseId: row.courseId,
+            action: "update-ongoing", courseId: row.courseId, batchId: row.batchId,
           });
           if (!result.saved) throw new Error("광고성과 저장을 확인하지 못했습니다.");
           mark(row.courseId, "updated", `완료 · ${result.metricCount}일 반영`);

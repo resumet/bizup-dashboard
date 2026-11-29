@@ -6,6 +6,7 @@ import { salesContext, salesVideos } from "@/lib/post-sales/server";
 import { draftSchema, salesSnapshot, webLink } from "@/lib/post-sales/model";
 import { checkDriveAccess } from "@/lib/post-sales/drive";
 import { syncPostSalesShortLink } from "@/lib/post-sales/short-link";
+import { expirePublicSalesPage } from "@/lib/post-sales/public-cache";
 
 const requestSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("check-drive"), url: z.string().max(2048) }),
@@ -30,6 +31,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
       });
       if (error?.message === "STALE_REVISION") return Response.json({ message: "다른 화면에서 정보가 변경되었습니다. 새로고침 후 다시 시도해 주세요." }, { status: 409 });
       if (error) throw new Error("공개 설정을 저장하지 못했습니다.");
+      expirePublicSalesPage(data.publicUrl);
       return Response.json(data);
     }
     const { draft, revision } = body;
@@ -49,6 +51,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
       return Response.json({ message: "다른 화면에서 정보가 변경되었습니다. 새로고침 후 다시 저장해 주세요." }, { status: 409 });
     }
     if (error) throw new Error("사후 세일즈 페이지를 저장하지 못했습니다.");
+    if (publish) expirePublicSalesPage(data.publicUrl);
     const linkResult = await syncPostSalesShortLink({
       courseId, courseName: ctx.course.name, publicUrl: data.publicUrl,
     }, async (url) => {

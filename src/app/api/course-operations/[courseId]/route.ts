@@ -17,6 +17,7 @@ import {
 import { parseCourseOperationsInput } from "@/lib/course-operations/validation";
 import { isTemporaryFreeChatUrl } from "@/lib/course-operations/course-page-links";
 import { invalidateCourseOperationsList } from "@/lib/course-operations/list-cache";
+import { expirePublicSalesPage } from "@/lib/post-sales/public-cache";
 import {
   readCourseOperationsRequest,
   removeCourseBanner,
@@ -381,6 +382,7 @@ export async function DELETE(
       .eq("id", courseId)
       .eq("workspace_id", membership.workspace_id);
     if (deleteError) throw new Error(`강의 삭제 실패: ${deleteError.code}`);
+    expirePublicSalesPage();
 
     if (course.banner_image_path) {
       await removeCourseBanner(admin, course.banner_image_path);

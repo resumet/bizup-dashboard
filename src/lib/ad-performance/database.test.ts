@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 
 import { PGlite } from "@electric-sql/pglite";
@@ -234,6 +234,27 @@ test("강의마다 하나의 광고성과 대시보드와 날짜별 지표를 �
       ),
       /google_spend_check/,
     );
+
+    await db.exec(`alter table public.courses add column status text default 'ongoing', add column landing_page_link text;
+      alter table public.ad_performance_dashboards add column service_scope text default 'bizup';`);
+    await db.exec(await readFile("supabase/migrations/20261115174241_add_course_free_students.sql", "utf8"));
+    const guardMigration = (await readdir("supabase/migrations")).find(name => name.endsWith("_ad_performance_manual_previews.sql"));
+    assert.ok(guardMigration);
+    await db.exec(await readFile(`supabase/migrations/${guardMigration}`, "utf8"));
+    const rosterVersion = "2026-11-29T17:00:00.000Z";
+    await db.query("update public.courses set landing_page_link=$1 where id=$2", [applicantUrl, courseId]);
+    await db.query("insert into public.course_free_students(course_id,source_url,updated_at) values ($1,$2,$3)", [courseId, applicantUrl, rosterVersion]);
+    const saveManual = (roster: string, ongoing: boolean) => db.query<{ version: number }>(
+      `select public.save_ad_performance_manual_update($1,$2,1,
+        'https://docs.google.com/spreadsheets/d/1234567890abcdef/edit','1234567890abcdef','첫번째 시트',
+        '[]',null,null,'{}','[]',$3,$4,'2026-09-01',$5,$6,$7) as version`,
+      [dashboardId, userId, workspaceId, courseId, applicantUrl, roster, ongoing],
+    );
+    await assert.rejects(saveManual("2026-11-28T00:00:00Z", true), /MANUAL_UPDATE_CHANGED/);
+    await db.query("update public.courses set status='completed' where id=$1", [courseId]);
+    await assert.rejects(saveManual(rosterVersion, true), /MANUAL_UPDATE_CHANGED/);
+    assert.equal((await saveManual(rosterVersion, false)).rows[0].version, 2);
+    await assert.rejects(saveManual(rosterVersion, false), /다른 사용자가 시트 데이터를 변경했습니다/);
 
     await db.query("delete from public.ad_performance_dashboards where id = $1", [dashboardId]);
     assert.equal((await db.query("select * from public.ad_performance_dashboard_metrics")).rows.length, 0);

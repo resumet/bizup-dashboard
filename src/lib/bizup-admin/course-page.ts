@@ -1,4 +1,5 @@
 import "server-only";
+import { sourceRequestHeaders, sourceVersion, type SourceVersion } from "../source-version";
 
 const origin = "https://admin.systemnova.co.kr";
 const allowedOrigins = new Set([origin, "https://www.bizupclass.com", "https://bizupclass.com", "https://m.site.naver.com"]);
@@ -21,6 +22,12 @@ export async function resolveFreeCourseId(link: string, request: typeof fetch = 
 }
 
 export async function fetchAdminCoursePage(link: string, page: "apply" | "tracking", request: typeof fetch = fetch) {
+  const result = await fetchAdminCoursePageChanges(link, page, undefined, request);
+  if (result.text === null) throw new Error("비즈업 관리자 응답이 비어 있습니다.");
+  return { ...result, text: result.text };
+}
+
+export async function fetchAdminCoursePageChanges(link: string, page: "apply" | "tracking", previous?: SourceVersion, request: typeof fetch = fetch) {
   const courseId = await resolveFreeCourseId(link, request);
   const id = process.env.SYSTEMNOVA_ADMIN_ID?.trim();
   const password = process.env.SYSTEMNOVA_ADMIN_PASSWORD;
@@ -32,14 +39,16 @@ export async function fetchAdminCoursePage(link: string, page: "apply" | "tracki
   const cookie = login.headers.getSetCookie().find(value => value.startsWith("AdminSession="))?.split(";")[0];
   await login.body?.cancel();
   if (!login.ok || !cookie) throw new Error("비즈업 관리자 로그인에 실패했습니다. 로그인 설정을 확인해 주세요.");
-  const response = await request(`${origin}/free-courses/${courseId}/${page}`, {
-    headers: page === "tracking"
-      ? { cookie, accept: "text/html" }
-      : { cookie, rsc: "1", accept: "text/x-component" },
+  const url = `${origin}/free-courses/${courseId}/${page}`;
+  const conditional = sourceRequestHeaders(url, previous);
+  const response = await request(url, {
+    headers: { cookie, ...(page === "tracking" ? { accept: "text/html" } : { rsc: "1", accept: "text/x-component" }), ...conditional },
     redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(60000),
   });
+  if (response.status === 304 && conditional && previous) return { courseId, text: null, version: previous };
   if (!response.ok) { await response.body?.cancel(); throw new Error("비즈업 관리자 페이지에 접속하지 못했습니다. 강의 링크와 계정 권한을 확인해 주세요."); }
   const text = await response.text();
   if (text.includes("NEXT_REDIRECT")) throw new Error("비즈업 관리자 인증이 만료되었습니다. 다시 가져와 주세요.");
-  return { courseId, text };
+  const version = sourceVersion(url, response, text);
+  return { courseId, text: previous?.url === url && previous.digest === version.digest ? null : text, version };
 }

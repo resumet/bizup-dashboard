@@ -66,7 +66,6 @@ function reviewValues(state: AdPerformanceSheetState, startDate: string) {
   for (const [date, row] of rows) {
     const values: Record<string, string | number | null> = {};
     values["원본 날짜 행"] = sourceRowSet.has(row) ? "있음" : null;
-    values["원본 날짜 행"] = state.sourceRows.includes(row) ? "있음" : null;
     for (let i = 1; i < 14; i++) {
       const label = i === 1 ? labels[i] : `${labels[i]} · ${details[i]}`;
       values[`${label} (${String.fromCharCode(65 + i)}열)`] = formatMeaningSheetSourceCell(row[i] ?? "", i) || null;

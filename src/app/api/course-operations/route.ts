@@ -8,6 +8,7 @@ import {
 } from "@/lib/course-operations/server";
 import { parseCourseOperationsInput } from "@/lib/course-operations/validation";
 import { invalidateCourseOperationsList } from "@/lib/course-operations/list-cache";
+import { expirePublicSalesPage } from "@/lib/post-sales/public-cache";
 import {
   readCourseOperationsRequest,
   removeCourseBanner,
@@ -159,7 +160,8 @@ export async function POST(request: Request) {
       await removeCourseBanner(createAdminClient(), uploadedBannerPath);
     }
     if (courseId) {
-      await createAdminClient().from("courses").delete().eq("id", courseId);
+      const { error: deleteError } = await createAdminClient().from("courses").delete().eq("id", courseId);
+      if (!deleteError) expirePublicSalesPage();
     }
     return courseOperationsApiError(error);
   }

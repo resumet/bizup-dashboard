@@ -1,16 +1,19 @@
 import { z } from "zod";
-import { chatMemberBaseline } from "@/lib/ad-performance/chat-member-preview";
-import { resolveAdPerformanceSourceDate } from "@/lib/ad-performance/sheet-workspace";
 import { createHash } from "node:crypto";
+import { chatMemberBaseline } from "@/lib/ad-performance/chat-member-preview";
+import { currentSeoulDate, filterAdPerformanceSourceRowsBeforeDate, resolveAdPerformanceSourceDate } from "@/lib/ad-performance/sheet-workspace";
+import { loadBatchSheet } from "@/lib/ad-performance/batch-sheet-server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { requireCourseOperationsMembership, requireCourseOperationsUser } from "@/lib/course-operations/server";
-import { authorizeFreeStudents } from "@/lib/free-students/server";
-import { syncFreeStudents } from "@/lib/free-students/sync";
+import { authorizeFreeStudents, loadFreeStudents } from "@/lib/free-students/server";
+import { readApplicantVersion, saveFetchedApplicants } from "@/lib/free-students/sync";
+import { fetchApplicantChanges } from "@/lib/free-students/source";
 import { trackingFromApplicants } from "@/lib/ad-performance/applicant-tracking";
 import { authorizeAdPerformanceDashboard, loadAdPerformanceSheetState, loadGoogleWorkbook, persistAdPerformanceSheetState, removeAdPerformanceTrackingFile } from "@/lib/ad-performance/sheet-server";
 import { applyTrackingToSheet } from "@/lib/ad-performance/sheet-update";
-import { createSheetUpdatePreview, sheetUpdateReviewResponse } from "@/lib/ad-performance/sheet-update-review";
+import { createSheetUpdatePreview } from "@/lib/ad-performance/sheet-update-review";
+import { manualSourceDigest, readManualPreview, reusableManualPreview, storeManualPreview } from "@/lib/ad-performance/manual-update-preview";
 import { adPerformanceErrorResponse } from "@/lib/ad-performance/validation";
 import { refreshCreativeData } from "@/lib/ad-creative/refresh";
 
@@ -26,7 +29,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ das
     if (context.serviceScope !== "bizup") throw new Error("무료 신청자 명단 업데이트는 비즈업 강의에서 사용할 수 있습니다.");
     const input = z.discriminatedUnion("action", [
       z.object({ action: z.enum(["preview", "confirm"]), version: z.number().optional(), fingerprint: z.string().optional() }),
-      z.object({ action: z.literal("update-ongoing"), courseId: z.uuid() }),
+      z.object({ action: z.literal("update-ongoing"), courseId: z.uuid(), batchId: z.uuid().optional() }),
     ]).parse(await request.json());
     const admin = createAdminClient();
     function readLinkedDashboard() {
@@ -40,25 +43,67 @@ export async function POST(request: Request, { params }: { params: Promise<{ das
     if (!dashboard.data?.course_id) throw new Error(input.action === "update-ongoing" ? "강의 연결 또는 진행 상태가 변경되었습니다." : "광고 사전설정에서 강의를 먼저 연결해 주세요.");
     const courseContext = await authorizeFreeStudents(dashboard.data.course_id);
     if (courseContext.course.workspace_id !== membership.workspace_id) throw new Error("연결된 강의에 접근할 수 없습니다.");
-    const current = await loadAdPerformanceSheetState(dashboardId, context.startDate);
-    if (!current) throw new Error("원본 시트를 먼저 연결해 주세요.");
-    const workbook = await loadGoogleWorkbook(current.spreadsheetUrl, context.startDate, current.sheetName);
-    const sheet = workbook.sheets.find(item => item.name === current.sheetName);
-    if (!sheet) throw new Error("연결된 시트를 원본 문서에서 찾을 수 없습니다.");
-    if (input.action !== "update-ongoing") await refreshCreativeData(membership.workspace_id, user.id);
-    const applicants = await syncFreeStudents(courseContext);
-    const tracking = trackingFromApplicants(applicants.rows);
-    const next = applyTrackingToSheet({ ...current, spreadsheetId: workbook.spreadsheetId, sourceRows: sheet.rows, trackingFileName: null }, tracking, context.startDate);
-    if (input.action !== "update-ongoing") {
-      const preview = createSheetUpdatePreview({ current, next, startDate: context.startDate, dashboardId, actorId: user.id,
-        fileDigest: createHash("sha256").update(JSON.stringify({ courseId: dashboard.data.course_id, url: applicants.source_url, rows: applicants.rows })).digest("hex"),
-      });
-      const review = sheetUpdateReviewResponse(preview, input);
-      if (review) return review;
+    const [state, before] = await Promise.all([
+      loadAdPerformanceSheetState(dashboardId, context.startDate), readApplicantVersion(courseContext),
+    ]);
+    if (!state) throw new Error("원본 시트를 먼저 연결해 주세요.");
+    const current = state;
+    const courseId = courseContext.course.id as string;
+    const landingUrl = courseContext.course.landing_page_link?.trim() ?? "";
+    const scope = { workspaceId: membership.workspace_id, dashboardId, actorId: user.id };
+    const day = currentSeoulDate();
+    const cached = input.action === "confirm" && input.fingerprint && input.version === current.version
+      ? await readManualPreview(scope, input.fingerprint) : null;
+    const versions = cached?.source_versions;
+    const previousSheet = versions?.sheet && versions.day === day && versions.startDate === context.startDate
+      && cached?.next_state.spreadsheetId === current.spreadsheetId && cached.next_state.sheetName === current.sheetName
+      ? { version: versions.sheet, rows: cached.next_state.sourceRows } : undefined;
+    const previousApplicants = cached && cached.roster_version === before
+      && versions?.courseId === courseId && versions.landingUrl === landingUrl ? versions.applicants : undefined;
+
+    async function readSheetRows() {
+      if (input.action === "update-ongoing" && input.batchId) {
+        const rows = await loadBatchSheet(input.batchId, { ...scope, courseId, spreadsheetId: current.spreadsheetId, sheetName: current.sheetName });
+        if (rows) return { rows: filterAdPerformanceSourceRowsBeforeDate(rows, context.startDate, day), version: undefined };
+      }
+      const workbook = await loadGoogleWorkbook(current.spreadsheetUrl, context.startDate, current.sheetName, previousSheet);
+      return { rows: workbook.sheets[0].rows, version: workbook.version };
     }
-    const latest = await readLinkedDashboard();
-    if (latest.error || !latest.data || latest.data.course_id !== dashboard.data.course_id || latest.data.start_date !== context.startDate) throw new Error("강의 연결, 진행 상태 또는 시작일이 변경되었습니다. 새로고침 후 다시 시도해 주세요.");
-    const saved = await persistAdPerformanceSheetState({ context, actorId: user.id, expectedVersion: current.version, state: next });
+    const [sheet, applicants] = await Promise.all([readSheetRows(), fetchApplicantChanges(landingUrl, previousApplicants)]);
+    const applicantDigest = applicants.rows ? createHash("sha256").update(JSON.stringify(applicants.rows)).digest("hex") : versions!.applicantDigest;
+    const sourceDigest = input.action === "update-ongoing" ? "" : manualSourceDigest({
+      scope, courseId, startDate: context.startDate, day, version: current.version,
+      spreadsheetId: current.spreadsheetId, sheetName: current.sheetName, sheetRows: sheet.rows, landingUrl, applicantDigest,
+    });
+    let next = input.action === "confirm" ? reusableManualPreview(cached, input, sourceDigest, before) : null;
+    let rosterVersion = before;
+    if (!next) {
+      if (input.action !== "update-ongoing") await refreshCreativeData(membership.workspace_id, user.id);
+      let rows = applicants.rows;
+      if (rows === null) {
+        const snapshot = await loadFreeStudents(admin, courseId);
+        if (!snapshot || snapshot.updated_at !== before || snapshot.source_url !== landingUrl) throw new Error("신청자 명단이 변경되었습니다. 업데이트를 다시 눌러 주세요.");
+        rows = snapshot.rows;
+      } else {
+        const savedApplicants = await saveFetchedApplicants(courseContext, rows, before);
+        rosterVersion = savedApplicants.updated_at;
+      }
+      next = applyTrackingToSheet({ ...current, sourceRows: sheet.rows, trackingFileName: null },
+        trackingFromApplicants(rows, day), context.startDate);
+      if (input.action !== "update-ongoing") {
+        const preview = createSheetUpdatePreview({ current, next, startDate: context.startDate, dashboardId, actorId: user.id, fileDigest: sourceDigest });
+        await storeManualPreview(scope, {
+          fingerprint: preview.fingerprint, source_digest: sourceDigest, next_state: next, roster_version: rosterVersion!,
+          source_versions: { day, startDate: context.startDate, courseId, landingUrl, sheet: sheet.version, applicants: applicants.version, applicantDigest },
+        });
+        const changed = input.action === "confirm";
+        return Response.json({ preview, ...(changed && { message: "원본 또는 미리보기가 변경되었습니다. 변경 내역을 다시 확인해 주세요." }) },
+          { status: changed ? 409 : 200, headers: { "Cache-Control": "private, no-store" } });
+      }
+    }
+    if (!rosterVersion) throw new Error("신청자 명단이 변경되었습니다. 업데이트를 다시 눌러 주세요.");
+    const saved = await persistAdPerformanceSheetState({ context, actorId: user.id, expectedVersion: current.version, state: next,
+      manualUpdate: { courseId, landingUrl, rosterVersion, requireOngoing: input.action === "update-ongoing" } });
     if (current.tracking?.sourceStoragePath) await removeAdPerformanceTrackingFile(current.tracking.sourceStoragePath);
     const latestMetricDate = next.sourceRows.slice(2)
       .map(row => resolveAdPerformanceSourceDate(row[0], context.startDate))
