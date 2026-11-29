@@ -1,16 +1,17 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sortByNearestWebinar } from "@/lib/course-operations/webinar-proximity";
+import type { CourseStatus } from "@/lib/course-operations/course-status";
 import type { DashboardSearchCourseRow } from "./course-metadata";
 
-export async function loadDashboardCourseRows(supabase: SupabaseClient, workspaceId: string) {
+export async function loadDashboardCourseRows(supabase: SupabaseClient, workspaceId: string, statuses: readonly CourseStatus[] = ["ongoing", "completed"]) {
   const pageSize = 500;
   const rows: DashboardSearchCourseRow[] = [];
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabase.from("courses")
       .select("id,name,instructor_name,cohort,free_webinar_at,status")
       .eq("workspace_id", workspaceId)
-      .in("status", ["ongoing", "completed"])
+      .in("status", statuses)
       .order("updated_at", { ascending: false })
       .order("id")
       .range(offset, offset + pageSize - 1);

@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { loadCourseChatAudience } from "@/lib/ad-performance/chat-alert-server";
 import { redirect } from "next/navigation";
 import {
   ArrowLeft,
@@ -10,9 +9,10 @@ import { BackLink } from "@/components/layout/back-link";
 import { CourseOperationsList } from "@/components/course-operations/course-list";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { getCachedCourseSummaries } from "@/lib/course-operations/list-cache";
+import { getCourseListGroup, getCourseListStatusCounts } from "@/lib/course-operations/list-cache";
+import type { CourseStatus } from "@/lib/course-operations/course-status";
 import { toKoreaDate } from "@/lib/course-operations/schedule";
-import type { CourseSummary } from "@/lib/course-operations/types";
+import type { CourseListItem } from "@/lib/course-operations/types";
 import { requireCourseOperationsMembership } from "@/lib/course-operations/server";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -24,19 +24,14 @@ export default async function CourseOperationsPage() {
   const membership = await requireCourseOperationsMembership(user.id);
   const todayKoreaDate = toKoreaDate(new Date().toISOString());
 
-  let courses: CourseSummary[] = [];
+  let ongoingCourses: CourseListItem[] = [];
+  let statusCounts: Record<CourseStatus, number> = { ongoing: 0, completed: 0, canceled: 0, on_hold: 0 };
   let loadError = "";
   try {
-    courses = await getCachedCourseSummaries(
-      membership.workspace_id,
-      todayKoreaDate,
-    );
-    const audience = await loadCourseChatAudience(membership.workspace_id);
-    courses = courses.map(course => ({
-      ...course,
-      chatRoomMembers: audience[course.id]?.members ?? null,
-      chatAudienceAlert: audience[course.id]?.alert ?? undefined,
-    }));
+    [ongoingCourses, statusCounts] = await Promise.all([
+      getCourseListGroup(membership.workspace_id, "ongoing", todayKoreaDate),
+      getCourseListStatusCounts(membership.workspace_id),
+    ]);
   } catch (caught) {
     loadError =
       caught instanceof Error
@@ -44,6 +39,7 @@ export default async function CourseOperationsPage() {
         : "강의 목록을 불러오지 못했습니다.";
   }
 
+  const hasCourses = ongoingCourses.length > 0 || Object.values(statusCounts).some(count => count > 0);
   return (
     <main className="min-h-screen bg-muted/[0.12]">
       <header className="border-b bg-background">
@@ -70,7 +66,7 @@ export default async function CourseOperationsPage() {
           </Alert>
         ) : null}
 
-        {!loadError && courses.length === 0 ? (
+        {!loadError && !hasCourses ? (
           <section className="flex min-h-72 flex-col items-center justify-center rounded-xl border border-dashed bg-background px-6 text-center">
               <h2 className="font-semibold">아직 등록된 강의가 없습니다</h2>
               <p className="mt-2 text-sm text-muted-foreground">
@@ -84,13 +80,12 @@ export default async function CourseOperationsPage() {
           </section>
         ) : null}
 
-        {!loadError && courses.length > 0 ? (
-          <div>
-            <CourseOperationsList
-              courses={courses}
-              todayKoreaDate={todayKoreaDate}
-            />
-          </div>
+        {!loadError && hasCourses ? (
+          <CourseOperationsList
+            ongoingCourses={ongoingCourses}
+            statusCounts={statusCounts}
+            todayKoreaDate={todayKoreaDate}
+          />
         ) : null}
       </div>
     </main>

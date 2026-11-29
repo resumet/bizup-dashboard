@@ -60,14 +60,14 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
     );
   }
   if (!course) notFound();
-  const chatAudience = await loadCourseChatAudience(membership.workspace_id, courseId);
-
   const [
+    chatAudience,
     linkedJobsResult,
     linkedProjectsResult,
     notesResult,
   ] =
     await Promise.all([
+      loadCourseChatAudience(membership.workspace_id, courseId),
       supabase
         .from("course_jobs")
         .select("id")

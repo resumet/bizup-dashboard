@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { ChatAudienceNotice } from "@/components/ad-performance/chat-audience-notice";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarDays, ChevronDown, Grid2X2, List, Plus } from "lucide-react";
 import { CourseListCalendar } from "@/components/course-operations/course-list-calendar";
 import { CourseManagementMenu } from "@/components/course-operations/course-management-menu";
@@ -12,12 +12,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { CourseSummary } from "@/lib/course-operations/types";
+import type { CourseListItem } from "@/lib/course-operations/types";
 import { courseBannerUrl } from "@/lib/course-operations/banner";
 import { COURSE_LIST_COLLAPSIBLE_STATUS_ORDER, COURSE_LIST_INITIAL_OPEN_STATUSES, formatCourseWbsProgress } from "@/lib/course-operations/course-list-display";
-import { partitionCoursesByStatus } from "@/lib/course-operations/course-list-status";
 import { COURSE_STATUS_LABELS, type CourseStatus } from "@/lib/course-operations/course-status";
-import { formatWebinarCountdownLabel, sortByNearestWebinar } from "@/lib/course-operations/webinar-proximity";
+import { formatWebinarCountdownLabel } from "@/lib/course-operations/webinar-proximity";
 import { COURSE_PAGE_LINKS } from "@/lib/course-operations/course-page-links";
 import { formatDashboardCohort, formatDashboardWebinarDate } from "@/lib/dashboard/course-metadata";
 
@@ -41,7 +40,7 @@ function CourseSectionHeading({ title, count }: { title: string; count: number }
   </div>;
 }
 
-function CourseMetadata({ course, today }: { course: CourseSummary; today: string }) {
+function CourseMetadata({ course, today }: { course: CourseListItem; today: string }) {
   return <p className="text-xs text-muted-foreground">
     {course.instructor_name || "강사 미지정"} | {formatDashboardCohort(course.cohort)} | {formatWebinarCountdownLabel(course.free_webinar_at, today) || "일정 미정"}
   </p>;
@@ -55,12 +54,12 @@ function CoursePageLinkCount({ filled }: { filled: number }) {
   </Badge>;
 }
 
-function CourseActionsMenu({ course }: { course: CourseSummary }) {
+function CourseActionsMenu({ course }: { course: CourseListItem }) {
   return <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm" aria-label={`${course.name} 관리 메뉴`}>관리<ChevronDown aria-hidden="true" /></Button></DropdownMenuTrigger><CourseManagementMenu courseId={course.id} /></DropdownMenu>;
 }
 
 function CourseCards({ courses, todayKoreaDate, subdued = false }: {
-  courses: CourseSummary[];
+  courses: CourseListItem[];
   todayKoreaDate: string;
   subdued?: boolean;
 }) {
@@ -152,7 +151,7 @@ function CourseStatusSection({
 }
 
 function CourseTable({ courses, todayKoreaDate, subdued = false }: {
-  courses: CourseSummary[];
+  courses: CourseListItem[];
   todayKoreaDate: string;
   subdued?: boolean;
 }) {
@@ -187,59 +186,79 @@ function CourseTable({ courses, todayKoreaDate, subdued = false }: {
   </Card>;
 }
 
+async function fetchArchivedCourses(status: CollapsibleCourseStatus): Promise<CourseListItem[]> {
+  const response = await fetch(`/api/course-operations/list?status=${status}`, { cache: "no-store" });
+  const body = await response.json();
+  if (!response.ok || !Array.isArray(body.courses)) throw new Error(body.message || "강의 목록을 불러오지 못했습니다.");
+  return body.courses;
+}
+
+function ArchivedCourseSection({ status, statusCounts, viewMode, todayKoreaDate }: {
+  status: CollapsibleCourseStatus;
+  statusCounts: Record<CourseStatus, number>;
+  viewMode: ViewMode;
+  todayKoreaDate: string;
+}) {
+  const [open, setOpen] = useState<boolean>(COURSE_LIST_INITIAL_OPEN_STATUSES[status]);
+  // router.refresh supplies a new counts object after a status change or deletion.
+  const requestedFor = useRef<typeof statusCounts | null>(null);
+  const [result, setResult] = useState<{
+    counts: typeof statusCounts;
+    courses?: CourseListItem[];
+    error?: string;
+  }>();
+  const current = result?.counts === statusCounts ? result : undefined;
+  const load = useCallback(() => {
+    if (requestedFor.current === statusCounts) return;
+    requestedFor.current = statusCounts;
+    void fetchArchivedCourses(status).then(courses => {
+      if (requestedFor.current === statusCounts) setResult({ counts: statusCounts, courses });
+    }).catch(caught => {
+      if (requestedFor.current !== statusCounts) return;
+      requestedFor.current = null;
+      setResult({ counts: statusCounts, error: caught instanceof Error ? caught.message : "강의 목록을 불러오지 못했습니다." });
+    });
+  }, [status, statusCounts]);
+
+  useEffect(() => {
+    if (open) load();
+  }, [open, load]);
+
+  function retry() {
+    setResult(undefined);
+    load();
+  }
+
+  return (
+    <CourseStatusSection title={COURSE_STATUS_LABELS[status]} count={current?.courses?.length ?? statusCounts[status]} open={open}
+      onToggle={() => {
+        if (!open && current?.error) setResult(undefined);
+        setOpen(!open);
+      }}>
+      {current?.error ? (
+        <div role="alert" className="flex items-center gap-3 text-sm">
+          <span className="text-destructive">{current.error}</span>
+          <Button type="button" size="sm" variant="outline" onClick={retry}>다시 시도</Button>
+        </div>
+      ) : current?.courses ? (
+        viewMode === "cards"
+          ? <CourseCards courses={current.courses} todayKoreaDate={todayKoreaDate} subdued />
+          : <CourseTable courses={current.courses} todayKoreaDate={todayKoreaDate} subdued />
+      ) : <p role="status" className="text-sm text-muted-foreground">강의 목록을 불러오는 중입니다.</p>}
+    </CourseStatusSection>
+  );
+}
+
 export function CourseOperationsList({
-  courses,
+  ongoingCourses,
+  statusCounts,
   todayKoreaDate,
 }: {
-  courses: CourseSummary[];
+  ongoingCourses: CourseListItem[];
+  statusCounts: Record<CourseStatus, number>;
   todayKoreaDate: string;
 }) {
   const [viewMode, setViewMode] = useState<ViewMode>("list");
-  const [openStatuses, setOpenStatuses] = useState<
-    Record<CollapsibleCourseStatus, boolean>
-  >({ ...COURSE_LIST_INITIAL_OPEN_STATUSES });
-  const {
-    ongoing: ongoingCourses,
-    onHold: onHoldCourses,
-    completed: completedCourses,
-    canceled: canceledCourses,
-  } = useMemo(
-    () => partitionCoursesByStatus(courses),
-    [courses],
-  );
-  const listOngoingCourses = useMemo(
-    () => sortByNearestWebinar(ongoingCourses, todayKoreaDate),
-    [ongoingCourses, todayKoreaDate],
-  );
-  const listOnHoldCourses = useMemo(
-    () => sortByNearestWebinar(onHoldCourses, todayKoreaDate),
-    [onHoldCourses, todayKoreaDate],
-  );
-  const listCompletedCourses = useMemo(
-    () => sortByNearestWebinar(completedCourses, todayKoreaDate),
-    [completedCourses, todayKoreaDate],
-  );
-  const listCanceledCourses = useMemo(
-    () => sortByNearestWebinar(canceledCourses, todayKoreaDate),
-    [canceledCourses, todayKoreaDate],
-  );
-  const collapsibleSections = COURSE_LIST_COLLAPSIBLE_STATUS_ORDER.map((status) => ({
-    status,
-    title: COURSE_STATUS_LABELS[status],
-    courses: {
-      completed: listCompletedCourses,
-      canceled: listCanceledCourses,
-      on_hold: listOnHoldCourses,
-    }[status],
-  }));
-
-  function toggleStatusSection(status: CollapsibleCourseStatus) {
-    setOpenStatuses((current) => ({
-      ...current,
-      [status]: !current[status],
-    }));
-  }
-
 
   return (
     <>
@@ -283,20 +302,19 @@ export function CourseOperationsList({
         </Button>
       </div>
 
-      {viewMode === "cards" ? (
-        <div className="space-y-10">
-          <section aria-label="진행 강의"><CourseSectionHeading title="진행" count={listOngoingCourses.length} /><CourseCards courses={listOngoingCourses} todayKoreaDate={todayKoreaDate} /></section>
-          {collapsibleSections.map((section) => <CourseStatusSection key={section.status} title={section.title} count={section.courses.length} open={openStatuses[section.status]} onToggle={() => toggleStatusSection(section.status)}><CourseCards courses={section.courses} todayKoreaDate={todayKoreaDate} subdued /></CourseStatusSection>)}
-        </div>
-      ) : viewMode === "list" ? (
-        <div className="space-y-10">
-          <section aria-label="진행 강의"><CourseSectionHeading title="진행" count={listOngoingCourses.length} /><CourseTable courses={listOngoingCourses} todayKoreaDate={todayKoreaDate} /></section>
-          {collapsibleSections.map((section) => <CourseStatusSection key={section.status} title={section.title} count={section.courses.length} open={openStatuses[section.status]} onToggle={() => toggleStatusSection(section.status)}><CourseTable courses={section.courses} todayKoreaDate={todayKoreaDate} subdued /></CourseStatusSection>)}
-        </div>
-      ) : (
-        <div className="space-y-10"><section aria-label="진행 강의 일정"><CourseSectionHeading title="진행" count={ongoingCourses.length} />{ongoingCourses.length ? <CourseListCalendar courses={ongoingCourses} /> : <div className="rounded-xl border border-dashed px-5 py-10 text-center text-sm text-muted-foreground">진행 중인 강의가 없습니다.</div>}</section>{collapsibleSections.map((section) => <CourseStatusSection key={section.status} title={section.title} count={section.courses.length} open={openStatuses[section.status]} onToggle={() => toggleStatusSection(section.status)}><CourseTable courses={section.courses} todayKoreaDate={todayKoreaDate} subdued /></CourseStatusSection>)}</div>
-      )}
-
+      <div className="space-y-10">
+        <section aria-label={viewMode === "calendar" ? "진행 강의 일정" : "진행 강의"}>
+          <CourseSectionHeading title="진행" count={ongoingCourses.length} />
+          {viewMode === "cards" && <CourseCards courses={ongoingCourses} todayKoreaDate={todayKoreaDate} />}
+          {viewMode === "list" && <CourseTable courses={ongoingCourses} todayKoreaDate={todayKoreaDate} />}
+          {viewMode === "calendar" && (ongoingCourses.length
+            ? <CourseListCalendar courses={ongoingCourses} />
+            : <div className="rounded-xl border border-dashed px-5 py-10 text-center text-sm text-muted-foreground">진행 중인 강의가 없습니다.</div>)}
+        </section>
+        {COURSE_LIST_COLLAPSIBLE_STATUS_ORDER.map(status => (
+          <ArchivedCourseSection key={status} status={status} statusCounts={statusCounts} viewMode={viewMode} todayKoreaDate={todayKoreaDate} />
+        ))}
+      </div>
     </>
   );
 }

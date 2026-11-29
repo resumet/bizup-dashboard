@@ -6,9 +6,10 @@ import { WorkServiceCards } from "@/components/work/service-cards";
 import { WorkServiceCardSettingsButton } from "@/components/work/service-card-settings-button";
 import {
   COURSE_STATUS_LABELS,
+  COURSE_STATUSES,
   isCourseStatus,
 } from "@/lib/course-operations/course-status";
-import { getCachedCourseSummaries } from "@/lib/course-operations/list-cache";
+import { loadDashboardCourseRows } from "@/lib/dashboard/search-courses-server";
 import { requireCourseOperationsMembership } from "@/lib/course-operations/server";
 import { formatWebinarDate } from "@/lib/course-operations/webinar-proximity";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
@@ -18,10 +19,10 @@ import { DEFAULT_WORK_SERVICE_CARD_SETTINGS } from "@/lib/work/service-card-sett
 import { loadWorkServiceCardSettings } from "@/lib/work/service-card-settings-storage";
 import type { InstructorCourseSearchItem } from "@/lib/work/instructor-course-search";
 
-async function loadInstructorCourseSearchItems(userId: string) {
+async function loadInstructorCourseSearchItems(userId: string, supabase: Awaited<ReturnType<typeof createClient>>) {
   try {
     const membership = await requireCourseOperationsMembership(userId);
-    const courses = await getCachedCourseSummaries(membership.workspace_id);
+    const courses = await loadDashboardCourseRows(supabase, membership.workspace_id, COURSE_STATUSES);
     const items: InstructorCourseSearchItem[] = courses.map((course) => ({
       id: course.id,
       status: course.status,
@@ -30,7 +31,7 @@ async function loadInstructorCourseSearchItems(userId: string) {
         : course.status,
       name: course.name,
       instructorName: course.instructor_name,
-      cohort: course.cohort,
+      cohort: course.cohort ?? "",
       webinarDate: formatWebinarDate(course.free_webinar_at),
     }));
 
@@ -54,7 +55,7 @@ export default async function DashboardPage() {
     loadWorkServiceCardSettings().catch(
       () => DEFAULT_WORK_SERVICE_CARD_SETTINGS,
     ),
-    loadInstructorCourseSearchItems(currentUser.id),
+    loadInstructorCourseSearchItems(currentUser.id, supabase),
   ]);
   const { data: superAdminMembership } = await supabase
     .from("workspace_members")

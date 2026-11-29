@@ -15,7 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { CourseSummary } from "@/lib/course-operations/types";
+import type { CourseListItem } from "@/lib/course-operations/types";
 import { toKoreaDate, toKoreaTime } from "@/lib/course-operations/schedule";
 import {
   formatDeadlineDate,
@@ -97,7 +97,7 @@ function buildMonthDays(month: Date) {
   });
 }
 
-function buildEvents(courses: CourseSummary[]) {
+function buildEvents(courses: CourseListItem[]) {
   return courses.flatMap<CourseCalendarEvent>((course, colorIndex) => {
     const webinarDate = toKoreaDate(course.free_webinar_at);
     const startsDate = toKoreaDate(course.starts_at);
@@ -163,7 +163,7 @@ function getInitialMonth(events: CourseCalendarEvent[]) {
   return latestPast ?? today;
 }
 
-export function CourseListCalendar({ courses }: { courses: CourseSummary[] }) {
+export function CourseListCalendar({ courses }: { courses: CourseListItem[] }) {
   const router = useRouter();
   const events = buildEvents(courses);
   const [month, setMonth] = useState(() => getInitialMonth(events));

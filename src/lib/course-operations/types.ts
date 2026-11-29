@@ -134,6 +134,13 @@ export type CourseSummary = {
   ad_performance_dashboard_id: string | null;
 };
 
+export type CourseListItem = Pick<CourseSummary,
+  | "id" | "status" | "name" | "instructor_name" | "cohort" | "banner_image_path"
+  | "free_webinar_at" | "starts_at" | "updated_at" | "required_tasks" | "course_page_link_count"
+  | "wbs_total_item_count" | "wbs_overdue_item_count" | "google_ad_lead_cost" | "meta_ad_lead_cost"
+  | "ad_performance_dashboard_id" | "free_applicant_count" | "chatRoomMembers" | "chatAudienceAlert"
+>;
+
 export type LinkableRosterJob = {
   id: string;
   name: string;
