@@ -43,7 +43,7 @@ export default async function PublicCourseDocumentPage({ params }: Props) {
             ? new Intl.DateTimeFormat("ko-KR", { dateStyle: "long", timeZone: "Asia/Seoul" }).format(new Date(document.publishedAt))
             : ""}
         </p>
-        <DocumentRenderer blocks={gated ? split.publicBlocks : document.content} />
+        <DocumentRenderer blocks={gated ? split.publicBlocks : document.content} articleSlug={slug} />
         {gated ? (
           <LeadGateForm slug={slug}>
             <DocumentRenderer blocks={getLeadGatePreviewBlocks(split.lockedBlocks)} />

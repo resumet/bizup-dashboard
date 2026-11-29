@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { adminCourseDocumentSchema, assertValidKoreanPhone, courseDocumentContentSchema, getLeadGatePreviewBlocks, slugBase, splitDocumentAtLeadGate } from "./validation";
+import type { CourseDocumentBlock } from "./types";
 
 test("전화번호는 숫자만 남기고 국내 전화번호 길이를 검증한다", () => {
   assert.equal(assertValidKoreanPhone("010-1234-5678"), "01012345678");
@@ -16,9 +17,29 @@ test("리드게이트는 선택한 블록 다음부터 잠근다", () => {
   });
 });
 
-test("리드게이트 미리보기는 잠긴 내용의 첫 네 블록만 노출한다", () => {
-  const blocks = Array.from({ length: 6 }, (_, index) => ({ id: String(index + 1) }));
-  assert.deepEqual(getLeadGatePreviewBlocks(blocks), blocks.slice(0, 4));
+test("리드게이트 미리보기는 첫 네 블록의 글을 유지하고 모든 깊이의 이미지 원본을 숨긴다", () => {
+  const imageUrl = "https://example.com/api/course-document-pdfs/assets/job/p1-0.png";
+  const text = { type: "text" as const, text: "미리보기 본문" };
+  const blocks: CourseDocumentBlock[] = [
+    { id: "1", type: "heading1", content: "제목" },
+    { id: "2", type: "image", url: imageUrl, alt: "원본 설명" },
+    { id: "3", type: "rich_text", content: { type: "callout", content: [
+      { type: "paragraph", content: [text, { type: "image", attrs: { src: imageUrl, sourceJobId: "job", alt: "원본 설명" } }] },
+    ] } },
+    { id: "4", type: "rich_text", content: { type: "image", attrs: { src: imageUrl } } },
+    { id: "5", type: "paragraph", content: "미리보기 범위 밖" },
+  ];
+  const original = structuredClone(blocks);
+  const placeholder = { type: "image", attrs: { leadGatePlaceholder: true } };
+  assert.deepEqual(getLeadGatePreviewBlocks(blocks), [
+    blocks[0],
+    { id: "2", type: "rich_text", content: placeholder },
+    { id: "3", type: "rich_text", content: { type: "callout", content: [
+      { type: "paragraph", content: [text, placeholder] },
+    ] } },
+    { id: "4", type: "rich_text", content: placeholder },
+  ]);
+  assert.deepEqual(blocks, original);
 });
 
 test("리드게이트는 뒤에 공개할 블록이 남는 위치에만 둘 수 있다", () => {

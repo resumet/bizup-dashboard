@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { RichTextNode } from "./types";
+import type { CourseDocumentBlock, RichTextNode } from "./types";
 
 const blockIdSchema = z.uuid("블록 식별자가 올바르지 않습니다.");
 const textSchema = z.string().max(20_000, "블록 내용은 20,000자까지 입력할 수 있습니다.");
@@ -196,8 +196,22 @@ export function splitDocumentAtLeadGate<T extends { id: string }>(
   };
 }
 
-export function getLeadGatePreviewBlocks<T>(lockedBlocks: T[]) {
-  return lockedBlocks.slice(0, 4);
+const leadGateImagePlaceholder: RichTextNode = { type: "image", attrs: { leadGatePlaceholder: true } };
+
+function redactPreviewImages(node: RichTextNode): RichTextNode {
+  if (node.type === "image") return leadGateImagePlaceholder;
+  if (!node.content) return node;
+  return { ...node, content: node.content.map(redactPreviewImages) };
+}
+
+export function getLeadGatePreviewBlocks(lockedBlocks: CourseDocumentBlock[]): CourseDocumentBlock[] {
+  return lockedBlocks.slice(0, 4).map((block) => {
+    if (block.type === "image") {
+      return { id: block.id, type: "rich_text", content: leadGateImagePlaceholder };
+    }
+    if (block.type === "rich_text") return { ...block, content: redactPreviewImages(block.content) };
+    return block;
+  });
 }
 
 export function slugBase(title: string) {

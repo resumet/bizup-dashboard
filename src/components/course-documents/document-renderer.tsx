@@ -1,9 +1,11 @@
 import type { CSSProperties, ReactNode } from "react";
 import Image from "next/image";
+import { LockKeyhole } from "lucide-react";
 
 import type { CourseDocumentBlock, RichTextMark, RichTextNode } from "@/lib/course-documents/types";
 import { DEFAULT_CALLOUT_ICON } from "@/lib/course-documents/callout";
 import { repairCourseDocumentCallouts } from "@/lib/course-documents/rich-text";
+import { publicArticleImageSrc } from "@/lib/course-documents/pdf-asset-url";
 import { cn } from "@/lib/utils";
 
 type DocumentRendererVariant = "default" | "contract";
@@ -69,16 +71,23 @@ function textBlockStyle(attrs: RichTextNode["attrs"]): CSSProperties | undefined
   return textAlign ? { textAlign } : undefined;
 }
 
-function renderRichTextNode(node: RichTextNode, key: string, variant: DocumentRendererVariant): ReactNode {
+function documentImage(src: string, alt: string, articleSlug?: string) {
+  return <Image src={articleSlug ? publicArticleImageSrc(src, articleSlug) : src} alt={alt} width={1200} height={675} sizes="(max-width: 768px) 100vw, 768px" className="h-auto w-full object-contain" unoptimized />;
+}
+
+function renderRichTextNode(node: RichTextNode, key: string, variant: DocumentRendererVariant, articleSlug?: string): ReactNode {
   if (node.type === "text") return applyMarks(node.text ?? "", node.marks, key);
   if (node.type === "hardBreak") return <br key={key} />;
   if (node.type === "horizontalRule") return <hr key={key} className="my-10 border-black/10" />;
 
   if (node.type === "image") {
+    if (node.attrs?.leadGatePlaceholder === true && !node.attrs.src) {
+      return <div key={key} aria-hidden="true" className="my-8 grid aspect-video place-items-center rounded-2xl border bg-muted/50 text-muted-foreground/60"><LockKeyhole className="size-8" /></div>;
+    }
     const src = safeExternalUrl(node.attrs?.src);
     if (!src) return null;
     const alt = typeof node.attrs?.alt === "string" ? node.attrs.alt : "";
-    return <figure key={key} className="my-8 overflow-hidden rounded-2xl border bg-muted/20"><Image src={src} alt={alt} width={1200} height={675} sizes="(max-width: 768px) 100vw, 768px" className="h-auto w-full object-contain" unoptimized /></figure>;
+    return <figure key={key} className="my-8 overflow-hidden rounded-2xl border bg-muted/20">{documentImage(src, alt, articleSlug)}</figure>;
   }
 
   if (node.type === "buttonLink") {
@@ -88,7 +97,7 @@ function renderRichTextNode(node: RichTextNode, key: string, variant: DocumentRe
     return <p key={key} className="py-3 text-center"><a className="inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-6 font-semibold text-primary-foreground transition-opacity hover:opacity-90" href={href} target="_blank" rel="noopener noreferrer">{label}</a></p>;
   }
 
-  const children = node.content?.map((child, index) => renderRichTextNode(child, `${key}-${index}`, variant)) ?? null;
+  const children = node.content?.map((child, index) => renderRichTextNode(child, `${key}-${index}`, variant, articleSlug)) ?? null;
   if (node.type === "callout") return (
     <div key={key} className="course-document-callout" data-course-document-callout="" data-icon={typeof node.attrs?.icon === "string" ? node.attrs.icon : DEFAULT_CALLOUT_ICON}>
       <span className="course-document-callout-icon" aria-hidden="true">{typeof node.attrs?.icon === "string" ? node.attrs.icon : DEFAULT_CALLOUT_ICON}</span>
@@ -139,11 +148,11 @@ function renderRichTextNode(node: RichTextNode, key: string, variant: DocumentRe
   return null;
 }
 
-export function DocumentRenderer({ blocks, variant = "default" }: { blocks: CourseDocumentBlock[]; variant?: DocumentRendererVariant }) {
+export function DocumentRenderer({ blocks, variant = "default", articleSlug }: { blocks: CourseDocumentBlock[]; variant?: DocumentRendererVariant; articleSlug?: string }) {
   return (
     <div className={variant === "contract" ? "space-y-0" : "space-y-6"}>
       {repairCourseDocumentCallouts(blocks).map((block) => {
-        if (block.type === "rich_text") return renderRichTextNode(block.content, block.id, variant);
+        if (block.type === "rich_text") return renderRichTextNode(block.content, block.id, variant, articleSlug);
         if (block.type === "heading1") return variant === "contract"
           ? <h1 key={block.id} className="whitespace-pre-wrap py-2 text-center text-2xl font-bold tracking-[-0.04em]">{block.content}</h1>
           : <h2 key={block.id} className="whitespace-pre-wrap pt-4 text-3xl font-bold tracking-tight text-balance sm:text-4xl">{block.content}</h2>;
@@ -153,7 +162,7 @@ export function DocumentRenderer({ blocks, variant = "default" }: { blocks: Cour
         if (block.type === "paragraph") return <p key={block.id} className={cn("whitespace-pre-wrap", variant === "contract" ? "min-h-[2em] break-words leading-[2]" : "leading-8 text-pretty")}>{linkedText(block.content)}</p>;
         if (block.type === "unordered_list") return <ul key={block.id} className={cn("list-disc pl-6", variant === "contract" ? "space-y-0 leading-[2]" : "space-y-2 leading-7")}>{block.items.filter(Boolean).map((item, index) => <li key={`${block.id}-${index}`}>{linkedText(item)}</li>)}</ul>;
         if (block.type === "ordered_list") return <ol key={block.id} className={cn("list-decimal pl-6", variant === "contract" ? "space-y-0 leading-[2]" : "space-y-2 leading-7")}>{block.items.filter(Boolean).map((item, index) => <li key={`${block.id}-${index}`}>{linkedText(item)}</li>)}</ol>;
-        if (block.type === "image") return <figure key={block.id} className="overflow-hidden rounded-2xl border bg-muted/20"><Image src={block.url} alt={block.alt} width={1200} height={675} sizes="(max-width: 768px) 100vw, 768px" className="h-auto w-full object-contain" unoptimized /></figure>;
+        if (block.type === "image") return <figure key={block.id} className="overflow-hidden rounded-2xl border bg-muted/20">{documentImage(block.url, block.alt, articleSlug)}</figure>;
         if (block.type === "link") return <p key={block.id}><a className="font-medium text-primary underline underline-offset-4" href={block.url} target="_blank" rel="noopener noreferrer">{block.label}</a></p>;
         if (block.type === "cta") return <p key={block.id} className="py-2 text-center"><a className="inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-6 font-semibold text-primary-foreground transition-opacity hover:opacity-90" href={block.url} target="_blank" rel="noopener noreferrer">{block.label}</a></p>;
         return null;
