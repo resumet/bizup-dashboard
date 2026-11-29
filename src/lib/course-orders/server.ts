@@ -57,7 +57,8 @@ export function toOrderRecord(row: CourseOrder) {
     phone: row.phone, email: row.email, payment_amount: row.paymentAmount,
     refund_amount: row.refundAmount, current_amount: row.currentAmount, status: row.status,
     payment_method: row.paymentMethod, rs: row.rs, ad_media: row.adMedia, inflow_type: row.inflowType,
-    payment_id: row.paymentId, order_id: row.orderId, payment_date: row.paymentDate,
+    payment_id: row.paymentId, order_id: row.orderId, payment_date: row.paymentDate || null,
+    ...(row.paymentCompletedAt === undefined ? {} : { payment_completed_at: row.paymentCompletedAt || null }),
     refund_date: row.refundDate || null,
   };
 }
@@ -162,6 +163,7 @@ export async function loadCourseOrders(
       status: row.status, paymentMethod: row.payment_method, rs: row.rs, adMedia: row.ad_media,
       inflowType: row.inflow_type, paymentId: row.payment_id, orderId: row.order_id,
       paymentDate: row.payment_date ?? "", refundDate: row.refund_date ?? "", updatedAt: row.updated_at,
+      ...(row.payment_completed_at ? { paymentCompletedAt: row.payment_completed_at } : {}),
     });
     if (!data || data.length < 1000) break;
   }
@@ -169,7 +171,10 @@ export async function loadCourseOrders(
     .eq("course_id", courseId).order("created_at", { ascending: false }).limit(10);
   if (error) throw databaseError(error.code);
   return {
-    orders: orders.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id)),
+    orders: orders.sort((a, b) =>
+      (b.paymentCompletedAt ?? "").localeCompare(a.paymentCompletedAt ?? "")
+      || b.paymentDate.localeCompare(a.paymentDate)
+      || a.id.localeCompare(b.id)),
     imports: (imports ?? []).map((item) => ({ id: item.id, fileName: item.file_name, rowCount: item.row_count, createdAt: item.created_at })),
     webinarDate: courseWebinarDateInKorea(freeWebinarAt),
   };

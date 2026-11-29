@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { toOrderRecord } from "./server";
@@ -34,6 +34,11 @@ test("실제 SQL로 필드 저장·재업로드 갱신·강의 격리·실패 �
     await db.exec(await readFile("supabase/migrations_archive/20260929/202609120001_course_orders.sql", "utf8"));
     const paymentDateMigration = await readFile("supabase/migrations/20261006072837_store_course_order_payment_date.sql", "utf8");
     await db.exec(paymentDateMigration.split("create or replace function public.paid_roster_snapshot")[0]);
+    const completionMigration = (await readdir("supabase/migrations")).find(
+      (name) => name.endsWith("_course_order_payment_completed_at.sql"),
+    );
+    assert.ok(completionMigration);
+    await db.exec(await readFile(`supabase/migrations/${completionMigration}`, "utf8"));
     const save = (records: unknown[], course = courseId, user = userId) => db.query(
       "select public.import_course_orders($1, $2, $3, $4::jsonb)", [course, user, "orders.xlsx", JSON.stringify(records)],
     );
@@ -53,6 +58,21 @@ test("실제 SQL로 필드 저장·재업로드 갱신·강의 격리·실패 �
     assert.equal(Number(refunded.refund_amount), 100000);
     assert.equal(Number(refunded.current_amount), 400000);
     assert.equal((refunded.refund_date as Date).toISOString().slice(0, 10), "2026-09-12");
+    const record = toOrderRecord(row);
+    const completedAt = async () => (await db.query<{ value: string | null }>(
+      "select payment_completed_at::text as value from course_orders where id = $1", [stored.id],
+    )).rows[0].value;
+    assert.equal(await completedAt(), null);
+    await save([{ ...record, payment_completed_at: "2026-09-10T23:59:45" }]);
+    assert.equal(await completedAt(), "2026-09-10 23:59:45");
+    await save([record]);
+    assert.equal(await completedAt(), "2026-09-10 23:59:45");
+    await save([{ ...record, payment_date: "2026-09-11" }]);
+    assert.equal(await completedAt(), null);
+    await save([{ ...record, payment_completed_at: "2026-09-10T00:00:00" }]);
+    assert.equal(await completedAt(), "2026-09-10 00:00:00");
+    await save([{ ...record, payment_completed_at: null }]);
+    assert.equal(await completedAt(), null);
     await save([toOrderRecord({ ...row, orderId: "o2", paymentId: "p2" })]);
     assert.equal((await db.query("select id from course_orders")).rows.length, 2);
     await save([toOrderRecord(row)], otherCourseId, outsiderId);
@@ -64,7 +84,8 @@ test("실제 SQL로 필드 저장·재업로드 갱신·강의 격리·실패 �
     assert.equal((await db.query("select id from course_orders")).rows.length, 3);
     await db.exec(`set role authenticated; select set_config('test.user_id', '${userId}', false);`);
     assert.equal((await db.query("select id from course_orders")).rows.length, 2);
-    assert.equal((await db.query("select id from course_order_imports")).rows.length, 3);
+    // The other course's one import is hidden by RLS.
+    assert.equal((await db.query("select id from course_order_imports")).rows.length, importCount - 1);
     await assert.rejects(save([toOrderRecord(row)]), /permission denied/);
     await db.exec("reset role");
     const split = { ...row, splitOrderNumber: "SPLIT-1", paymentId: "part-1" };

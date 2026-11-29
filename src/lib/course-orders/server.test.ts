@@ -17,7 +17,15 @@ test("조회는 1,000건 제한을 넘어 모든 페이지를 읽고 저장 필�
     RS: "rs", "트래킹 광고 매체": "검색", "트래킹 유입 구분": "광고", 결제ID: "p1", 결제일: "2026-09-10", 환불일: "2026-09-12",
   };
   const [row] = parseCourseOrders([[...COURSE_ORDER_HEADERS], COURSE_ORDER_HEADERS.map((key) => values[key])]);
-  const records = Array.from({ length: 1001 }, (_,index) => ({ ...toOrderRecord(row), id: String(index), updated_at: "2026-09-12T00:00:00Z" }));
+  const records = Array.from({ length: 1001 }, (_,index) => ({
+    ...toOrderRecord(row), id: String(index), updated_at: "2026-09-12T00:00:00Z",
+    payment_completed_at: null as string | null,
+  }));
+  // The latest payment is on the second DB page and was imported before the earlier payment.
+  records[1000].payment_completed_at = "2026-09-10T19:30:12";
+  records[999].payment_completed_at = "2026-09-10T19:30:11";
+  records[999].updated_at = "2026-09-13T00:00:00Z";
+  records[998].payment_date = "2026-09-11";
   const ranges: number[][] = [];
   const admin = {
     from: (table: string) => ({ select: () => ({ eq: (key: string, courseId: string) => {
@@ -34,6 +42,8 @@ test("조회는 1,000건 제한을 넘어 모든 페이지를 읽고 저장 필�
   const result = await loadCourseOrders(admin, "course-1");
   assert.deepEqual(ranges, [[0, 999], [1000, 1999]]);
   assert.equal(result.orders.length, 1001);
+  assert.deepEqual(result.orders.slice(0, 3).map((item) => item.id), ["1000", "999", "998"]);
+  assert.equal(result.orders[0].paymentCompletedAt, "2026-09-10T19:30:12");
   assert.deepEqual(result.orders.find((item) => item.id === "0"), { ...row, id: "0", updatedAt: "2026-09-12T00:00:00Z" });
   assert.deepEqual(result.imports[0], { id: "import", fileName: "orders.xlsx", rowCount: 1001, createdAt: "2026-09-12T00:00:00Z" });
   assert.equal(result.webinarDate, "");

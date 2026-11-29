@@ -27,6 +27,7 @@ import { ToastNotice } from "@/components/ui/toast";
 const money = (value: number) => `${value.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}원`;
 const PAGE_SIZE = 50;
 const COLUMNS: Array<{ key: keyof SavedCourseOrder; label: string; money?: boolean }> = [
+  { key: "paymentCompletedAt", label: "결제완료일시" },
   { key: "productName", label: "주문항목명" }, { key: "optionName", label: "옵션명" },
   { key: "memberName", label: "회원명" }, { key: "phone", label: "휴대전화번호" },
   { key: "email", label: "이메일" }, { key: "paymentAmount", label: "결제금액", money: true },
@@ -332,7 +333,13 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
             <div className="overflow-x-auto">
               <Table aria-label={orderView === "awaitingDeposit" ? "입금대기 주문 내역" : "전체 주문 내역"}>
                 <TableHeader><TableRow>{COLUMNS.map((column) => <TableHead key={column.key} className={column.money ? "text-right" : ""}>{column.label}</TableHead>)}</TableRow></TableHeader>
-                <TableBody>{visible.map((row) => <TableRow key={row.id}>{COLUMNS.map((column) => <TableCell key={column.key} className={column.money ? "text-right tabular-nums" : column.key === "productName" ? "min-w-72 max-w-96 whitespace-normal" : ""}>{column.money ? money(Number(row[column.key])) : row[column.key] || "-"}</TableCell>)}</TableRow>)}</TableBody>
+                <TableBody>{visible.map((row) => <TableRow key={row.id}>{COLUMNS.map((column) => {
+                  const value = row[column.key];
+                  let display = value || "-";
+                  if (column.money) display = money(Number(value));
+                  if (column.key === "paymentCompletedAt") display = row.paymentCompletedAt?.replace("T", " ") || "—";
+                  return <TableCell key={column.key} className={column.money ? "text-right tabular-nums" : column.key === "productName" ? "min-w-72 max-w-96 whitespace-normal" : ""}>{display}</TableCell>;
+                })}</TableRow>)}</TableBody>
               </Table>
             </div>
             {!filtered.length ? <p className="p-10 text-center text-sm text-muted-foreground">{orderView === "awaitingDeposit" && !awaitingDeposit.length ? "입금대기인 주문이 없습니다. 입금대기 내역이 포함된 주문결제 엑셀을 가져오면 여기에 표시됩니다." : scopedOrders.length ? "조건에 맞는 주문이 없습니다." : "저장된 주문 내역이 없습니다. 위에서 주문결제 엑셀을 가져오세요."}</p> : null}

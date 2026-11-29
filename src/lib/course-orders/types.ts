@@ -14,6 +14,8 @@ export type CourseOrder = {
   inflowType: string;
   paymentId: string;
   paymentDate: string;
+  // Seoul wall time at second precision; old imports may only have a payment date.
+  paymentCompletedAt?: string;
   refundDate: string;
   orderId: string;
   // Import-only identity: persisted through record_key, not a separate DB column.

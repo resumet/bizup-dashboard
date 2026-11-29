@@ -22,11 +22,45 @@ test("요청한 열 전체를 보존하고 마지막 구분자의 오른쪽을 �
     productName: "실전 AI-자동화 강의 - 기본반", optionName: "기본반", memberName: "수강생",
     phone: "01012345678", email: "student@example.com", paymentAmount: 1200000, refundAmount: 200000,
     currentAmount: 1000000, status: "부분환불", paymentMethod: "카드", rs: "강사", adMedia: "유튜브",
-    inflowType: "광고", paymentId: "payment-1", orderId: "", paymentDate: "2026-09-10", refundDate: "2026-09-12",
+    inflowType: "광고", paymentId: "payment-1", orderId: "", paymentDate: "2026-09-10", paymentCompletedAt: "2026-09-10T19:30:00", refundDate: "2026-09-12",
   });
   assert.deepEqual(splitCourseOrderProduct("강의-프리미엄"), { courseName: "강의", optionName: "프리미엄" });
   assert.deepEqual(splitCourseOrderProduct("강의"), { courseName: "강의", optionName: "" });
   assert.deepEqual(splitCourseOrderProduct("강의 - 기본-추가"), { courseName: "강의", optionName: "기본-추가" });
+});
+
+test("결제일과 결제완료일시를 별도로 보존하고 명시적인 빈 완료일시는 그대로 둔다", () => {
+  const [headers, cells] = matrix();
+  const parse = (cell: unknown) => parseCourseOrders([[...headers, "결제 완료 일시"], [...cells, cell]])[0];
+  const paid = parse("2026-09-11 21:32:54");
+  assert.equal(paid.paymentDate, "2026-09-10");
+  assert.equal(paid.paymentCompletedAt, "2026-09-11T21:32:54");
+  assert.equal(parse(null).paymentCompletedAt, "");
+  assert.equal(parse("2026-09-10T15:01:02Z").paymentCompletedAt, "2026-09-11T00:01:02");
+  assert.equal(parse("2026. 9. 11. 오후 9:32:54").paymentCompletedAt, "2026-09-11T21:32:54");
+  assert.throws(() => parse("2026-09-11 19:64:20"), /2행 결제완료일시/);
+});
+
+test("날짜 서식 셀의 시각은 시간대 이동 없이 읽고 날짜만 있는 과거 내역은 시간을 만들지 않는다", () => {
+  const [headers, cells] = matrix();
+  const asOnlyDate = (header: string, value: unknown, status = "결제완료") => {
+    const values = [...cells];
+    values[headers.indexOf("결제일")] = value;
+    values[headers.indexOf("주문상태")] = status;
+    return parseCourseOrders([headers.map(name => name === "결제일" ? header : name), values])[0];
+  };
+  const almostSecond = new Date("2026-09-10T19:29:59.999Z");
+  assert.equal(asOnlyDate("결제완료일시", almostSecond).paymentCompletedAt, "2026-09-10T19:30:00");
+  const serial = (Date.parse("2026-09-10T19:30:00Z") - Date.UTC(1899, 11, 30)) / 86_400_000;
+  assert.equal(asOnlyDate("결제완료일시", serial).paymentCompletedAt, "2026-09-10T19:30:00");
+  const midnight = new Date("2026-09-10T00:00:00Z");
+  assert.equal(asOnlyDate("결제완료일시", midnight).paymentCompletedAt, "2026-09-10T00:00:00");
+  assert.equal(asOnlyDate("결제일", midnight).paymentCompletedAt, undefined);
+  assert.equal(asOnlyDate("결제일", "2026-09-10").paymentCompletedAt, undefined);
+  assert.equal(asOnlyDate("결제완료일시", "2026-09-10T18:00:00-04:00").paymentDate, "2026-09-11");
+  const pending = asOnlyDate("결제완료일시", "-", "입금대기");
+  assert.equal(pending.paymentDate, "");
+  assert.equal(pending.paymentCompletedAt, "");
 });
 
 test("열 공백·제목 행·숫자 전화번호·빈 환불일을 처리한다", () => {
@@ -137,7 +171,7 @@ test("선택한 항목의 옵션을 제외한 최단 강의명을 고르고 동�
 
 test("분할결제 금액·환불을 합산하고 결제ID·방법을 보존하며 재업로드 식별자는 일정하다", () => {
   const first = { 결제ID: "p1", 결제금액: 1000000, 환불금액: 100000, "현 결제금액": 900000, 결제방법: "카드", 환불일: "2026-09-10" };
-  const second = { 결제ID: "p2", 주문ID: "another-id", 결제금액: 500000, 환불금액: 50000, "현 결제금액": 450000, 결제방법: "계좌이체", 환불일: "2026-09-12" };
+  const second = { 결제ID: "p2", 주문ID: "another-id", 결제금액: 500000, 환불금액: 50000, "현 결제금액": 450000, 결제방법: "계좌이체", 결제일: "2026-09-10 23:15:12", 환불일: "2026-09-12" };
   const [merged] = parseCourseOrders(splitMatrix([first, second, first]));
   assert.equal(merged.paymentAmount, 1500000);
   assert.equal(merged.refundAmount, 150000);
@@ -145,6 +179,7 @@ test("분할결제 금액·환불을 합산하고 결제ID·방법을 보존하�
   assert.equal(merged.paymentId, "p1 / p2");
   assert.equal(merged.paymentMethod, "계좌이체 / 카드");
   assert.equal(merged.paymentDate, "2026-09-10");
+  assert.equal(merged.paymentCompletedAt, "2026-09-10T23:15:12");
   assert.equal(merged.refundDate, "2026-09-12");
   assert.equal(selectCourseOrders([merged], [merged.productName]).length, 1);
   assert.equal(buildCourseOrderPreview([merged], "실전").totalCount, 1);
