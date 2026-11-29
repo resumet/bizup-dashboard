@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { chatMemberBaseline } from "@/lib/ad-performance/chat-member-preview";
+import { resolveAdPerformanceSourceDate } from "@/lib/ad-performance/sheet-workspace";
 import { createHash } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -58,6 +60,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ das
     if (latest.error || !latest.data || latest.data.course_id !== dashboard.data.course_id || latest.data.start_date !== context.startDate) throw new Error("강의 연결, 진행 상태 또는 시작일이 변경되었습니다. 새로고침 후 다시 시도해 주세요.");
     const saved = await persistAdPerformanceSheetState({ context, actorId: user.id, expectedVersion: current.version, state: next });
     if (current.tracking?.sourceStoragePath) await removeAdPerformanceTrackingFile(current.tracking.sourceStoragePath);
-    return Response.json({ saved: true, ...saved }, { headers: { "Cache-Control": "private, no-store" } });
+    const latestMetricDate = next.sourceRows.slice(2)
+      .map(row => resolveAdPerformanceSourceDate(row[0], context.startDate))
+      .filter((date): date is string => Boolean(date)).sort().at(-1);
+    return Response.json({ saved: true, ...saved,
+      chatBaseline: latestMetricDate ? chatMemberBaseline(latestMetricDate, next.manualInputs) : null,
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return adPerformanceErrorResponse(error); }
 }

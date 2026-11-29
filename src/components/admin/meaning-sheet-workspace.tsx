@@ -1,4 +1,7 @@
 "use client";
+
+import { ChatMemberPreview } from "@/components/ad-performance/chat-member-preview";
+import { chatMemberBaseline } from "@/lib/ad-performance/chat-member-preview";
 import {
   Download,
   ExternalLink,
@@ -1281,6 +1284,7 @@ export function MeaningSheetWorkspace({
                   }
                 />
               </div>
+              {selectedDate && <ChatMemberPreview baseline={chatMemberBaseline(selectedDate.key, manualInputs)} value={manualInputDraft.chatMembersCumulative} />}
             </div>
 
             {manualInputError ? (

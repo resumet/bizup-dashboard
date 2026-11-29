@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
+import { ChatMemberPreview } from "./chat-member-preview";
+import type { ChatMemberBaseline } from "@/lib/ad-performance/chat-member-preview";
 
 type Target = { courseId: string; dashboardId: string | null; name: string; kakaoUrl: string };
-type Progress = Target & { status: "waiting" | "running" | "updated" | "skipped" | "failed"; message: string };
+type Progress = Target & { status: "waiting" | "running" | "updated" | "skipped" | "failed"; message: string; chatBaseline?: ChatMemberBaseline | null };
 
 async function postUpdate<T>(url: string, body?: object): Promise<T> {
   const response = await fetch(url, {
@@ -33,7 +35,7 @@ export function OngoingUpdateButton({ disabled }: { disabled: boolean }) {
 
   async function saveCounts() {
     if (pending.current) return;
-    const targets = rows.filter(row => row.status === "updated" && counts[row.courseId]?.trim());
+    const targets = rows.filter(row => row.status === "updated" && row.chatBaseline && counts[row.courseId]?.trim());
     if (!targets.length) { toast("저장할 누적인원을 입력해 주세요.", { tone: "info" }); return; }
     if (targets.some(row => !/^\d+$/.test(counts[row.courseId].trim()) || !Number.isSafeInteger(Number(counts[row.courseId])))) {
       toast("누적인원은 0 이상의 정수로 입력해 주세요.", { tone: "error" }); return;
@@ -43,7 +45,7 @@ export function OngoingUpdateButton({ disabled }: { disabled: boolean }) {
     let failed = 0;
     for (const row of targets) {
       try {
-        const response = await fetch(`/api/ad-performance/${row.dashboardId}/sheet-manual-inputs/latest`, {
+        const response = await fetch(`/api/ad-performance/${row.dashboardId}/sheet-manual-inputs/${row.chatBaseline!.metricDate}`, {
           method: "PUT", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ chatMembersCumulative: Number(counts[row.courseId]) }),
         });
@@ -98,11 +100,12 @@ export function OngoingUpdateButton({ disabled }: { disabled: boolean }) {
         setSummary(`광고성과 업데이트 중 (${index + 1}/${targets.length})`);
         mark(row.courseId, "running", "업데이트 중");
         try {
-          const result = await postUpdate<{ saved: boolean; metricCount: number }>(`/api/ad-performance/${row.dashboardId}/update`, {
+          const result = await postUpdate<{ saved: boolean; metricCount: number; chatBaseline: ChatMemberBaseline | null }>(`/api/ad-performance/${row.dashboardId}/update`, {
             action: "update-ongoing", courseId: row.courseId,
           });
           if (!result.saved) throw new Error("광고성과 저장을 확인하지 못했습니다.");
           mark(row.courseId, "updated", `완료 · ${result.metricCount}일 반영`);
+          setRows(current => current.map(item => item.courseId === row.courseId ? { ...item, chatBaseline: result.chatBaseline } : item));
         } catch (error) {
           failed++;
           mark(row.courseId, "failed", error instanceof Error ? error.message : "업데이트하지 못했습니다.");
@@ -142,7 +145,10 @@ export function OngoingUpdateButton({ disabled }: { disabled: boolean }) {
             </div>
             {!running && <div className="flex shrink-0 items-center gap-2">
               <Button size="sm" variant="outline" onClick={() => openKakao(row.kakaoUrl)}>카톡열기</Button>
-              <Input type="number" min="0" step="1" inputMode="numeric" className="w-28" placeholder="누적인원" aria-label={`${row.name} 누적인원`} disabled={saving || row.status !== "updated"} value={counts[row.courseId] ?? ""} onChange={event => setCounts(current => ({ ...current, [row.courseId]: event.target.value }))} />
+              <Input type="number" min="0" step="1" inputMode="numeric" className="w-28" placeholder="누적인원" aria-label={`${row.name} ${row.chatBaseline?.metricDate ?? ""} 누적인원`} disabled={saving || row.status !== "updated" || !row.chatBaseline} value={counts[row.courseId] ?? ""} onChange={event => setCounts(current => ({ ...current, [row.courseId]: event.target.value }))} />
+            </div>}
+            {!running && row.status === "updated" && <div className="w-full">
+              {row.chatBaseline ? <ChatMemberPreview baseline={row.chatBaseline} value={counts[row.courseId] ?? ""} /> : <p className="text-xs text-muted-foreground">입력할 날짜가 없습니다. 원본 시트를 확인해 주세요.</p>}
             </div>}
           </li>)}
         </ul>}
