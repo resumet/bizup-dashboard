@@ -10,6 +10,7 @@ import {
   type DashboardMenuSearchKeywordSettings,
 } from "@/lib/dashboard/menu-search-keywords";
 import { ToastNotice } from "@/components/ui/toast";
+import { useMenuData } from "@/components/layout/menu-data";
 
 function toDrafts(settings: DashboardMenuSearchKeywordSettings) {
   return Object.fromEntries(
@@ -25,6 +26,7 @@ export function MenuSearchKeywordsManager({
   loadError?: string;
 }) {
   const [drafts, setDrafts] = useState(() => toDrafts(initialSettings));
+  const menu = useMenuData();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(loadError ?? "");
   const [notice, setNotice] = useState("");
@@ -48,6 +50,7 @@ export function MenuSearchKeywordsManager({
         Object.fromEntries(Object.entries(body.keywords).map(([route, keywords]) => [route, keywords.join(", ")])),
       );
       setDrafts(toDrafts(saved));
+      menu.search.invalidate();
       setNotice("메뉴 검색어를 저장했습니다. 대시보드 검색에 바로 반영됩니다.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "메뉴 검색어를 저장하지 못했습니다.");

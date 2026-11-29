@@ -68,13 +68,15 @@ export async function loadMeetingTypes(supabase: SupabaseClient, workspaceId: st
   return data ?? [];
 }
 
-export async function loadCalendarEvents(supabase: SupabaseClient, workspaceId: string, options: { from?: string; to?: string; courseId?: string }): Promise<CalendarEvent[]> {
+export async function loadCalendarEvents(supabase: SupabaseClient, workspaceId: string, options: { from?: string; to?: string; courseId?: string; ids?: string[]; courseIds?: string[] }): Promise<CalendarEvent[]> {
   const rows: CalendarEvent[] = [];
   for (let offset = 0; ; offset += 500) {
     let query = supabase.from("shared_calendar_events").select(EVENT_SELECT).eq("workspace_id", workspaceId);
     if (options.from) query = query.gte("event_date", options.from);
     if (options.to) query = query.lte("event_date", options.to);
     if (options.courseId) query = query.eq("course_id", options.courseId);
+    if (options.ids) query = query.in("id", options.ids);
+    if (options.courseIds) query = query.in("course_id", options.courseIds);
     const { data, error } = await query.order("event_date").order("start_minutes").order("id").range(offset, offset + 499);
     checkDatabase(error);
     const page = (data ?? []) as unknown as CalendarEvent[];

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -32,18 +32,26 @@ await db.exec(`
   create role anon; create role authenticated; create role service_role bypassrls;
   create schema auth;
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-  create table auth.users(id uuid primary key, email text, raw_app_meta_data jsonb default '{}', banned_until timestamptz, email_confirmed_at timestamptz default now());
+  create table auth.users(id uuid primary key, email text, raw_app_meta_data jsonb default '{}', raw_user_meta_data jsonb default '{}', created_at timestamptz default now(), banned_until timestamptz, email_confirmed_at timestamptz default now());
   create table public.workspaces(id uuid primary key);
   create table public.workspace_members(workspace_id uuid, user_id uuid, role text);
-  create table public.courses(id uuid primary key, workspace_id uuid);
+  create table public.courses(id uuid primary key, workspace_id uuid, name text, instructor_name text, cohort text, status text default 'ongoing', free_webinar_at timestamptz);
+  create table public.external_marketing_projects(dashboard_id uuid primary key, workspace_id uuid, course_name text, instructor_name text, cohort text, webinar_date date);
+  create function public.personnel_access(p_workspace_id uuid, p_user_id uuid) returns boolean language sql stable as $$
+    select exists(select 1 from public.workspace_members where workspace_id=p_workspace_id and user_id=p_user_id)
+  $$;
+  create function public.personnel_directory(p_workspace_id uuid) returns jsonb language sql stable as $$
+    select coalesce(jsonb_agg(jsonb_build_object('user_id',u.id,'name',u.raw_user_meta_data->>'display_name','active',true)), '[]'::jsonb)
+    from public.workspace_members m join auth.users u on u.id=m.user_id where m.workspace_id=p_workspace_id
+  $$;
   create function public.is_workspace_member(w uuid) returns boolean language sql stable as $$ select exists(select 1 from public.workspace_members where workspace_id=w and user_id=auth.uid()) $$;
   grant usage on schema auth to authenticated;
   grant select on courses to authenticated;
   insert into workspaces values ('${workspace}');
-  insert into courses values ('${courseId}', '${workspace}');
+  insert into courses(id, workspace_id) values ('${courseId}', '${workspace}');
 `);
 for (const user of users) {
-  await db.query("insert into auth.users(id,email) values ($1,$2)", [user.id, user.email]);
+  await db.query("insert into auth.users(id,email,raw_user_meta_data) values ($1,$2,$3)", [user.id, user.email, JSON.stringify(user.user_metadata)]);
   await db.query("insert into workspace_members values ($1,$2,$3)", [workspace, user.id, user.accessRole]);
 }
 await db.exec(await readFile("supabase/migrations/20261008090358_shared_calendar.sql", "utf8"));
@@ -51,6 +59,9 @@ await db.exec(await readFile("supabase/migrations/20261008100344_shared_calendar
 await db.exec(await readFile("supabase/migrations/20261008102522_shared_calendar_location_bulk_import.sql", "utf8"));
 await db.exec(await readFile("supabase/migrations/20261119025534_shared_calendar_meeting_type_colors.sql", "utf8"));
 await db.exec(await readFile("supabase/migrations_archive/20260929/202609210002_hr_leave_management.sql", "utf8"));
+const syncMigration = (await readdir("supabase/migrations")).find((name) => name.endsWith("_shared_calendar_change_feed.sql"));
+assert.ok(syncMigration, "calendar changes migration must be present");
+await db.exec(await readFile(join("supabase/migrations", syncMigration), "utf8"));
 for (const [userId, date, unit, status] of [
   [users[1].id, "2026-10-12", "full", "approved"],
   [users[3].id, "2026-10-15", "am", "approved"],
@@ -83,6 +94,7 @@ let participantOutage = false;
 let leaveOutage = false;
 let personnelAllowed = true;
 let failAfterBulkCommit = false;
+let eventReads = 0;
 const fixture = createServer(async (request, response) => {
   const url = new URL(request.url, "http://127.0.0.1");
   const chunks = []; for await (const chunk of request) chunks.push(chunk);
@@ -95,6 +107,18 @@ const fixture = createServer(async (request, response) => {
   if (url.pathname === "/auth/v1/admin/users") return participantOutage ? send(503, { message: "Fixture participant outage" }) : send(200, { users, aud: "authenticated" });
   if (!url.pathname.startsWith("/rest/v1/")) return send(404, { code: "fixture_endpoint_missing" });
   const table = url.pathname.split("/").at(-1);
+  if (url.pathname === "/rest/v1/rpc/shared_calendar_changes") {
+    assert.equal(body.p_workspace_id, workspace);
+    try {
+      const result = await exclusive(async () => {
+        await db.exec("reset role");
+        return (await db.query("select public.shared_calendar_changes($1,$2,$3) as value",
+          [body.p_workspace_id, body.p_after ?? null, body.p_viewer_id ?? null])).rows[0].value;
+      });
+      return send(200, result);
+    } catch (error) { return send(500, { code: error.code, message: error.message }); }
+  }
+  if (table === "shared_calendar_events" && request.method === "GET") eventReads++;
   if (table === "personnel_access") {
     assert.equal(body.p_workspace_id, workspace);
     return send(200, personnelAllowed && users.some((item) => item.id === body.p_user_id));
@@ -191,6 +215,70 @@ let browser;
 let checks = 0;
 const browserErrors = [];
 const passed = (label) => { checks += 1; console.log(`PASS ${label}`); };
+
+async function verifyIncrementalCalendar(login) {
+  const reader = await login(users[0]);
+  const writer = await login(users[1]);
+  const { page } = reader;
+  try {
+    const calendarRequests = [];
+    function isCalendarRead(request) {
+      return request.method() === "GET" && new URL(request.url()).pathname === "/api/shared-calendar";
+    }
+    page.on("request", request => { if (isCalendarRead(request)) calendarRequests.push(new URL(request.url())); });
+    await page.clock.install();
+    await page.goto(`${appOrigin}/calendar?date=2026-10-15`, { waitUntil: "networkidle" });
+    await page.getByRole("heading", { name: "2026년 10월" }).waitFor();
+    assert.equal(calendarRequests.length, 0, "the browser must reuse the server snapshot");
+    const readsBefore = eventReads;
+    async function nextSync(trigger) {
+      const received = page.waitForResponse(response => isCalendarRead(response.request()));
+      await trigger();
+      const response = await received;
+      assert.ok(new URL(response.url()).searchParams.has("since"));
+      assert.equal(response.status(), 200);
+      const body = await response.json();
+      assert.equal(body.kind, "delta");
+      return body;
+    }
+    const idle = await nextSync(() => page.clock.fastForward(31_000));
+    assert.deepEqual(idle.events, []);
+    assert.equal(eventReads, readsBefore, "unchanged cursor must avoid event queries");
+    passed("initial calendar uses SSR; idle check returns no rows and performs no event query");
+
+    const type = await exclusive(async () => {
+      await db.exec("reset role");
+      return (await db.query("select id from shared_calendar_meeting_types where workspace_id=$1 and code='weekly_meeting'", [workspace])).rows[0];
+    });
+    const draft = { title: "동기화 검증 미팅", eventDate: "2026-10-15", startMinutes: 600, durationMinutes: 60, meetingTypeId: type.id, courseId: null, notes: "" };
+    const added = await writer.context.request.post(`${appOrigin}/api/shared-calendar`, { data: draft });
+    assert.equal(added.status(), 201, await added.text());
+    const { event } = await added.json();
+    const focus = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    assert.deepEqual((await nextSync(focus)).events.map(row => row.id), [event.id]);
+    await page.getByRole("button", { name: draft.title + " 수정", exact: true }).waitFor();
+    const edit = await writer.context.request.patch(`${appOrigin}/api/shared-calendar/${event.id}`, { data: { ...draft, title: "수정된 검증 미팅", version: event.version } });
+    assert.equal(edit.status(), 200, await edit.text());
+    const edited = (await edit.json()).event;
+    assert.equal((await nextSync(focus)).events[0]?.title, edited.title);
+    const changed = page.getByRole("button", { name: edited.title + " 수정", exact: true });
+    await changed.waitFor();
+    const removed = await writer.context.request.delete(`${appOrigin}/api/shared-calendar/${event.id}`, { data: { version: edited.version } });
+    assert.equal(removed.status(), 200, await removed.text());
+    assert.ok((await nextSync(focus)).removedEventIds.includes(event.id));
+    await changed.waitFor({ state: "hidden" });
+    assert.ok(calendarRequests.every(url => url.searchParams.has("since")));
+    passed("another member's creation, edit and deletion arrive without reloading the full calendar");
+
+    const nextMonth = page.waitForResponse(response => isCalendarRead(response.request()));
+    await page.getByRole("button", { name: "다음 달" }).click();
+    const snapshot = await nextMonth;
+    assert.equal(snapshot.status(), 200);
+    assert.equal(new URL(snapshot.url()).searchParams.has("since"), false);
+    passed("a new month fetches its own snapshot");
+  } finally { await reader.context.close(); await writer.context.close(); }
+}
+
 try {
   let ready = false;
   for (let attempt = 0; attempt < 80; attempt += 1) {
@@ -215,6 +303,14 @@ try {
     await page.getByRole("button", { name: "로그인", exact: true }).click(); await page.waitForURL(appOrigin + "/");
     return { page, context };
   }
+  await verifyIncrementalCalendar(login);
+  if (!process.argv.includes("--sync-only")) await verifyExistingCalendar(login);
+  assert.deepEqual(browserErrors, []);
+  console.log(`Shared calendar browser/API/SQL checks: ${checks} passed.`);
+} catch (error) { console.error(appOutput); throw error; }
+finally { await browser?.close(); app.kill(); await new Promise((resolve) => fixture.close(resolve)); await db.close(); }
+
+async function verifyExistingCalendar(login) {
   assert.equal((await fetch(`${appOrigin}/api/shared-calendar?from=2026-10-01&to=2026-10-31`)).status, 401);
   assert.equal((await fetch(`${appOrigin}/api/shared-calendar/participants`)).status, 401);
   assert.equal((await fetch(`${appOrigin}/api/shared-calendar/${courseId}/move`, { method: "PATCH" })).status, 401);
@@ -704,6 +800,4 @@ try {
   passed("requested copy is removed, display options sit left of actions, calendar fills desktop and mobile viewports, and dense days retain scrollable events");
   assert.deepEqual(browserErrors, []);
   passed("all calendar and bulk browser flows finish without uncaught client errors");
-  console.log(`Shared calendar browser/API/SQL checks: ${checks} passed.`);
-} catch (error) { console.error(appOutput); throw error; }
-finally { await browser?.close(); app.kill(); await new Promise((resolve) => fixture.close(resolve)); await db.close(); }
+}

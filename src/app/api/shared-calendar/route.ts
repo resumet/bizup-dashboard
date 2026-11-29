@@ -1,5 +1,6 @@
-import { calendarContext, calendarFailure, calendarResponse, loadCalendarEvents, loadMeetingTypes, readCalendarBody, saveCalendarEvent, validateRange } from "@/lib/shared-calendar/server";
-import { calendarLeaveOption, loadCalendarSources } from "@/lib/shared-calendar/sources-server";
+import { calendarContext, calendarFailure, calendarResponse, readCalendarBody, saveCalendarEvent, validateRange } from "@/lib/shared-calendar/server";
+import { calendarLeaveOption } from "@/lib/shared-calendar/sources-server";
+import { syncCalendar } from "@/lib/shared-calendar/sync-server";
 
 export async function GET(request: Request) {
   try {
@@ -7,12 +8,7 @@ export async function GET(request: Request) {
     const params = new URL(request.url).searchParams;
     const range = validateRange(params.get("from"), params.get("to"));
     const includeLeaves = calendarLeaveOption(params.get("includeLeaves"));
-    const [events, meetingTypes, sourceResult] = await Promise.all([
-      loadCalendarEvents(context.supabase, context.workspaceId, range),
-      loadMeetingTypes(context.supabase, context.workspaceId),
-      loadCalendarSources(context, range, includeLeaves),
-    ]);
-    return calendarResponse({ events, meetingTypes, ...sourceResult });
+    return calendarResponse(await syncCalendar(context, range, includeLeaves, params.get("since")));
   } catch (error) { return calendarFailure(error); }
 }
 

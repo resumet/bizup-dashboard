@@ -10,7 +10,7 @@ import {
 import { getCachedCourseSummaries } from "@/lib/course-operations/list-cache";
 import { formatWebinarCountdown } from "@/lib/course-operations/webinar-proximity";
 import { loadCourseWbsBootstrap } from "@/lib/course-wbs/server";
-import { formatDashboardCohort, formatDashboardWebinarDate } from "@/lib/dashboard/course-metadata";
+import { dashboardSearchCourses, formatDashboardCohort, formatDashboardWebinarDate } from "@/lib/dashboard/course-metadata";
 import { buildDashboardCoursePreparation } from "@/lib/dashboard/course-preparation";
 import { loadDashboardInstagramPreparation } from "@/lib/dashboard/instagram-preparation-server";
 import { loadDashboardYoutubePreparation } from "@/lib/dashboard/youtube-preparation-server";
@@ -76,18 +76,7 @@ export default async function HomePage() {
         countdown: formatWebinarCountdown(course.free_webinar_at, today),
       }))
     : [];
-  const searchCourses = (["ongoing", "completed"] as const).flatMap((status) =>
-    loadedCourses
-      .filter((course) => course.status === status)
-      .map((course) => ({
-        id: course.id,
-        name: course.name,
-        instructor: course.instructor_name,
-        cohort: formatDashboardCohort(course.cohort),
-        webinarDate: formatDashboardWebinarDate(course.free_webinar_at),
-        status,
-      })),
-  );
+  const searchCourses = dashboardSearchCourses(loadedCourses);
   if (coursesResult.status === "rejected") errors.courses = errorMessage("강의");
 
   const wbsTasks: DashboardWbsTask[] = [];

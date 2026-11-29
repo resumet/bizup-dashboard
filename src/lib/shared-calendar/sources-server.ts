@@ -23,16 +23,17 @@ export function calendarLeaveOption(value: string | null) {
   throw new CalendarError("직원 휴가 표시 옵션이 올바르지 않습니다.");
 }
 
-export async function loadCalendarWebinars(supabase: SupabaseClient, workspaceId: string, range: Range) {
+export async function loadCalendarWebinars(supabase: SupabaseClient, workspaceId: string, range: Range, courseIds?: string[]) {
   const until = new Date(`${range.to}T00:00:00Z`);
   until.setUTCDate(until.getUTCDate() + 1);
   const rows: CalendarSourceEvent[] = [];
   for (let offset = 0; ; offset += 500) {
-    const { data, error } = await supabase.from("courses").select("id,name,instructor_name,cohort,free_webinar_at,status")
+    let query = supabase.from("courses").select("id,name,instructor_name,cohort,free_webinar_at,status")
       .eq("workspace_id", workspaceId).gte("free_webinar_at", `${range.from}T00:00:00+09:00`)
       .lt("free_webinar_at", `${until.toISOString().slice(0, 10)}T00:00:00+09:00`)
-      .not("status", "in", "(on_hold,canceled)")
-      .order("free_webinar_at").order("id").range(offset, offset + 499);
+      .not("status", "in", "(on_hold,canceled)");
+    if (courseIds) query = query.in("id", courseIds);
+    const { data, error } = await query.order("free_webinar_at").order("id").range(offset, offset + 499);
     if (error) throw new Error(`Calendar webinar lookup failed: ${error.code}`);
     for (const course of (data ?? []) as CalendarWebinar[]) {
       const event = webinarCalendarSource(course);
@@ -48,17 +49,18 @@ function shiftDateKey(value: string, days: number) {
   return date.toISOString().slice(0, 10);
 }
 
-export async function loadCalendarExternalMarketingCreativeDates(supabase: SupabaseClient, workspaceId: string, range: Range) {
+export async function loadCalendarExternalMarketingCreativeDates(supabase: SupabaseClient, workspaceId: string, range: Range, projectIds?: string[]) {
   const webinarFrom = shiftDateKey(range.from, externalMarketingCreativeDaysBefore);
   const webinarTo = shiftDateKey(range.to, externalMarketingCreativeDaysBefore);
   const rows: CalendarSourceEvent[] = [];
   for (let offset = 0; ; offset += 500) {
-    const { data, error } = await supabase.from("external_marketing_projects")
+    let query = supabase.from("external_marketing_projects")
       .select("dashboard_id,course_name,instructor_name,cohort,webinar_date")
       .eq("workspace_id", workspaceId)
       .gte("webinar_date", webinarFrom)
-      .lte("webinar_date", webinarTo)
-      .order("webinar_date")
+      .lte("webinar_date", webinarTo);
+    if (projectIds) query = query.in("dashboard_id", projectIds);
+    const { data, error } = await query.order("webinar_date")
       .order("dashboard_id")
       .range(offset, offset + 499);
     if (error) throw new Error(`Calendar external marketing creative lookup failed: ${error.code}`);

@@ -6,8 +6,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { commonLinksSchema, type CommonLink } from "@/lib/admin/common-links";
 import { ToastNotice } from "@/components/ui/toast";
+import { useMenuData } from "@/components/layout/menu-data";
 
 export function CommonLinksManager() {
+  const menu = useMenuData();
   const [links, setLinks] = useState<CommonLink[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -37,6 +39,7 @@ export function CommonLinksManager() {
       const response = await fetch("/api/common-links", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parsed.data) });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message);
+      menu.links.invalidate();
       setLinks(body.links); setNotice("저장했습니다. 바로가기 메뉴를 다시 열면 변경된 공통 링크가 표시됩니다.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "저장하지 못했습니다."); }
     finally { setSaving(false); }

@@ -50,6 +50,29 @@ export type CalendarEvent = {
   course: CalendarCourse | null;
 };
 
+export type CalendarSnapshot = {
+  kind: "full";
+  cursor: string | null;
+  events: CalendarEvent[];
+  meetingTypes: MeetingType[];
+  sources: CalendarSourceEvent[];
+  sourcesWarning: string;
+};
+
+export type CalendarDelta = {
+  kind: "delta";
+  cursor: string;
+  events: CalendarEvent[];
+  removedEventIds: string[];
+  sources: CalendarSourceEvent[];
+  removedSourceIds: string[];
+  meetingTypes?: MeetingType[];
+  replaceLeaves?: boolean;
+  sourcesWarning?: string;
+};
+
+export type CalendarSyncResult = CalendarSnapshot | CalendarDelta;
+
 export type CalendarDraft = {
   title: string;
   eventDate: string;

@@ -6,6 +6,7 @@ import { useDeferredValue, useEffect, useId, useRef, useState } from "react";
 import { ArrowRight, BookOpenCheck, CalendarDays, ChevronDown, Search, X } from "lucide-react";
 
 import { DashboardCourseOptions } from "@/components/dashboard/dashboard-course-options";
+import { useMenuData } from "@/components/layout/menu-data";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -13,15 +14,8 @@ import { Input } from "@/components/ui/input";
 import {
   filterDashboardCourses,
   filterDashboardMenus,
-  type DashboardCourseSearchItem,
-  type DashboardMenuCustomKeywords,
 } from "@/lib/dashboard/menu-search";
 import type { CalendarSearchResult } from "@/lib/shared-calendar/types";
-
-type Bootstrap = {
-  courses: DashboardCourseSearchItem[];
-  customKeywords: DashboardMenuCustomKeywords;
-};
 
 const MENU_CHIP_COLORS = [
   "border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100",
@@ -36,19 +30,20 @@ export function GlobalDashboardSearch() {
   const inputId = useId();
   const resultsId = useId();
   const pathname = usePathname();
+  const previousPathname = useRef(pathname);
   const root = useRef<HTMLDivElement>(null);
   const resultsPanel = useRef<HTMLDivElement>(null);
   const searchTargets = useRef<Array<HTMLElement | null>>([]);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const [bootstrap, setBootstrap] = useState<Bootstrap>({ courses: [], customKeywords: {} });
+  const { search } = useMenuData();
   const [calendarResults, setCalendarResults] = useState<CalendarSearchResult[]>([]);
   const [calendarPending, setCalendarPending] = useState(false);
   const deferred = useDeferredValue(query);
   const hasQuery = Boolean(query.trim());
-  const menus = filterDashboardMenus(deferred, bootstrap.customKeywords).slice(0, 6);
-  const courses = filterDashboardCourses(bootstrap.courses, deferred).slice(0, 6);
+  const menus = filterDashboardMenus(deferred, search.data?.customKeywords).slice(0, 6);
+  const courses = filterDashboardCourses(search.data?.courses ?? [], deferred).slice(0, 6);
   const calendarItems = hasQuery ? calendarResults.slice(0, 4) : [];
   const resultCount = menus.length + (hasQuery ? courses.length + calendarItems.length : 0);
 
@@ -67,19 +62,14 @@ export function GlobalDashboardSearch() {
     target.click();
   }
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetch("/api/dashboard/global-search", { cache: "no-store", signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error();
-        return response.json() as Promise<Bootstrap>;
-      })
-      .then(setBootstrap)
-      .catch(() => {});
-    return () => controller.abort();
-  }, []);
+  function openSearch() {
+    setOpen(true);
+    void search.load();
+  }
 
   useEffect(() => {
+    if (previousPathname.current === pathname) return;
+    previousPathname.current = pathname;
     const timer = window.setTimeout(() => setOpen(false), 0);
     return () => window.clearTimeout(timer);
   }, [pathname]);
@@ -117,7 +107,7 @@ export function GlobalDashboardSearch() {
 
   useEffect(() => {
     const keyword = deferred.trim();
-    if (!keyword) {
+    if (!open || !keyword) {
       return;
     }
     const controller = new AbortController();
@@ -139,14 +129,34 @@ export function GlobalDashboardSearch() {
         if (!controller.signal.aborted) setCalendarPending(false);
       });
     return () => controller.abort();
-  }, [deferred]);
+  }, [deferred, open]);
 
   return (
     <div ref={root} className="relative w-full max-w-xl">
       <label htmlFor={inputId} className="sr-only">메뉴 또는 강사 검색</label>
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-        <Input id={inputId} type="search" role="combobox" aria-expanded={open} aria-controls={open ? resultsId : undefined} aria-activedescendant={activeIndex >= 0 ? `${resultsId}-item-${activeIndex}` : undefined} className="h-9 border-slate-200 bg-slate-50 pl-9 pr-9" placeholder="강사명 또는 메뉴명 검색" value={query} autoComplete="off" onFocus={() => { setOpen(true); if (activeIndex < 0) setActiveIndex(0); }} onChange={(event) => { setQuery(event.target.value); setOpen(true); setActiveIndex(0); }} onKeyDown={(event) => { if (event.key === "Escape") { setOpen(false); setActiveIndex(-1); } else if (event.key === "ArrowDown" || event.key === "ArrowRight") { event.preventDefault(); setOpen(true); moveActiveIndex(1); } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") { event.preventDefault(); setOpen(true); moveActiveIndex(-1); } else if (event.key === "Enter" && open && activeIndex >= 0) { event.preventDefault(); activateCurrentResult(); } }} />
+        <Input
+          id={inputId} type="search" role="combobox" aria-expanded={open}
+          aria-controls={open ? resultsId : undefined}
+          aria-activedescendant={open && activeIndex >= 0 ? `${resultsId}-item-${activeIndex}` : undefined}
+          className="h-9 border-slate-200 bg-slate-50 pl-9 pr-9" placeholder="강사명 또는 메뉴명 검색"
+          value={query} autoComplete="off"
+          onFocus={() => { openSearch(); if (activeIndex < 0) setActiveIndex(0); }}
+          onClick={() => { if (!open) openSearch(); }}
+          onChange={(event) => { setQuery(event.target.value); if (!open) openSearch(); setActiveIndex(0); }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") { event.preventDefault(); setOpen(false); setActiveIndex(-1); }
+            else if (["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"].includes(event.key)) {
+              event.preventDefault();
+              if (!open) openSearch();
+              moveActiveIndex(event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : -1);
+            } else if (event.key === "Enter" && open && activeIndex >= 0) {
+              event.preventDefault();
+              activateCurrentResult();
+            }
+          }}
+        />
         {query ? <Button type="button" variant="ghost" size="icon-sm" className="absolute top-1/2 right-1 -translate-y-1/2" aria-label="검색어 지우기" onClick={() => setQuery("")}><X /></Button> : null}
       </div>
       {open ? (
@@ -160,6 +170,11 @@ export function GlobalDashboardSearch() {
               {menus.map((menu, index) => <Button key={menu.href} variant="outline" size="sm" className={`${MENU_CHIP_COLORS[index % MENU_CHIP_COLORS.length]} ${activeIndex === index ? "ring-2 ring-slate-900 ring-offset-1" : ""}`} asChild><Link id={`${resultsId}-item-${index}`} ref={(node) => { searchTargets.current[index] = node; }} role="option" aria-selected={activeIndex === index} href={menu.href} onMouseEnter={() => setActiveIndex(index)} onClick={() => setOpen(false)}>{menu.label}<ArrowRight className="size-3.5" /></Link></Button>)}
             </div>
           </section>
+          {search.status === "loading" && <p role="status" className="mt-3 text-sm text-muted-foreground">검색 목록을 불러오는 중입니다.</p>}
+          {search.status === "error" && <div className="mt-3 flex items-center gap-2 text-sm">
+            <span role="alert">검색 목록을 불러오지 못했습니다.</span>
+            <Button type="button" variant="outline" size="sm" onClick={() => void search.load()}>다시 시도</Button>
+          </div>}
           {hasQuery && courses.length ? <section className="mt-4 border-t pt-3"><p className="mb-3 text-xs font-semibold tracking-wide text-slate-500">강사·강의 추천</p><div className="space-y-2">{courses.map((course, courseIndex) => { const index = menus.length + courseIndex; return <DropdownMenu key={course.id}><DropdownMenuTrigger asChild><button id={`${resultsId}-item-${index}`} ref={(node) => { searchTargets.current[index] = node; }} role="option" aria-selected={activeIndex === index} type="button" aria-label={`${course.name} 이동 메뉴 열기`} onMouseEnter={() => setActiveIndex(index)} className={`group flex w-full items-start gap-3 rounded-xl border border-slate-200 p-3.5 text-left transition-colors hover:border-blue-300 hover:bg-blue-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 data-[state=open]:border-blue-300 data-[state=open]:bg-blue-50/60 ${activeIndex === index ? "border-slate-900 ring-2 ring-slate-900 ring-offset-1" : ""}`}><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-700"><BookOpenCheck className="size-4" aria-hidden="true" /></span><span className="min-w-0 flex-1"><span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate text-sm font-semibold text-slate-900 group-hover:text-blue-700 group-data-[state=open]:text-blue-700">{course.name}</span><Badge variant="secondary" className={course.status === "ongoing" ? "shrink-0 bg-blue-50 text-blue-700" : "shrink-0 bg-slate-100 text-slate-600"}>{course.status === "ongoing" ? "진행중" : "종료"}</Badge></span><span className="mt-0.5 block text-xs text-muted-foreground">{course.instructor || "강사 미정"} · {course.cohort || "기수 미정"} · {course.webinarDate}</span></span><ChevronDown className="mt-1 size-4 shrink-0 text-slate-400 transition-transform group-data-[state=open]:rotate-180 group-data-[state=open]:text-blue-600" aria-hidden="true" /></button></DropdownMenuTrigger><DashboardCourseOptions courseId={course.id} /></DropdownMenu>; })}</div></section> : null}
           {hasQuery && (calendarPending || calendarItems.length) ? <section className="mt-4 border-t pt-3"><p className="mb-2 text-xs font-semibold text-slate-500">공용 캘린더 일정</p>{calendarPending ? <p className="text-sm text-muted-foreground">일정을 검색하는 중입니다.</p> : <div className="space-y-2">{calendarItems.map((event, calendarIndex) => { const index = menus.length + courses.length + calendarIndex; return <Link id={`${resultsId}-item-${index}`} ref={(node) => { searchTargets.current[index] = node; }} role="option" aria-selected={activeIndex === index} key={`${event.source}:${event.id}`} href={`/calendar?date=${encodeURIComponent(event.event_date)}`} onMouseEnter={() => setActiveIndex(index)} onClick={() => setOpen(false)} className={`flex items-center gap-2 rounded-lg border p-2 hover:bg-slate-50 ${activeIndex === index ? "border-slate-900 ring-2 ring-slate-900 ring-offset-1" : ""}`}><CalendarDays className="size-4 shrink-0 text-violet-600" /><span className="min-w-0"><span className="block truncate text-sm font-medium">{event.title}</span><span className="block truncate text-xs text-muted-foreground">{event.event_date} · {event.time_label}</span></span></Link>; })}</div>}</section> : null}
         </div>

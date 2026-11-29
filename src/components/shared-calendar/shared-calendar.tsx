@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ListPlus, Plus, RefreshCw, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,13 +9,20 @@ import { CalendarEventForm, selectClass } from "./event-form";
 import { CalendarBulkForm } from "./bulk-form";
 import { filterCalendarEvents, formatCalendarTime, formatLocation, formatTime, monthDays, shiftMonth } from "@/lib/shared-calendar/calendar";
 import { koreanHolidaysForDates, type KoreanHolidayMap } from "@/lib/shared-calendar/holidays";
-import type { CalendarCourse, CalendarEvent, CalendarSearchResult, CalendarSourceEvent, MeetingType } from "@/lib/shared-calendar/types";
+import type { CalendarCourse, CalendarEvent, CalendarSearchResult, CalendarSourceEvent, CalendarSyncResult, MeetingType } from "@/lib/shared-calendar/types";
 import { calendarChipStyle, defaultCalendarColors, meetingTypeColor } from "@/lib/shared-calendar/colors";
 import { cn } from "@/lib/utils";
 import { ToastNotice } from "@/components/ui/toast";
 
-export function SharedCalendar({ today, initialDate = today, currentUserId, initialEvents, initialSources = [], initialSourcesWarning = "", initialTypes, courses, initialError, initialCourseId, isAdmin = false }: {
-  today: string; initialDate?: string; currentUserId: string; initialEvents: CalendarEvent[]; initialSources?: CalendarSourceEvent[]; initialSourcesWarning?: string; initialTypes: MeetingType[]; courses: CalendarCourse[]; initialError?: string; initialCourseId?: string; isAdmin?: boolean;
+function applyCalendarChanges<T extends { id: string }>(current: T[], removed: string[], updated: T[]) {
+  const byId = new Map(current.map((row) => [row.id, row]));
+  for (const id of removed) byId.delete(id);
+  for (const row of updated) byId.set(row.id, row);
+  return Array.from(byId.values());
+}
+
+export function SharedCalendar({ today, initialDate = today, initialCursor, currentUserId, initialEvents, initialSources = [], initialSourcesWarning = "", initialTypes, courses, initialError, initialCourseId, isAdmin = false }: {
+  today: string; initialDate?: string; initialCursor: string | null; currentUserId: string; initialEvents: CalendarEvent[]; initialSources?: CalendarSourceEvent[]; initialSourcesWarning?: string; initialTypes: MeetingType[]; courses: CalendarCourse[]; initialError?: string; initialCourseId?: string; isAdmin?: boolean;
 }) {
   const [month, setMonth] = useState(initialDate.slice(0, 7));
   const [selectedDate, setSelectedDate] = useState(initialDate);
@@ -43,6 +50,9 @@ export function SharedCalendar({ today, initialDate = today, currentUserId, init
   const [moveError, setMoveError] = useState("");
   const [loading, setLoading] = useState(false);
   const [reload, setReload] = useState(0);
+  const loadedView = useRef<{ month: string; showLeaves: boolean; cursor: string | null; reload: number } | null>({
+    month: initialDate.slice(0, 7), showLeaves: false, cursor: initialCursor, reload: 0,
+  });
   const mutation = useRef(0);
   const noticeId = useRef(0);
   const dragging = useRef<CalendarEvent | null>(null);
@@ -50,7 +60,7 @@ export function SharedCalendar({ today, initialDate = today, currentUserId, init
   const [moving, setMoving] = useState(false);
   const [dropDate, setDropDate] = useState<string | null>(null);
   const [holidays, setHolidays] = useState<KoreanHolidayMap>({});
-  const days = monthDays(month);
+  const days = useMemo(() => monthDays(month), [month]);
 
   function showNotice(message: string) {
     setNotice({ id: ++noticeId.current, message });
@@ -58,34 +68,84 @@ export function SharedCalendar({ today, initialDate = today, currentUserId, init
 
   useEffect(() => {
     let active = true;
-    setHolidays({});
     void koreanHolidaysForDates(days)
       .then((nextHolidays) => { if (active) setHolidays(nextHolidays); })
       .catch(() => { if (active) setHolidays({}); });
     return () => { active = false; };
-  }, [month]);
+  }, [days]);
 
   useEffect(() => {
     let active = true;
     let controller: AbortController | undefined;
+    function currentView() {
+      const view = loadedView.current;
+      return view?.month === month && view.showLeaves === showLeaves ? view : null;
+    }
     async function refresh() {
-      controller?.abort(); controller = new AbortController();
+      if (controller || movePending.current) return;
+      controller = new AbortController();
       const requestedMutation = mutation.current;
       const range = monthDays(month);
+      const params = new URLSearchParams({ from: range[0], to: range[41], includeLeaves: String(showLeaves) });
+      const cursor = currentView()?.cursor;
+      if (cursor) params.set("since", cursor);
       try {
-        const response = await fetch(`/api/shared-calendar?from=${range[0]}&to=${range[41]}&includeLeaves=${showLeaves}`, { cache: "no-store", signal: controller.signal });
-        const body = await response.json();
-        if (!response.ok) throw new Error(body.message || "일정을 불러오지 못했습니다.");
-        if (active && requestedMutation === mutation.current) { setEvents(body.events); setTypes(body.meetingTypes); setSources(body.sources ?? []); setSourcesWarning(body.sourcesWarning ?? ""); setError(""); }
+        const response = await fetch(`/api/shared-calendar?${params}`, { cache: "no-store", signal: controller.signal });
+        const data = await response.json();
+        if (!active || requestedMutation !== mutation.current) return;
+        if (!response.ok) {
+          if (response.status === 401 || response.status === 403) {
+            loadedView.current = null;
+            setEvents([]); setTypes([]); setSources([]); setSourcesWarning("");
+            setEditor(null); setBulkOpen(false); setDetails(null); setSearchResults(null); setPendingSearchResult(null);
+          }
+          throw new Error(data.message || "일정을 불러오지 못했습니다.");
+        }
+        const body: CalendarSyncResult = data;
+        if (body.kind === "delta") {
+          if (body.removedEventIds.length || body.events.length || body.meetingTypes) {
+            const typesById = new Map(body.meetingTypes?.map((type) => [type.id, type]));
+            setEvents((current) => {
+              const next = applyCalendarChanges(current, body.removedEventIds, body.events);
+              if (!typesById.size) return next;
+              return next.map((event) => {
+                const type = typesById.get(event.meeting_type_id);
+                return type ? { ...event, meeting_type: type } : event;
+              });
+            });
+          }
+          if (body.removedSourceIds.length || body.sources.length || body.replaceLeaves) {
+            setSources((current) => applyCalendarChanges(
+              body.replaceLeaves ? current.filter((event) => event.source !== "leave") : current,
+              body.removedSourceIds, body.sources,
+            ));
+          }
+          if (body.meetingTypes) setTypes(body.meetingTypes);
+          if (body.sourcesWarning !== undefined) setSourcesWarning(body.sourcesWarning);
+        } else {
+          setEvents(body.events);
+          setTypes(body.meetingTypes);
+          setSources(body.sources);
+          setSourcesWarning(body.sourcesWarning);
+        }
+        loadedView.current = { month, showLeaves, cursor: body.cursor, reload };
+        setError("");
       } catch (failure) {
-        if (active && !(failure instanceof Error && failure.name === "AbortError")) setError(failure instanceof Error ? failure.message : "일정을 불러오지 못했습니다.");
-      } finally { if (active) setLoading(false); }
+        if (active && requestedMutation === mutation.current && !(failure instanceof Error && failure.name === "AbortError")) setError(failure instanceof Error ? failure.message : "일정을 불러오지 못했습니다.");
+      } finally {
+        controller = undefined;
+        if (active && requestedMutation === mutation.current) setLoading(false);
+      }
     }
-    void refresh();
+    if (currentView()?.reload !== reload) void refresh();
     const onVisible = () => { if (document.visibilityState === "visible") void refresh(); };
     const timer = window.setInterval(onVisible, 30000);
     window.addEventListener("focus", onVisible);
-    return () => { active = false; controller?.abort(); window.clearInterval(timer); window.removeEventListener("focus", onVisible); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false; controller?.abort(); window.clearInterval(timer);
+      window.removeEventListener("focus", onVisible); document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [month, reload, showLeaves]);
 
   useEffect(() => {
@@ -93,10 +153,17 @@ export function SharedCalendar({ today, initialDate = today, currentUserId, init
     queueMicrotask(() => { setDetails(pendingSearchResult); setPendingSearchResult(null); });
   }, [loading, month, pendingSearchResult]);
 
+  function selectMonth(next: string) {
+    if (next === month) return;
+    mutation.current += 1;
+    loadedView.current = null;
+    setMonth(next); setEvents([]); setSources([]); setLoading(true);
+  }
+
   function moveMonth(offset: number) {
     const next = shiftMonth(month, offset);
     if (next < "2000-01" || next > "2100-12") return;
-    setMonth(next); setSelectedDate(`${next}-01`); setEvents([]); setSources([]); setLoading(true); setNotice(null);
+    selectMonth(next); setSelectedDate(`${next}-01`); setNotice(null);
   }
 
   function addOnDate(date: string) {
@@ -120,7 +187,7 @@ export function SharedCalendar({ today, initialDate = today, currentUserId, init
 
   function selectSearchResult(result: CalendarSearchResult) {
     setSearchResults(null); setSearchQuery(""); setSearchError(""); setPendingSearchResult(result);
-    setSelectedDate(result.event_date); setMonth(result.event_date.slice(0, 7)); setLoading(true); setReload((value) => value + 1);
+    setSelectedDate(result.event_date); selectMonth(result.event_date.slice(0, 7));
   }
 
   async function dropOnDate(date: string) {
@@ -136,7 +203,7 @@ export function SharedCalendar({ today, initialDate = today, currentUserId, init
       if (!response.ok) throw new Error(body.message || "일정 날짜를 변경하지 못했습니다.");
       const moved = body.event as CalendarEvent;
       setEvents((current) => [...current.filter((item) => item.id !== event.id), moved].sort((a, b) => a.start_minutes - b.start_minutes));
-      setSelectedDate(date); setMonth(date.slice(0, 7)); setError(""); showNotice("일정 날짜를 변경했습니다.");
+      setSelectedDate(date); selectMonth(date.slice(0, 7)); setError(""); showNotice("일정 날짜를 변경했습니다.");
     } catch (failure) { setMoveError(failure instanceof Error ? failure.message : "일정 날짜를 변경하지 못했습니다."); }
     finally { mutation.current += 1; movePending.current = false; setMoving(false); setReload((value) => value + 1); }
   }
@@ -156,7 +223,7 @@ export function SharedCalendar({ today, initialDate = today, currentUserId, init
         <Button variant="outline" size="icon-sm" aria-label="이전 달" onClick={() => moveMonth(-1)}><ChevronLeft /></Button>
         <h2 className="min-w-32 text-center text-lg font-semibold">{Number(month.slice(0, 4))}년 {Number(month.slice(5))}월</h2>
         <Button variant="outline" size="icon-sm" aria-label="다음 달" onClick={() => moveMonth(1)}><ChevronRight /></Button>
-        <Button variant="ghost" size="sm" onClick={() => { setMonth(today.slice(0, 7)); setSelectedDate(today); }}>오늘</Button>
+        <Button variant="ghost" size="sm" onClick={() => { selectMonth(today.slice(0, 7)); setSelectedDate(today); }}>오늘</Button>
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 sm:flex-1 sm:justify-end">
         <form role="search" onSubmit={search} className="flex min-w-[220px] flex-1 items-center gap-1 sm:max-w-sm">
@@ -169,7 +236,7 @@ export function SharedCalendar({ today, initialDate = today, currentUserId, init
           <label className="flex items-center gap-2 whitespace-nowrap" title="참여자에 내가 포함된 공용 일정만 표시합니다. 연동 일정은 각각의 표시 옵션을 따릅니다."><input type="checkbox" checked={onlyMine} aria-describedby="calendar-mine-help" onChange={(e) => setOnlyMine(e.target.checked)} />내가 포함된 항목만 보기</label>
           <label className="flex items-center gap-2 whitespace-nowrap"><input type="checkbox" checked={showWebinars} onChange={(e) => setShowWebinars(e.target.checked)} />강의 웨비나 표시</label>
           <label className="flex items-center gap-2 whitespace-nowrap"><input type="checkbox" checked={showExternalMarketingCreative} onChange={(e) => setShowExternalMarketingCreative(e.target.checked)} />외부광고 소재전달일 표시</label>
-          <label className="flex items-center gap-2 whitespace-nowrap"><input type="checkbox" checked={showLeaves} onChange={(e) => { setShowLeaves(e.target.checked); setSources((current) => current.filter((event) => event.source !== "leave")); setSourcesWarning(""); setLoading(true); }} />직원 휴가 표시</label>
+          <label className="flex items-center gap-2 whitespace-nowrap"><input type="checkbox" checked={showLeaves} onChange={(e) => { mutation.current += 1; loadedView.current = null; setShowLeaves(e.target.checked); setSources((current) => current.filter((event) => event.source !== "leave")); setSourcesWarning(""); setLoading(true); }} />직원 휴가 표시</label>
           <span id="calendar-mine-help" className="sr-only">참여자에 내가 포함된 공용 일정만 표시합니다. 연동 일정은 각각의 표시 옵션을 따릅니다.</span>
         </div>
         <div role="group" aria-label="일정 관리" className="flex max-w-full shrink-0 flex-nowrap items-center gap-1 overflow-x-auto sm:gap-2">
@@ -205,13 +272,13 @@ export function SharedCalendar({ today, initialDate = today, currentUserId, init
       mutation.current += 1; const ids = new Set(added.map((event) => event.id));
       setEvents((current) => [...current.filter((event) => !ids.has(event.id)), ...added].sort((a, b) => a.start_minutes - b.start_minutes));
       setTypes(meetingTypes); setBulkOpen(false); setMoveError(""); showNotice(alreadyImported ? `이미 등록된 ${count}개 일정의 결과를 확인했습니다. 중복 추가하지 않았습니다.` : `${count}개 일정을 등록했습니다.`);
-      if (added[0]) { setSelectedDate(added[0].event_date); setMonth(added[0].event_date.slice(0, 7)); }
+      if (added[0]) { setSelectedDate(added[0].event_date); selectMonth(added[0].event_date.slice(0, 7)); }
       setReload((value) => value + 1);
     }} /> : null}
     {editor ? <CalendarEventForm event={editor.event} date={editor.date} types={types} courses={courses} initialCourseId={initialCourseId} onClose={() => setEditor(null)} onSaved={(event) => {
       mutation.current += 1; setEvents((current) => [...current.filter((item) => item.id !== event.id), event].sort((a, b) => a.start_minutes - b.start_minutes));
-      setSelectedDate(event.event_date); setMonth(event.event_date.slice(0, 7)); setEditor(null); setMoveError(""); showNotice("일정을 저장했습니다."); setReload((value) => value + 1);
-    }} onDeleted={(id) => { mutation.current += 1; setEvents((current) => current.filter((event) => event.id !== id)); setEditor(null); showNotice("일정을 삭제했습니다."); }} /> : null}
+      setSelectedDate(event.event_date); selectMonth(event.event_date.slice(0, 7)); setEditor(null); setMoveError(""); showNotice("일정을 저장했습니다."); setReload((value) => value + 1);
+    }} onDeleted={(id) => { mutation.current += 1; setEvents((current) => current.filter((event) => event.id !== id)); setEditor(null); showNotice("일정을 삭제했습니다."); setReload((value) => value + 1); }} /> : null}
     {details ? <CalendarSearchDetails result={details} onClose={() => setDetails(null)} /> : null}
     {notice ? <ToastNotice message={notice.message} eventKey={notice.id} onDismiss={() => setNotice(null)} /> : null}
   </div></>;

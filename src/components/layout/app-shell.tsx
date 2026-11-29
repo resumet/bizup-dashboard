@@ -32,6 +32,7 @@ import { UserAccountMenu } from "@/components/auth/user-account-menu";
 import { CommonLinksDrawer } from "@/components/layout/common-links-drawer";
 import { BrandHomeLink } from "@/components/layout/brand-home-link";
 import { GlobalDashboardSearch } from "@/components/layout/global-dashboard-search";
+import { MenuDataProvider } from "@/components/layout/menu-data";
 import { Button } from "@/components/ui/button";
 import { PERFORMANCE_RECORD_HUB_ITEMS } from "@/lib/performance-records/hub";
 import {
@@ -314,11 +315,11 @@ export function AppShell({
     setSidebarWidth(clampSidebarWidth(nextWidth));
   }
 
-  if (!email || !isPrivateRoute(pathname)) return children;
+  if (!isPrivateRoute(pathname)) return children;
 
   const shellStyle = { "--app-sidebar-width": `${sidebarWidth}px` } as CSSProperties;
 
-  return (
+  const content = email ? (
     <div className={cn("min-h-dvh bg-slate-50", resizingSidebar && "cursor-col-resize select-none")} style={shellStyle}>
       <aside
         className={cn(
@@ -384,8 +385,6 @@ export function AppShell({
         <div className="ml-auto"><UserAccountMenu email={email} name={userName} isSuperAdmin={isSuperAdmin} /></div>
       </header>
 
-      {pathname !== "/" ? <div className="sticky top-16 z-30 border-b bg-white/95 px-4 py-2 backdrop-blur lg:hidden"><HeaderSearchTools /></div> : null}
-
       {mobileMenuOpen ? (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="전체 메뉴">
           <button
@@ -423,9 +422,11 @@ export function AppShell({
           sidebarCollapsed ? "lg:pl-0" : "lg:pl-(--app-sidebar-width)",
         )}
       >
-        {pathname !== "/" ? <header className="sticky top-0 z-30 hidden h-16 items-center justify-center border-b bg-white/95 px-5 backdrop-blur lg:flex"><HeaderSearchTools /></header> : null}
+        {pathname !== "/" ? <header className="sticky top-16 z-30 flex items-center justify-center border-b bg-white/95 px-4 py-2 backdrop-blur lg:top-0 lg:h-16 lg:px-5"><HeaderSearchTools /></header> : null}
         {children}
       </div>
     </div>
-  );
+  ) : children;
+
+  return <MenuDataProvider key={email}>{content}</MenuDataProvider>;
 }
