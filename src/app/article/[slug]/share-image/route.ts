@@ -1,4 +1,5 @@
-import { courseShareImage, getPublishedCourseDocument, unavailableShareImage } from "@/lib/course-documents/public-share";
+import { courseShareImage, getPublishedArticleInfo, unavailableShareImage } from "@/lib/course-documents/public-share";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -6,8 +7,8 @@ export const dynamic = "force-dynamic";
 export async function GET(_: Request, { params }: { params: Promise<{ slug: string }> }) {
   try {
     const { slug } = await params;
-    const result = await getPublishedCourseDocument(slug);
+    const result = await getPublishedArticleInfo(slug);
     if (!result) return unavailableShareImage();
-    return await courseShareImage(result.admin, result.course.banner_image_path);
+    return await courseShareImage(createAdminClient(), result.course.banner_image_path);
   } catch { return unavailableShareImage(); }
 }

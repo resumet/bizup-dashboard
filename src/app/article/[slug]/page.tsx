@@ -1,28 +1,35 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 
 import { DocumentRenderer } from "@/components/course-documents/document-renderer";
 import { LeadGateForm } from "@/components/course-documents/lead-gate-form";
-import { toDocumentDetail, unlockCookieName, verifyUnlockToken } from "@/lib/course-documents/server";
+import { unlockCookieName, verifyUnlockToken } from "@/lib/course-documents/server";
 import { getLeadGatePreviewBlocks, splitDocumentAtLeadGate } from "@/lib/course-documents/validation";
-import { getPublishedCourseDocument } from "@/lib/course-documents/public-share";
+import { getPublishedArticleInfo, getPublishedCourseDocument } from "@/lib/course-documents/public-share";
 import { instagramShareMetadata } from "@/lib/course-documents/share-metadata";
 
+export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ slug: string }> };
+const linkPreviewAgent = /(?:^|[\s;(])(?:kakaotalk-scrap|facebookexternalhit|Slackbot-LinkExpanding|Discordbot|Twitterbot|LinkedInBot)(?=[/\s;)]|$)/i;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const result = await getPublishedCourseDocument(slug);
+  const result = await getPublishedArticleInfo(slug);
   return instagramShareMetadata(result?.course ?? null, `/article/${encodeURIComponent(slug)}/share-image`);
 }
 
 export default async function PublicCourseDocumentPage({ params }: Props) {
   const { slug } = await params;
+  if (linkPreviewAgent.test((await headers()).get("user-agent") ?? "")) {
+    const info = await getPublishedArticleInfo(slug);
+    if (!info) notFound();
+    return <main><h1>{info.course.name}</h1></main>;
+  }
+
   const result = await getPublishedCourseDocument(slug);
   if (!result) notFound();
-  const { data, course } = result;
-  const document = toDocumentDetail(data);
+  const { document, course } = result;
   const cookieStore = await cookies();
   const unlocked = verifyUnlockToken(cookieStore.get(unlockCookieName(document.id))?.value, document.id);
   const split = splitDocumentAtLeadGate(document.content, document.leadGateEnabled, document.leadGateAfterBlockId);
