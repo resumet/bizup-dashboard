@@ -27,6 +27,12 @@ function timestamp(value: unknown, label: string) {
   return parsed.toISOString();
 }
 
+function parseEntryCode(value: unknown, label: string) {
+  const code = text(value, label, 6, false);
+  if (code && code.length < 4) throw new Error(`${label}는 4~6글자여야 합니다.`);
+  return code;
+}
+
 function url(
   value: unknown,
   label: string,
@@ -95,21 +101,12 @@ export function parseCourseOperationsInput(
     if (groupChatLink && !groupChatLink.startsWith("https://")) {
       throw new Error(`${index + 1}번 옵션 단톡방 주소는 https 주소여야 합니다.`);
     }
-    const entryCode = text(
-      option.entryCode,
-      `${index + 1}번 옵션 입장코드`,
-      6,
-      false,
-    );
-    if (entryCode && entryCode.length < 4) {
-      throw new Error(`${index + 1}번 옵션 입장코드는 4~6글자여야 합니다.`);
-    }
     return {
       name: text(option.name, `${index + 1}번 옵션명`, 120),
       listPrice,
       salePrice,
       groupChatLink,
-      entryCode,
+      entryCode: parseEntryCode(option.entryCode, `${index + 1}번 옵션 입장코드`),
     };
   });
 
@@ -171,6 +168,7 @@ export function parseCourseOperationsInput(
     freeKakaoRoom2Link: temporaryChat ? "" : url(input.freeKakaoRoom2Link, "무료카톡방 2번 링크", false),
     freeKakaoRoom2ShortLink: temporaryChat ? "" : url(input.freeKakaoRoom2ShortLink, "무료단톡방2 단축주소", false),
     paidKakaoRoomLink: url(input.paidKakaoRoomLink, "유료수강생단톡방 링크", false),
+    paidKakaoRoomEntryCode: parseEntryCode(input.paidKakaoRoomEntryCode, "유료수강생 단톡방 입장코드"),
     communicationRoomLink: url(input.communicationRoomLink, "소통방 링크", false),
     paymentLink: url(input.paymentLink, "결제링크", false),
     basicPaymentPageLink: url(input.basicPaymentPageLink, "기본 결제페이지", false),

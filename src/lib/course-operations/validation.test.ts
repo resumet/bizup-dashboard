@@ -75,6 +75,17 @@ test("무료단톡방 단축주소는 따로 저장하고 임시일 때 비활�
   assert.deepEqual([temporary.freeKakaoRoom1ShortLink, temporary.freeKakaoRoom2Link, temporary.freeKakaoRoom2ShortLink], ["", "", ""]);
 });
 
+test("유료수강생 단톡방 입장코드는 선택값이고 판매 옵션 코드와 따로 저장한다", () => {
+  for (const code of ["0012", "a12345", "", undefined]) {
+    const parsed = parseCourseOperationsInput({ ...validInput, paidKakaoRoomEntryCode: code });
+    assert.equal(parsed.paidKakaoRoomEntryCode, code ?? "");
+    assert.equal(parsed.options[0].entryCode, "1234");
+  }
+  for (const code of ["123", "1234567"]) {
+    assert.throws(() => parseCourseOperationsInput({ ...validInput, paidKakaoRoomEntryCode: code }), /유료수강생 단톡방 입장코드/);
+  }
+});
+
 test("저장한 무료단톡방1이 임시 주소인 동안만 경고를 표시한다", () => {
   assert.ok(isTemporaryFreeChatUrl(TEMPORARY_FREE_CHAT_URL));
   assert.ok(isTemporaryFreeChatUrl(`${TEMPORARY_FREE_CHAT_URL}/?ref=copy`));

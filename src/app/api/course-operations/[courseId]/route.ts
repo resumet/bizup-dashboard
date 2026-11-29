@@ -220,6 +220,9 @@ export async function PATCH(
         ...(typeof body === "object" && body !== null && "paidKakaoRoomLink" in body
           ? { paid_kakao_room_link: input.paidKakaoRoomLink }
           : {}),
+        ...(typeof body === "object" && body !== null && "paidKakaoRoomEntryCode" in body
+          ? { paid_kakao_room_entry_code: input.paidKakaoRoomEntryCode }
+          : {}),
         communication_room_link: input.communicationRoomLink,
         payment_link: input.paymentLink,
         inquiry_link: input.inquiryLink,

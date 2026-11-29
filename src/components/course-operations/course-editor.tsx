@@ -1686,7 +1686,20 @@ export function CourseOperationsEditor({
                 ))}
                 {group.title === "기타링크" && replayGuideLink}
               </div>
-              {index === 1 && <details className="mt-5"><summary className="cursor-pointer text-sm text-muted-foreground">유료수강생 단톡방</summary><div className="mt-4"><CourseLinkInput field="paidKakaoRoomLink" label="유료수강생단톡방" value={draft.paidKakaoRoomLink} onChange={updateField} /></div></details>}
+              {group.title === "소통링크" && (
+                <details className="mt-5">
+                  <summary className="cursor-pointer text-sm text-muted-foreground">유료수강생 단톡방</summary>
+                  <div className="mt-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
+                    <CourseLinkInput field="paidKakaoRoomLink" label="유료수강생 단톡방 주소" value={draft.paidKakaoRoomLink} onChange={updateField} />
+                    <div className="grid gap-2">
+                      <Label htmlFor="paid-chat-entry-code">입장코드</Label>
+                      <Input id="paid-chat-entry-code" className="h-10" type="text" maxLength={6}
+                        placeholder="4~6글자" value={draft.paidKakaoRoomEntryCode}
+                        onChange={(event) => updateField("paidKakaoRoomEntryCode", event.target.value)} />
+                    </div>
+                  </div>
+                </details>
+              )}
 
             {index === 2 && <div className="mt-6 border-t pt-6" aria-labelledby="custom-course-links-heading">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-3">

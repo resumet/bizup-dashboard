@@ -61,6 +61,7 @@ export type CourseOperationsDraft = {
   freeKakaoRoom2Link: string;
   freeKakaoRoom2ShortLink: string;
   paidKakaoRoomLink: string;
+  paidKakaoRoomEntryCode: string;
   communicationRoomLink: string;
   paymentLink: string;
   basicPaymentPageLink: string;
