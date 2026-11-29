@@ -16,16 +16,22 @@ export function PublicGuideView({ draft }: { draft: ReplayGuide }) {
   </ol>;
 
   return <div className="mx-auto grid max-w-3xl gap-4 lg:max-w-5xl lg:grid-cols-[minmax(0,1fr)_14rem] lg:items-start lg:gap-6">
-    <nav aria-label="안내문 목차" className="rounded-xl border bg-card p-4 text-card-foreground lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto">
-      <details className="lg:hidden">
-        <summary className="cursor-pointer font-semibold">목차</summary>
-        <div className="mt-2">{links}</div>
-      </details>
-      <div className="hidden lg:block">
-        <h2 className="mb-2 font-semibold">목차</h2>
-        {links}
-      </div>
-    </nav>
+    <aside className="grid gap-3 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1 lg:max-h-[calc(100dvh-3rem)] lg:grid-rows-[minmax(0,1fr)_auto]">
+      <nav aria-label="안내문 목차" className="rounded-xl border bg-card p-4 text-card-foreground lg:overflow-y-auto">
+        <details className="lg:hidden">
+          <summary className="cursor-pointer font-semibold">목차</summary>
+          <div className="mt-2">{links}</div>
+        </details>
+        <div className="hidden lg:block">
+          <h2 className="mb-2 font-semibold">목차</h2>
+          {links}
+        </div>
+      </nav>
+      <a href="https://pf.kakao.com/_xomzxgn/chat" target="_blank" rel="noopener noreferrer"
+        className="rounded-lg bg-blue-600 px-4 py-3 text-center text-sm font-semibold text-white hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-blue-700">
+        비즈업클래스 문의하기
+      </a>
+    </aside>
     <div className="min-w-0 lg:col-start-1 lg:row-start-1"><GuideView draft={draft} /></div>
   </div>;
 }
