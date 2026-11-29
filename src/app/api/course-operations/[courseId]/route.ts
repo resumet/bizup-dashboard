@@ -223,6 +223,10 @@ export async function PATCH(
         ...(typeof body === "object" && body !== null && "paidKakaoRoomEntryCode" in body
           ? { paid_kakao_room_entry_code: input.paidKakaoRoomEntryCode }
           : {}),
+        ...(typeof body === "object" && body !== null && "paidChatQuestionFormLink" in body
+          ? { paid_chat_question_form_link: input.paidChatQuestionFormLink } : {}),
+        ...(typeof body === "object" && body !== null && "paidChatQuestionResponsesLink" in body
+          ? { paid_chat_question_responses_link: input.paidChatQuestionResponsesLink } : {}),
         communication_room_link: input.communicationRoomLink,
         payment_link: input.paymentLink,
         inquiry_link: input.inquiryLink,

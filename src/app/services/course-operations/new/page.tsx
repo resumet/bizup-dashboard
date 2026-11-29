@@ -36,6 +36,8 @@ const EMPTY_DRAFT: CourseOperationsDraft = {
   freeKakaoRoom2ShortLink: "",
   paidKakaoRoomLink: "",
   paidKakaoRoomEntryCode: "",
+  paidChatQuestionFormLink: "",
+  paidChatQuestionResponsesLink: "",
   communicationRoomLink: "",
   paymentLink: "",
   inquiryLink: "https://m.site.naver.com/281dJ",
