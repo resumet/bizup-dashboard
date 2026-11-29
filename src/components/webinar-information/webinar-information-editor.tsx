@@ -265,15 +265,19 @@ export function WebinarInformationEditor({
 
           <div className="grid gap-2 md:col-span-2">
             <Label htmlFor="banner-storage-url">배너 저장소</Label>
-            <Input
-              id="banner-storage-url"
-              type="url"
-              inputMode="url"
-              maxLength={2_048}
-              placeholder="가로 배너, 동영상, 가격표 등이 포함된 드라이브 링크를 넣어주세요"
-              value={draft.bannerStorageUrl}
-              onChange={(event) => updateField("bannerStorageUrl", event.target.value)}
-            />
+            <div className="flex min-w-0 gap-2">
+              <Input
+                id="banner-storage-url"
+                className="min-w-0 flex-1"
+                type="url"
+                inputMode="url"
+                maxLength={2_048}
+                placeholder="가로 배너, 동영상, 가격표 등이 포함된 드라이브 링크를 넣어주세요"
+                value={draft.bannerStorageUrl}
+                onChange={(event) => updateField("bannerStorageUrl", event.target.value)}
+              />
+              <LinkActions value={draft.bannerStorageUrl} label="배너 저장소 링크" />
+            </div>
           </div>
         </CardContent>
       </Card>

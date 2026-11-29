@@ -69,18 +69,18 @@ export function buildWebinarInformationShareText(
     cohort ? (cohort.endsWith("기") ? cohort : `${cohort}기`) : "",
   ].filter(Boolean).join(" | ");
   const openingVideo = context.openingVideoName?.trim()
-    ? `${context.openingVideoName.trim()} | ${display(information.openingVideoUrl)}`
+    ? `${context.openingVideoName.trim()}\n${display(information.openingVideoUrl)}`
     : display(information.openingVideoUrl);
 
   return [
     "[웨비나 정보]",
-    `강의: ${display(courseLabel)}`,
-    `교안: ${display(information.courseMaterialsLink)}`,
-    `초반 영상: ${openingVideo}`,
-    `유튜브 제목: ${display(information.youtubeTitle)}`,
-    `유튜브 설명: ${display(information.youtubeDescription)}`,
-    `지령창: ${display(information.commandDeckUrl)}`,
-    `배너 저장소: ${display(information.bannerStorageUrl)}`,
-    `유튜브 라이브: ${display(information.youtubeLiveUrl)}`,
-  ].join("\n");
+    `■ 강의\n${display(courseLabel)}`,
+    `■ 교안 링크\n${display(information.courseMaterialsLink)}`,
+    `■ 초반 영상\n${openingVideo}`,
+    `■ 유튜브 제목\n${display(information.youtubeTitle)}`,
+    `■ 유튜브 설명\n${display(information.youtubeDescription)}`,
+    `■ 지령창\n${display(information.commandDeckUrl)}`,
+    `■ 배너 저장소\n${display(information.bannerStorageUrl)}`,
+    `■ 유튜브 라이브 링크\n${display(information.youtubeLiveUrl)}`,
+  ].join("\n\n");
 }
