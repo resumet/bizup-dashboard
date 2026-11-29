@@ -2,12 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2, Maximize2, RefreshCw, X } from "lucide-react";
+import { Check, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { MediaNotification, NotificationPage } from "@/lib/notifications/types";
 
 type FeedVariant = "unread" | "read";
-type NotificationFeedVariant = "popover" | "page";
 const emptyPage: NotificationPage = { items: [], hasMore: false, nextCursor: null, unreadCount: 0 };
 const labels = { instagram: "인스타그램", youtube_brief: "유튜브 요청기획서", youtube_schedule: "유튜브 촬영 일정" };
 const dateFormat = new Intl.DateTimeFormat("ko-KR", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Seoul" });
@@ -21,14 +20,14 @@ function notificationLabel(kind: MediaNotification["kind"]) {
   return labels[kind];
 }
 
-export async function notificationRequest<T>(url: string, init?: RequestInit): Promise<T> {
+async function notificationRequest<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { ...init, cache: "no-store" });
   const body = await response.json();
   if (!response.ok) throw new Error(body.message || "알림을 불러오지 못했습니다.");
   return body;
 }
 
-export function NotificationFeed({ variant, onUnreadCount, onClose }: { variant: NotificationFeedVariant; onUnreadCount?: (count: number) => void; onClose?: () => void }) {
+export function NotificationFeed() {
   const router = useRouter();
   const [count, setCount] = useState(0);
   const [pages, setPages] = useState({ unread: emptyPage, read: emptyPage });
@@ -39,14 +38,7 @@ export function NotificationFeed({ variant, onUnreadCount, onClose }: { variant:
   const mutating = useRef(false);
   const generation = useRef(0);
   const channel = useRef<BroadcastChannel | null>(null);
-  const unreadCallback = useRef(onUnreadCount);
   const invalidate = useCallback(() => { ++generation.current; }, []);
-  useEffect(() => { unreadCallback.current = onUnreadCount; }, [onUnreadCount]);
-
-  const updateCount = useCallback((value: number) => {
-    setCount(value);
-    unreadCallback.current?.(value);
-  }, []);
 
   const refresh = useCallback(async () => {
     if (mutating.current) return;
@@ -59,12 +51,12 @@ export function NotificationFeed({ variant, onUnreadCount, onClose }: { variant:
       ]);
       if (version === generation.current) {
         setPages({ unread, read });
-        updateCount(unread.unreadCount);
+        setCount(unread.unreadCount);
       }
     } catch (caught) {
       if (version === generation.current) setError(caught instanceof Error ? caught.message : "알림을 불러오지 못했습니다.");
     } finally { if (version === generation.current) setLoading(false); }
-  }, [updateCount]);
+  }, []);
 
   useEffect(() => {
     const update = () => { if (document.visibilityState === "visible") void refresh(); };
@@ -94,11 +86,11 @@ export function NotificationFeed({ variant, onUnreadCount, onClose }: { variant:
       const page = await notificationRequest<NotificationPage>(`/api/notifications?section=${section}&before=${cursor}`);
       if (version === generation.current) {
         setPages(current => ({ ...current, [section]: { ...page, items: [...current[section].items, ...page.items.filter(item => !current[section].items.some(existing => existing.id === item.id))] } }));
-        updateCount(page.unreadCount);
+        setCount(page.unreadCount);
       }
     } catch (caught) { if (version === generation.current) setError(caught instanceof Error ? caught.message : "알림을 불러오지 못했습니다."); }
     finally { if (version === generation.current) setMore(null); }
-  }, [pages, more, loading, saving, updateCount]);
+  }, [pages, more, loading, saving]);
 
   const handleRead = useCallback(async (item: MediaNotification, navigate: boolean) => {
     if (mutating.current) return;
@@ -112,37 +104,29 @@ export function NotificationFeed({ variant, onUnreadCount, onClose }: { variant:
           unread: { ...current.unread, items: current.unread.items.filter(row => row.id !== item.id) },
           read: { ...current.read, items: [{ ...item, readAt }, ...current.read.items.filter(row => row.id !== item.id)].sort((a, b) => BigInt(a.id) > BigInt(b.id) ? -1 : 1) },
         }));
-        setCount(value => {
-          const next = Math.max(0, value - 1);
-          unreadCallback.current?.(next);
-          return next;
-        });
+        setCount(value => Math.max(0, value - 1));
         channel.current?.postMessage("read");
       }
-      if (navigate) { onClose?.(); router.push(item.href); }
+      if (navigate) router.push(item.href);
     } catch (caught) { setError(caught instanceof Error ? caught.message : "읽음 상태를 저장하지 못했습니다."); }
     finally { mutating.current = false; setSaving(null); }
-  }, [onClose, router]);
+  }, [router]);
 
-  const header = <div className={`flex flex-wrap items-center justify-between gap-3 border-b ${variant === "page" ? "pb-4" : "px-4 py-3"}`}>
-    {variant === "page" ? <h1 className="text-2xl font-semibold">알림</h1> : <h2 className="font-semibold">알림</h2>}
+  const header = <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
+    <h1 className="text-2xl font-semibold">알림</h1>
     <div className="flex items-center gap-1">
       <Button type="button" variant="ghost" size="sm" disabled={loading || !!saving} onClick={() => void refresh()}><RefreshCw className={loading ? "animate-spin" : ""} />갱신</Button>
-      {variant === "popover" && <Button type="button" variant="ghost" size="sm" onClick={() => { onClose?.(); router.push("/services/notifications"); }}><Maximize2 />크게 보기</Button>}
-      {variant === "popover" && <Button type="button" variant="ghost" size="icon-sm" aria-label="알림 닫기" onClick={onClose}><X /></Button>}
     </div>
   </div>;
 
   const body = <>
     {error && <div role="alert" className="flex items-center gap-2 border-b p-3 text-sm text-destructive"><span className="flex-1">{error}</span><Button size="sm" variant="outline" onClick={() => void refresh()}>재시도</Button></div>}
-    <div className={variant === "popover" ? "max-h-[min(640px,calc(100dvh-150px))] overflow-y-auto overscroll-contain" : "overflow-hidden rounded-xl border"}>
+    <div className="overflow-hidden rounded-xl border">
       {loading && !pages.unread.items.length && !pages.read.items.length ? <div role="status" className="flex justify-center gap-2 p-8 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />불러오는 중</div> : (["unread", "read"] as const).map(section => <NotificationSection key={section} section={section} page={pages[section]} count={count} saving={saving} loading={loading} more={more} onRead={handleRead} onMore={loadMore} />)}
     </div>
   </>;
 
-  return variant === "page"
-    ? <main className="mx-auto max-w-5xl space-y-6 px-5 py-8">{header}{body}</main>
-    : <>{header}{body}</>;
+  return <main className="mx-auto max-w-5xl space-y-6 px-5 py-8">{header}{body}</main>;
 }
 
 function NotificationSection({section,page,count,saving,loading,more,onRead,onMore}:{section:FeedVariant;page:NotificationPage;count:number;saving:string|null;loading:boolean;more:FeedVariant|null;onRead:(item:MediaNotification,navigate:boolean)=>Promise<void>;onMore:(section:FeedVariant)=>Promise<void>}) {

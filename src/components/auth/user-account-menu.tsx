@@ -29,7 +29,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { NotificationBell } from "@/components/notifications/notification-bell";
 import { ADMIN_ACCOUNT_MENU_ITEMS } from "@/lib/admin/navigation";
 import { createClient } from "@/lib/supabase/client";
 
@@ -74,13 +73,11 @@ export function UserAccountMenu({
   }
 
   return (
-    <div className="flex min-w-0 items-center gap-2">
-    <NotificationBell key={email} />
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          className={`min-w-0 max-w-72 gap-2 px-2 ${showDetailLabel ? "h-auto flex-1 justify-start py-1.5" : ""}`}
+          className={`min-w-0 max-w-72 gap-2 px-2 ${showDetailLabel ? "h-auto w-full justify-start py-1.5" : ""}`}
           aria-label={`${name} 계정 상세보기`}
         >
           <Avatar className="size-7">
@@ -143,6 +140,5 @@ export function UserAccountMenu({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-    </div>
   );
 }
