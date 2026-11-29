@@ -18,8 +18,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
     const parsed = inputSchema.safeParse(await request.json());
     if (!parsed.success) return Response.json({ message: "섹션의 내용과 링크 형식을 확인해 주세요." }, { status: 400 });
     const input = parsed.data;
-    if (input.action === "publish" && (!input.draft.title || input.draft.sections.some(s => !s.heading || !(s.body || s.images.length || s.link || s.note)))) {
-      throw new Error("안내문 제목과 각 섹션의 제목·내용을 입력해 주세요.");
+    if (input.action === "publish") {
+      if (input.draft.sections.some(s => s.questions?.some(q => !q.heading || !(q.body || q.images.length || q.link)))) {
+        return Response.json({ message: "각 FAQ 질문에 소제목과 답변 내용(글, 이미지 또는 링크)을 입력해 주세요." }, { status: 400 });
+      }
+      if (!input.draft.title || input.draft.sections.some(s => !s.heading || !(s.body || s.images.length || s.link || s.note || s.questions?.length))) {
+        throw new Error("안내문 제목과 각 섹션의 제목·내용을 입력해 주세요.");
+      }
     }
     const table = admin.from("course_replay_guides");
     const values = input.action === "access" ? { public_enabled: input.enabled } : {

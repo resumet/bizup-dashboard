@@ -15,6 +15,15 @@ export function GuideView({ draft, activeSectionId }: { draft: ReplayGuide; acti
         // eslint-disable-next-line @next/next/no-img-element
         <img key={image} src={image} alt={`${section.heading} 화면 ${i + 1}`} loading="lazy" className="h-auto max-w-full rounded-md border" />)}
       {section.note && <aside className="whitespace-pre-wrap break-words rounded-md bg-muted p-4">{section.note}</aside>}
+      {section.questions?.map(question => <div key={question.id} className="space-y-2 border-t pt-4">
+        <h3 className="break-words text-lg font-semibold">{question.heading}</h3>
+        {question.body && <p className="whitespace-pre-wrap break-words leading-7">{question.body}</p>}
+        {question.images.map((src, i) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img key={src} src={src} alt={`${question.heading} 답변 이미지 ${i + 1}`} loading="lazy" className="h-auto max-w-full rounded-md border" />
+        ))}
+        {webLink(question.link) && <a className="block break-all text-primary underline" href={question.link} target="_blank" rel="noopener noreferrer">{question.link}</a>}
+      </div>)}
     </section>)}
   </article>;
 }

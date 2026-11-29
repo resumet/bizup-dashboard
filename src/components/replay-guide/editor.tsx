@@ -9,11 +9,23 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { issueCourseShortLink } from "@/lib/short-links/browser";
-import type { ReplayGuide, GuideState } from "@/lib/replay-guide/model";
+import { MAX_FAQ_QUESTIONS, type ReplayGuide, type GuideState, type ReplayQuestion } from "@/lib/replay-guide/model";
 import { GuideView } from "./guide";
 import { GuideImageEditor } from "./image-editor";
 
 type Section = ReplayGuide["sections"][number];
+function ItemImages({ item, onRemove, onUpload }: {
+  item: ReplayQuestion; onRemove: (url: string) => void; onUpload: (file: File) => Promise<void>;
+}) {
+  return <>
+    {item.images.map((src, i) => <div key={src} className="flex items-center gap-2">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="h-16 w-24 rounded border object-contain" src={src} alt={`${item.heading} 화면 ${i + 1}`} />
+      <Button variant="ghost" onClick={() => onRemove(src)}>이미지 제거</Button>
+    </div>)}
+    {item.images.length < 8 && <GuideImageEditor onSave={onUpload} />}
+  </>;
+}
 export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; state: GuideState }) {
   const router = useRouter();
   const [draft, setDraft] = useState(initial.draft);
@@ -63,8 +75,11 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
       : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"}`;
   }
 
-  function change(id: string, patch: Partial<Section>) {
-    setDraft(prev => ({ ...prev, sections: prev.sections.map(s => s.id === id ? { ...s, ...patch } : s) }));
+  function change(id: string, patch: Partial<Section> | ((section: Section) => Partial<Section>)) {
+    setDraft(prev => ({ ...prev, sections: prev.sections.map(s => s.id === id ? { ...s, ...(typeof patch === "function" ? patch(s) : patch) } : s) }));
+  }
+  function changeQuestion(sectionId: string, questionId: string, patch: Partial<ReplayQuestion>) {
+    change(sectionId, section => ({ questions: section.questions?.map(q => q.id === questionId ? { ...q, ...patch } : q) }));
   }
   async function run(work: () => Promise<void>, mode: "manual" | "auto" = "manual") {
     if (requestInFlight.current) return;
@@ -116,14 +131,24 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
     setRemovedSections(history => history.slice(0, -1));
     focusHeading(last.section.id);
   }
-  async function upload(id: string, file: File) {
+  async function upload(id: string, file: File, questionId?: string) {
     const form = new FormData();
     form.set("file", file);
     const response = await fetch(`${api}/images`, { method: "POST", body: form });
     const result = await response.json().catch(() => null);
     if (!response.ok || !result?.url) throw new Error(result?.message || "이미지를 업로드하지 못했습니다. 파일 크기를 확인해 주세요.");
-    setDraft(prev => ({ ...prev, sections: prev.sections.map(s => s.id === id ? { ...s, images: [...s.images, result.url] } : s) }));
+    change(id, section => questionId ? {
+      questions: section.questions?.map(q => q.id === questionId ? { ...q, images: [...q.images, result.url] } : q),
+    } : { images: [...section.images, result.url] });
     toast("이미지를 추가했습니다. 안내문을 저장해 주세요.");
+  }
+  function sectionFields(section: Section) {
+    return <div className="space-y-3">
+      <label className="grid gap-1 text-sm">안내 내용<Textarea value={section.body} rows={4} maxLength={8000} onChange={e => change(section.id, { body: e.target.value })} /></label>
+      <label className="grid gap-1 text-sm">참고·주의사항<Textarea value={section.note} maxLength={3000} onChange={e => change(section.id, { note: e.target.value })} /></label>
+      <label className="grid gap-1 text-sm">안내 링크<Input type="url" value={section.link} maxLength={2048} onChange={e => change(section.id, { link: e.target.value })} /></label>
+      <ItemImages item={section} onRemove={src => change(section.id, { images: section.images.filter(url => url !== src) })} onUpload={file => upload(section.id, file)} />
+    </div>;
   }
   return <main className="mx-auto max-w-[1500px] space-y-6 p-4 sm:p-8">
     <Link href={`/services/course-operations/${initial.courseId}`} className="text-sm underline">강의 상세로 돌아가기</Link>
@@ -158,15 +183,36 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
         {draft.sections.map((section, i) => <div key={section.id} className={`space-y-3 ${editorCard(section.id)}`}
           onFocus={() => setActiveSectionId(section.id)} onPointerDown={() => setActiveSectionId(section.id)}>
           <label className="grid gap-1 text-sm font-medium">{i + 1}. 섹션 제목<Input id={`replay-heading-${section.id}`} value={section.heading} maxLength={200} onChange={e => change(section.id, { heading: e.target.value })} /></label>
-          <label className="grid gap-1 text-sm">안내 내용<Textarea value={section.body} rows={4} maxLength={8000} onChange={e => change(section.id, { body: e.target.value })} /></label>
-          <label className="grid gap-1 text-sm">참고·주의사항<Textarea value={section.note} maxLength={3000} onChange={e => change(section.id, { note: e.target.value })} /></label>
-          <label className="grid gap-1 text-sm">안내 링크<Input type="url" value={section.link} maxLength={2048} onChange={e => change(section.id, { link: e.target.value })} /></label>
-          {section.images.map((image, j) => <div key={image} className="flex items-center gap-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="h-16 w-24 rounded border object-contain" src={image} alt={`${section.heading} 화면 ${j + 1}`} />
-            <Button variant="ghost" onClick={() => change(section.id, { images: section.images.filter(url => url !== image) })}>이미지 제거</Button>
-          </div>)}
-          {section.images.length < 8 && <GuideImageEditor onSave={file => upload(section.id, file)} />}
+          {section.questions ? <details className="space-y-2">
+            <summary className="cursor-pointer text-sm font-medium">FAQ 공통 안내</summary>
+            {sectionFields(section)}
+          </details> : sectionFields(section)}
+          {section.questions && <>
+            {section.questions.map((q, index) => <fieldset key={q.id} className="min-w-0 space-y-3 rounded-lg border bg-card p-3">
+              <legend className="px-1 text-sm font-semibold">질문 {index + 1}</legend>
+              <label className="grid gap-1 text-sm">소제목<Input value={q.heading} maxLength={200} onChange={e => changeQuestion(section.id, q.id, { heading: e.target.value })} /></label>
+              <label className="grid gap-1 text-sm">답변<Textarea value={q.body} rows={3} maxLength={8000} onChange={e => changeQuestion(section.id, q.id, { body: e.target.value })} /></label>
+              <ItemImages item={q} onRemove={src => changeQuestion(section.id, q.id, { images: q.images.filter(url => url !== src) })} onUpload={file => upload(section.id, file, q.id)} />
+              <label className="grid gap-1 text-sm">관련 링크<Input type="url" value={q.link} maxLength={2048} onChange={e => changeQuestion(section.id, q.id, { link: e.target.value })} /></label>
+              <AlertDialog>
+                <AlertDialogTrigger asChild><Button variant="outline">질문 제거</Button></AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>질문을 제거할까요?</AlertDialogTitle>
+                    <AlertDialogDescription>‘{q.heading.trim() || `질문 ${index + 1}`}’의 답변과 첨부 이미지를 초안에서 제거합니다.</AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>취소</AlertDialogCancel>
+                    <AlertDialogAction variant="destructive" onClick={() => change(section.id, s => ({ questions: s.questions?.filter(item => item.id !== q.id) }))}>제거</AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </fieldset>)}
+            <Button variant="outline" disabled={section.questions.length >= MAX_FAQ_QUESTIONS} onClick={() => {
+              const question = { id: crypto.randomUUID(), heading: "", body: "", images: [], link: "" };
+              change(section.id, s => ({ questions: [...(s.questions ?? []), question] }));
+            }}>질문 추가</Button>
+          </>}
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button variant="outline" disabled={draft.sections.length === 1}>섹션 제거</Button>
@@ -188,6 +234,11 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
           setDraft({ ...draft, sections: [...draft.sections, { id, heading: "", body: "", note: "", link: "", images: [] }] });
           focusHeading(id);
         }}>섹션 추가</Button>
+        {!draft.sections.some(s => s.questions) && <Button variant="outline" disabled={draft.sections.length >= 20} onClick={() => {
+          const id = crypto.randomUUID();
+          setDraft({ ...draft, sections: [...draft.sections, { id, heading: "자주 묻는 질문", body: "", note: "", link: "", images: [], questions: [] }] });
+          focusHeading(id);
+        }}>자주 묻는 질문 추가</Button>}
       </fieldset>
       <section className="min-w-0 space-y-3 lg:sticky lg:top-[calc(5rem+var(--guide-header-height))]">
         <h2 className="font-semibold">미리보기</h2>
