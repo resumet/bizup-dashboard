@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { toast } from "@/components/ui/toast";
 import { issueCourseShortLink } from "@/lib/short-links/browser";
 import type { ReplayGuide, GuideState } from "@/lib/replay-guide/model";
 import { GuideView } from "./guide";
+import { GuideImageEditor } from "./image-editor";
 
 type Section = ReplayGuide["sections"][number];
 export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; state: GuideState }) {
@@ -17,8 +18,32 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
   const [draft, setDraft] = useState(initial.draft);
   const [state, setState] = useState(initial.state);
   const [busy, setBusy] = useState(false);
+  const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
   const api = `/api/course-operations/${initial.courseId}/replay-guide`;
   const href = state.shortUrl || state.path;
+
+  useEffect(() => {
+    const pane = previewRef.current;
+    const active = pane?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!pane || !active || pane.scrollHeight <= pane.clientHeight) return;
+    const viewport = pane.getBoundingClientRect();
+    const section = active.getBoundingClientRect();
+    if (section.top < viewport.top + 8 || section.bottom > viewport.bottom - 8) {
+      pane.scrollTop += section.top - viewport.top - 8;
+    }
+  }, [activeSectionId]);
+
+  function focusHeading(id: string) {
+    setActiveSectionId(id);
+    requestAnimationFrame(() => document.getElementById(`replay-heading-${id}`)?.focus());
+  }
+
+  function editorCard(id: string | null) {
+    return `rounded-lg border p-4 ${activeSectionId === id
+      ? "border-blue-500 bg-blue-50 ring-1 ring-blue-500 dark:bg-blue-950"
+      : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"}`;
+  }
 
   function change(id: string, patch: Partial<Section>) {
     setDraft(prev => ({ ...prev, sections: prev.sections.map(s => s.id === id ? { ...s, ...patch } : s) }));
@@ -42,18 +67,13 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
     });
   }
   async function upload(id: string, file: File) {
-    await run(async () => {
-      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 10 * 1024 * 1024) {
-        throw new Error("10MB 이하의 JPG, PNG, WebP 이미지를 선택해 주세요.");
-      }
-      const form = new FormData();
-      form.set("file", file);
-      const response = await fetch(`${api}/images`, { method: "POST", body: form });
-      const result = await response.json().catch(() => null);
-      if (!response.ok || !result?.url) throw new Error(result?.message || "이미지를 업로드하지 못했습니다. 파일 크기를 확인해 주세요.");
-      setDraft(prev => ({ ...prev, sections: prev.sections.map(s => s.id === id ? { ...s, images: [...s.images, result.url] } : s) }));
-      toast("이미지를 추가했습니다. 안내문을 저장해 주세요.");
-    });
+    const form = new FormData();
+    form.set("file", file);
+    const response = await fetch(`${api}/images`, { method: "POST", body: form });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result?.url) throw new Error(result?.message || "이미지를 업로드하지 못했습니다. 파일 크기를 확인해 주세요.");
+    setDraft(prev => ({ ...prev, sections: prev.sections.map(s => s.id === id ? { ...s, images: [...s.images, result.url] } : s) }));
+    toast("이미지를 추가했습니다. 안내문을 저장해 주세요.");
   }
   return <main className="mx-auto max-w-[1500px] space-y-6 p-4 sm:p-8">
     <Link href={`/services/course-operations/${initial.courseId}`} className="text-sm underline">강의 상세로 돌아가기</Link>
@@ -80,9 +100,12 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
     </section>}
     <div className="grid items-start gap-6 lg:grid-cols-2">
       <fieldset disabled={busy} className="min-w-0 space-y-4">
-        <label className="grid gap-2 text-sm font-medium">안내문 제목<Input value={draft.title} maxLength={200} onChange={e => setDraft({ ...draft, title: e.target.value })} /></label>
-        {draft.sections.map((section, i) => <div key={section.id} className="space-y-3 rounded-lg border p-4">
-          <label className="grid gap-1 text-sm font-medium">{i + 1}. 섹션 제목<Input value={section.heading} maxLength={200} onChange={e => change(section.id, { heading: e.target.value })} /></label>
+        <label className={`grid gap-2 text-sm font-medium ${editorCard(null)}`} onFocus={() => setActiveSectionId(null)} onPointerDown={() => setActiveSectionId(null)}>
+          안내문 제목<Input value={draft.title} maxLength={200} onChange={e => setDraft({ ...draft, title: e.target.value })} />
+        </label>
+        {draft.sections.map((section, i) => <div key={section.id} className={`space-y-3 ${editorCard(section.id)}`}
+          onFocus={() => setActiveSectionId(section.id)} onPointerDown={() => setActiveSectionId(section.id)}>
+          <label className="grid gap-1 text-sm font-medium">{i + 1}. 섹션 제목<Input id={`replay-heading-${section.id}`} value={section.heading} maxLength={200} onChange={e => change(section.id, { heading: e.target.value })} /></label>
           <label className="grid gap-1 text-sm">안내 내용<Textarea value={section.body} rows={4} maxLength={8000} onChange={e => change(section.id, { body: e.target.value })} /></label>
           <label className="grid gap-1 text-sm">참고·주의사항<Textarea value={section.note} maxLength={3000} onChange={e => change(section.id, { note: e.target.value })} /></label>
           <label className="grid gap-1 text-sm">안내 링크<Input type="url" value={section.link} maxLength={2048} onChange={e => change(section.id, { link: e.target.value })} /></label>
@@ -91,16 +114,24 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
             <img className="h-16 w-24 rounded border object-contain" src={image} alt={`${section.heading} 화면 ${j + 1}`} />
             <Button variant="ghost" onClick={() => change(section.id, { images: section.images.filter(url => url !== image) })}>이미지 제거</Button>
           </div>)}
-          {section.images.length < 8 && <label className="grid gap-1 text-sm">화면 이미지 추가<Input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => {
-            const file = e.target.files?.[0]; e.target.value = ""; if (file) void upload(section.id, file);
-          }} /></label>}
-          <Button variant="outline" disabled={draft.sections.length === 1} onClick={() => setDraft({ ...draft, sections: draft.sections.filter(s => s.id !== section.id) })}>섹션 제거</Button>
+          {section.images.length < 8 && <GuideImageEditor onSave={file => upload(section.id, file)} />}
+          <Button variant="outline" disabled={draft.sections.length === 1} onClick={() => {
+            const sections = draft.sections.filter(s => s.id !== section.id);
+            setDraft({ ...draft, sections });
+            focusHeading(sections[Math.min(i, sections.length - 1)].id);
+          }}>섹션 제거</Button>
         </div>)}
-        <Button variant="outline" disabled={draft.sections.length >= 20} onClick={() => setDraft({ ...draft, sections: [...draft.sections,
-          { id: crypto.randomUUID(), heading: "", body: "", note: "", link: "", images: [] }] })}>섹션 추가</Button>
+        <Button variant="outline" disabled={draft.sections.length >= 20} onClick={() => {
+          const id = crypto.randomUUID();
+          setDraft({ ...draft, sections: [...draft.sections, { id, heading: "", body: "", note: "", link: "", images: [] }] });
+          focusHeading(id);
+        }}>섹션 추가</Button>
       </fieldset>
-      <section className="min-w-0 space-y-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-auto">
-        <h2 className="font-semibold">미리보기</h2><GuideView draft={draft} />
+      <section className="min-w-0 space-y-3 lg:sticky lg:top-20">
+        <h2 className="font-semibold">미리보기</h2>
+        <div ref={previewRef} className="lg:max-h-[calc(100dvh-8.5rem)] lg:overflow-auto">
+          <GuideView draft={draft} activeSectionId={activeSectionId} />
+        </div>
       </section>
     </div>
   </main>;
