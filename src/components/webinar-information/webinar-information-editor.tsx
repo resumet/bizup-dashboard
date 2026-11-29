@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { Check, Copy, Save } from "lucide-react";
+import { Check, Copy, ExternalLink, Save } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { toast } from "@/components/ui/toast";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -37,6 +38,31 @@ type Props = {
 
 const NO_OPENING_VIDEO = "__none__";
 
+function LinkActions({ value, label }: { value: string; label: string }) {
+  const text = value.trim();
+  let href = "";
+  try {
+    const url = new URL(text);
+    if (["http:", "https:"].includes(url.protocol)) href = url.href;
+  } catch { /* Keep opening disabled until the URL is valid. */ }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(`${label} 복사했습니다.`);
+    } catch {
+      toast("링크를 복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요.", { tone: "error" });
+    }
+  }
+
+  return <>
+    <Button type="button" variant="outline" size="icon" className="shrink-0" aria-label={`${label} 복사`} title={`${label} 복사`} disabled={!text} onClick={() => void copyLink()}><Copy /></Button>
+    <Button type="button" variant="outline" size="icon" className="shrink-0" aria-label={`${label} 열기`} title={`${label} 열기`} disabled={!href} asChild={Boolean(href)}>
+      {href ? <a href={href} target="_blank" rel="noopener noreferrer"><ExternalLink /></a> : <span><ExternalLink /></span>}
+    </Button>
+  </>;
+}
+
 export function WebinarInformationEditor({
   courseId,
   courseName,
@@ -48,8 +74,6 @@ export function WebinarInformationEditor({
   const [draft, setDraft] = useState(initialInformation);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
 
   const openingVideoOptions = useMemo(() => {
     const options = [...liveVideos];
@@ -76,15 +100,11 @@ export function WebinarInformationEditor({
   ) {
     setDraft((current) => ({ ...current, [key]: value }));
     setCopied(false);
-    setMessage("");
-    setError("");
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
-    setMessage("");
-    setError("");
     try {
       const response = await fetch(
         `/api/course-operations/${encodeURIComponent(courseId)}/webinar-information`,
@@ -102,17 +122,15 @@ export function WebinarInformationEditor({
         throw new Error(result.message || "웨비나 정보를 저장하지 못했습니다.");
       }
       setDraft(result.information);
-      setMessage("저장했습니다.");
+      toast("저장했습니다.");
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "웨비나 정보를 저장하지 못했습니다.");
+      toast(saveError instanceof Error ? saveError.message : "웨비나 정보를 저장하지 못했습니다.", { tone: "error" });
     } finally {
       setSaving(false);
     }
   }
 
   async function copySummary() {
-    setMessage("");
-    setError("");
     try {
       if (!navigator.clipboard?.writeText) {
         throw new Error("이 브라우저에서는 클립보드 복사를 지원하지 않습니다.");
@@ -124,9 +142,9 @@ export function WebinarInformationEditor({
         openingVideoName: selectedOpeningVideo?.name,
       }));
       setCopied(true);
-      setMessage("웨비나 정보를 복사했습니다.");
+      toast("웨비나 정보를 복사했습니다.");
     } catch (copyError) {
-      setError(copyError instanceof Error ? copyError.message : "복사하지 못했습니다.");
+      toast(copyError instanceof Error ? copyError.message : "복사하지 못했습니다.", { tone: "error" });
     }
   }
 
@@ -151,8 +169,10 @@ export function WebinarInformationEditor({
         <CardContent className="grid gap-6 py-2 md:grid-cols-2">
           <div className="grid gap-2 md:col-span-2">
             <Label htmlFor="course-materials-link">교안 링크</Label>
+            <div className="flex min-w-0 gap-2">
             <Input
               id="course-materials-link"
+              className="min-w-0 flex-1"
               type="url"
               inputMode="url"
               maxLength={2_048}
@@ -160,6 +180,8 @@ export function WebinarInformationEditor({
               value={draft.courseMaterialsLink}
               onChange={(event) => updateField("courseMaterialsLink", event.target.value)}
             />
+            <LinkActions value={draft.courseMaterialsLink} label="교안 링크" />
+            </div>
           </div>
 
           <div className="grid gap-2 md:col-span-2">
@@ -209,8 +231,10 @@ export function WebinarInformationEditor({
 
           <div className="grid gap-2">
             <Label htmlFor="command-deck-url">지령창</Label>
+            <div className="flex min-w-0 gap-2">
             <Input
               id="command-deck-url"
+              className="min-w-0 flex-1"
               type="url"
               inputMode="url"
               maxLength={2_048}
@@ -218,12 +242,16 @@ export function WebinarInformationEditor({
               value={draft.commandDeckUrl}
               onChange={(event) => updateField("commandDeckUrl", event.target.value)}
             />
+            <LinkActions value={draft.commandDeckUrl} label="지령창 링크" />
+            </div>
           </div>
 
           <div className="grid gap-2">
             <Label htmlFor="youtube-live-url">유튜브 라이브 링크</Label>
+            <div className="flex min-w-0 gap-2">
             <Input
               id="youtube-live-url"
+              className="min-w-0 flex-1"
               type="url"
               inputMode="url"
               maxLength={2_048}
@@ -231,6 +259,8 @@ export function WebinarInformationEditor({
               value={draft.youtubeLiveUrl}
               onChange={(event) => updateField("youtubeLiveUrl", event.target.value)}
             />
+            <LinkActions value={draft.youtubeLiveUrl} label="유튜브 라이브 링크" />
+            </div>
           </div>
 
           <div className="grid gap-2 md:col-span-2">
@@ -246,15 +276,6 @@ export function WebinarInformationEditor({
             />
           </div>
         </CardContent>
-        <CardFooter className="min-h-14 justify-end">
-          <p
-            className={error ? "text-sm text-destructive" : "text-sm text-muted-foreground"}
-            role={error ? "alert" : "status"}
-            aria-live="polite"
-          >
-            {error || message}
-          </p>
-        </CardFooter>
       </Card>
     </form>
   );
