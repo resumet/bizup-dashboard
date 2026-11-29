@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
@@ -17,11 +18,28 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
   const router = useRouter();
   const [draft, setDraft] = useState(initial.draft);
   const [state, setState] = useState(initial.state);
-  const [busy, setBusy] = useState(false);
+  const [savedDraft, setSavedDraft] = useState(initial.draft);
+  const [pending, setPending] = useState<"manual" | "auto" | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const requestInFlight = useRef(false);
+  const invalidDraft = useRef<ReplayGuide | null>(null);
+  const [removedSections, setRemovedSections] = useState<{ section: Section; index: number }[]>([]);
+  const headerRef = useRef<HTMLElement>(null);
+  const busy = pending !== null;
   const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const api = `/api/course-operations/${initial.courseId}/replay-guide`;
   const href = state.shortUrl || state.path;
+
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const measure = () => header.parentElement?.style.setProperty("--guide-header-height", `${header.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const pane = previewRef.current;
@@ -48,23 +66,55 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
   function change(id: string, patch: Partial<Section>) {
     setDraft(prev => ({ ...prev, sections: prev.sections.map(s => s.id === id ? { ...s, ...patch } : s) }));
   }
-  async function run(work: () => Promise<void>) {
-    setBusy(true);
+  async function run(work: () => Promise<void>, mode: "manual" | "auto" = "manual") {
+    if (requestInFlight.current) return;
+    requestInFlight.current = true;
+    setPending(mode);
     try { await work(); }
     catch (error) { toast(error instanceof Error ? error.message : "요청을 처리하지 못했습니다.", { tone: "error" }); }
-    finally { setBusy(false); }
+    finally { requestInFlight.current = false; setPending(null); }
   }
-  async function save(action: "save" | "publish" | "access") {
+  async function save(action: "save" | "publish" | "access", mode: "manual" | "auto" = "manual") {
     await run(async () => {
       const body = action === "access" ? { enabled: !state.enabled } : { draft };
       const response = await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, revision: state.revision, ...body }) });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.message || "안내문을 저장하지 못했습니다.");
+      if (!response.ok) {
+        if (response.status === 409) setConflict(true);
+        if (response.status === 400 && action === "save") invalidDraft.current = draft;
+        throw new Error(result.message || "안내문을 저장하지 못했습니다.");
+      }
       setState(result);
-      toast(action === "save" ? "초안을 저장했습니다." : result.enabled ? "안내문을 공개했습니다." : "공개를 중지했습니다.");
-      router.refresh();
-    });
+      setConflict(false);
+      if (action !== "access") setSavedDraft(draft);
+      toast(action === "save" ? (mode === "auto" ? "초안을 자동저장했습니다." : "초안을 저장했습니다.") : result.enabled ? "안내문을 공개했습니다." : "공개를 중지했습니다.");
+      if (mode === "manual") router.refresh();
+    }, mode);
+  }
+  const autoSave = useEffectEvent(() => {
+    if (draft !== savedDraft && draft !== invalidDraft.current && !conflict) void save("save", "auto");
+  });
+  useEffect(() => {
+    const timer = window.setInterval(() => autoSave(), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  function removeSection(section: Section, index: number) {
+    if (draft.sections.length <= 1) return;
+    const sections = draft.sections.filter(s => s.id !== section.id);
+    setRemovedSections(history => [...history, { section, index }]);
+    setDraft({ ...draft, sections });
+    focusHeading(sections[Math.min(index, sections.length - 1)].id);
+  }
+  function undoRemoval() {
+    const last = removedSections.at(-1);
+    if (!last || draft.sections.length >= 20) return;
+    const sections = [...draft.sections];
+    sections.splice(last.index, 0, last.section);
+    setDraft({ ...draft, sections });
+    setRemovedSections(history => history.slice(0, -1));
+    focusHeading(last.section.id);
   }
   async function upload(id: string, file: File) {
     const form = new FormData();
@@ -77,9 +127,11 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
   }
   return <main className="mx-auto max-w-[1500px] space-y-6 p-4 sm:p-8">
     <Link href={`/services/course-operations/${initial.courseId}`} className="text-sm underline">강의 상세로 돌아가기</Link>
-    <header className="flex flex-wrap items-center justify-between gap-4">
+    <header ref={headerRef} className="sticky top-[calc(var(--spacing)*29+1px)] z-20 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background px-4 py-3 shadow-sm lg:top-16">
       <h1 className="text-2xl font-bold">다시보기 안내문 편집</h1>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span role="status" className="text-xs text-muted-foreground">{conflict ? "자동저장 중지 · 새로고침 필요" : pending === "auto" ? "자동저장 중…" : draft !== savedDraft ? "미저장 변경사항" : "30초 자동저장"}</span>
+        <Button variant="outline" disabled={pending === "manual" || !removedSections.length || draft.sections.length >= 20} onClick={undoRemoval}>섹션 되돌리기</Button>
         <Button variant="outline" disabled={busy} onClick={() => save("save")}>초안 저장</Button>
         <Button disabled={busy} onClick={() => save("publish")}>{state.path ? "편집 내용 공개" : "외부 공개"}</Button>
       </div>
@@ -99,7 +151,7 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
       })}>단축링크 발급</Button>}
     </section>}
     <div className="grid items-start gap-6 lg:grid-cols-2">
-      <fieldset disabled={busy} className="min-w-0 space-y-4">
+      <fieldset disabled={pending === "manual"} className="min-w-0 space-y-4 [&_input]:scroll-mt-[calc(var(--guide-header-height)+8rem)] [&_textarea]:scroll-mt-[calc(var(--guide-header-height)+8rem)]">
         <label className={`grid gap-2 text-sm font-medium ${editorCard(null)}`} onFocus={() => setActiveSectionId(null)} onPointerDown={() => setActiveSectionId(null)}>
           안내문 제목<Input value={draft.title} maxLength={200} onChange={e => setDraft({ ...draft, title: e.target.value })} />
         </label>
@@ -115,11 +167,21 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
             <Button variant="ghost" onClick={() => change(section.id, { images: section.images.filter(url => url !== image) })}>이미지 제거</Button>
           </div>)}
           {section.images.length < 8 && <GuideImageEditor onSave={file => upload(section.id, file)} />}
-          <Button variant="outline" disabled={draft.sections.length === 1} onClick={() => {
-            const sections = draft.sections.filter(s => s.id !== section.id);
-            setDraft({ ...draft, sections });
-            focusHeading(sections[Math.min(i, sections.length - 1)].id);
-          }}>섹션 제거</Button>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="outline" disabled={draft.sections.length === 1}>섹션 제거</Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>섹션을 제거할까요?</AlertDialogTitle>
+                <AlertDialogDescription>‘{section.heading.trim() || `${i + 1}번 섹션`}’의 내용과 이미지를 초안에서 제거합니다.</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>취소</AlertDialogCancel>
+                <AlertDialogAction variant="destructive" onClick={() => removeSection(section, i)}>제거</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>)}
         <Button variant="outline" disabled={draft.sections.length >= 20} onClick={() => {
           const id = crypto.randomUUID();
@@ -127,9 +189,9 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
           focusHeading(id);
         }}>섹션 추가</Button>
       </fieldset>
-      <section className="min-w-0 space-y-3 lg:sticky lg:top-20">
+      <section className="min-w-0 space-y-3 lg:sticky lg:top-[calc(5rem+var(--guide-header-height))]">
         <h2 className="font-semibold">미리보기</h2>
-        <div ref={previewRef} className="lg:max-h-[calc(100dvh-8.5rem)] lg:overflow-auto">
+        <div ref={previewRef} className="lg:max-h-[calc(100dvh-8.5rem-var(--guide-header-height))] lg:overflow-auto">
           <GuideView draft={draft} activeSectionId={activeSectionId} />
         </div>
       </section>
