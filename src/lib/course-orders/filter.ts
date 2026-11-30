@@ -1,5 +1,5 @@
 import type { CourseOrder, CourseOrderFilters } from "./types";
-import { normalizeOrderStudentPhone } from "./student-roster";
+import { courseOrderRevenueAmount, isPaidCourseOrder, normalizeOrderStudentPhone } from "./student-roster";
 
 export function isExcludedVirtualAccountOrder(order: Pick<CourseOrder, "status" | "paymentMethod" | "refundAmount">) {
   const tokens = (value: string) => value.normalize("NFKC").split("/").map(part => part.replace(/\s/gu, ""));
@@ -10,6 +10,15 @@ export function isExcludedVirtualAccountOrder(order: Pick<CourseOrder, "status" 
 export function isAwaitingDeposit(order: Pick<CourseOrder, "status">) {
   // Split payments can combine statuses, e.g. "결제완료 / 입금대기".
   return order.status.normalize("NFKC").split("/").some((status) => status.replace(/\s/gu, "") === "입금대기");
+}
+
+export function hasActualPayment(order: Pick<CourseOrder, "status" | "paymentAmount" | "refundAmount" | "currentAmount">) {
+  if (courseOrderRevenueAmount(order) <= 0) return false;
+  if (isPaidCourseOrder(order)) return true;
+  // A split order can have a settled installment while another still awaits deposit.
+  const parts = order.status.normalize("NFKC").replace(/\s/gu, "").split("/");
+  return order.currentAmount > 0 && parts.includes("결제완료")
+    && parts.every(part => part === "결제완료" || part === "입금대기");
 }
 
 export function filterCourseOrders<T extends CourseOrder>(rows: T[], filters: CourseOrderFilters): T[] {

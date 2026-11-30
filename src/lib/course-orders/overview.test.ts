@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { summarizeCourseOrderOverview } from "./filter";
+import { hasActualPayment, isAwaitingDeposit, summarizeCourseOrderOverview } from "./filter";
 import type { CourseOrder } from "./types";
 
 function order(status: string, paymentAmount: number, currentAmount: number, refundAmount = 0): CourseOrder {
@@ -8,6 +8,20 @@ function order(status: string, paymentAmount: number, currentAmount: number, ref
     paymentAmount, currentAmount, refundAmount, status, paymentMethod: "", rs: "", adMedia: "",
     inflowType: "", paymentId: "", orderId: "", paymentDate: "2026-09-20", refundDate: "" };
 }
+
+test("실제결제는 결제 잔액이 있는 주문과 입금이 확인된 분할결제를 포함한다", () => {
+  const paid = order("결제완료", 1000, 1000);
+  const partial = order("부분환불", 1000, 0, 200);
+  const split = order("입금 대기 / 결제 완료", 700, 200);
+  const rows = [
+    paid, partial, split, order("결제완료 / 입금대기", 700, 0),
+    order("입금대기", 500, 500), order("전액환불", 300, 0, 300),
+    order("부분환불", 1000, 0, 1000), order("환불대기", 200, 200),
+    order("취소", 1000, 0), order("결제완료", 0, 0),
+  ];
+  assert.deepEqual(rows.filter(hasActualPayment), [paid, partial, split]);
+  assert.ok(isAwaitingDeposit(split));
+});
 
 test("전체 주문 요약은 상태별 건수와 원본 금액을 집계하고 부분환불·분할결제를 포함한다", () => {
   const rows = [

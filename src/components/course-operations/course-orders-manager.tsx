@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { filterCourseOrders, isAwaitingDeposit, summarizeCourseOrderOverview } from "@/lib/course-orders/filter";
+import { filterCourseOrders, hasActualPayment, isAwaitingDeposit, summarizeCourseOrderOverview } from "@/lib/course-orders/filter";
 import { shortestSelectedCourseName } from "@/lib/course-orders/parse";
 import { countCompletedOrdersBeforeWebinar, createOrderStudentRoster, formatCourseOrderPhones } from "@/lib/course-orders/student-roster";
 import { PaidRosterChangesDialog } from "./paid-roster-changes-dialog";
@@ -25,6 +25,11 @@ import { toast } from "@/components/ui/toast";
 
 const money = (value: number) => `${value.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}원`;
 const PAGE_SIZE = 50;
+const ORDER_VIEWS = [
+  { key: "all", label: "전체주문", scope: "전체", empty: "저장된 주문 내역이 없습니다. 위에서 주문결제 엑셀을 가져오세요." },
+  { key: "paid", label: "실제결제", scope: "실제결제", empty: "실제 결제금액이 남아 있는 주문이 없습니다." },
+  { key: "awaitingDeposit", label: "입금대기", scope: "입금대기", empty: "입금대기인 주문이 없습니다. 입금대기 내역이 포함된 주문결제 엑셀을 가져오면 여기에 표시됩니다." },
+] as const;
 const COLUMNS: Array<{ key: keyof SavedCourseOrder; label: string; money?: boolean }> = [
   { key: "paymentCompletedAt", label: "결제완료일시" },
   { key: "productName", label: "주문항목명" }, { key: "optionName", label: "옵션명" },
@@ -57,7 +62,7 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
   const [products, setProducts] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [filters, setFilters] = useState<CourseOrderFilters>(EMPTY_ORDER_FILTERS);
-  const [orderView, setOrderView] = useState<"all" | "awaitingDeposit">("all");
+  const [orderView, setOrderView] = useState<(typeof ORDER_VIEWS)[number]>(ORDER_VIEWS[0]);
   const [page, setPage] = useState(1);
   const [reload, setReload] = useState(0);
   const endpoint = `/api/course-operations/${courseId}/orders`;
@@ -72,8 +77,12 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
     return () => controller.abort();
   }, [endpoint, reload]);
 
-  const awaitingDeposit = useMemo(() => data.orders.filter(isAwaitingDeposit), [data.orders]);
-  const scopedOrders = orderView === "awaitingDeposit" ? awaitingDeposit : data.orders;
+  const ordersByView = useMemo(() => ({
+    all: data.orders,
+    paid: data.orders.filter(hasActualPayment),
+    awaitingDeposit: data.orders.filter(isAwaitingDeposit),
+  }), [data.orders]);
+  const scopedOrders = ordersByView[orderView.key];
   const filtered = useMemo(() => filterCourseOrders(scopedOrders, filters), [scopedOrders, filters]);
   const students = useMemo(() => createOrderStudentRoster(data.orders, data.webinarDate), [data.orders, data.webinarDate]);
   const beforeWebinarExcludedCount = useMemo(
@@ -293,16 +302,20 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
             </div>
             <p className="text-xs text-muted-foreground">전액환불은 부분환불과 구분해 집계합니다. 분할결제 등으로 여러 상태가 포함된 주문은 상태별 건수에 중복 집계될 수 있습니다.</p>
           </section>
-          <Tabs value={orderView} onValueChange={(value) => {
-            setOrderView(value === "awaitingDeposit" ? "awaitingDeposit" : "all");
+          <Tabs value={orderView.key} onValueChange={(value) => {
+            const nextView = ORDER_VIEWS.find(view => view.key === value);
+            if (!nextView) return;
+            setOrderView(nextView);
             changeFilters(EMPTY_ORDER_FILTERS);
           }}>
             <TabsList aria-label="주문 내역 보기">
-              <TabsTrigger value="all" className="px-4">전체 주문 ({data.orders.length.toLocaleString("ko-KR")})</TabsTrigger>
-              <TabsTrigger value="awaitingDeposit" className="px-4">입금대기 ({awaitingDeposit.length.toLocaleString("ko-KR")})</TabsTrigger>
+              {ORDER_VIEWS.map(view => <TabsTrigger key={view.key} value={view.key} className="px-2 sm:px-4">
+                {view.label} ({ordersByView[view.key].length.toLocaleString("ko-KR")})
+              </TabsTrigger>)}
             </TabsList>
-            <TabsContent value={orderView} className="space-y-5">
-              {orderView === "awaitingDeposit" && <p className="text-sm text-muted-foreground">주문상태가 입금대기인 항목을 모아 보여줍니다. 분할결제 중 입금대기인 항목이 있는 주문도 포함합니다.</p>}
+            <TabsContent value={orderView.key} className="space-y-5">
+              {orderView.key === "paid" && <p className="text-sm text-muted-foreground">부분환불이나 분할결제 후에도 실제 결제금액이 남아 있는 주문을 포함합니다.</p>}
+              {orderView.key === "awaitingDeposit" && <p className="text-sm text-muted-foreground">주문상태가 입금대기인 항목을 모아 보여줍니다. 분할결제 중 입금대기인 항목이 있는 주문도 포함합니다.</p>}
           <Card>
             <CardHeader><CardTitle className="text-base">주문 필터</CardTitle></CardHeader>
             <CardContent className="space-y-4">
@@ -341,10 +354,10 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
               <Button type="button" size="sm" variant="outline" onClick={() => changeFilters(EMPTY_ORDER_FILTERS)}>필터 초기화</Button>
             </CardContent>
           </Card>
-          <p className="text-sm text-muted-foreground">조회 {filtered.length.toLocaleString("ko-KR")}건 / {orderView === "awaitingDeposit" ? "입금대기" : "전체"} {scopedOrders.length.toLocaleString("ko-KR")}건</p>
+          <p className="text-sm text-muted-foreground">조회 {filtered.length.toLocaleString("ko-KR")}건 / {orderView.scope} {scopedOrders.length.toLocaleString("ko-KR")}건</p>
           <Card className="overflow-hidden">
             <div className="overflow-x-auto">
-              <Table aria-label={orderView === "awaitingDeposit" ? "입금대기 주문 내역" : "전체 주문 내역"}>
+              <Table aria-label={`${orderView.scope} 주문 내역`}>
                 <TableHeader><TableRow>{COLUMNS.map((column) => <TableHead key={column.key} className={column.money ? "text-right" : ""}>{column.label}</TableHead>)}</TableRow></TableHeader>
                 <TableBody>{visible.map((row) => <TableRow key={row.id}>{COLUMNS.map((column) => {
                   const value = row[column.key];
@@ -356,7 +369,7 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
                 })}</TableRow>)}</TableBody>
               </Table>
             </div>
-            {!filtered.length ? <p className="p-10 text-center text-sm text-muted-foreground">{orderView === "awaitingDeposit" && !awaitingDeposit.length ? "입금대기인 주문이 없습니다. 입금대기 내역이 포함된 주문결제 엑셀을 가져오면 여기에 표시됩니다." : scopedOrders.length ? "조건에 맞는 주문이 없습니다." : "저장된 주문 내역이 없습니다. 위에서 주문결제 엑셀을 가져오세요."}</p> : null}
+            {!filtered.length ? <p className="p-10 text-center text-sm text-muted-foreground">{scopedOrders.length ? "조건에 맞는 주문이 없습니다." : orderView.empty}</p> : null}
             <div className="flex items-center justify-between gap-3 border-t p-4 text-sm">
               <span>{currentPage} / {pageCount}페이지 · 페이지당 {PAGE_SIZE}건</span>
               <div className="flex gap-2"><Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>이전</Button><Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>다음</Button></div>
