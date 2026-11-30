@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { ExternalLink, Loader2, PackageOpen, Pencil, Trash2 } from "lucide-react";
+import { ExternalLink, Loader2, PackageOpen, Trash2 } from "lucide-react";
+import { SupplyInfoDialog } from "./supply-info-dialog";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -152,7 +152,6 @@ export function SupplyRequestList({
                 <col className="w-[13%]" />
                 <col className="w-[9%]" />
                 <col className="w-[9%]" />
-                <col className="w-[7%]" />
                 {canManage ? <col className="w-[7%]" /> : null}
               </colgroup>
               <TableHeader>
@@ -167,7 +166,6 @@ export function SupplyRequestList({
                   <TableHead>비고</TableHead>
                   <TableHead>승인 여부</TableHead>
                   <TableHead className="pr-4">구매 여부</TableHead>
-                  <TableHead className="text-center">수정</TableHead>
                   {canManage ? <TableHead className="pr-4 text-center">삭제</TableHead> : null}
                 </TableRow>
               </TableHeader>
@@ -201,7 +199,11 @@ export function SupplyRequestList({
                           </div>
                         ) : <span className="block truncate font-medium" title={item.assigneeName}>{item.assigneeName}</span>}
                       </TableCell>
-                      <TableCell className="truncate font-medium" title={item.itemName}>{item.itemName}</TableCell>
+                      <TableCell>
+                        <SupplyInfoDialog item={item} canEdit={canEdit} canAccessReceipts={canManage || item.requesterId === currentUserId}
+                          date={dateFormatter.format(new Date(item.requestedAt))} price={`${priceFormatter.format(item.priceKrw)}원`}
+                          approval={approvalLabel[item.approvalStatus]} />
+                      </TableCell>
                       <TableCell>
                         {item.purchaseUrl ? (
                           <div className="flex min-w-0 items-center gap-2">
@@ -266,16 +268,6 @@ export function SupplyRequestList({
                             {purchaseBusy ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" /> : null}
                           </div>
                         ) : <PurchaseBadge purchased={item.purchased} />}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        {canEdit ? (
-                          <Button asChild size="sm" variant="outline">
-                            <Link href={`/hr/supplies/${item.id}`}>
-                              <Pencil aria-hidden="true" />
-                              수정
-                            </Link>
-                          </Button>
-                        ) : <span className="text-muted-foreground">-</span>}
                       </TableCell>
                       {canManage ? (
                         <TableCell className="pr-4 text-center">
