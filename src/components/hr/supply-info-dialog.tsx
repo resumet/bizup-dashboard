@@ -8,7 +8,7 @@ import { toast } from "@/components/ui/toast";
 import { MAX_FILE_SIZE } from "@/lib/cash-ledger/model";
 import type { SupplyRequest } from "@/lib/supply-requests/types";
 
-type Receipt = { id: string; name: string };
+type Receipt = { id: string; name: string; mime_type: string };
 const imageExtensions: Record<string, string | undefined> = {
   "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif",
 };
@@ -92,9 +92,17 @@ function Receipts({ requestId, uploading, setUploading }: {
     <h3 className="font-semibold">영수증</h3>
     {error ? <div role="alert" className="text-sm">{error} <Button size="sm" variant="outline" onClick={() => { setError(""); setAttempt(n => n + 1); }}>다시 시도</Button></div>
       : !files ? <p role="status" className="text-sm">불러오는 중…</p>
-      : files.length ? <ul className="space-y-1">{files.map(file => <li key={file.id}>
-        <a className="break-all text-sm text-primary underline" href={`${url}?file=${file.id}`} download>{file.name}</a>
-      </li>)}</ul> : <p className="text-sm text-muted-foreground">첨부된 영수증이 없습니다.</p>}
+      : files.length ? <ul className="min-w-0 space-y-3">{files.map(file => {
+        const href = `${url}?file=${file.id}`;
+        return <li key={file.id} className="grid min-w-0 gap-1">
+          {imageExtensions[file.mime_type] && (
+            // The browser must send the user's session cookie to the private receipt endpoint.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={`${href}&preview=1`} alt={`영수증: ${file.name}`} loading="lazy" className="h-auto max-w-full rounded-md border" />
+          )}
+          <a className="w-fit break-all text-sm text-primary underline" href={href} download>{file.name}</a>
+        </li>;
+      })}</ul> : <p className="text-sm text-muted-foreground">첨부된 영수증이 없습니다.</p>}
     <Button type="button" variant="outline" className="justify-self-start" disabled={!files || uploading}
       aria-expanded={expanded} aria-controls={areaId} onClick={() => setExpanded(value => !value)}>
       영수증 첨부하기

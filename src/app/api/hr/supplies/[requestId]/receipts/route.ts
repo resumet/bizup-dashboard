@@ -25,9 +25,10 @@ function failure(error: unknown) {
 export async function GET(request: Request, { params }: Context) {
   try {
     const { table, requestId } = await authorize(params);
-    const id = new URL(request.url).searchParams.get("file");
+    const query = new URL(request.url).searchParams;
+    const id = query.get("file");
     if (id === null) {
-      const { data, error } = await table.select("id,name").eq("request_id", requestId).order("created_at").order("id");
+      const { data, error } = await table.select("id,name,mime_type").eq("request_id", requestId).order("created_at").order("id");
       if (error) throw error;
       return Response.json(data, { headers: privateHeaders });
     }
@@ -36,8 +37,9 @@ export async function GET(request: Request, { params }: Context) {
     if (error) throw error;
     if (!data) throw new SupplyRequestServerError("영수증을 찾을 수 없습니다.", 404);
     const bytes = Buffer.from(data.content.slice(2), "hex");
+    const inlineImage = query.get("preview") === "1" && data.mime_type.startsWith("image/") && receiptMime(bytes) === data.mime_type;
     return new Response(bytes, { headers: { ...privateHeaders, "Content-Type": data.mime_type,
-      "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(data.name).replace(/'/g, "%27")}`,
+      "Content-Disposition": `${inlineImage ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(data.name).replace(/'/g, "%27")}`,
       "X-Content-Type-Options": "nosniff" } });
   } catch (error) { return failure(error); }
 }
@@ -63,7 +65,7 @@ export async function POST(request: Request, { params }: Context) {
     const bytes = Buffer.from(await file.arrayBuffer());
     if (receiptMime(bytes) !== format.mime) throw new SupplyRequestServerError("PDF 또는 이미지 파일 형식을 확인해 주세요.", 400);
     const { data, error } = await table.insert({ request_id: requestId, name: file.name, mime_type: format.mime,
-      content: "\\x" + bytes.toString("hex") }).select("id,name").single();
+      content: "\\x" + bytes.toString("hex") }).select("id,name,mime_type").single();
     if (error?.code === "23505") throw new SupplyRequestServerError("이미 첨부된 영수증입니다.", 409);
     if (error) throw error;
     return Response.json(data, { status: 201, headers: privateHeaders });
