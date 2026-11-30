@@ -28,11 +28,12 @@ export function PartialRefundRoster({ rows }: { rows: RosterRow[] }) {
     <p className="my-3 text-sm text-muted-foreground">부분환불 후 남은 매출이 있는 유료수강생입니다. 매출금액은 주문금액에서 환불금액을 뺀 금액입니다.</p>
     <Input aria-label="부분환불자 검색" placeholder="이름·전화번호·이메일·옵션 검색" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} />
     <div className="overflow-x-auto">
-      <Table><TableHeader><TableRow>{["이름", "전화번호", "이메일", "옵션", "주문금액", "환불금액", "매출금액"].map((label) => <TableHead key={label} className={label.endsWith("금액") ? "text-right" : ""}>{label}</TableHead>)}</TableRow></TableHeader>
+      <Table><TableHeader><TableRow>{["이름", "결제일시", "전화번호", "이메일", "옵션", "주문금액", "환불금액", "매출금액"].map((label) => <TableHead key={label} className={label.endsWith("금액") ? "text-right" : ""}>{label}</TableHead>)}</TableRow></TableHeader>
         <TableBody>{filtered.slice((current - 1) * 50, current * 50).map((row) => {
           const amounts = partialRefundRosterAmounts(row);
           return <TableRow key={row.id}>
             <TableCell>{row.values.customerName || "-"}</TableCell>
+            <TableCell className="whitespace-nowrap tabular-nums">{row.paymentCompletedAt?.replace("T", " ") || "—"}</TableCell>
             <TableCell>{row.normalizedPhone || "-"}</TableCell>
             <TableCell>{row.values.email || "-"}</TableCell>
             <TableCell>{row.values.optionName || "-"}</TableCell>

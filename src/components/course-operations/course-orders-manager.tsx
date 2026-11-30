@@ -191,8 +191,8 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
       if (result.courseName) onCourseNameChange?.(result.courseName);
       if (result.paidRosterSync && (result.paidRosterSync.updatedCount || result.paidRosterSync.removedCount)) {
         setNewStudentInvite(null);
-        onRosterChanged();
       }
+      onRosterChanged();
       setPreview(null); setProducts(new Set());
       changeFilters(EMPTY_ORDER_FILTERS); refresh();
     } catch (reason) { toast(reason instanceof Error ? reason.message : "주문 내역을 저장하지 못했습니다.", { tone: "error" }); }

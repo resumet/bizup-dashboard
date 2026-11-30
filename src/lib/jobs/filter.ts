@@ -113,6 +113,12 @@ export function countGroupChatParticipants(
 
 export function sortRosterRows(rows: RosterRow[], sort: RosterSort) {
   return rows.toSorted((left, right) => {
+    if (sort === "paymentDesc") {
+      const leftTime = left.paymentCompletedAt ?? "";
+      const rightTime = right.paymentCompletedAt ?? "";
+      if (leftTime !== rightTime) return leftTime > rightTime ? -1 : 1;
+      return left.sourceRowNumber - right.sourceRowNumber;
+    }
     if (sort === "original") {
       return left.sourceRowNumber - right.sourceRowNumber;
     }

@@ -3,6 +3,7 @@ import type { LinkedStudentValues } from "./linked-student";
 
 export type RosterRow = {
   id: string;
+  paymentCompletedAt?: string;
   sourceRowNumber: number;
   normalizedPhone: string;
   isDuplicate: boolean;
@@ -22,7 +23,7 @@ export type RosterFilters = {
   groupChat: "all" | "notJoined";
 };
 
-export type RosterSort = "original" | "nameAsc" | "nameDesc";
+export type RosterSort = "original" | "nameAsc" | "nameDesc" | "paymentDesc";
 
 export type LinkedCourseOptionInvite = {
   optionName: string;

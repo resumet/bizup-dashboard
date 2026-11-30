@@ -11,6 +11,7 @@ export async function loadJobEnrollmentRows(
   jobId: string,
   version: number,
   includeRefunded = false,
+  paidCourseId?: string,
 ) {
   const rows: RosterRow[] = [];
   for (let start = 0; ; start += 1000) {
@@ -48,7 +49,28 @@ export async function loadJobEnrollmentRows(
     );
     if ((data?.length ?? 0) < 1000) break;
   }
-  return includeRefunded ? rows : rows.filter((row) => !refundDate(row.values));
+  const visibleRows = includeRefunded ? rows : rows.filter((row) => !refundDate(row.values));
+  if (paidCourseId && visibleRows.some(row => row.values.orderRecordKey)) {
+    // The record key is unique within a course, including orders from the same payer.
+    const dates = new Map<string, string>();
+    for (let start = 0; ; start += 1000) {
+      const { data, error } = await supabase.from("course_orders")
+        .select("record_key,payment_completed_at,payment_date").eq("course_id", paidCourseId)
+        .or("payment_completed_at.not.is.null,payment_date.not.is.null")
+        .order("record_key").range(start, start + 999);
+      if (error) throw new Error(`주문 결제일시 조회 실패: ${error.code}`);
+      for (const order of data ?? []) {
+        const date = order.payment_completed_at ?? order.payment_date;
+        if (date) dates.set(order.record_key, date);
+      }
+      if ((data?.length ?? 0) < 1000) break;
+    }
+    for (const row of visibleRows) {
+      const paymentCompletedAt = dates.get(row.values.orderRecordKey ?? "");
+      if (paymentCompletedAt) row.paymentCompletedAt = paymentCompletedAt;
+    }
+  }
+  return visibleRows;
 }
 
 export async function loadJobRoster(supabase: SupabaseClient, jobId: string) {

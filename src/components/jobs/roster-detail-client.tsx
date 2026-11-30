@@ -148,9 +148,18 @@ export function RosterDetailClient({
   const router = useRouter();
   const { hiddenColumns, setHiddenColumns } = usePaidRosterColumns(currentUserId);
   const showColumn = (column: PaidRosterColumn) => !paidRoster || !hiddenColumns.includes(column);
-  const [allRows, setRows] = useState(initialRows);
+  const [editableRows, setRows] = useState(initialRows);
+  const allRows = useMemo(() => {
+    if (!paidRoster || editableRows === initialRows) return editableRows;
+    // Order imports may correct a payment time without creating a new roster version.
+    const paymentTimes = new Map(initialRows.map(row => [row.id, row.paymentCompletedAt]));
+    return editableRows.map(row => {
+      const paymentCompletedAt = paymentTimes.get(row.id);
+      return row.paymentCompletedAt === paymentCompletedAt ? row : { ...row, paymentCompletedAt };
+    });
+  }, [editableRows, initialRows, paidRoster]);
   const partialRefundRows = useMemo(
-    () => paidRoster ? allRows.filter(isPartialRefundRosterRow) : [],
+    () => paidRoster ? sortRosterRows(allRows.filter(isPartialRefundRosterRow), "paymentDesc") : [],
     [allRows, paidRoster],
   );
   const rows = useMemo(
@@ -167,7 +176,8 @@ export function RosterDetailClient({
     [allRows],
   );
   const [filters, setFilters] = useState<RosterFilters>(EMPTY_ROSTER_FILTERS);
-  const [sort, setSort] = useState<RosterSort>("original");
+  const defaultSort: RosterSort = paidRoster ? "paymentDesc" : "original";
+  const [sort, setSort] = useState<RosterSort>(defaultSort);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [downloading, setDownloading] = useState(false);
   const [savingParticipation, setSavingParticipation] = useState<Set<string>>(
@@ -548,7 +558,8 @@ export function RosterDetailClient({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="original">{paidRoster ? "등록된 순서 (기본)" : "원래 목록순"}</SelectItem>
+                  {paidRoster && <SelectItem value="paymentDesc">결제일시 최신순 (기본)</SelectItem>}
+                  <SelectItem value="original">{paidRoster ? "등록된 순서" : "원래 목록순"}</SelectItem>
                   <SelectItem value="nameAsc">{paidRoster ? "가나다순 (가→하)" : "이름 오름차순"}</SelectItem>
                   <SelectItem value="nameDesc">{paidRoster ? "가나다 역순 (하→가)" : "이름 내림차순"}</SelectItem>
                 </SelectContent>
@@ -556,10 +567,10 @@ export function RosterDetailClient({
             </div>
             <Button
               variant="outline"
-              onClick={() => setSort("original")}
-              disabled={sort === "original"}
+              onClick={() => setSort(defaultSort)}
+              disabled={sort === defaultSort}
             >
-              {paidRoster ? "처음 순서로" : "원래 목록대로"}
+              {paidRoster ? "기본 정렬로" : "원래 목록대로"}
             </Button>
             <Button
               variant="outline"
@@ -593,6 +604,7 @@ export function RosterDetailClient({
                   />
                 </TableHead>
                 {showColumn("customerName") && <TableHead>{paidRoster ? "결제자" : "고객명"}</TableHead>}
+                {paidRoster && showColumn("paymentCompletedAt") && <TableHead aria-sort={sort === "paymentDesc" ? "descending" : undefined}>결제일시</TableHead>}
                 {showColumn("groupChat") && <TableHead className="whitespace-nowrap text-center">
                   단톡방 참여
                 </TableHead>}
@@ -654,6 +666,7 @@ export function RosterDetailClient({
                       </Badge>
                     )}
                   </TableCell>}
+                  {paidRoster && showColumn("paymentCompletedAt") && <TableCell className="whitespace-nowrap tabular-nums">{row.paymentCompletedAt?.replace("T", " ") || "—"}</TableCell>}
                   {showColumn("groupChat") && <TableCell>
                     <div className="flex justify-center">
                       <Checkbox

@@ -135,6 +135,24 @@ test("수강생을 이름 오름차순·내림차순으로 정렬하고 원래 �
   );
 });
 
+test("결제일시 최신순은 같은 날의 시각·날짜만 있는 결제·미상과 동률의 등록 순서를 구분한다", () => {
+  const payments = [
+    [1, undefined],
+    [2, "2026-09-12T14:30:15"],
+    [3, "2026-09-13"],
+    [4, "2026-09-12T14:30:16"],
+    [5, "2026-09-12"],
+    [6, "2026-09-12T14:30:15"],
+    [7, undefined],
+    [8, "2026-09-12T00:00:00"],
+  ] as const;
+  const source = payments.map(([sourceRowNumber, paymentCompletedAt]) => ({
+    ...rows[0], sourceRowNumber, paymentCompletedAt,
+  })).reverse();
+  assert.deepEqual(sortRosterRows(source, "paymentDesc").map(row => row.sourceRowNumber), [3, 4, 2, 6, 8, 5, 1, 7]);
+  assert.equal(source[0].sourceRowNumber, 8);
+});
+
 test("유입 경로별 인원과 비율을 집계하고 빈 값은 미분류로 표시한다", () => {
   const analysisRows = [
     ...rows,

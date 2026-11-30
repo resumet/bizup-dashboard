@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 const COLUMNS = [
-  ["customerName", "결제자"], ["groupChat", "단톡방 참여"],
+  ["customerName", "결제자"], ["paymentCompletedAt", "결제일시"], ["groupChat", "단톡방 참여"],
   ["extraParticipant", "별도 추가 인원"], ["phone", "결제자 연락처"],
   ["recipient", "수신 수강생"], ["email", "이메일"], ["optionName", "옵션명"],
   ["paymentMethod", "결제방법"], ["rs", "RS"], ["paymentId", "결제ID"],
