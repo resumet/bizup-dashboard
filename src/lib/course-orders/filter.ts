@@ -1,4 +1,5 @@
 import type { CourseOrder, CourseOrderFilters } from "./types";
+import { normalizeOrderStudentPhone } from "./student-roster";
 
 export function isExcludedVirtualAccountOrder(order: Pick<CourseOrder, "status" | "paymentMethod" | "refundAmount">) {
   const tokens = (value: string) => value.normalize("NFKC").split("/").map(part => part.replace(/\s/gu, ""));
@@ -13,12 +14,17 @@ export function isAwaitingDeposit(order: Pick<CourseOrder, "status">) {
 
 export function filterCourseOrders<T extends CourseOrder>(rows: T[], filters: CourseOrderFilters): T[] {
   const keyword = filters.keyword.trim().toLocaleLowerCase("ko-KR");
+  const phoneQuery = keyword.normalize("NFKC");
+  const phoneDigits = /^[+\d\s().-]+$/u.test(phoneQuery)
+    ? normalizeOrderStudentPhone(phoneQuery) || phoneQuery.replace(/\D/gu, "")
+    : "";
   const inRange = (value: number, min: string, max: string) =>
     (!min || value >= Number(min)) && (!max || value <= Number(max));
   return rows.filter((row) => {
     const refunded = row.refundAmount !== 0 || Boolean(row.refundDate);
     return (!keyword || [row.productName, row.optionName, row.memberName, row.phone, row.email, row.paymentId, row.orderId, row.rs, row.status, row.paymentMethod, row.adMedia, row.inflowType]
-      .some((value) => value.toLocaleLowerCase("ko-KR").includes(keyword))) &&
+      .some((value) => value.toLocaleLowerCase("ko-KR").includes(keyword))
+      || (phoneDigits && row.phone.split(" / ").some(phone => normalizeOrderStudentPhone(phone).includes(phoneDigits)))) &&
       Object.entries(filters.categories).every(([key, value]) => value === undefined || row[key as keyof CourseOrder] === value) &&
       (filters.refund === "all" || (filters.refund === "refunded" ? refunded : !refunded)) &&
       (!filters.refundFrom || (Boolean(row.refundDate) && row.refundDate >= filters.refundFrom)) &&

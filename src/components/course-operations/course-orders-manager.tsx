@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { filterCourseOrders, isAwaitingDeposit, summarizeCourseOrderOverview } from "@/lib/course-orders/filter";
 import { shortestSelectedCourseName } from "@/lib/course-orders/parse";
-import { countCompletedOrdersBeforeWebinar, createOrderStudentRoster } from "@/lib/course-orders/student-roster";
+import { countCompletedOrdersBeforeWebinar, createOrderStudentRoster, formatCourseOrderPhones } from "@/lib/course-orders/student-roster";
 import { PaidRosterChangesDialog } from "./paid-roster-changes-dialog";
 import { MessageDialog } from "@/components/jobs/roster-detail-client";
 import { EMPTY_ROSTER_FILTERS, type RosterRow } from "@/lib/jobs/types";
@@ -350,6 +350,7 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
                   const value = row[column.key];
                   let display = value || "-";
                   if (column.money) display = money(Number(value));
+                  if (column.key === "phone") display = formatCourseOrderPhones(row.phone);
                   if (column.key === "paymentCompletedAt") display = row.paymentCompletedAt?.replace("T", " ") || "—";
                   return <TableCell key={column.key} className={column.money ? "text-right tabular-nums" : column.key === "productName" ? "min-w-72 max-w-96 whitespace-normal" : ""}>{display}</TableCell>;
                 })}</TableRow>)}</TableBody>

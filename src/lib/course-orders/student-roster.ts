@@ -33,6 +33,10 @@ export function formatOrderStudentPhone(value: string) {
   return normalizeOrderStudentPhone(value).replace(/^(010)(\d{4})(\d{4})$/u, "$1-$2-$3") || value.trim() || "—";
 }
 
+export function formatCourseOrderPhones(value: string) {
+  return value.split(" / ").map(formatOrderStudentPhone).join(" / ");
+}
+
 export function maskOrderStudentPhone(value: string) {
   const raw = value.normalize("NFKC").trim();
   if (/^010-\*{4}-\d{4}$/u.test(raw)) return raw;

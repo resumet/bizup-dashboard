@@ -111,7 +111,7 @@ export function parseCourseOrders(matrix: unknown[][]): CourseOrder[] {
     if (isSplitPayment && !orderNumber) throw new Error(`${rowNumber}행 분할결제의 주문번호가 비어 있습니다.`);
     if (!paymentId && !orderId) throw new Error(`${rowNumber}행 결제ID와 주문ID가 모두 비어 있습니다.`);
     const phoneValue = get(row, "휴대전화번호");
-    let phone = text(phoneValue).replace(/[^\d+]/gu, "");
+    let phone = text(phoneValue).normalize("NFKC").replace(/[^\d+]/gu, "");
     if (typeof phoneValue === "number" && /^10\d{8}$/u.test(phone)) phone = `0${phone}`;
     const status = text(get(row, "주문상태"));
     const completion = readPaymentDateTime(get(row, completionHeader!), completionHeader!, rowNumber);

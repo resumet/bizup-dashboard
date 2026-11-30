@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { readSheet } from "read-excel-file/node";
 import { buildCourseOrderPreview, COURSE_ORDER_HEADERS, courseOrderIdentity, parseCourseOrders, selectCourseOrders, shortestSelectedCourseName, splitCourseOrderProduct } from "./parse";
 import { filterCourseOrders, summarizeCourseOrders } from "./filter";
+import { formatCourseOrderPhones } from "./student-roster";
 import { EMPTY_ORDER_FILTERS } from "./types";
 
 function matrix(overrides: Record<string, unknown> = {}) {
@@ -68,6 +69,7 @@ test("열 공백·제목 행·숫자 전화번호·빈 환불일을 처리한다
   input[0] = input[0].map((value) => String(value).replace(/\s/gu, ""));
   const [row] = parseCourseOrders([["내보낸 주문 목록"], ...input]);
   assert.equal(row.phone, "01012345678");
+  assert.equal(parseCourseOrders(matrix({ 휴대전화번호: "０１０－１２３４－５６７８" }))[0].phone, row.phone);
   assert.equal(row.refundDate, "");
   assert.equal(row.refundAmount, 0);
   assert.equal(parseCourseOrders(matrix({ 환불일: new Date("2026-09-12T00:00:00Z") }))[0].refundDate, "2026-09-12");
@@ -102,6 +104,20 @@ test("범주·회원 검색·결제ID·금액·환불 날짜를 결합해 필터
   assert.equal(filterCourseOrders(rows, { ...EMPTY_ORDER_FILTERS, refundFrom: "2026-09-13" }).length, 0);
   assert.deepEqual(summarizeCourseOrders(rows), { count: 2, paymentAmount: 2400000, refundAmount: 200000, currentAmount: 2200000 });
   assert.deepEqual(summarizeCourseOrders([]), { count: 0, paymentAmount: 0, refundAmount: 0, currentAmount: 0 });
+});
+
+test("주문 목록에서 분할결제의 각 휴대전화번호를 국내 형식으로 표시하고 검색한다", () => {
+  const [first] = parseCourseOrders(matrix());
+  const split = { ...first, phone: "+821087654321 / 1011112222" };
+  const orders = [first, split];
+  assert.equal(formatCourseOrderPhones(first.phone), "010-1234-5678");
+  assert.equal(formatCourseOrderPhones(split.phone), "010-8765-4321 / 010-1111-2222");
+  assert.equal(formatCourseOrderPhones("02-123-4567 / 010-****-1234"), "02-123-4567 / 010-****-1234");
+  assert.equal(formatCourseOrderPhones(""), "—");
+  for (const keyword of ["010-8765-4321", "01011112222", "1111-2222"]) {
+    assert.deepEqual(filterCourseOrders(orders, { ...EMPTY_ORDER_FILTERS, keyword }), [split]);
+  }
+  assert.deepEqual(filterCourseOrders(orders, { ...EMPTY_ORDER_FILTERS, keyword: "4321-010" }), []);
 });
 
 const samplePath = "docs/purchase_order_20260912.xlsx";
