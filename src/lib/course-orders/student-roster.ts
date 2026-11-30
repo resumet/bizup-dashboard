@@ -1,5 +1,5 @@
 import type { SavedCourseOrder } from "./types";
-import { isPaymentBeforeWebinar } from "./eligibility";
+import { isPaymentBeforeWebinar, rosterPaymentState } from "./eligibility";
 
 export type OrderStudent = {
   orderId: string;
@@ -166,15 +166,10 @@ export function isCompletedCourseOrder(order: Pick<SavedCourseOrder, "status">) 
   return order.status.normalize("NFKC").replace(/\s/gu, "") === "결제완료";
 }
 
-function courseOrderStatusParts(order: Pick<SavedCourseOrder, "status">) {
-  return order.status.normalize("NFKC").split("/").map((status) => status.replace(/\s/gu, ""));
-}
-
 export function isPartiallyRefundedCourseOrder(
   order: Pick<SavedCourseOrder, "status" | "paymentAmount" | "refundAmount">,
 ) {
-  return courseOrderStatusParts(order).includes("부분환불")
-    && courseOrderRevenueAmount(order) > 0;
+  return rosterPaymentState(order.status, order.paymentAmount, order.refundAmount) === "partial";
 }
 
 export function courseOrderRevenueAmount(
@@ -186,7 +181,8 @@ export function courseOrderRevenueAmount(
 export function isPaidCourseOrder(
   order: Pick<SavedCourseOrder, "status" | "paymentAmount" | "refundAmount">,
 ) {
-  return isCompletedCourseOrder(order) || isPartiallyRefundedCourseOrder(order);
+  const state = rosterPaymentState(order.status, order.paymentAmount, order.refundAmount);
+  return state === "paid" || state === "partial";
 }
 
 export function countCompletedOrdersBeforeWebinar(orders: SavedCourseOrder[], webinarDate: string) {

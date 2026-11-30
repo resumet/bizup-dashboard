@@ -9,6 +9,7 @@ import { courseOrderIdentity, parseCourseOrders } from "./parse";
 import { courseWebinarDateInKorea } from "./eligibility";
 import {
   planAutomaticPaidRosterSync,
+  summarizePaidRosterChanges,
   type RosterSnapshot,
 } from "./reconcile-roster";
 import type { CourseOrder, CourseOrdersResponse, SavedCourseOrder } from "./types";
@@ -64,22 +65,17 @@ export function toOrderRecord(row: CourseOrder) {
 }
 
 export async function saveCourseOrders(admin: ReturnType<typeof createAdminClient>, courseId: string, userId: string, fileName: string, rows: CourseOrder[]) {
-  const { data: importId, error } = await admin.rpc("import_course_orders", {
+  const { data: importId, error } = await admin.rpc("replace_course_orders", {
     p_course_id: courseId, p_actor_id: userId, p_file_name: fileName, p_rows: rows.map(toOrderRecord),
   });
   if (error) throw databaseError(error.code);
   if (typeof importId !== "string") throw new CourseOrderError("주문 가져오기 결과를 확인하지 못했습니다.", 500);
-
-  // Rows touched by this upload now reference its import. Remove untouched rows so
-  // the selected rows in the latest workbook are the course's source of truth.
-  const { error: cleanupError } = await admin.from("course_orders").delete()
-    .eq("course_id", courseId).neq("import_id", importId);
-  if (cleanupError) throw new CourseOrderError(`이전 주문 정리에 실패했습니다. (${cleanupError.code})`, 500);
 }
 
 export type PaidRosterImportSyncResult = {
   updatedCount: number;
   removedCount: number;
+  refundedCount: number;
   reviewRequiredCount: number;
   beforeWebinarExcludedCount: number;
 };
@@ -89,7 +85,6 @@ export async function syncPaidRosterAfterOrderImport(
   courseId: string,
   userId: string,
 ): Promise<PaidRosterImportSyncResult> {
-  const empty = { updatedCount: 0, removedCount: 0, reviewRequiredCount: 0, beforeWebinarExcludedCount: 0 };
   const { data, error } = await admin.rpc("paid_roster_snapshot", {
     p_course_id: courseId,
     p_actor_id: userId,
@@ -109,11 +104,13 @@ export async function syncPaidRosterAfterOrderImport(
     throw new CourseOrderError("유료수강생 자동 갱신 대상을 확인하지 못했습니다.", 500);
   }
   const plan = planAutomaticPaidRosterSync(snapshot);
-  const base = { ...empty, beforeWebinarExcludedCount: plan.beforeWebinarExcludedCount };
-  if (!snapshot.jobId || !snapshot.enrollments.length) return base;
-  if (!plan.changes.length) {
-    return { ...base, reviewRequiredCount: plan.reviewRequiredCount };
-  }
+  const { updatedCount, removedCount, refundedCount } = summarizePaidRosterChanges(plan.changes);
+  const summary = {
+    updatedCount, removedCount, refundedCount,
+    reviewRequiredCount: plan.reviewRequiredCount,
+    beforeWebinarExcludedCount: plan.beforeWebinarExcludedCount,
+  };
+  if (!plan.changes.length) return summary;
   const hasRemovals = plan.changes.some((change) => change.kind === "remove");
   const { error: syncError } = await admin.rpc(
     hasRemovals ? "apply_paid_roster_review" : "apply_paid_roster_changes",
@@ -137,12 +134,7 @@ export async function syncPaidRosterAfterOrderImport(
       500,
     );
   }
-  return {
-    updatedCount: plan.changes.filter((change) => change.kind !== "remove").length,
-    removedCount: plan.changes.filter((change) => change.kind === "remove").length,
-    reviewRequiredCount: plan.reviewRequiredCount,
-    beforeWebinarExcludedCount: plan.beforeWebinarExcludedCount,
-  };
+  return summary;
 }
 
 export async function loadCourseOrders(

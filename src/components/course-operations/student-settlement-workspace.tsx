@@ -85,6 +85,7 @@ export function StudentSettlementWorkspace({
           courseName={courseName}
           onCourseNameChange={setCourseName}
           onRosterSaved={() => setActiveTab("paid-students")}
+          onRosterChanged={() => startRefresh(() => router.refresh())}
         />
       </TabsContent>
       <TabsContent value="paid-students" className="mt-0">

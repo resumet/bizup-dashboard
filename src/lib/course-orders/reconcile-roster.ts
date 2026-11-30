@@ -1,10 +1,12 @@
 /** Pure reconciliation planning. No writes occur until the selected changes are applied. */
-import { isPaymentBeforeWebinar } from "./eligibility";
+import { isPaymentBeforeWebinar, rosterPaymentState } from "./eligibility";
+import { isExcludedVirtualAccountOrder } from "./filter";
 
 export type ReconcileOrder = {
   id: string; record_key: string; member_name: string; phone: string; email: string;
   status: string; current_amount: number; refund_amount: number; payment_amount: number; option_name: string;
-  payment_date: string | null; product_name?: string; order_id?: string; payment_id?: string;
+  payment_date: string | null; refund_date?: string | null; payment_method?: string;
+  product_name?: string; order_id?: string; payment_id?: string;
 };
 export type ReconcileEnrollment = {
   id: string; source_row_number: number; normalized_phone: string | null;
@@ -13,6 +15,7 @@ export type ReconcileEnrollment = {
 };
 export type RosterSnapshot = {
   courseName: string; webinarDate: string; jobId: string | null; version: number;
+  supersededOrderKeys?: string[];
   orders: ReconcileOrder[]; enrollments: ReconcileEnrollment[];
 };
 export type RosterChange = {
@@ -24,6 +27,14 @@ export type RosterChange = {
 };
 export type RosterPlan = { changes: RosterChange[]; conflicts: { name: string; reason: string }[]; unchangedCount: number };
 export type RosterPreview = RosterPlan & { token: string };
+export function summarizePaidRosterChanges(changes: readonly RosterChange[]) {
+  return {
+    addedCount: changes.filter(change => change.kind === "add").length,
+    updatedCount: changes.filter(change => change.kind === "update" || change.kind === "merge").length,
+    removedCount: changes.filter(change => change.kind === "remove").length,
+    refundedCount: changes.filter(change => change.kind === "remove" && change.exclusionReason === "refund").length,
+  };
+}
 export type AutomaticRosterSyncPlan = {
   changes: RosterChange[];
   reviewRequiredCount: number;
@@ -41,14 +52,23 @@ function identity(name: string, number: string, email: string) {
   const contact = phone(number) || normalize(email);
   return contact && normalize(name) ? `${normalize(name)}|${contact}` : "";
 }
-const completed = (order: ReconcileOrder) => normalize(order.status) === "결제완료";
-const statusParts = (order: ReconcileOrder) => normalize(order.status).split("/");
-const partiallyRefunded = (order: ReconcileOrder) => statusParts(order).includes("부분환불")
-  && remainingPaymentAmount(order) > 0;
-const paid = (order: ReconcileOrder) => completed(order) || partiallyRefunded(order);
-const refundStatuses = new Set(["환불", "환불완료", "전액환불"]);
-const markedRefunded = (order: ReconcileOrder) => statusParts(order).some(status => refundStatuses.has(status))
-  || (/취소/u.test(normalize(order.status)) && Number(order.current_amount) === 0);
+const paymentState = (order: ReconcileOrder) => rosterPaymentState(order.status, Number(order.payment_amount), Number(order.refund_amount));
+const partiallyRefunded = (order: ReconcileOrder) => paymentState(order) === "partial";
+const paid = (order: ReconcileOrder) => {
+  const state = paymentState(order);
+  return state === "paid" || state === "partial";
+};
+function markedRefunded(order: ReconcileOrder) {
+  const state = paymentState(order);
+  if (state) return state === "refunded";
+  const status = normalize(order.status);
+  return Number(order.current_amount) === 0 && !/환불(?:대기|요청|신청|취소)/u.test(status)
+    && status.split("/").some(part => ["취소", "결제취소", "주문취소", "입금대기취소"].includes(part));
+}
+const archiveWithoutEnrollment = (order: ReconcileOrder, webinarDate: string) =>
+  paymentState(order) === "refunded" && (order.payment_amount > 0 || order.refund_amount > 0)
+  && !isPaymentBeforeWebinar(order.payment_date, webinarDate)
+  && !isExcludedVirtualAccountOrder({ status: order.status, paymentMethod: order.payment_method ?? "", refundAmount: Number(order.refund_amount) });
 export const isDefaultRosterChange = (change: RosterChange) => change.kind !== "remove"
   || change.exclusionReason === "refund" || change.exclusionReason === "partial_refund";
 export const isRosterEligibleOrder = (snapshot: Pick<RosterSnapshot, "webinarDate">, order: ReconcileOrder) =>
@@ -56,6 +76,30 @@ export const isRosterEligibleOrder = (snapshot: Pick<RosterSnapshot, "webinarDat
 const amount = (value: unknown) => Number(text(value).replace(/,/gu, "") || value || 0);
 function remainingPaymentAmount(order: Pick<ReconcileOrder, "payment_amount" | "refund_amount">) {
   return Math.max(0, Math.round((Number(order.payment_amount) - Number(order.refund_amount)) * 100) / 100);
+}
+
+function transactionMatches(row: ReconcileEnrollment, order: ReconcileOrder) {
+  const sourceOrderId = text(row.normalized_values.orderSourceId);
+  const paymentId = text(row.normalized_values.orderPaymentId) || text(row.normalized_values.paymentId);
+  return sourceOrderId && order.order_id
+    ? sourceOrderId === order.order_id
+    : Boolean(paymentId && order.payment_id && paymentId === order.payment_id);
+}
+
+function archiveMatchesOrder(row: ReconcileEnrollment, order: ReconcileOrder) {
+  const values = row.normalized_values;
+  return Boolean(text(values.refundedAt)) && !values.partialRefunded
+    && values.refundSource === "order_roster_review" && values.orderStatus === order.status
+    && values.orderRecordKey === order.record_key && amount(values.refundAmount) === Number(order.refund_amount)
+    && amount(values.originalPaymentAmount) === Number(order.payment_amount)
+    && (order.product_name === undefined || values.productName === order.product_name)
+    && values.optionName === order.option_name
+    && (!order.refund_date || text(values.refundedAt).slice(0, 10) === order.refund_date);
+}
+
+function hasOwnPurchase(row: ReconcileEnrollment, order: ReconcileOrder, refund: ReconcileOrder | undefined) {
+  return Object.hasOwn(row.normalized_values, "orderPaymentId") || Object.hasOwn(row.normalized_values, "orderSourceId")
+    || Boolean(refund?.refund_date && order.payment_date && order.payment_date <= refund.refund_date);
 }
 
 // A duplicate with its own operator edits needs manual review, never silent deletion.
@@ -101,7 +145,11 @@ export function planPaidRoster(snapshot: RosterSnapshot, orderIds: string[]): Ro
     const samePerson = person ? byIdentity.get(person) ?? [] : [];
     const exact = byKey.get(order.record_key);
     const reusable = samePerson.filter(row => {
+      if (row.id === exact?.id || row.is_manually_added || row.normalized_values.orderRefundArchiveOnly) return false;
       const source = ordersByKey.get(text(row.normalized_values.orderRecordKey));
+      // Current reconciled purchases each own their roster row. Only legacy duplicates
+      // created by the old append flow lack both transaction tracking fields.
+      if (exact && exact.id !== row.id && hasOwnPurchase(exact, order, source)) return false;
       return Boolean(text(row.normalized_values.refundedAt))
         || Boolean(source && markedRefunded(source));
     });
@@ -111,13 +159,6 @@ export function planPaidRoster(snapshot: RosterSnapshot, orderIds: string[]): Ro
     // Product names are part of the import key. A renamed item therefore loses
     // its old source key; only a unique stable transaction can reconnect it.
     if (!target) {
-      const transactionMatches = (row: ReconcileEnrollment, candidate: ReconcileOrder) => {
-        const sourceOrderId = text(row.normalized_values.orderSourceId);
-        const paymentId = text(row.normalized_values.orderPaymentId) || text(row.normalized_values.paymentId);
-        return sourceOrderId && candidate.order_id
-          ? sourceOrderId === candidate.order_id
-          : Boolean(paymentId && candidate.payment_id && paymentId === candidate.payment_id);
-      };
       const candidates = snapshot.enrollments.filter(row =>
         !row.is_manually_added && !text(row.normalized_values.refundedAt)
         && text(row.normalized_values.orderRecordKey)
@@ -176,7 +217,10 @@ export function planPaidRoster(snapshot: RosterSnapshot, orderIds: string[]): Ro
         : Number(order.payment_amount),
     };
     if (target && !text(target.normalized_values.refundedAt) && !removeIds.length && target.normalized_values.orderRecordKey === order.record_key
-      && before!.productName === after.productName && before!.optionName === after.optionName && before!.paymentAmount === after.paymentAmount) {
+      && before!.productName === after.productName && before!.optionName === after.optionName && before!.paymentAmount === after.paymentAmount
+      && Boolean(target.normalized_values.partialRefunded) === partiallyRefunded(order)
+      && (!partiallyRefunded(order) || (amount(target.normalized_values.refundAmount) === Number(order.refund_amount)
+        && amount(target.normalized_values.originalPaymentAmount) === Number(order.payment_amount)))) {
       plan.unchangedCount++;
       continue;
     }
@@ -195,15 +239,37 @@ export function planPaidRoster(snapshot: RosterSnapshot, orderIds: string[]): Ro
     });
   }
   const mergedIds = new Set(plan.changes.flatMap(change => change.removeIds));
+  const refunds = snapshot.orders.filter(markedRefunded);
+  const representedRefunds = new Set<string>();
   for (const row of snapshot.enrollments) {
     const key = text(row.normalized_values.orderRecordKey);
-    if (!key || row.is_manually_added || text(row.normalized_values.refundedAt) || usedTargets.has(row.id) || mergedIds.has(row.id)) continue;
-    const source = ordersByKey.get(key);
+    if (!key || row.is_manually_added || usedTargets.has(row.id) || mergedIds.has(row.id)) continue;
+    let source = ordersByKey.get(key);
+    if (!source && !row.is_extra_participant) {
+      const candidates = refunds.filter(order => !byKey.has(order.record_key) && transactionMatches(row, order));
+      for (const candidate of candidates) representedRefunds.add(candidate.id);
+      if (candidates.length) {
+        const matches = snapshot.enrollments.filter(entry => !entry.is_manually_added && !entry.is_extra_participant
+          && !ordersByKey.has(text(entry.normalized_values.orderRecordKey)) && candidates.some(order => transactionMatches(entry, order)));
+        if (candidates.length !== 1 || matches.length !== 1) {
+          plan.conflicts.push({ name: text(row.normalized_values.customerName), reason: "환불 주문번호·결제ID가 여러 항목과 일치합니다. 기존 수강생을 확인해 주세요." });
+          continue;
+        }
+        source = candidates[0];
+      }
+    }
     const refunded = source && markedRefunded(source);
     const beforeWebinar = source && isPaymentBeforeWebinar(source.payment_date, snapshot.webinarDate);
     if (source && !refunded && !beforeWebinar) continue;
+    if (text(row.normalized_values.refundedAt)
+      && (!source || paymentState(source) !== "refunded" || archiveMatchesOrder(row, source))) continue;
     // A repurchase or ambiguous matching must be resolved before removing the old entry.
-    if ((activeCounts.get(rowIdentity(row)) ?? 0) > 0) continue;
+    const person = rowIdentity(row);
+    if ((activeCounts.get(person) ?? 0) > 0 && (!refunded || snapshot.orders.some(order => {
+      if (!isRosterEligibleOrder(snapshot, order) || orderIdentity(order) !== person) return false;
+      const ownRow = byKey.get(order.record_key);
+      return !ownRow || !hasOwnPurchase(ownRow, order, source);
+    }))) continue;
     const before = { optionName: text(row.normalized_values.optionName), paymentAmount: amount(row.normalized_values.paymentAmount) };
     plan.changes.push({
       id: row.id, kind: "remove", orderId: source?.id ?? null, targetId: row.id, removeIds: [],
@@ -216,6 +282,16 @@ export function planPaidRoster(snapshot: RosterSnapshot, orderIds: string[]): Ro
         : source ? `주문상태가 '${source.status}'이고 현 결제금액은 ${Number(source.current_amount).toLocaleString("ko-KR")}원입니다. 승인하면 현재 명단에서 제외하고 환불자 목록에 보관합니다.`
         : "연결된 주문이 최신 주문내역에서 없어졌습니다. 취소·환불 여부를 확인하고 승인하면 현재 명단에서 제외하여 환불자 목록에 보관합니다.",
       before, after: before,
+    });
+  }
+  const superseded = new Set(snapshot.supersededOrderKeys);
+  for (const order of refunds) {
+    if (byKey.has(order.record_key) || representedRefunds.has(order.id) || !archiveWithoutEnrollment(order, snapshot.webinarDate)) continue;
+    if (superseded.has(order.record_key)) continue;
+    plan.changes.push({
+      id: order.id, kind: "remove", orderId: order.id, targetId: null, removeIds: [], name: order.member_name, phone: phone(order.phone),
+      exclusionReason: "refund", reason: "전액 환불된 주문을 환불자 명단에 기록합니다.", before: null,
+      after: { productName: order.product_name, optionName: order.option_name, paymentAmount: Number(order.payment_amount) },
     });
   }
   return plan;
@@ -234,18 +310,11 @@ export function planAutomaticPaidRosterSync(
     .filter((order) => isRosterEligibleOrder(snapshot, order))
     .map((order) => order.id);
   const plan = planPaidRoster(snapshot, activeOrderIds);
-  const ordersByKey = new Map(snapshot.orders.map((order) => [order.record_key, order]));
-  const enrollmentsById = new Map(snapshot.enrollments.map((row) => [row.id, row]));
   let skippedRemovalCount = 0;
   const changes = plan.changes.filter((change) => {
     if (change.kind === "add") return false;
     if (change.kind !== "remove") return true;
-    const target = change.targetId ? enrollmentsById.get(change.targetId) : null;
-    const source = target
-      ? ordersByKey.get(text(target.normalized_values.orderRecordKey))
-      : null;
-    if (source && (markedRefunded(source)
-      || isPaymentBeforeWebinar(source.payment_date, snapshot.webinarDate))) return true;
+    if (change.exclusionReason === "refund" || change.exclusionReason === "before_webinar") return true;
     skippedRemovalCount++;
     return false;
   });

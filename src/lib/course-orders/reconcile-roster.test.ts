@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
+import writeXlsxFile from "write-excel-file/node";
+import { refundAmount, refundDate } from "@/lib/jobs/refund";
+import { COURSE_ORDER_HEADERS } from "./parse";
+import { readCourseOrderUpload, saveCourseOrders, syncPaidRosterAfterOrderImport } from "./server";
 import {
   isDefaultRosterChange,
+  isRosterEligibleOrder,
   planAutomaticPaidRosterSync,
   planPaidRoster,
   type ReconcileOrder,
@@ -206,43 +211,42 @@ test("주문 갱신 자동 동기화는 명시적 환불만 제외하고 재결�
   assert.equal(ambiguousRepurchase.reviewRequiredCount, 2);
 });
 
+async function installRosterSchema(db: PGlite) {
+  await db.exec(`create role anon; create role authenticated; create role service_role;
+    create schema auth; create table auth.users(id uuid primary key);
+    create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('test.user_id',true),'')::uuid $$;`);
+  const foundation = await readFile("supabase/migrations_archive/20260929/202608260001_foundation.sql", "utf8");
+  await db.exec(foundation.split("create function public.handle_new_user")[0].replace('create extension if not exists "pgcrypto";', ""));
+  await db.exec(`create table public.courses(id uuid primary key, workspace_id uuid not null references workspaces, name text not null, free_webinar_at timestamptz not null);
+    alter table public.course_jobs add column course_id uuid references public.courses on delete set null;
+    alter table public.job_enrollments add column is_extra_participant boolean not null default false, add column is_manually_added boolean not null default false;
+    create unique index on public.job_enrollments(job_id,version,source_row_number);`);
+  for (const name of ["202609120001_course_orders", "202609160002_paid_course_rosters", "202609160005_paid_roster_reconciliation", "202609180001_paid_roster_removal_review"]) {
+    await db.exec(await readFile(`supabase/migrations_archive/20260929/${name}.sql`, "utf8"));
+  }
+  const migrations = await readdir("supabase/migrations");
+  for (const suffix of [
+    "_reactivate_repaid_course_students.sql",
+    "_store_course_order_payment_date.sql",
+    "_exclude_partial_refunds_from_paid_roster.sql",
+    "_track_paid_roster_payment_items.sql",
+    "_sync_marked_refund_roster.sql",
+    "_retain_partial_refunds_in_paid_roster.sql",
+    "_course_order_payment_completed_at.sql",
+    "_reconcile_course_order_refunds.sql",
+    "_replace_course_orders_atomically.sql",
+  ]) {
+    const filename = migrations.find(name => name.endsWith(suffix));
+    assert.ok(filename, suffix);
+    await db.exec(await readFile(`supabase/migrations/${filename}`, "utf8"));
+  }
+}
+
 test("선택 반영은 결제항목·가격·옵션을 수정하고 개인 정보 보존, 중복 정리, 이력, 동시 수정 검증을 원자적으로 수행한다", async () => {
   const db = new PGlite();
   const actor = randomUUID(), outsider = randomUUID(), workspace = randomUUID(), course = randomUUID();
   try {
-    await db.exec(`create role anon; create role authenticated; create role service_role;
-      create schema auth; create table auth.users(id uuid primary key);
-      create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('test.user_id',true),'')::uuid $$;`);
-    const foundation = await readFile("supabase/migrations_archive/20260929/202608260001_foundation.sql", "utf8");
-    await db.exec(foundation.split("create function public.handle_new_user")[0].replace('create extension if not exists "pgcrypto";', ""));
-    await db.exec(`create table public.courses(id uuid primary key, workspace_id uuid not null references workspaces, name text not null, free_webinar_at timestamptz not null);
-      alter table public.course_jobs add column course_id uuid references public.courses on delete set null;
-      alter table public.job_enrollments add column is_extra_participant boolean not null default false, add column is_manually_added boolean not null default false;
-      create unique index on public.job_enrollments(job_id,version,source_row_number);`);
-    for (const name of ["202609120001_course_orders", "202609160002_paid_course_rosters", "202609160005_paid_roster_reconciliation", "202609180001_paid_roster_removal_review"]) {
-      await db.exec(await readFile(`supabase/migrations_archive/20260929/${name}.sql`, "utf8"));
-    }
-    await db.exec(
-      await readFile(
-        "supabase/migrations/20261006071251_reactivate_repaid_course_students.sql",
-        "utf8",
-      ),
-    );
-    await db.exec(
-      await readFile(
-        "supabase/migrations/20261006072837_store_course_order_payment_date.sql",
-        "utf8",
-      ),
-    );
-    await db.exec(
-      await readFile(
-        "supabase/migrations/20261006083601_exclude_partial_refunds_from_paid_roster.sql",
-        "utf8",
-      ),
-    );
-    await db.exec(await readFile("supabase/migrations/20261014132913_track_paid_roster_payment_items.sql", "utf8"));
-    await db.exec(await readFile("supabase/migrations/20261015080511_sync_marked_refund_roster.sql", "utf8"));
-    await db.exec(await readFile("supabase/migrations/20261029080000_retain_partial_refunds_in_paid_roster.sql", "utf8"));
+    await installRosterSchema(db);
     await db.query("insert into auth.users values($1),($2)", [actor, outsider]);
     await db.query("insert into workspaces(id,name) values($1,'Test')", [workspace]);
     await db.query("insert into workspace_members(workspace_id,user_id) values($1,$2)", [workspace, actor]);
@@ -252,7 +256,8 @@ test("선택 반영은 결제항목·가격·옵션을 수정하고 개인 정�
       values($1,$2,'강의','기본반','검증학생',$3,'test@example.test',120000,0,120000,'결제완료','카드','기존 RS','old-payment',$4,$5) returning id`, [course, key, phone, paymentDate, importId])).rows[0].id;
     const snapshot = async () => (await db.query<{ s: RosterSnapshot }>("select paid_roster_snapshot($1,$2) s", [course, actor])).rows[0].s;
     const apply = async (s: RosterSnapshot, ids: string[], who = actor) => {
-      const ops = planPaidRoster(s, ids).changes.map(({ orderId, targetId, removeIds }) => ({ orderId, targetId, removeIds }));
+      const ops = planPaidRoster(s, ids).changes.filter(change => change.kind !== "remove")
+        .map(({ orderId, targetId, removeIds }) => ({ orderId, targetId, removeIds }));
       return (await db.query<{ id: string }>("select apply_paid_roster_changes($1,$2,$3::jsonb,$4::jsonb) id", [course, who, JSON.stringify(s), JSON.stringify(ops)])).rows[0].id;
     };
     const oldId = await insert("old");
@@ -329,9 +334,10 @@ test("선택 반영은 결제항목·가격·옵션을 수정하고 개인 정�
     const archived = afterRemoval.enrollments.find(r => r.id === retained.id)!;
     assert.ok(archived.normalized_values.refundedAt);
     assert.equal(archived.normalized_values.refundedBy, actor);
-    const { refundedAt, refundedBy, refundSource, ...preserved } = archived.normalized_values;
-    assert.ok(refundedAt && refundedBy && refundSource);
-    assert.deepEqual(preserved, retained.normalized_values);
+    assert.ok(archived.normalized_values.refundSource);
+    for (const [key, value] of Object.entries(retained.normalized_values)) {
+      assert.deepEqual(archived.normalized_values[key], value, key);
+    }
     assert.deepEqual(archived.original_values, retained.original_values);
     assert.equal(planPaidRoster(afterRemoval, []).changes.length, 0);
     const repaidId = await insert("repaid");
@@ -451,4 +457,157 @@ test("전액환불 표시는 기본 반영하고 부분환불·환불대기·요
     assert.equal(planPaidRoster(state([order("pending", { status, current_amount: 0 })], [enrollment("pending")]), []).changes.length, 0);
   }
   assert.equal(isDefaultRosterChange(planPaidRoster(state([], [enrollment("missing")]), []).changes[0]), false);
+  for (const status of ["환불대기", "환불요청", "환불취소"]) {
+    const pending = order("pending", { status, payment_amount: 120000, refund_amount: 120000, current_amount: 0 });
+    assert.deepEqual(planAutomaticPaidRosterSync(state([pending], [enrollment("pending")])).changes, []);
+  }
+});
+
+test("주문 엑셀을 갱신하면 기존 결제자와 처음 확인된 환불자를 보존하고 반복 가져오기는 중복되지 않는다", async () => {
+  const db = new PGlite();
+  const actor = randomUUID(), workspace = randomUUID(), course = randomUUID();
+  try {
+    await installRosterSchema(db);
+    await db.query("insert into auth.users values ($1)", [actor]);
+    await db.query("insert into workspaces(id,name) values ($1,'워크스페이스')", [workspace]);
+    await db.query("insert into workspace_members(workspace_id,user_id) values ($1,$2)", [workspace, actor]);
+    const addCourse = (id: string) => db.query("insert into courses values ($1,$2,'강의','2026-09-20 19:00:00+09')", [id, workspace]);
+    await addCourse(course);
+
+    const snapshot = async (id: string) => (await db.query<{ result: RosterSnapshot }>(
+      "select paid_roster_snapshot($1,$2) as result", [id, actor],
+    )).rows[0].result;
+    const admin = { async rpc(name: string, input: Record<string, unknown>) {
+      assert.equal(input.p_actor_id, actor);
+      const params = [input.p_course_id, input.p_actor_id];
+      if (name === "paid_roster_snapshot") return { data: await snapshot(String(input.p_course_id)), error: null };
+      assert.ok(["replace_course_orders", "apply_paid_roster_review", "apply_paid_roster_changes"].includes(name), name);
+      const args = name === "replace_course_orders"
+        ? [input.p_file_name, JSON.stringify(input.p_rows)]
+        : [JSON.stringify(input.p_snapshot), JSON.stringify(input.p_changes)];
+      const sql = name === "replace_course_orders"
+        ? "select replace_course_orders($1,$2,$3,$4::jsonb) as result"
+        : `select ${name}($1,$2,$3::jsonb,$4::jsonb) as result`;
+      return { data: (await db.query<{ result: string }>(sql, [...params, ...args])).rows[0].result, error: null };
+    } } as unknown as Parameters<typeof saveCourseOrders>[0];
+
+    const entry = (id: string, fields: Record<string, string | number> = {}) => ({
+      "주문항목명": "강의 - 기본반", "회원명": "같은결제자", "휴대전화번호": "01012345678", "이메일": "payer@example.test",
+      "결제ID": id, "주문ID": id, "결제금액": 120000, "현 결제금액": 120000, "환불금액": 0, "환불일": "",
+      "주문상태": "결제완료", "결제방법": "카드", "결제일": "2026-09-21", ...fields,
+    });
+    const upload = async (id: string, rows: Record<string, string | number>[]) => {
+      const headers = [...COURSE_ORDER_HEADERS, "주문ID", "결제유형", "주문번호"];
+      const bytes = await writeXlsxFile([headers, ...rows.map(row => headers.map(key => row[key] ?? null))]).toBuffer();
+      const form = new FormData();
+      form.set("file", new File([new Uint8Array(bytes)], "주문.xlsx"));
+      const parsed = await readCourseOrderUpload(form);
+      await saveCourseOrders(admin, id, actor, parsed.fileName, parsed.rows);
+    };
+    const approve = async (id: string) => {
+      const current = await snapshot(id);
+      const eligible = current.orders.filter(row => isRosterEligibleOrder(current, row));
+      const { changes } = planPaidRoster(current, eligible.map(row => row.id));
+      const selected = changes.filter(isDefaultRosterChange);
+      if (selected.length) {
+        const name = selected.some(change => change.kind === "remove") ? "apply_paid_roster_review" : "apply_paid_roster_changes";
+        const operations = selected.map(({ kind, orderId, targetId, removeIds }) => ({ kind, orderId, targetId, removeIds }));
+        await admin.rpc(name, { p_course_id: id, p_actor_id: actor, p_snapshot: current, p_changes: operations });
+      }
+    };
+    const full = { 주문상태: "전액환불", 환불금액: 120000, "현 결제금액": 0, 환불일: "2026-09-26" };
+    const unseen = entry("never-enrolled", { ...full, 회원명: "신규환불", 휴대전화번호: "01077778888" });
+    const unpaid = entry("unpaid", { ...full, 회원명: "미입금", 결제방법: "가상계좌", 환불금액: 0 });
+    const pending = entry("pending", { 회원명: "요청만", 주문상태: "환불대기" });
+    for (const mode of ["manual", "auto"]) {
+      const emptyCourse = randomUUID();
+      await addCourse(emptyCourse);
+      await upload(emptyCourse, [unseen, unpaid, pending]);
+      const apply = () => mode === "auto" ? syncPaidRosterAfterOrderImport(admin, emptyCourse, actor) : approve(emptyCourse);
+      await apply();
+      const { enrollments } = await snapshot(emptyCourse);
+      assert.equal(enrollments.length, 1, "환불만 있는 최초 명단");
+      assert.equal(enrollments[0].normalized_values.customerName, "신규환불");
+      assert.equal(refundAmount(enrollments[0].normalized_values), 120000);
+      assert.ok(refundDate(enrollments[0].normalized_values));
+      await upload(emptyCourse, [unseen, unpaid, pending]);
+      await apply();
+      assert.deepEqual((await snapshot(emptyCourse)).enrollments, enrollments);
+      const corrected = { ...unseen, 환불일: "2026-09-27", 결제금액: 125000, 환불금액: 125000 };
+      await upload(emptyCourse, [corrected, unpaid, pending]);
+      await apply();
+      const revised = (await snapshot(emptyCourse)).enrollments;
+      assert.equal(revised.length, 1);
+      assert.equal(refundAmount(revised[0].normalized_values), 125000);
+      assert.equal(new Date(refundDate(revised[0].normalized_values)!).toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }), "2026-09-27");
+    }
+
+    const secondPurchase = entry("two", { 주문항목명: "강의 - 고급반" });
+    const mixedCourse = randomUUID();
+    await addCourse(mixedCourse);
+    await upload(mixedCourse, [entry("one", full), secondPurchase]);
+    await syncPaidRosterAfterOrderImport(admin, mixedCourse, actor);
+    const firstRefunds = (await snapshot(mixedCourse)).enrollments;
+    assert.equal(firstRefunds.length, 1);
+    assert.equal(firstRefunds[0].normalized_values.orderPaymentId, "one");
+    assert.ok(refundDate(firstRefunds[0].normalized_values));
+    await approve(mixedCourse);
+    const bothPurchases = (await snapshot(mixedCourse)).enrollments;
+    assert.equal(bothPurchases.length, 2);
+    assert.ok(bothPurchases.some(row => row.normalized_values.orderPaymentId === "two" && !refundDate(row.normalized_values)));
+    assert.ok(bothPurchases.some(row => row.normalized_values.orderPaymentId === "one" && refundDate(row.normalized_values)));
+    // A previously removed enrollment may remain in older roster versions.
+    // Reimporting its refund still needs to put it on the current roster.
+    await db.query("delete from job_enrollments where id=$1", [bothPurchases.find(row => row.normalized_values.orderPaymentId === "one")!.id]);
+    await upload(mixedCourse, [entry("one", full), secondPurchase]);
+    await syncPaidRosterAfterOrderImport(admin, mixedCourse, actor);
+    const restoredRefunds = (await snapshot(mixedCourse)).enrollments.filter(row => refundDate(row.normalized_values));
+    assert.equal(restoredRefunds.length, 1);
+    assert.equal(restoredRefunds[0].normalized_values.orderPaymentId, "one");
+    await upload(mixedCourse, [entry("one"), secondPurchase]);
+    await syncPaidRosterAfterOrderImport(admin, mixedCourse, actor);
+    const correctedOrders = (await snapshot(mixedCourse)).enrollments;
+    assert.equal(correctedOrders.length, 2);
+    assert.ok(correctedOrders.every(row => !refundDate(row.normalized_values)));
+
+    const part = entry("part1", { 회원명: "분할결제자", 휴대전화번호: "01011112222", 결제유형: "분할결제", 주문번호: "split" });
+    const second = { ...part, 결제ID: "part2" };
+    await upload(course, [entry("one"), secondPurchase, part, second]);
+    await approve(course);
+    const paid = await snapshot(course);
+    assert.equal(paid.enrollments.length, 3);
+    const initialPayer = paid.enrollments.find(row => row.normalized_values.orderPaymentId === "one")!;
+    await db.query(`update job_enrollments set normalized_values=normalized_values || '{"memo":"운영 메모","hasDifferentStudent":true,"studentName":"실제수강자","groupChatJoined":true}' where id=$1`, [initialPayer.id]);
+    const next = [entry("one", { ...full, 주문상태: "결제완료" }), secondPurchase, { ...part, ...full }, second, unseen];
+    await upload(course, next);
+    await syncPaidRosterAfterOrderImport(admin, course, actor);
+    const after = await snapshot(course);
+    const active = after.enrollments.filter(row => !refundDate(row.normalized_values));
+    const refunds = after.enrollments.filter(row => refundDate(row.normalized_values));
+    assert.equal(active.length, 2);
+    assert.equal(refunds.length, 2);
+    assert.ok(active.some(row => row.normalized_values.orderPaymentId === "two"));
+    const partial = active.find(row => row.normalized_values.partialRefunded === true)!;
+    assert.equal(Number(partial.normalized_values.paymentAmount), 120000);
+    assert.equal(Number(partial.normalized_values.refundAmount), 120000);
+    const previous = refunds.find(row => row.normalized_values.orderPaymentId === "one")!;
+    assert.equal(previous.normalized_values.memo, "운영 메모");
+    assert.equal(previous.normalized_values.studentName, "실제수강자");
+    assert.equal(previous.normalized_values.groupChatJoined, true);
+    assert.equal(refundAmount(previous.normalized_values), 120000);
+    const importedDate = new Date(refundDate(previous.normalized_values)!);
+    assert.equal(importedDate.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }), "2026-09-26");
+    await upload(course, next);
+    await syncPaidRosterAfterOrderImport(admin, course, actor);
+    assert.deepEqual((await snapshot(course)).enrollments, after.enrollments);
+
+    await upload(course, [next[0], next[1], { ...part, ...full }, { ...second, ...full }, unseen]);
+    await syncPaidRosterAfterOrderImport(admin, course, actor);
+    const final = (await snapshot(course)).enrollments;
+    const fullyRefunded = final.find(row => row.normalized_values.customerName === "분할결제자")!;
+    assert.ok(refundDate(fullyRefunded.normalized_values));
+    assert.notEqual(fullyRefunded.normalized_values.partialRefunded, true);
+    assert.equal(refundAmount(fullyRefunded.normalized_values), 240000);
+    assert.equal(final.filter(row => !refundDate(row.normalized_values)).length, 1);
+  } finally { await db.close(); }
 });

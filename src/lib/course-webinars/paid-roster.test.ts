@@ -61,10 +61,11 @@ test("웨비나 상세·목록 모두 과거 수기 결제값 대신 최신 명�
   assert.equal(record.payment_count, 3);
   assert.equal(record.revenue, 350035.5);
   const courses = await listWebinarCourses(client);
-  assert.deepEqual(courses.map((item) => item.id), ["a", "b"]);
-  assert.equal(courses[0].metrics?.payment_count, 3);
-  assert.equal(courses[1].metrics?.version, 0);
-  assert.equal(courses[1].metrics?.payment_count, 0);
+  const byCourse = new Map(courses.map((item) => [item.id, item.metrics]));
+  assert.equal(byCourse.size, 2);
+  assert.equal(byCourse.get("a")?.payment_count, 3);
+  assert.equal(byCourse.get("b")?.version, 0);
+  assert.equal(byCourse.get("b")?.payment_count, 0);
   assert.equal(summarizeWebinars(courses).entered, 1);
 });
 

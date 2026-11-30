@@ -98,5 +98,24 @@ test("실제 SQL로 필드 저장·재업로드 갱신·강의 격리·실패 �
     assert.equal(splitReload.rows[0].id, firstSplit.rows[0].id);
     assert.equal(splitReload.rows[0].payment_id, "part-1 / part-2");
     assert.equal(Number(splitReload.rows[0].current_amount), 900000);
+    const replacementFile = (await readdir("supabase/migrations")).find(name => name.endsWith("_replace_course_orders_atomically.sql"));
+    assert.ok(replacementFile);
+    await db.exec(await readFile(`supabase/migrations/${replacementFile}`, "utf8"));
+    const replace = (records: unknown[]) => db.query(
+      "select public.replace_course_orders($1,$2,$3,$4::jsonb)", [courseId, userId, "refunds.xlsx", JSON.stringify(records)],
+    );
+    const refundRecord = toOrderRecord({ ...row, status: "전액환불", currentAmount: 0, refundAmount: row.paymentAmount });
+    const ordersBefore = () => db.query("select id, import_id, status from course_orders order by id");
+    const before = (await ordersBefore()).rows;
+    await db.exec(`create function fail_cleanup() returns trigger language plpgsql as $$ begin raise exception 'fixture cleanup failed'; end $$;
+      create trigger fail_cleanup before delete on course_orders for each row execute function fail_cleanup();`);
+    await assert.rejects(replace([refundRecord]), /fixture cleanup failed/);
+    assert.deepEqual((await ordersBefore()).rows, before);
+    await db.exec("drop trigger fail_cleanup on course_orders");
+    await replace([refundRecord]);
+    assert.deepEqual((await db.query("select id,status from course_orders where course_id=$1", [courseId])).rows, [
+      { id: stored.id, status: "전액환불" },
+    ]);
+    assert.equal((await db.query("select id from course_orders where course_id=$1", [otherCourseId])).rows.length, 1);
   } finally { await db.close(); }
 });

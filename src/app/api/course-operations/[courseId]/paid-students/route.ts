@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import { authorizeCourseOrders, CourseOrderError, courseOrderErrorResponse } from "@/lib/course-orders/server";
-import { isRosterEligibleOrder, planPaidRoster, type RosterSnapshot } from "@/lib/course-orders/reconcile-roster";
+import { isRosterEligibleOrder, planPaidRoster, summarizePaidRosterChanges, type RosterSnapshot } from "@/lib/course-orders/reconcile-roster";
 import { loadJobRoster } from "@/lib/jobs/server";
 import { selectNewStudentInvites } from "@/lib/course-orders/new-student-invites";
 
@@ -55,11 +55,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
     if (error) throw new CourseOrderError(error.code === "PGRST202" && hasRemovals
       ? "취소·환불 제외 승인 기능의 DB 업데이트가 필요합니다. 관리자에게 문의해 주세요."
       : error.code === "P0001" ? error.message : "유료수강생 명단을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.", 409);
-    const summary = {
-      addedCount: changes.filter(change => change.kind === "add").length,
-      updatedCount: changes.filter(change => change.kind === "update" || change.kind === "merge").length,
-      removedCount: changes.filter(change => change.kind === "remove").length,
-    };
+    const summary = summarizePaidRosterChanges(changes);
     if (!summary.addedCount) return Response.json({ jobId: data, appliedCount: changes.length, ...summary, addedRows: [] }, { headers });
     try {
       const { rows } = await loadJobRoster(admin, data);

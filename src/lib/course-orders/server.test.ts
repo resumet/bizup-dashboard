@@ -61,26 +61,12 @@ test("업로드 API는 확장자·크기·손상된 엑셀을 검증한다", asy
   }
 });
 
-test("새 주문 파일을 저장한 뒤 이전 파일에서만 남은 주문을 정리한다", async () => {
+test("새 주문 파일로 교체할 때 저장과 이전 주문 정리를 하나의 트랜잭션에 요청한다", async () => {
   const calls: unknown[] = [];
-  const cleanup = {
-    eq: (column: string, value: string) => {
-      calls.push(["eq", column, value]);
-      return cleanup;
-    },
-    neq: async (column: string, value: string) => {
-      calls.push(["neq", column, value]);
-      return { error: null };
-    },
-  };
   const admin = {
     rpc: async (name: string, input: unknown) => {
       calls.push(["rpc", name, input]);
       return { data: "00000000-0000-4000-8000-000000000099", error: null };
-    },
-    from: (table: string) => {
-      calls.push(["from", table]);
-      return { delete: () => cleanup };
     },
   } as unknown as Parameters<typeof saveCourseOrders>[0];
   const order: CourseOrder = {
@@ -92,11 +78,10 @@ test("새 주문 파일을 저장한 뒤 이전 파일에서만 남은 주문을
 
   await saveCourseOrders(admin, "00000000-0000-4000-8000-000000000001", "user", "orders.xlsx", [order]);
 
-  assert.deepEqual(calls.slice(-3), [
-    ["from", "course_orders"],
-    ["eq", "course_id", "00000000-0000-4000-8000-000000000001"],
-    ["neq", "import_id", "00000000-0000-4000-8000-000000000099"],
-  ]);
+  assert.deepEqual(calls, [["rpc", "replace_course_orders", {
+    p_course_id: "00000000-0000-4000-8000-000000000001", p_actor_id: "user",
+    p_file_name: "orders.xlsx", p_rows: [toOrderRecord(order)],
+  }]]);
 });
 
 test("주문 저장 후 기존 유료수강생의 명시적 전액환불을 자동 제외한다", async () => {
@@ -155,6 +140,7 @@ test("주문 저장 후 기존 유료수강생의 명시적 전액환불을 자�
   assert.deepEqual(result, {
     updatedCount: 0,
     removedCount: 1,
+    refundedCount: 1,
     reviewRequiredCount: 0,
     beforeWebinarExcludedCount: 0,
   });

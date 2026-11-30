@@ -49,7 +49,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE_PATH || 'playwright'
     contacts[0].address_book_id = id(90); assert.equal((await get()).status, 404); contacts[0].address_book_id = book.id;
     const response = await get(); assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
     const result = await response.json(); assert.deepEqual(result.courses.map(c => c.id), [id(91), id(92)]);
-    assert.deepEqual(Object.keys(result.courses[0]).sort(), ['cohort', 'id', 'instructorName', 'name']);
+    assert.deepEqual(Object.keys(result.courses[0]).sort(), ['cohort', 'freeWebinarAt', 'id', 'instructorName', 'name']);
     assert.equal((await (await get(id(82))).json()).courses.length, 0);
     failRead = true; assert.equal((await get()).status, 500); failRead = false;
     const before = structuredClone(rows);
@@ -130,7 +130,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE_PATH || 'playwright'
     assert.equal(await dialog.getByRole('link').count(), 0); slow = false;
     await dialog.getByRole('button', { name: '닫기', exact: true }).click(); await page.getByRole('button', { name: '변경 테스트' }).click();
     assert.equal(await dialog.getByRole('checkbox', { name: '결제학생 변경 반영' }).getAttribute('aria-checked'), 'true');
-    assert.equal(await dialog.getByRole('checkbox',{name:'환불학생 명단 제외 승인'}).getAttribute('aria-checked'),'true');
+    assert.equal(await dialog.getByRole('checkbox',{name:'환불학생 환불자 명단 반영'}).getAttribute('aria-checked'),'true');
     assert.equal(await dialog.getByRole('checkbox',{name:'주문누락학생 명단 제외 승인'}).getAttribute('aria-checked'),'false');
     await dialog.getByText('새 강의', { exact: true }).waitFor(); await dialog.getByText('200,000원', { exact: true }).waitFor();
     assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true); await dialog.screenshot({ path: path.join(cache, 'payment-change.png') });

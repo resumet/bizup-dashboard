@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Loader2, RefreshCw, Upload, Users } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -22,7 +21,7 @@ import {
   type CourseOrderFilters, type CourseOrderPreview, type CourseOrdersResponse,
   type SavedCourseOrder,
 } from "@/lib/course-orders/types";
-import { ToastNotice } from "@/components/ui/toast";
+import { toast } from "@/components/ui/toast";
 
 const money = (value: number) => `${value.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}원`;
 const PAGE_SIZE = 50;
@@ -46,13 +45,13 @@ async function responseData<T>(response: Response): Promise<T> {
   return data as T;
 }
 
-export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, onRosterSaved }: { courseId: string; courseName: string; onCourseNameChange?: (name: string) => void; onRosterSaved?: () => void }) {
-  const router = useRouter();
+export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, onRosterSaved, onRosterChanged }: {
+  courseId: string; courseName: string; onCourseNameChange?: (name: string) => void;
+  onRosterSaved?: () => void; onRosterChanged: () => void;
+}) {
   const [data, setData] = useState<CourseOrdersResponse>({ orders: [], imports: [], webinarDate: "" });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<CourseOrderPreview | null>(null);
   const [products, setProducts] = useState<Set<string>>(new Set());
@@ -99,7 +98,7 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
   const [newStudentInvite, setNewStudentInvite] = useState<{ jobId: string; addedRows: RosterRow[] } | null>(null);
   async function saveRoster() {
     if (savingRoster) return;
-    setSavingRoster(true); setError(""); setNotice("");
+    setSavingRoster(true);
     try {
       const orderIds = students.map(student => student.orderId);
       const result = await responseData<RosterPreview>(await fetch(`/api/course-operations/${courseId}/paid-students`, {
@@ -107,38 +106,46 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
         body: JSON.stringify({ action: "preview", orderIds }),
       }));
       setRosterPreview({ ...result, orderIds });
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "유료수강생 명단을 저장하지 못했습니다."); }
+    } catch (reason) { toast(reason instanceof Error ? reason.message : "유료수강생 명단을 조회하지 못했습니다.", { tone: "error" }); }
     finally { setSavingRoster(false); }
   }
 
   async function applyRoster(selectedIds: string[]) {
     if (!rosterPreview) return;
-    const result = await responseData<{ jobId: string; addedRows: RosterRow[]; addedCount: number; updatedCount: number; removedCount: number; inviteError?: string }>(await fetch(`/api/course-operations/${courseId}/paid-students`, {
+    const result = await responseData<{ jobId: string; addedRows: RosterRow[]; addedCount: number; updatedCount: number; removedCount: number; refundedCount: number; inviteError?: string }>(await fetch(`/api/course-operations/${courseId}/paid-students`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "apply", orderIds: rosterPreview.orderIds, token: rosterPreview.token, selectedIds }),
     }));
-    setRosterPreview(null); setNotice(`유료수강생 명단에 신규 ${result.addedCount}건 · 결제항목·금액 갱신 ${result.updatedCount}건 · 제외 ${result.removedCount}건을 반영했습니다.`);
+    const otherRemovals = result.removedCount - result.refundedCount;
+    const changes = [
+      result.addedCount && `신규 ${result.addedCount}건`,
+      result.updatedCount && `결제정보 갱신 ${result.updatedCount}건`,
+      result.refundedCount && `환불자 명단 반영 ${result.refundedCount}건`,
+      otherRemovals && `제외 ${otherRemovals}건`,
+    ].filter(Boolean);
+    toast(`유료수강생 명단을 갱신했습니다. ${changes.join(" · ")}`);
+    if (result.inviteError) toast(result.inviteError, { tone: "error" });
+    setRosterPreview(null);
     setNewStudentInvite(result.addedRows.length ? result : null);
-    if (result.inviteError) setError(result.inviteError);
+    onRosterChanged();
     if (!result.addedRows.length) onRosterSaved?.();
-    router.refresh();
   }
 
   async function previewFile() {
     if (!file) return;
-    setBusy(true); setError(""); setNotice(""); setPreview(null);
+    setBusy(true); setPreview(null);
     try {
       const body = new FormData(); body.set("file", file);
       const result = await responseData<CourseOrderPreview>(await fetch(`${endpoint}/preview`, { method: "POST", body }));
       setPreview(result);
       setProducts(new Set(result.products.filter((product) => product.suggested).map((product) => product.name)));
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "엑셀을 분석하지 못했습니다."); }
+    } catch (reason) { toast(reason instanceof Error ? reason.message : "엑셀을 분석하지 못했습니다.", { tone: "error" }); }
     finally { setBusy(false); }
   }
 
   async function save() {
     if (!file || !products.size) return;
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true);
     try {
       const body = new FormData(); body.set("file", file); body.set("products", JSON.stringify([...products]));
       const result = await responseData<{
@@ -148,6 +155,7 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
         paidRosterSync?: {
           updatedCount: number;
           removedCount: number;
+          refundedCount: number;
           reviewRequiredCount: number;
           beforeWebinarExcludedCount: number;
         } | null;
@@ -156,8 +164,11 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
         result.paidRosterSync.updatedCount
           ? `기존 유료수강생 ${result.paidRosterSync.updatedCount.toLocaleString("ko-KR")}명 갱신`
           : "",
-        result.paidRosterSync.removedCount
-          ? `기존 유료수강생 ${result.paidRosterSync.removedCount.toLocaleString("ko-KR")}명 제외`
+        result.paidRosterSync.refundedCount
+          ? `환불자 명단 반영 ${result.paidRosterSync.refundedCount.toLocaleString("ko-KR")}건`
+          : "",
+        result.paidRosterSync.removedCount > result.paidRosterSync.refundedCount
+          ? `기존 유료수강생 ${(result.paidRosterSync.removedCount - result.paidRosterSync.refundedCount).toLocaleString("ko-KR")}명 제외`
           : "",
         result.paidRosterSync.beforeWebinarExcludedCount
           ? `웨비나 이전 결제 ${result.paidRosterSync.beforeWebinarExcludedCount.toLocaleString("ko-KR")}건 제외`
@@ -166,12 +177,16 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
           ? `확인 필요 ${result.paidRosterSync.reviewRequiredCount.toLocaleString("ko-KR")}건 유지`
           : "",
       ].filter(Boolean) : [];
-      setNotice(`${result.savedCount.toLocaleString("ko-KR")}건을 저장했습니다.${result.courseName ? ` 강의명: ${result.courseName}.` : ""} 선택한 주문항목을 최신 명단으로 반영했습니다.${rosterMessages.length ? ` 유료수강생 명단: ${rosterMessages.join(" · ")}.` : ""}`);
-      if (result.warning) setError(result.warning);
+      toast(`주문 ${result.savedCount.toLocaleString("ko-KR")}건을 저장했습니다. ${rosterMessages.join(" · ")}`.trim());
+      if (result.warning) toast(result.warning, { tone: "error" });
       if (result.courseName) onCourseNameChange?.(result.courseName);
+      if (result.paidRosterSync && (result.paidRosterSync.updatedCount || result.paidRosterSync.removedCount)) {
+        setNewStudentInvite(null);
+        onRosterChanged();
+      }
       setPreview(null); setProducts(new Set());
       changeFilters(EMPTY_ORDER_FILTERS); refresh();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "주문 내역을 저장하지 못했습니다."); }
+    } catch (reason) { toast(reason instanceof Error ? reason.message : "주문 내역을 저장하지 못했습니다.", { tone: "error" }); }
     finally { setBusy(false); }
   }
 
@@ -193,7 +208,7 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
             <div className="flex-1 space-y-2">
               <Label htmlFor="course-order-file">주문결제 목록 (.xlsx, 최대 4MB)</Label>
               <Input id="course-order-file" type="file" accept=".xlsx" disabled={busy} onChange={(event) => {
-                setFile(event.target.files?.[0] ?? null); setPreview(null); setProducts(new Set()); setError(""); setNotice("");
+                setFile(event.target.files?.[0] ?? null); setPreview(null); setProducts(new Set());
               }} />
             </div>
             <Button type="button" onClick={previewFile} disabled={!file || busy}>
@@ -236,13 +251,11 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
           ) : null}
         </CardContent>
       </Card>
-      {error ? <Alert variant="destructive"><AlertTitle>처리 실패</AlertTitle><AlertDescription>{error}</AlertDescription></Alert> : null}
-      <ToastNotice message={notice} onDismiss={() => setNotice("")} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">저장된 주문 내역</h2>
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" disabled={loading || busy || savingRoster || Boolean(loadError)} onClick={() => void saveRoster()}>
-            {savingRoster ? <Loader2 className="animate-spin" /> : <Users />}{savingRoster ? "변경 내역 확인 중…" : "수강생 명단 만들기"}
+            {savingRoster ? <Loader2 className="animate-spin" /> : <Users />}{savingRoster ? "변경 내역 확인 중…" : "유료수강생 업데이트"}
           </Button>
           <Button type="button" variant="outline" size="sm" onClick={refresh} disabled={loading || busy}><RefreshCw className={loading ? "animate-spin" : ""} />새로고침</Button>
         </div>
