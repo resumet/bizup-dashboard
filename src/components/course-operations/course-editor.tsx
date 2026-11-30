@@ -1642,7 +1642,7 @@ export function CourseOperationsEditor({
                     <ExternalLink aria-hidden="true" />비즈업 단축링크<span className="sr-only"> (새 탭에서 열기)</span>
                   </a>
                 </Button>
-                <LinkCopyDialog paymentQr={draft.paymentLink} inquiryQr={draft.inquiryLink} />
+                <LinkCopyDialog paymentQr={draft.paymentLink} inquiryQr={draft.inquiryLink} freeGiftLink={draft.freeGiftLink} />
               </div>
             </div>
           </CardHeader>
