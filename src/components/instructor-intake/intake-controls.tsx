@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -12,7 +12,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { ToastNotice } from "@/components/ui/toast";
+import { Input } from "@/components/ui/input";
+import { toast } from "@/components/ui/toast";
 
 export function RefreshIntakes() {
   const router = useRouter();
@@ -73,8 +74,9 @@ export function CreateIntake({
               });
               const result = await response.json();
               if (!response.ok) throw new Error(result.message);
+              if (response.status === 201) toast("강사 카드를 만들었습니다.");
               setOpen(false);
-              router.push(`/services/instructor-intakes/${result.id}`);
+              router.push(`/services/instructor-intakes/${result.id}${response.status === 201 ? "?share=1" : ""}`);
               router.refresh();
             } catch (caught) {
               setError(
@@ -130,107 +132,97 @@ export function CreateIntake({
   );
 }
 
-export function ShareIntake({
-  id,
-  token,
-  enabled,
-  revision,
-}: {
-  id: string;
-  token: string;
-  enabled: boolean;
-  revision: number;
-}) {
+type ShareState = { token: string; enabled: boolean; revision: number };
+type ShareAction = "open" | "close" | "rotate" | "stop";
+
+export function ShareIntake({ id, token, enabled, revision, defaultOpen = false }: ShareState & { id: string; defaultOpen?: boolean }) {
   const router = useRouter();
+  const [open, setOpen] = useState(defaultOpen);
+  const [confirmedAction, setConfirmedAction] = useState<"rotate" | "stop" | null>(null);
+  const [updated, setUpdated] = useState<ShareState | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const publicPath = `/public/instructor-intake/${token}`;
-  async function change(action: "close" | "open" | "rotate") {
+  const pending = useRef(false);
+  const share = updated && updated.revision > revision ? updated : { token, enabled, revision };
+  const path = `/public/instructor-intake/${share.token}`;
+  const url = typeof window === "undefined" ? path : new URL(path, window.location.origin).href;
+
+  async function change(action: ShareAction) {
+    if (pending.current) return;
+    pending.current = true;
     setBusy(true);
-    setError("");
-    setMessage("");
     try {
       const response = await fetch(`/api/instructor-intakes/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, revision }),
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, revision: share.revision }),
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.message);
+      if (!response.ok) {
+        if (response.status === 409) router.refresh();
+        throw new Error(result.message || "공유 설정을 변경하지 못했습니다.");
+      }
+      setUpdated(result);
+      setConfirmedAction(null);
+      const notices = { open: "공개 링크를 활성화했습니다.", close: "공개 링크를 비활성화했습니다.",
+        rotate: "새 공개 링크를 만들었습니다.", stop: "공유를 중지했습니다." };
+      toast(notices[action]);
       router.refresh();
-      setMessage(
-        action === "rotate"
-          ? "새 링크를 만들었습니다. 이전 링크는 사용할 수 없습니다."
-          : action === "close"
-            ? "정보 수집을 마감했습니다."
-            : "정보 수집을 다시 시작했습니다.",
-      );
-    } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "공유 설정을 변경하지 못했습니다.",
-      );
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "공유 설정을 변경하지 못했습니다.", { tone: "error" });
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   }
-  return (
-    <div className="space-y-3 rounded-xl border bg-card p-5">
-      <h2 className="font-semibold">공개 입력 페이지</h2>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          disabled={busy || !enabled}
-          onClick={async () => {
-            setError("");
-            setMessage("");
-            try {
-              await navigator.clipboard.writeText(
-                `${window.location.origin}${publicPath}`,
-              );
-              setMessage("공유 링크를 복사했습니다.");
-            } catch {
-              setError(
-                "링크를 복사하지 못했습니다. 공개 페이지를 열어 주소를 복사해 주세요.",
-              );
-            }
-          }}
-        >
-          공유 링크 복사
-        </Button>
-        {enabled ? (
-          <Button variant="outline" asChild>
-            <a href={publicPath} target="_blank" rel="noopener noreferrer">
-              공개 페이지 확인
-            </a>
-          </Button>
-        ) : null}
-        <Button
-          disabled={busy}
-          variant="outline"
-          onClick={() => change(enabled ? "close" : "open")}
-        >
-          {enabled ? "수집 마감" : "수집 다시 시작"}
-        </Button>
-        <Button
-          disabled={busy}
-          variant="outline"
-          onClick={() => change("rotate")}
-        >
-          새 공유 링크 만들기
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast("공개 링크를 복사했습니다.");
+    } catch {
+      toast("주소를 직접 선택해 복사해 주세요.", { tone: "error" });
+    }
+  }
+
+  return <Dialog open={open} onOpenChange={next => {
+    if (pending.current) return;
+    setOpen(next);
+    setConfirmedAction(null);
+  }}>
+    <DialogTrigger asChild><Button size="sm">공개 입력 페이지</Button></DialogTrigger>
+    <DialogContent className="sm:max-w-lg" aria-busy={busy}>
+      <DialogHeader>
+        <DialogTitle>공개 입력 페이지</DialogTitle>
+        <DialogDescription>활성화한 링크를 받은 강사는 로그인 없이 정보를 입력하고 수정할 수 있습니다.</DialogDescription>
+      </DialogHeader>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+        <strong role="status">{share.enabled ? "공유 중" : "비활성"}</strong>
+        <Button variant="outline" disabled={busy || !!confirmedAction} onClick={() => void change(share.enabled ? "close" : "open")}>
+          {share.enabled ? "비활성화" : "활성화"}
         </Button>
       </div>
-      <p className="text-sm text-muted-foreground">
-        링크를 받은 강사는 로그인 없이 정보를 입력하고 수정할 수 있습니다. 해당
-        강사에게만 전달해 주세요.
-      </p>
-      <ToastNotice message={message} tone="success" onDismiss={() => setMessage("")} />
-      {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
+      <div className="space-y-2">
+        <Label htmlFor="intake-public-url">공개 입력 주소</Label>
+        <Input id="intake-public-url" readOnly value={share.enabled ? url : ""} placeholder="활성화하면 주소가 표시됩니다." onFocus={event => event.target.select()} />
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" disabled={!share.enabled || busy || !!confirmedAction} onClick={copy}>복사</Button>
+          {share.enabled && !busy && !confirmedAction
+            ? <Button variant="outline" asChild><a href={path} target="_blank" rel="noopener noreferrer">새 창에서 열기</a></Button>
+            : <Button variant="outline" disabled>새 창에서 열기</Button>}
+        </div>
+      </div>
+      {confirmedAction ? <div className="space-y-3 rounded-lg border p-3">
+        <p className="text-sm">{confirmedAction === "stop"
+          ? "공유를 중지할까요? 다시 활성화해도 이전 주소로는 접근할 수 없습니다."
+          : "새 주소를 만들까요? 이전 주소는 즉시 만료됩니다."}</p>
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" disabled={busy} onClick={() => setConfirmedAction(null)}>취소</Button>
+          <Button variant="destructive" disabled={busy} onClick={() => void change(confirmedAction)}>{confirmedAction === "stop" ? "공유 중지 확인" : "새 링크 만들기 확인"}</Button>
+        </div>
+      </div> : <DialogFooter>
+        {share.enabled && <Button variant="outline" disabled={busy} onClick={() => setConfirmedAction("rotate")}>새 공유 링크 만들기</Button>}
+        <Button variant="destructive" disabled={busy} onClick={() => setConfirmedAction("stop")}>공유 중지</Button>
+        <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>닫기</Button>
+      </DialogFooter>}
+    </DialogContent>
+  </Dialog>;
 }

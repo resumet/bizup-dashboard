@@ -52,7 +52,7 @@ export function IntakeCard({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const status = !shareEnabled
-    ? "수집 마감"
+    ? "공유 비활성"
     : submittedAt
       ? "제출 완료"
       : intakeProgress(answers, photoCount, imagePaths).received > 0

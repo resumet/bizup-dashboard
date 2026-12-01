@@ -10,7 +10,7 @@ import {
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const schema = z.object({
-  action: z.enum(["close", "open", "rotate"]),
+  action: z.enum(["close", "open", "rotate", "stop"]),
   revision: z.number().int().min(0),
 });
 export async function PATCH(
@@ -23,22 +23,22 @@ export async function PATCH(
     const row = await memberIntake(workspaceId, intakeId);
     const input = schema.parse(await request.json());
     const token =
-      input.action === "rotate" ? newShareToken() : row.access_token;
+      input.action === "rotate" || input.action === "stop" ? newShareToken() : row.access_token;
     const { data, error } = await createAdminClient()
       .from("instructor_intakes")
       .update({
-        share_enabled: input.action !== "close",
+        share_enabled: input.action === "open" || input.action === "rotate",
         access_token: token,
         access_token_hash: tokenHash(token),
       })
       .eq("id", row.id)
       .eq("workspace_id", workspaceId)
       .eq("revision", input.revision)
-      .select("id")
+      .select("access_token,share_enabled,revision")
       .maybeSingle();
     if (error) throw error;
     if (!data) throw new Error("CONFLICT");
-    return Response.json({ ok: true });
+    return Response.json({ ok: true, token: data.access_token, enabled: data.share_enabled, revision: data.revision }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return intakeApiError(error);
   }

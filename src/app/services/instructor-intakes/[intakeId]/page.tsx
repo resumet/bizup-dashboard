@@ -30,9 +30,13 @@ function Gallery({ photos, label, preserveRatio = false }: { photos: Photo[]; la
   </div>)}</div>;
 }
 
-export default async function InstructorIntakeDetail({ params }: { params: Promise<{ intakeId: string }> }) {
+export default async function InstructorIntakeDetail({ params, searchParams }: {
+  params: Promise<{ intakeId: string }>;
+  searchParams: Promise<{ share?: string }>;
+}) {
   const { workspaceId } = await intakePageMember();
   const { intakeId } = await params;
+  const openShare = (await searchParams).share === "1";
   const row = await memberIntake(workspaceId, intakeId).catch((error) => {
     if (error instanceof Error && error.message === "NOT_FOUND") notFound();
     throw error;
@@ -73,9 +77,10 @@ export default async function InstructorIntakeDetail({ params }: { params: Promi
     <Link href="/services/instructor-intakes" className="text-sm text-muted-foreground hover:underline">← 강사 목록</Link>
     <div className="flex flex-wrap items-center justify-between gap-4"><h1 className="text-2xl font-semibold">{row.title}</h1><div className="ml-auto flex flex-wrap items-center justify-end gap-2">
       {row.course_id && <CourseDetailButton courseId={row.course_id} />}
-      <Link href="/services/instructor-intakes/settings" className="inline-flex h-9 items-center rounded-md border px-4 text-sm font-medium hover:bg-accent">예시 설정</Link><Button asChild variant="outline" size="sm"><a href={`/api/instructor-intakes/${row.id}/export`}>강사자료 일괄 다운로드</a></Button><RefreshIntakes /></div></div>
-    <div className="space-y-3 rounded-xl border bg-card p-5"><IntakeProgress answers={a} photoCount={photos.length} imagePaths={row.image_paths} /><p className="text-sm text-muted-foreground">{row.submitted_at ? `제출 완료 · ${new Date(row.submitted_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}` : "제출 대기"}{!row.share_enabled ? " · 수집 마감" : ""}</p></div>
-    <ShareIntake id={row.id} token={row.access_token} enabled={row.share_enabled} revision={row.revision} />
+      <Link href="/services/instructor-intakes/settings" className="inline-flex h-9 items-center rounded-md border px-4 text-sm font-medium hover:bg-accent">예시 설정</Link><Button asChild variant="outline" size="sm"><a href={`/api/instructor-intakes/${row.id}/export`}>강사자료 일괄 다운로드</a></Button><RefreshIntakes />
+      <ShareIntake key={row.id} id={row.id} token={row.access_token} enabled={row.share_enabled} revision={row.revision} defaultOpen={openShare} />
+    </div></div>
+    <div className="space-y-3 rounded-xl border bg-card p-5"><IntakeProgress answers={a} photoCount={photos.length} imagePaths={row.image_paths} /><p className="text-sm text-muted-foreground">{row.submitted_at ? `제출 완료 · ${new Date(row.submitted_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}` : "제출 대기"}{!row.share_enabled ? " · 공유 비활성" : ""}</p></div>
     <dl className="divide-y rounded-xl border bg-card">{FIELD_LABELS.map((label, index) => <div key={label} className="space-y-3 p-5 sm:p-6"><dt className="flex items-center justify-between gap-3 font-semibold"><span className="flex flex-wrap items-center gap-2"><span>{intakeFieldHeading(label, index)}</span>{FIELD_DESCRIPTION_LINKS[index] ? <a href={FIELD_DESCRIPTION_LINKS[index]} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-primary underline underline-offset-4">(설명보기)</a> : null}</span><span className={progress.completed[index] ? "text-sm font-normal text-emerald-600" : "text-sm font-normal text-muted-foreground"}>{progress.completed[index] ? "수집 완료" : "미수집"}</span></dt><dd className="whitespace-pre-wrap break-words text-sm leading-relaxed">{values[index]}</dd></div>)}</dl>
   </main>;
 }

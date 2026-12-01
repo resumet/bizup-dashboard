@@ -42,6 +42,7 @@ export async function POST(request: Request) {
         course_id: course.id,
         answers: EMPTY_ANSWERS,
         access_token: token,
+        share_enabled: false,
         access_token_hash: tokenHash(token),
         created_by: user.id,
       })
