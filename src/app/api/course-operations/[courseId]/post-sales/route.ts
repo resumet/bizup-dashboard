@@ -32,6 +32,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
       if (error?.message === "STALE_REVISION") return Response.json({ message: "다른 화면에서 정보가 변경되었습니다. 새로고침 후 다시 시도해 주세요." }, { status: 409 });
       if (error) throw new Error("공개 설정을 저장하지 못했습니다.");
       expirePublicSalesPage(data.publicUrl);
+      revalidatePath(`/services/course-operations/${courseId}`);
       return Response.json(data);
     }
     const { draft, revision } = body;

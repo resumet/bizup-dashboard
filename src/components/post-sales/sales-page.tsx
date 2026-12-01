@@ -20,7 +20,7 @@ function Action({ href, children, buttonColor }: { href: string; children: React
     {children}<ArrowUpRight aria-hidden className="size-4" /></a>;
 }
 
-export function SalesPageView({ page }: { page: SalesPage }) {
+export function SalesPageView({ page, paymentOnly = false }: { page: SalesPage; paymentOnly?: boolean }) {
   const video = youtubeId(page.videoUrl);
   const buttonColor = page.buttonColor ?? defaultSalesColors.buttonColor;
   const questions = (page.concernQuestions ?? []).map(question => question.trim()).filter(Boolean);
@@ -29,36 +29,38 @@ export function SalesPageView({ page }: { page: SalesPage }) {
   return <article style={{ backgroundColor: pageBackgrounds[page.background ?? "white"].color }} className="mx-auto max-w-3xl overflow-hidden rounded-2xl border border-stone-200 text-slate-900 shadow-sm">
     <header style={contrastingColorStyle(page.titleBackgroundColor ?? defaultSalesColors.titleBackgroundColor)} className="border-b border-black/10 px-6 py-9 sm:px-10">
       <h1 className="break-words text-3xl leading-tight font-bold tracking-tight sm:text-4xl">{page.title || page.courseName}</h1>
-      {page.instructor && <p className="mt-4 font-medium">{page.instructor} 강사</p>}
-      {page.chatUrl && <div className="mt-4"><Action buttonColor={buttonColor} href={page.chatUrl}><span aria-hidden>💬</span>무료 단톡방 참가하기</Action></div>}
+      {!paymentOnly && page.instructor && <p className="mt-4 font-medium">{page.instructor} 강사</p>}
+      {!paymentOnly && page.chatUrl && <div className="mt-4"><Action buttonColor={buttonColor} href={page.chatUrl}><span aria-hidden>💬</span>무료 단톡방 참가하기</Action></div>}
     </header>
     <div className="space-y-9 px-6 py-8 sm:px-10">
-      {page.intro && <section aria-label="인사"><p className={paragraph}>{page.intro}</p></section>}
-      {page.videoImageUrl ? <section aria-label="유튜브 대체 이미지"><SectionImage url={page.videoImageUrl} alt="강사 유튜브 대체 이미지" /></section> : video && <section aria-label="강사 유튜브 출연영상" className="space-y-3">
-        <iframe title="강사 출연영상" className="aspect-video w-full rounded-xl border-0" loading="lazy" referrerPolicy="strict-origin-when-cross-origin"
-          allow="encrypted-media; picture-in-picture; fullscreen" allowFullScreen src={`https://www.youtube-nocookie.com/embed/${video}`} />
-        <Action href={page.videoUrl}>유튜브에서 보기</Action></section>}
-      {(page.recap || page.recapImageUrl) && <section className="space-y-3"><h2 className={heading}>무료강의 내용 안내</h2>{page.recap && <p className={paragraph}>{page.recap}</p>}<SectionImage url={page.recapImageUrl} alt="무료강의 내용 안내 이미지" /></section>}
-      {(questions.length > 0 || page.concernExplanation?.trim() || page.concernImageUrl) && <section className="space-y-4">
-        <h2 className={heading}>가능한 건 알겠는데, 막상 시작하려니 막막하죠?</h2>
-        {questions.length > 0 && <div className="space-y-3 rounded-xl bg-stone-100 px-5 py-4">
-          <h3 className="flex items-start gap-2 text-base font-medium"><Lightbulb aria-hidden className="mt-0.5 size-5 shrink-0 text-amber-600" />이런 고민이 남아 있을 수 있습니다.</h3>
-          <ol className="ml-7 list-decimal space-y-2 pl-5 leading-relaxed">{questions.map((question, i) =>
-            <li key={i} className="break-words pl-1"><strong>{question}</strong></li>)}</ol>
-        </div>}
-        {page.concernExplanation?.trim() && <p className={paragraph}>{page.concernExplanation}</p>}
-        <SectionImage url={page.concernImageUrl} alt="고객 고민 안내 이미지" />
-      </section>}
-      {(page.gifts || page.giftUrl) && <section className="space-y-4 rounded-xl border border-teal-100 bg-teal-50/60 p-5">
-        <h2 className={heading}>{giftHeading}</h2>
-        {page.gifts && <p className={paragraph}>{page.gifts}</p>}<Action buttonColor={buttonColor} href={page.giftUrl}><span aria-hidden>🎁</span>무료특강 선물 받기</Action></section>}
-      {(page.invitation.trim() || page.invitationImageUrl) && <section className="space-y-3">
-        <h2 className={heading}>{invitationHeading}</h2>
-        {page.invitation.trim() && <p className={paragraph}>{page.invitation}</p>}
-        <SectionImage url={page.invitationImageUrl} alt="주의 안내 이미지" />
-      </section>}
-      <section className="space-y-3 border-t pt-6"><h2 className={heading}>무료강의 다시보기</h2>
-        <Action buttonColor={buttonColor} href={page.replayUrl}><span aria-hidden>▶️</span>무료강의 다시보기</Action></section>
+      {!paymentOnly && <>
+        {page.intro && <section aria-label="인사"><p className={paragraph}>{page.intro}</p></section>}
+        {page.videoImageUrl ? <section aria-label="유튜브 대체 이미지"><SectionImage url={page.videoImageUrl} alt="강사 유튜브 대체 이미지" /></section> : video && <section aria-label="강사 유튜브 출연영상" className="space-y-3">
+          <iframe title="강사 출연영상" className="aspect-video w-full rounded-xl border-0" loading="lazy" referrerPolicy="strict-origin-when-cross-origin"
+            allow="encrypted-media; picture-in-picture; fullscreen" allowFullScreen src={`https://www.youtube-nocookie.com/embed/${video}`} />
+          <Action href={page.videoUrl}>유튜브에서 보기</Action></section>}
+        {(page.recap || page.recapImageUrl) && <section className="space-y-3"><h2 className={heading}>무료강의 내용 안내</h2>{page.recap && <p className={paragraph}>{page.recap}</p>}<SectionImage url={page.recapImageUrl} alt="무료강의 내용 안내 이미지" /></section>}
+        {(questions.length > 0 || page.concernExplanation?.trim() || page.concernImageUrl) && <section className="space-y-4">
+          <h2 className={heading}>가능한 건 알겠는데, 막상 시작하려니 막막하죠?</h2>
+          {questions.length > 0 && <div className="space-y-3 rounded-xl bg-stone-100 px-5 py-4">
+            <h3 className="flex items-start gap-2 text-base font-medium"><Lightbulb aria-hidden className="mt-0.5 size-5 shrink-0 text-amber-600" />이런 고민이 남아 있을 수 있습니다.</h3>
+            <ol className="ml-7 list-decimal space-y-2 pl-5 leading-relaxed">{questions.map((question, i) =>
+              <li key={i} className="break-words pl-1"><strong>{question}</strong></li>)}</ol>
+          </div>}
+          {page.concernExplanation?.trim() && <p className={paragraph}>{page.concernExplanation}</p>}
+          <SectionImage url={page.concernImageUrl} alt="고객 고민 안내 이미지" />
+        </section>}
+        {(page.gifts || page.giftUrl) && <section className="space-y-4 rounded-xl border border-teal-100 bg-teal-50/60 p-5">
+          <h2 className={heading}>{giftHeading}</h2>
+          {page.gifts && <p className={paragraph}>{page.gifts}</p>}<Action buttonColor={buttonColor} href={page.giftUrl}><span aria-hidden>🎁</span>무료특강 선물 받기</Action></section>}
+        {(page.invitation.trim() || page.invitationImageUrl) && <section className="space-y-3">
+          <h2 className={heading}>{invitationHeading}</h2>
+          {page.invitation.trim() && <p className={paragraph}>{page.invitation}</p>}
+          <SectionImage url={page.invitationImageUrl} alt="주의 안내 이미지" />
+        </section>}
+        <section className="space-y-3 border-t pt-6"><h2 className={heading}>무료강의 다시보기</h2>
+          <Action buttonColor={buttonColor} href={page.replayUrl}><span aria-hidden>▶️</span>무료강의 다시보기</Action></section>
+      </>}
       <section className="space-y-4 border-t pt-6"><h2 className={heading}>정규강의 일정 및 커리큘럼 안내</h2>
         <Action buttonColor={buttonColor} href={page.paymentUrl}><span aria-hidden>📅</span>커리큘럼 확인하고 수강 신청하기</Action>
         <div><Action href="https://darkened-stock-6c1.notion.site/39295b2493eb80c08acfdfc44c052c72?pvs=74">분할 결제 방법 (여러개의 카드 혹은 카드와 현금으로 나누어 결제하기)</Action></div>

@@ -378,6 +378,7 @@ export function CourseOperationsEditor({
   loadError,
   deferDetailSections = false,
   replayGuideLink,
+  paymentGuideLink,
   detailLayout,
 }: {
   courseId?: string;
@@ -398,6 +399,7 @@ export function CourseOperationsEditor({
   loadError?: string;
   deferDetailSections?: boolean;
   replayGuideLink?: React.ReactNode;
+  paymentGuideLink?: React.ReactNode;
   detailLayout?: { heading: React.ReactNode; notice: React.ReactNode };
 }) {
   const router = useRouter();
@@ -1623,6 +1625,7 @@ export function CourseOperationsEditor({
                   </Button> : undefined}
                 />
               ))}
+              {paymentGuideLink}
             </div>
           </CardContent>
         </Card>

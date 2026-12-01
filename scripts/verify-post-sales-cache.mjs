@@ -9,6 +9,7 @@ const workspace = randomUUID();
 const token = randomUUID();
 const otherToken = randomUUID();
 const publicPath = `/public/post-sales/${token}`;
+const paymentPath = publicPath + "?view=payment";
 const course = { id: randomUUID(), name: "Fixture course", instructor_name: "Fixture instructor", payment_link: "https://example.org/pay" };
 const draft = {
   title: "Original publication", intro: "Intro", recap: "Recap", invitation: "", gifts: "", cards: [], videoId: "",
@@ -125,6 +126,10 @@ try {
   assert.ok(ready, "Next server must be ready");
   await checkPage(publicPath, draft.title);
   await checkPage(publicPath, draft.title);
+  const paymentHtml = await checkPage(paymentPath, draft.title);
+  assert.ok(paymentHtml.includes("정규강의 일정 및 커리큘럼 안내") && paymentHtml.includes("신용카드 무이자 할부 안내"));
+  assert.ok(paymentHtml.includes(course.payment_link));
+  assert.ok(!paymentHtml.includes("무료강의 다시보기") && !paymentHtml.includes("무료 단톡방 참가하기"));
   await checkPage("/public/post-sales/" + token.toUpperCase(), draft.title);
   assert.equal(reads.get(token), 1, "three public visits must share one published DB read");
   const other = "/public/post-sales/" + otherToken;
@@ -139,8 +144,10 @@ try {
   assert.equal(reads.get(otherToken), 1, "another public token must keep its cached copy");
   await mutate("set-access", { enabled: false });
   await checkPage(publicPath);
+  await checkPage(paymentPath);
   await mutate("set-access", { enabled: true });
   await checkPage(publicPath, "New publication");
+  await checkPage(paymentPath, "New publication");
 
   for (const action of ["set-access", "publish"]) {
     await mutate("set-access", { enabled: true });
