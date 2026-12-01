@@ -20,7 +20,6 @@ import type { RosterPreview } from "@/lib/course-orders/reconcile-roster";
 import {
   EMPTY_ORDER_FILTERS, ORDER_CATEGORY_FILTERS,
   type CourseOrder, type CourseOrderFilters, type CourseOrderPreview, type CourseOrdersResponse,
-  type SavedCourseOrder,
 } from "@/lib/course-orders/types";
 import { toast } from "@/components/ui/toast";
 
@@ -319,7 +318,6 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
               {orderView.key === "paid" && <p className="text-sm text-muted-foreground">부분환불이나 분할결제 후에도 실제 결제금액이 남아 있는 주문을 포함합니다.</p>}
               {orderView.key === "awaitingDeposit" && <p className="text-sm text-muted-foreground">주문상태가 입금대기인 항목을 모아 보여줍니다. 분할결제 중 입금대기인 항목이 있는 주문도 포함합니다.</p>}
               {orderView.key === "awaitingDeposit" && <div className="flex flex-wrap justify-end gap-2">
-                <Button variant="outline" onClick={() => setDepositPanel({ mode: "template" })}>문자 템플릿 설정</Button>
                 <Button variant="outline" onClick={() => setDepositPanel({ mode: "history" })}>문자 발송내역</Button>
                 <Button disabled={!filtered.length} onClick={() => setDepositPanel({ mode: "preview" })}>입금대기자 문자보내기</Button>
               </div>}
@@ -390,7 +388,7 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
             </TabsContent>
           </Tabs>
           {depositPanel && <DepositMessageDialog key={depositPanel.mode} panel={depositPanel} courseId={courseId} courseName={courseName} orders={filtered}
-            close={() => setDepositPanel(null)} configure={() => setDepositPanel({ mode: "template" })}
+            close={() => setDepositPanel(null)}
             saved={(id, deposit, updatedAt) => setData(current => ({ ...current, orders: current.orders.map(row => row.id === id ? { ...row, deposit, updatedAt } : row) }))} />}
           {data.imports.length ? <Card><CardHeader><CardTitle className="text-base">최근 가져오기 이력</CardTitle></CardHeader><CardContent><ul className="space-y-2 text-sm">{data.imports.map((item) => <li key={item.id} className="flex flex-wrap justify-between gap-2"><span className="break-all">{item.fileName} · {item.rowCount.toLocaleString("ko-KR")}건</span><span className="text-muted-foreground">{new Date(item.createdAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}</span></li>)}</ul></CardContent></Card> : null}
         </>

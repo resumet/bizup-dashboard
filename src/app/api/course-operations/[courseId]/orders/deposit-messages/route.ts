@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { authorizeCourseOrders, CourseOrderError, courseOrderErrorResponse } from "@/lib/course-orders/server";
-import { depositTemplateSchema, prepareDepositMessage } from "@/lib/course-orders/deposit-reminder";
+import { prepareDepositMessage, type DepositTemplate } from "@/lib/course-orders/deposit-reminder";
 import { isAwaitingDeposit } from "@/lib/course-orders/filter";
 import { sendShoongCustomMessage, type ShoongSendResult } from "@/lib/shoong/client";
 
@@ -9,26 +9,37 @@ type Context = { params: Promise<{ courseId: string }> };
 type Access = Awaited<ReturnType<typeof authorizeCourseOrders>>;
 const headers = { "Cache-Control": "no-store" };
 const inputSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("template"), template: depositTemplateSchema }),
   z.object({ action: z.literal("account"), orderId: z.uuid(), revision: z.string().max(60),
     bank: z.string().trim().min(1).max(50), account: z.string().trim().regex(/^(?=(?:\D*\d){6,24}\D*$)\d+(?:-\d+)*$/),
     deadline: z.iso.datetime({ offset: true }) }),
   z.object({ action: z.literal("send"), orderId: z.uuid(), phone: z.string().length(11), name: z.string().max(500),
-    body: z.string().min(1).max(5000), code: z.string().max(120), sendType: z.enum(["lms","sms"]) }),
+    body: z.string().min(1).max(30000), code: z.string().min(1).max(250), sendType: z.string().min(1).max(40),
+    manual: z.record(z.string().max(150), z.string().max(2000)), bindings: z.record(z.string().max(150), z.string().max(2000)) }),
 ]);
 
-async function currentTemplate({ admin, course }: Access) {
-  const { data, error } = await admin.from("deposit_message_templates").select("code,body,send_type")
-    .eq("workspace_id", course.workspace_id).maybeSingle();
-  if (error) throw new CourseOrderError("문자 템플릿을 조회하지 못했습니다.", 500);
-  return data ? depositTemplateSchema.parse({ code: data.code, body: data.body, sendType: data.send_type }) : null;
+async function registeredTemplates({ admin, course }: Access, code?: string): Promise<DepositTemplate[]> {
+  const templates: DepositTemplate[] = [];
+  for (let offset = 0; ; offset += 500) {
+    let query = admin.from("message_templates")
+      .select("name,template_code,send_type,variable_names,message_template_previews(workspace_id,body)")
+      .or(`workspace_id.eq.${course.workspace_id},and(workspace_id.is.null,is_system.eq.true)`)
+      .eq("message_template_previews.workspace_id", course.workspace_id).order("name").order("id");
+    if (code) query = query.eq("id", code);
+    const { data, error } = await query.range(offset, offset + 499);
+    if (error) throw new CourseOrderError("등록된 문자 템플릿을 조회하지 못했습니다.", 500);
+    templates.push(...data.map(row => ({
+      code: row.template_code, name: row.name, sendType: row.send_type, variableNames: row.variable_names,
+      body: row.message_template_previews[0]?.body ?? "",
+    })));
+    if (data.length < 500) return templates;
+  }
 }
 
 export async function GET(request: Request, { params }: Context) {
   try {
     const access = await authorizeCourseOrders((await params).courseId);
     const search = new URL(request.url).searchParams;
-    if (!search.has("history")) return Response.json({ template: await currentTemplate(access) }, { headers });
+    if (!search.has("history")) return Response.json({ templates: await registeredTemplates(access) }, { headers });
     const page = z.coerce.number().int().min(0).max(100000).parse(search.get("page") ?? 0);
     const { data, error } = await access.admin.from("deposit_message_history")
       .select("id,created_at,recipient,phone,body,status,detail").eq("course_id", access.course.id)
@@ -45,14 +56,8 @@ export async function POST(request: Request, { params }: Context) {
     const parsed = inputSchema.safeParse(await request.json());
     if (!parsed.success) throw new CourseOrderError("입력값을 확인해 주세요. 계좌번호는 숫자 6~24자리와 하이픈을 사용할 수 있습니다.");
     const input = parsed.data;
-    if (input.action === "template") {
-      const { code, body, sendType } = input.template;
-      const { error } = await admin.from("deposit_message_templates").upsert({ workspace_id: course.workspace_id, code, body, send_type: sendType });
-      if (error) throw new CourseOrderError("템플릿을 저장하지 못했습니다.", 500);
-      return Response.json({ ok: true }, { headers });
-    }
     const { data: row, error } = await admin.from("course_orders")
-      .select("id,status,member_name,phone,deposit_bank,deposit_account,deposit_deadline,updated_at")
+      .select("id,status,member_name,phone,payment_amount,payment_id,refund_amount,deposit_bank,deposit_account,deposit_deadline,updated_at")
       .eq("course_id", course.id).eq("id", input.orderId).maybeSingle();
     if (error) throw new CourseOrderError("주문을 확인하지 못했습니다.", 500);
     if (!row || !isAwaitingDeposit(row)) throw new CourseOrderError("현재 입금대기 주문이 아닙니다. 목록을 갱신해 주세요.", 409);
@@ -66,20 +71,23 @@ export async function POST(request: Request, { params }: Context) {
       return Response.json({ updatedAt: data.updated_at }, { headers });
     }
 
-    const template = await currentTemplate(access);
-    if (!template) throw new CourseOrderError("먼저 슝 문자 템플릿을 연결해 주세요.");
+    const [template] = await registeredTemplates(access, input.code);
+    if (!template) throw new CourseOrderError("선택한 문자 템플릿을 찾을 수 없습니다.");
     const deposit = { bank: row.deposit_bank, account: row.deposit_account, deadline: row.deposit_deadline };
-    const prepared = prepareDepositMessage({ id: row.id, status: row.status, phone: row.phone, memberName: row.member_name, deposit }, course.name, template);
+    const prepared = prepareDepositMessage({ id: row.id, status: row.status, phone: row.phone, memberName: row.member_name, deposit,
+      paymentAmount: Number(row.payment_amount), paymentId: row.payment_id, refundAmount: Number(row.refund_amount) }, course.name, template, Date.now(), input.manual);
     if (!prepared.message) throw new CourseOrderError(prepared.error, 409);
     const { message, bindings } = prepared;
     if (message.phone !== input.phone || message.body !== input.body || message.name !== input.name ||
-        template.code !== input.code || template.sendType !== input.sendType) {
+        template.sendType !== input.sendType || Object.keys(bindings).length !== Object.keys(input.bindings).length ||
+        Object.entries(bindings).some(([key, value]) => input.bindings[key] !== value)) {
       throw new CourseOrderError("수신자 또는 문구가 변경되었습니다. 미리보기를 다시 열어 주세요.", 409);
     }
     const fingerprint = createHash("sha256").update(JSON.stringify([message.phone, message.body])).digest("hex");
-    const { data: id, error: reserveError } = await admin.rpc("reserve_deposit_message", {
+    const { data: id, error: reserveError } = await admin.rpc("reserve_registered_deposit_message", {
       p_course: course.id, p_order: row.id, p_actor: user.id,
-      p_snapshot: { ...deposit, phone: row.phone, name: row.member_name, course: course.name, status: row.status, template: template.body },
+      p_snapshot: { ...deposit, phone: row.phone, name: row.member_name, course: course.name, status: row.status, template: template.body,
+        revision: row.updated_at, variableNames: template.variableNames },
       p_message: { ...message, fingerprint },
     });
     if (reserveError) throw new CourseOrderError("현재 주문과 발송 정보를 다시 확인해 주세요. 발송을 시작하지 못했습니다.", 409);
