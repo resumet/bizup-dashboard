@@ -156,6 +156,7 @@ export async function loadCourseOrders(
       inflowType: row.inflow_type, paymentId: row.payment_id, orderId: row.order_id,
       paymentDate: row.payment_date ?? "", refundDate: row.refund_date ?? "", updatedAt: row.updated_at,
       ...(row.payment_completed_at ? { paymentCompletedAt: row.payment_completed_at } : {}),
+      ...(row.deposit_deadline ? { deposit: { bank: row.deposit_bank, account: row.deposit_account, deadline: row.deposit_deadline } } : {}),
     });
     if (!data || data.length < 1000) break;
   }

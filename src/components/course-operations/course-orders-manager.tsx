@@ -13,12 +13,13 @@ import { filterCourseOrders, hasActualPayment, isAwaitingDeposit, summarizeCours
 import { shortestSelectedCourseName } from "@/lib/course-orders/parse";
 import { countCompletedOrdersBeforeWebinar, createOrderStudentRoster, formatCourseOrderPhones } from "@/lib/course-orders/student-roster";
 import { PaidRosterChangesDialog } from "./paid-roster-changes-dialog";
+import { DepositMessageDialog, type DepositPanel } from "./deposit-message-dialog";
 import { MessageDialog } from "@/components/jobs/roster-detail-client";
 import { EMPTY_ROSTER_FILTERS, type RosterRow } from "@/lib/jobs/types";
 import type { RosterPreview } from "@/lib/course-orders/reconcile-roster";
 import {
   EMPTY_ORDER_FILTERS, ORDER_CATEGORY_FILTERS,
-  type CourseOrderFilters, type CourseOrderPreview, type CourseOrdersResponse,
+  type CourseOrder, type CourseOrderFilters, type CourseOrderPreview, type CourseOrdersResponse,
   type SavedCourseOrder,
 } from "@/lib/course-orders/types";
 import { toast } from "@/components/ui/toast";
@@ -30,7 +31,7 @@ const ORDER_VIEWS = [
   { key: "paid", label: "실제결제", scope: "실제결제", empty: "실제 결제금액이 남아 있는 주문이 없습니다." },
   { key: "awaitingDeposit", label: "입금대기", scope: "입금대기", empty: "입금대기인 주문이 없습니다. 입금대기 내역이 포함된 주문결제 엑셀을 가져오면 여기에 표시됩니다." },
 ] as const;
-const COLUMNS: Array<{ key: keyof SavedCourseOrder; label: string; money?: boolean }> = [
+const COLUMNS: Array<{ key: keyof CourseOrder; label: string; money?: boolean }> = [
   { key: "paymentCompletedAt", label: "결제완료일시" },
   { key: "productName", label: "주문항목명" }, { key: "optionName", label: "옵션명" },
   { key: "memberName", label: "회원명" }, { key: "phone", label: "휴대전화번호" },
@@ -65,6 +66,7 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
   const [orderView, setOrderView] = useState<(typeof ORDER_VIEWS)[number]>(ORDER_VIEWS[0]);
   const [page, setPage] = useState(1);
   const [reload, setReload] = useState(0);
+  const [depositPanel, setDepositPanel] = useState<DepositPanel | null>(null);
   const endpoint = `/api/course-operations/${courseId}/orders`;
 
   useEffect(() => {
@@ -316,6 +318,11 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
             <TabsContent value={orderView.key} className="space-y-5">
               {orderView.key === "paid" && <p className="text-sm text-muted-foreground">부분환불이나 분할결제 후에도 실제 결제금액이 남아 있는 주문을 포함합니다.</p>}
               {orderView.key === "awaitingDeposit" && <p className="text-sm text-muted-foreground">주문상태가 입금대기인 항목을 모아 보여줍니다. 분할결제 중 입금대기인 항목이 있는 주문도 포함합니다.</p>}
+              {orderView.key === "awaitingDeposit" && <div className="flex flex-wrap justify-end gap-2">
+                <Button variant="outline" onClick={() => setDepositPanel({ mode: "template" })}>문자 템플릿 설정</Button>
+                <Button variant="outline" onClick={() => setDepositPanel({ mode: "history" })}>문자 발송내역</Button>
+                <Button disabled={!filtered.length} onClick={() => setDepositPanel({ mode: "preview" })}>입금대기자 문자보내기</Button>
+              </div>}
           <Card>
             <CardHeader><CardTitle className="text-base">주문 필터</CardTitle></CardHeader>
             <CardContent className="space-y-4">
@@ -365,6 +372,11 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
                   if (column.money) display = money(Number(value));
                   if (column.key === "phone") display = formatCourseOrderPhones(row.phone);
                   if (column.key === "paymentCompletedAt") display = row.paymentCompletedAt?.replace("T", " ") || "—";
+                  if (column.key === "paymentCompletedAt" && isAwaitingDeposit(row)) return <TableCell key={column.key}>
+                    <div className="grid justify-items-start gap-1">{row.paymentCompletedAt && <span>{display}</span>}
+                      <Button size="sm" variant="outline" onClick={() => setDepositPanel({ mode: "account", row })}>{row.deposit ? "입금 계좌 수정" : "입금 계좌 입력"}</Button>
+                    </div>
+                  </TableCell>;
                   return <TableCell key={column.key} className={column.money ? "text-right tabular-nums" : column.key === "productName" ? "min-w-72 max-w-96 whitespace-normal" : ""}>{display}</TableCell>;
                 })}</TableRow>)}</TableBody>
               </Table>
@@ -377,6 +389,9 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
           </Card>
             </TabsContent>
           </Tabs>
+          {depositPanel && <DepositMessageDialog key={depositPanel.mode} panel={depositPanel} courseId={courseId} courseName={courseName} orders={filtered}
+            close={() => setDepositPanel(null)} configure={() => setDepositPanel({ mode: "template" })}
+            saved={(id, deposit, updatedAt) => setData(current => ({ ...current, orders: current.orders.map(row => row.id === id ? { ...row, deposit, updatedAt } : row) }))} />}
           {data.imports.length ? <Card><CardHeader><CardTitle className="text-base">최근 가져오기 이력</CardTitle></CardHeader><CardContent><ul className="space-y-2 text-sm">{data.imports.map((item) => <li key={item.id} className="flex flex-wrap justify-between gap-2"><span className="break-all">{item.fileName} · {item.rowCount.toLocaleString("ko-KR")}건</span><span className="text-muted-foreground">{new Date(item.createdAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}</span></li>)}</ul></CardContent></Card> : null}
         </>
       ) : null}

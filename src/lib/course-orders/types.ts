@@ -22,7 +22,7 @@ export type CourseOrder = {
   splitOrderNumber?: string;
 };
 
-export type SavedCourseOrder = CourseOrder & { id: string; updatedAt: string };
+export type SavedCourseOrder = CourseOrder & { id: string; updatedAt: string; deposit?: import("./deposit-reminder").DepositAccount };
 export type CourseOrderImport = {
   id: string;
   fileName: string;

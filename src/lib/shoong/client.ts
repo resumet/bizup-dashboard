@@ -143,6 +143,7 @@ export async function sendShoongCustomMessage(
   templateCode: string,
   sendType: string,
   variables: Record<string, string>,
+  options: { retry?: boolean } = {},
 ): Promise<ShoongSendResult> {
   const phoneError = getPhoneSendError(phone);
   if (phoneError) return { ok: false, status: null, reason: phoneError };
@@ -164,7 +165,8 @@ export async function sendShoongCustomMessage(
   });
   const endpoint =
     process.env.SHOONG_API_BASE_URL || "https://api.shoong.kr/send";
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  const maxAttempts = options.retry === false ? 1 : 3;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
       const response = await fetch(endpoint, {
         method: "POST",
@@ -191,15 +193,16 @@ export async function sendShoongCustomMessage(
           groupId: textValue(result.groupId ?? result.group_id),
           messageId: textValue(result.messageId ?? result.message_id),
         };
-      if (response.status < 500 || attempt === 2)
+      if (response.status < 500 || attempt === maxAttempts - 1)
         return {
           ok: false,
           status: response.status,
           code: textValue(result.code),
+          unknown: options.retry === false && response.status >= 500,
           reason: textValue(result.message) ?? `Shoong HTTP ${response.status}`,
         };
     } catch (error) {
-      if (attempt === 2)
+      if (attempt === maxAttempts - 1)
         return {
           ok: false,
           status: null,
