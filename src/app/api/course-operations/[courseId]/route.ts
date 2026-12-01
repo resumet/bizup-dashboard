@@ -236,8 +236,7 @@ export async function PATCH(
         pre_blog_link_2: input.preBlogLink2,
         free_gift_link: input.freeGiftLink,
         course_viewing_link: input.courseViewingLink,
-        ...(typeof body === "object" && body !== null && "courseMaterialsLink" in body
-          ? { course_materials_link: input.courseMaterialsLink } : {}),
+        course_materials_link: input.courseMaterialsLink,
         course_canva_link: input.courseCanvaLink,
         ...(typeof body === "object" && body !== null && "preQuestionFormLink" in body
           ? { pre_question_form_link: input.preQuestionFormLink } : {}),

@@ -9,7 +9,6 @@ import {
   Copy,
   Download,
   ExternalLink,
-  FolderPlus,
   ImagePlus,
   Loader2,
   MessageSquareText,
@@ -419,8 +418,6 @@ export function CourseOperationsEditor({
     };
   });
   const [saving, setSaving] = useState(false);
-  const [creatingDrive, setCreatingDrive] = useState(false);
-  const savedMaterialsLink = useRef(initialDraft.courseMaterialsLink);
   const [issuingQrField, setIssuingQrField] = useState<ShortLinkField | ChatShortLinkField | null>(null);
   const issuingQrRef = useRef(false);
   const [savedBannerUrl, setSavedBannerUrl] = useState(initialBannerUrl);
@@ -639,30 +636,6 @@ export function CourseOperationsEditor({
     void loadDetailSection(section);
   }
 
-  async function createMaterialsDrive() {
-    if (!courseId || creatingDrive || saving) return;
-    if (draft.name !== initialDraft.name || draft.instructorName !== initialDraft.instructorName ||
-        draft.cohort !== initialDraft.cohort || draft.freeWebinarAt !== toKoreaDate(initialDraft.freeWebinarAt) ||
-        draft.courseMaterialsLink !== savedMaterialsLink.current) {
-      toast("강의 기본 정보와 강사자료 드라이브 주소 변경사항을 먼저 저장해 주세요.", { tone: "info" });
-      return;
-    }
-    setCreatingDrive(true);
-    try {
-      const response = await fetch(`/api/course-operations/${courseId}/materials-drive`, { method: "POST" });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.message || "드라이브 생성에 실패했습니다.");
-      savedMaterialsLink.current = result.url;
-      setDraft(current => ({ ...current, courseMaterialsLink: result.url }));
-      toast(result.existing ? "이미 등록된 드라이브 주소를 불러왔습니다." : "드라이브를 생성하고 강사자료 드라이브에 저장했습니다.");
-      router.refresh();
-    } catch (error) {
-      toast(error instanceof Error ? error.message : "드라이브 생성에 실패했습니다.", { tone: "error" });
-    } finally {
-      setCreatingDrive(false);
-    }
-  }
-
   async function issueQr(field: string) {
     if (!isShortLinkField(field) && !isChatShortLinkField(field)) return;
     if (temporaryFreeChat && isChatShortLinkField(field)) return;
@@ -832,7 +805,7 @@ export function CourseOperationsEditor({
   }
 
   async function saveCourse() {
-    if (issuingQrRef.current || creatingDrive) return;
+    if (issuingQrRef.current) return;
     if (!courseId && !draft.freeKakaoRoom1Link?.trim()) {
       changeTab("information");
       toast("무료단톡방1 주소를 입력하거나 임시를 체크해 주세요.", { tone: "error" });
@@ -845,8 +818,6 @@ export function CourseOperationsEditor({
     try {
       const payload = {
         ...draft,
-        courseMaterialsLink: courseId && draft.courseMaterialsLink === savedMaterialsLink.current
-          ? undefined : draft.courseMaterialsLink,
         ...(sourceScheduleDraftId ? { sourceScheduleDraftId } : {}),
         freeWebinarAt: koreaDateTimeToIso(
           draft.freeWebinarAt,
@@ -889,7 +860,6 @@ export function CourseOperationsEditor({
         router.push(`/services/course-operations/${body.id}`);
         return;
       }
-      savedMaterialsLink.current = draft.courseMaterialsLink;
       if (bannerSelection) {
         setSavedBannerUrl(courseBannerUrl(courseId, new Date().toISOString()));
       } else if (bannerRemoved) {
@@ -1263,7 +1233,7 @@ export function CourseOperationsEditor({
           liveVideos: draft.liveVideos,
         }}
       />
-      <Button className="min-h-10" onClick={saveCourse} disabled={creatingDrive || saving || issuingQrField !== null}>
+      <Button className="min-h-10" onClick={saveCourse} disabled={saving || issuingQrField !== null}>
         {saving ? <Loader2 className="animate-spin" /> : <Save />}
         {saving ? "저장 중" : courseId ? "변경사항 저장" : "강의 만들기"}
       </Button>
@@ -1418,18 +1388,8 @@ export function CourseOperationsEditor({
           {courseId && <div className="min-w-0 xl:col-span-2">{salesSections}</div>}
 
           <Card className={courseId ? "xl:col-start-2 xl:row-start-1" : undefined}>
-            <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+            <CardHeader>
               <CardTitle>강의 기본 정보</CardTitle>
-              {courseId && (courseMaterialsOpenableLink ? (
-                <Button asChild variant="outline">
-                  <a href={courseMaterialsOpenableLink} target="_blank" rel="noopener noreferrer"><ExternalLink />드라이브 열기</a>
-                </Button>
-              ) : (
-                <Button type="button" variant="outline" onClick={createMaterialsDrive} disabled={creatingDrive || saving}>
-                  {creatingDrive ? <Loader2 className="animate-spin" /> : <FolderPlus />}
-                  {creatingDrive ? "드라이브 생성 중…" : "드라이브 생성"}
-                </Button>
-              ))}
             </CardHeader>
             <CardContent className="grid gap-5 md:grid-cols-2">
               <div className="grid gap-2 md:col-span-2">
@@ -1710,7 +1670,7 @@ export function CourseOperationsEditor({
                     value={draft[item.field]}
                     onChange={updateField}
                     required={item.required}
-                    disabled={isLinkDisabled(item.field) || (item.field === "courseMaterialsLink" && creatingDrive)}
+                    disabled={isLinkDisabled(item.field)}
                     action={item.field === "freeKakaoRoom1Link" ? (
                       <label className="inline-flex shrink-0 items-center gap-2 text-sm">
                         <Checkbox checked={temporaryFreeChat} disabled={issuingQrField !== null} onCheckedChange={(checked) => {
@@ -2193,7 +2153,7 @@ export function CourseOperationsEditor({
       </Tabs>
 
       <div className="flex justify-end border-t pt-6">
-        <Button className="min-h-10" onClick={saveCourse} disabled={creatingDrive || saving || issuingQrField !== null}>
+        <Button className="min-h-10" onClick={saveCourse} disabled={saving || issuingQrField !== null}>
           {saving ? <Loader2 className="animate-spin" /> : <Save />}
           {saving ? "저장 중" : courseId ? "강의 정보 저장" : "강의 만들기"}
         </Button>
