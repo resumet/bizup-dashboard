@@ -317,10 +317,6 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
             <TabsContent value={orderView.key} className="space-y-5">
               {orderView.key === "paid" && <p className="text-sm text-muted-foreground">부분환불이나 분할결제 후에도 실제 결제금액이 남아 있는 주문을 포함합니다.</p>}
               {orderView.key === "awaitingDeposit" && <p className="text-sm text-muted-foreground">주문상태가 입금대기인 항목을 모아 보여줍니다. 분할결제 중 입금대기인 항목이 있는 주문도 포함합니다.</p>}
-              {orderView.key === "awaitingDeposit" && <div className="flex flex-wrap justify-end gap-2">
-                <Button variant="outline" onClick={() => setDepositPanel({ mode: "history" })}>문자 발송내역</Button>
-                <Button disabled={!filtered.length} onClick={() => setDepositPanel({ mode: "preview" })}>입금대기자 문자보내기</Button>
-              </div>}
           <Card>
             <CardHeader><CardTitle className="text-base">주문 필터</CardTitle></CardHeader>
             <CardContent className="space-y-4">
@@ -359,7 +355,13 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
               <Button type="button" size="sm" variant="outline" onClick={() => changeFilters(EMPTY_ORDER_FILTERS)}>필터 초기화</Button>
             </CardContent>
           </Card>
-          <p className="text-sm text-muted-foreground">조회 {filtered.length.toLocaleString("ko-KR")}건 / {orderView.scope} {scopedOrders.length.toLocaleString("ko-KR")}건</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-muted-foreground">조회 {filtered.length.toLocaleString("ko-KR")}건 / {orderView.scope} {scopedOrders.length.toLocaleString("ko-KR")}건</p>
+            {orderView.key === "awaitingDeposit" && <div className="ml-auto flex flex-wrap justify-end gap-2">
+              <Button variant="outline" onClick={() => setDepositPanel({ mode: "history" })}>문자 발송내역</Button>
+              <Button disabled={!filtered.length} onClick={() => setDepositPanel({ mode: "preview" })}>입금대기자 문자보내기</Button>
+            </div>}
+          </div>
           <Card className="overflow-hidden">
             <div className="overflow-x-auto">
               <Table aria-label={`${orderView.scope} 주문 내역`}>
