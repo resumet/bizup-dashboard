@@ -1,8 +1,7 @@
+import { CourseDetailButton } from "@/components/course-operations/course-detail-button";
 import { notFound, redirect } from "next/navigation";
 
 import { WebinarInformationEditor } from "@/components/webinar-information/webinar-information-editor";
-import { BackLink } from "@/components/layout/back-link";
-import { Button } from "@/components/ui/button";
 import { formatCourseDetailHeading } from "@/lib/course-operations/course-detail-heading";
 import { requireCourseOperationsMembership } from "@/lib/course-operations/server";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
@@ -55,14 +54,8 @@ export default async function WebinarInformationPage({
     <main className="min-h-screen bg-slate-50/70">
       <header className="border-b bg-background">
         <div className="mx-auto flex h-18 max-w-[1900px] items-center gap-3 px-5 lg:px-8">
-          <Button variant="ghost" size="sm" asChild>
-            <BackLink href={`/services/course-operations/${encodeURIComponent(courseId)}`}>
-              강의 상세로 돌아가기
-            </BackLink>
-          </Button>
-          <div className="h-5 w-px bg-border" />
           <h1 className="font-semibold">웨비나 정보</h1>
-          <span className="ml-auto hidden max-w-[55%] truncate text-sm text-muted-foreground md:block">
+          <span className="hidden max-w-[55%] truncate text-sm text-muted-foreground md:block">
             {formatCourseDetailHeading({
               cohort: course.cohort,
               instructorName: course.instructor_name,
@@ -70,6 +63,7 @@ export default async function WebinarInformationPage({
               webinarAt: course.free_webinar_at,
             })}
           </span>
+          <CourseDetailButton courseId={course.id} className="ml-auto" />
         </div>
       </header>
       <div className="px-5 py-8 lg:px-8">

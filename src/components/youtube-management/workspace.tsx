@@ -1,7 +1,8 @@
 "use client";
+import { CourseDetailButton } from "@/components/course-operations/course-detail-button";
 import { useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ExternalLink, Plus } from "lucide-react";
+import { AlertTriangle, Plus } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -42,7 +43,7 @@ export function YoutubeWorkspace({initial,embedded=false,todayKoreaDate}:{initia
   }
   return <div className={embedded ? "space-y-6" : "w-full space-y-6 px-5 py-8 lg:px-8"}>
     {!embedded && <Link href="/services/youtube-management" className="text-sm hover:underline">← 강사 출연 유튜브 관리</Link>}
-    <header className="space-y-3">
+    <header className="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 className="text-2xl font-semibold">{course.name}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -50,8 +51,8 @@ export function YoutubeWorkspace({initial,embedded=false,todayKoreaDate}:{initia
             countdown ? formatWebinarDate(course.free_webinar_at) : "웨비나 날짜 미정", countdown].filter(Boolean).join(" | ")}
         </p>
       </div>
-      <div role="group" aria-label="강의 및 출연 관리" className="flex items-center gap-1 overflow-x-auto py-1 max-sm:-mx-3 max-sm:[&>*]:px-1 max-sm:[&>*]:text-xs sm:gap-2">
-        <Button asChild size="sm" variant="outline"><a href={`/services/course-operations/${course.id}`} target="_blank" rel="noopener noreferrer" aria-label="강의 상세보기 (새 창)">강의 상세보기<ExternalLink className="hidden sm:block" /></a></Button>
+      <div role="group" aria-label="강의 및 출연 관리" className="ml-auto flex max-w-full items-center gap-1 overflow-x-auto py-1 max-sm:-mx-3 max-sm:[&>*]:px-1 max-sm:[&>*]:text-xs sm:gap-2">
+        <CourseDetailButton courseId={course.id} newTab />
         {appearanceActionsDisabled
           ? <Button size="sm" variant="outline" disabled>강사정보 받기</Button>
           : <Button asChild size="sm" variant="outline"><Link href={`/services/instructor-intakes?courseId=${course.id}`}>강사정보 받기</Link></Button>}

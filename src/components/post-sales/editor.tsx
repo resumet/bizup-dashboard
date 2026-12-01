@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import { CourseDetailButton } from "@/components/course-operations/course-detail-button";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ClipboardEvent, type ReactNode } from "react";
-import { ArrowLeft, Copy, ExternalLink, Globe, Loader2, Save } from "lucide-react";
+import { Copy, ExternalLink, Globe, Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -109,10 +109,11 @@ export function SalesEditor({ course, videos, ...initial }: Props) {
   }
   const field = "grid gap-2 text-sm font-medium";
   return <main className="mx-auto max-w-[1700px] space-y-6 px-4 py-7 lg:px-8">
-    <Link prefetch={false} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:underline" href={`/services/course-operations/${course.id}`}><ArrowLeft className="size-4" />강의 상세</Link>
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-2xl font-semibold">사후 세일즈 페이지 만들기</h1>
-      <div className="flex flex-wrap gap-2"><Button disabled={!!busy} variant="outline" onClick={() => submit("save")}>{busy === "save" ? <Loader2 className="animate-spin" /> : <Save />}초안 저장</Button>
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <CourseDetailButton courseId={course.id} />
+        <Button disabled={!!busy} variant="outline" onClick={() => submit("save")}>{busy === "save" ? <Loader2 className="animate-spin" /> : <Save />}초안 저장</Button>
         <Dialog open={shareOpen} onOpenChange={open => { if (!pending.current) setShareOpen(open); }}>
           <DialogTrigger asChild><Button disabled={!!busy}><Globe />외부공개</Button></DialogTrigger>
           <DialogContent aria-describedby={undefined} aria-busy={!!busy} className="sm:max-w-md">

@@ -199,7 +199,7 @@ async function assertNoPageOverflow(page, label) {
       const detailHeading = '김해준 • 1기 • 인스타그램 숏폼 대행 • 2026-12-14 • 20:00';
       await page.getByLabel('강의 WBS 상단').getByText(detailHeading, { exact: true }).waitFor();
       const actions = page.getByRole('group', { name: 'WBS 작업', exact: true });
-      const courseDetail = actions.getByRole('link', { name: '강의 상세', exact: true });
+      const courseDetail = actions.getByRole('link', { name: '강의 상세로', exact: true });
       const saveWbs = actions.getByRole('button', { name: '강의 WBS 저장', exact: true });
       await saveWbs.waitFor();
       assert.equal(await page.getByRole('button', { name: '강의 WBS 저장', exact: true }).count(), 1);

@@ -1,5 +1,6 @@
 "use client";
 
+import { CourseDetailButton } from "@/components/course-operations/course-detail-button";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -54,7 +55,12 @@ export function InternalYoutubeWorkspace({ data, courseId }: { data: InternalYou
     finally { setSaving(false); }
   }
   return <main className="mx-auto max-w-[1600px] space-y-6 px-5 py-8">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold">자체 유튜브 관리</h1><Button asChild variant="outline"><Link href="/services/course-operations">강의 목록</Link></Button></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold">자체 유튜브 관리</h1>
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        {data.courses.some(course => course.id === courseId) && <CourseDetailButton courseId={courseId} />}
+        <Button asChild variant="outline"><Link href="/services/course-operations">강의 목록</Link></Button>
+      </div>
+    </div>
     <div className="flex flex-wrap gap-2" aria-label="관리 화면 선택">
       <Button variant={tab === "appearances" ? "default" : "outline"} aria-pressed={tab === "appearances"} onClick={() => setTab("appearances")}>강의별 출연 관리</Button>
       <Button variant={tab === "channels" ? "default" : "outline"} aria-pressed={tab === "channels"} onClick={() => setTab("channels")}>자체 채널 관리</Button>

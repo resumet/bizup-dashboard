@@ -15,10 +15,14 @@ export const COURSE_MENU_ITEMS = [
 export type CourseMenuKind = typeof COURSE_MENU_ITEMS[number]["kind"];
 export type CourseNavigationKind = Exclude<CourseMenuKind, "status" | "delete">;
 
+export function courseDetailPath(courseId: string) {
+  return `/services/course-operations/${encodeURIComponent(courseId)}`;
+}
+
 export function getCourseMenuItems(courseId: string) {
   const id = encodeURIComponent(courseId);
   const paths: Record<CourseNavigationKind, string> = {
-    detail: `/services/course-operations/${id}`,
+    detail: courseDetailPath(courseId),
     intake: `/services/instructor-intakes?courseId=${id}`,
     instagram: `/services/instagram-management/${id}`,
     youtube: `/services/youtube-management/${id}`,

@@ -1,4 +1,5 @@
 "use client";
+import { CourseDetailButton } from "@/components/course-operations/course-detail-button";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -665,7 +666,7 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
                     ].join(" | ")}</p>}
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" asChild><Link href={`/services/course-operations/${selectedCourse.id}`}>강의 바로가기<ExternalLink /></Link></Button>
+                    <CourseDetailButton courseId={selectedCourse.id} />
                     {selectedCourse.instagramAccountUrl ? <Button variant="outline" asChild><a href={selectedCourse.instagramAccountUrl} target="_blank" rel="noopener noreferrer"><ExternalLink />계정 열기</a></Button> : null}
                     <Button type="button" variant="outline" onClick={openSettingsDialog}><Settings />설정</Button>
                   </div>

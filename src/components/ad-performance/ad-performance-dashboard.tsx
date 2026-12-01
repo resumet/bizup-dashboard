@@ -1,4 +1,5 @@
 "use client";
+import { CourseDetailButton } from "@/components/course-operations/course-detail-button";
 import { isSelectableCourse } from "@/lib/course-operations/course-status";
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -149,6 +150,7 @@ export function AdPerformanceDashboard({
             <p className="mt-2 text-sm text-muted-foreground">{course?.instructorName || "강사 미정"} | {course?.freeWebinarAt ? formatWebinarDate(course.freeWebinarAt) : "웨비나 미정"} | {dDay}</p></div>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
+            {courseId && <CourseDetailButton courseId={courseId} />}
             <div
               ref={setSheetToolbarContainer}
               className="flex flex-wrap items-center gap-2"

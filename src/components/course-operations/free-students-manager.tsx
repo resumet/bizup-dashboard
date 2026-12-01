@@ -1,4 +1,5 @@
 "use client";
+import { CourseDetailButton } from "@/components/course-operations/course-detail-button";
 import { useMemo, useState } from "react";
 import { Loader2, Download, FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -59,7 +60,8 @@ export function FreeStudentsManager({ courseId, landingPageLink, initialSnapshot
   return <section className="space-y-4">
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="w-full space-y-2 sm:max-w-sm"><Label htmlFor="free-student-search">명단 검색</Label><Input id="free-student-search" placeholder="이름, 연락처, 유입경로 등 모든 항목 검색" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} /></div>
-      <div className="flex flex-wrap gap-2">
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <CourseDetailButton courseId={courseId} />
         <Button variant="outline" disabled={busy || !snapshot?.rows.length} onClick={downloadPhoneSalesList}><FileSpreadsheet />전화세일즈 목록 만들기</Button>
         <Button disabled={busy || (!currentLandingPageLink && !snapshot)} onClick={() => currentLandingPageLink ? void importStudents() : setClearOpen(true)}>{busy ? <Loader2 className="animate-spin" /> : <Download />}{busy ? "처리 중" : "명단 가져오기"}</Button>
       </div>

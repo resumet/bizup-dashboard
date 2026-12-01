@@ -1,4 +1,5 @@
 "use client";
+import { CourseDetailButton } from "@/components/course-operations/course-detail-button";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ListPlus, Plus, RefreshCw, Search, X } from "lucide-react";
@@ -240,6 +241,7 @@ export function SharedCalendar({ today, initialDate = today, initialCursor, curr
           <span id="calendar-mine-help" className="sr-only">참여자에 내가 포함된 공용 일정만 표시합니다. 연동 일정은 각각의 표시 옵션을 따릅니다.</span>
         </div>
         <div role="group" aria-label="일정 관리" className="flex max-w-full shrink-0 flex-nowrap items-center gap-1 overflow-x-auto sm:gap-2">
+          {initialCourseId && <CourseDetailButton courseId={initialCourseId} />}
           {isAdmin ? <Button asChild variant="outline" size="sm" className="shrink-0 whitespace-nowrap px-2 sm:px-3"><Link href="/admin/calendar">회의 항목 추가</Link></Button> : null}
           <label className="sr-only" htmlFor="calendar-type-filter">회의 종류 필터</label>
           <select id="calendar-type-filter" className={cn(selectClass, "w-[100px] max-w-48 shrink-0 px-2 sm:w-auto sm:px-3")} value={filter} onChange={(e) => setFilter(e.target.value)}><option value="">모든 종류</option>{types.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}</select>

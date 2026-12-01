@@ -1,7 +1,7 @@
 "use client";
 
+import { CourseDetailButton } from "@/components/course-operations/course-detail-button";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
@@ -152,10 +152,10 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
     </div>;
   }
   return <main className="mx-auto max-w-[1500px] space-y-6 p-4 sm:p-8">
-    <Link href={`/services/course-operations/${initial.courseId}`} className="text-sm underline">강의 상세로 돌아가기</Link>
     <header ref={headerRef} className="sticky top-[calc(var(--spacing)*29+1px)] z-20 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background px-4 py-3 shadow-sm lg:top-16">
       <h1 className="text-2xl font-bold">다시보기 안내문 편집</h1>
       <div className="flex flex-wrap items-center gap-2">
+        <CourseDetailButton courseId={initial.courseId} />
         <span role="status" className="text-xs text-muted-foreground">{conflict ? "자동저장 중지 · 새로고침 필요" : pending === "auto" ? "자동저장 중…" : draft !== savedDraft ? "미저장 변경사항" : "30초 자동저장"}</span>
         <GuideTemplateDialog api={api} draft={draft} busy={busy} onApply={(templateId, close) => run(async () => {
           const response = await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" },
