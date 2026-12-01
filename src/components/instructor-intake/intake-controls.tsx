@@ -133,12 +133,12 @@ export function CreateIntake({
 }
 
 type ShareState = { token: string; enabled: boolean; revision: number };
-type ShareAction = "open" | "close" | "rotate" | "stop";
+type ShareAction = "open" | "close" | "stop";
 
 export function ShareIntake({ id, token, enabled, revision, defaultOpen = false }: ShareState & { id: string; defaultOpen?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(defaultOpen);
-  const [confirmedAction, setConfirmedAction] = useState<"rotate" | "stop" | null>(null);
+  const [confirmStop, setConfirmStop] = useState(false);
   const [updated, setUpdated] = useState<ShareState | null>(null);
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
@@ -161,9 +161,9 @@ export function ShareIntake({ id, token, enabled, revision, defaultOpen = false 
         throw new Error(result.message || "공유 설정을 변경하지 못했습니다.");
       }
       setUpdated(result);
-      setConfirmedAction(null);
+      setConfirmStop(false);
       const notices = { open: "공개 링크를 활성화했습니다.", close: "공개 링크를 비활성화했습니다.",
-        rotate: "새 공개 링크를 만들었습니다.", stop: "공유를 중지했습니다." };
+        stop: "공유를 중지했습니다." };
       toast(notices[action]);
       router.refresh();
     } catch (error) {
@@ -186,7 +186,7 @@ export function ShareIntake({ id, token, enabled, revision, defaultOpen = false 
   return <Dialog open={open} onOpenChange={next => {
     if (pending.current) return;
     setOpen(next);
-    setConfirmedAction(null);
+    setConfirmStop(false);
   }}>
     <DialogTrigger asChild><Button size="sm">공개 입력 페이지</Button></DialogTrigger>
     <DialogContent className="sm:max-w-lg" aria-busy={busy}>
@@ -196,7 +196,7 @@ export function ShareIntake({ id, token, enabled, revision, defaultOpen = false 
       </DialogHeader>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
         <strong role="status">{share.enabled ? "공유 중" : "비활성"}</strong>
-        <Button variant="outline" disabled={busy || !!confirmedAction} onClick={() => void change(share.enabled ? "close" : "open")}>
+        <Button variant="outline" disabled={busy || confirmStop} onClick={() => void change(share.enabled ? "close" : "open")}>
           {share.enabled ? "비활성화" : "활성화"}
         </Button>
       </div>
@@ -204,23 +204,20 @@ export function ShareIntake({ id, token, enabled, revision, defaultOpen = false 
         <Label htmlFor="intake-public-url">공개 입력 주소</Label>
         <Input id="intake-public-url" readOnly value={share.enabled ? url : ""} placeholder="활성화하면 주소가 표시됩니다." onFocus={event => event.target.select()} />
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" disabled={!share.enabled || busy || !!confirmedAction} onClick={copy}>복사</Button>
-          {share.enabled && !busy && !confirmedAction
+          <Button variant="outline" disabled={!share.enabled || busy || confirmStop} onClick={copy}>복사</Button>
+          {share.enabled && !busy && !confirmStop
             ? <Button variant="outline" asChild><a href={path} target="_blank" rel="noopener noreferrer">새 창에서 열기</a></Button>
             : <Button variant="outline" disabled>새 창에서 열기</Button>}
         </div>
       </div>
-      {confirmedAction ? <div className="space-y-3 rounded-lg border p-3">
-        <p className="text-sm">{confirmedAction === "stop"
-          ? "공유를 중지할까요? 다시 활성화해도 이전 주소로는 접근할 수 없습니다."
-          : "새 주소를 만들까요? 이전 주소는 즉시 만료됩니다."}</p>
+      {confirmStop ? <div className="space-y-3 rounded-lg border p-3">
+        <p className="text-sm">공유를 중지할까요? 다시 활성화해도 이전 주소로는 접근할 수 없습니다.</p>
         <div className="flex justify-end gap-2">
-          <Button variant="outline" disabled={busy} onClick={() => setConfirmedAction(null)}>취소</Button>
-          <Button variant="destructive" disabled={busy} onClick={() => void change(confirmedAction)}>{confirmedAction === "stop" ? "공유 중지 확인" : "새 링크 만들기 확인"}</Button>
+          <Button variant="outline" disabled={busy} onClick={() => setConfirmStop(false)}>취소</Button>
+          <Button variant="destructive" disabled={busy} onClick={() => void change("stop")}>공유 중지 확인</Button>
         </div>
       </div> : <DialogFooter>
-        {share.enabled && <Button variant="outline" disabled={busy} onClick={() => setConfirmedAction("rotate")}>새 공유 링크 만들기</Button>}
-        <Button variant="destructive" disabled={busy} onClick={() => setConfirmedAction("stop")}>공유 중지</Button>
+        <Button variant="destructive" disabled={busy} onClick={() => setConfirmStop(true)}>공유 중지</Button>
         <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>닫기</Button>
       </DialogFooter>}
     </DialogContent>

@@ -32,7 +32,7 @@ import { ToastNotice } from "@/components/ui/toast";
 const sectionClass = "space-y-5 rounded-xl border bg-card p-5 sm:p-6";
 const SECTION_NAVIGATION = [
   { id: "intake-basic", label: "기본 정보" },
-  { id: "intake-filming", label: "촬영 환경·소재" },
+  { id: "intake-filming", label: "유튜브 촬영 환경·소재" },
   { id: "intake-content", label: "강의 내용 소개" },
   { id: "intake-career", label: "강사 이력" },
   { id: "intake-evidence", label: "증빙 자료" },
@@ -277,7 +277,7 @@ export function IntakeForm({ token, initialAnswers, initialPhotos, initialImages
       </section>
 
       <section className={sectionClass}>
-        <h2 className="text-lg font-semibold">촬영 환경 및 소재</h2>
+        <h2 className="text-lg font-semibold">02. 유튜브 촬영 환경·소재</h2>
         <div className="grid gap-5 sm:grid-cols-2">
           <div className="space-y-2"><Label htmlFor="residence">거주지</Label><Input id="residence" name="residence" maxLength={500} defaultValue={initialAnswers.residence} placeholder="예: 서울시 마포구" /></div>
           <div className="space-y-2"><Label htmlFor="filmingLocations">촬영 가능 장소</Label><Input id="filmingLocations" name="filmingLocations" maxLength={3000} defaultValue={initialAnswers.filmingLocations} placeholder={FILMING_INFO_GUIDANCE.filmingLocations} /></div>
