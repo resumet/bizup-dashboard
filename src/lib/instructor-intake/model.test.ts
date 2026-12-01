@@ -135,52 +135,20 @@ test("수집률은 새 촬영 정보까지 포함하며 텍스트·이미지·0�
     37,
   );
 });
-test("중간 저장은 허용하고 최종 제출은 사진과 모든 정보를 요구한다", () => {
-  assert.ok(
-    saveSchema.safeParse({
-      answers: EMPTY_ANSWERS,
-      photoPaths: [],
-      imagePaths: { evidence: [], studentResults: [], reviews: [], opportunity: [] },
-      revision: 0,
-      submit: false,
-    }).success,
-  );
-  assert.ok(
-    !saveSchema.safeParse({
-      answers: EMPTY_ANSWERS,
-      photoPaths: [],
-      imagePaths: { evidence: [], studentResults: [], reviews: [], opportunity: [] },
-      revision: 0,
-      submit: true,
-    }).success,
-  );
-  assert.ok(
-    !saveSchema.safeParse({
-      answers: complete,
-      photoPaths: [],
-      imagePaths: images,
-      revision: 0,
-      submit: true,
-    }).success,
-  );
-  assert.ok(
-    saveSchema.safeParse({
-      answers: complete,
-      photoPaths: ["photo.webp"],
-      imagePaths: images,
-      revision: 0,
-      submit: true,
-    }).success,
-  );
-  assert.ok(
-    !saveSchema.safeParse({
-      answers: complete,
-      photoPaths: ["same", "same"],
-      imagePaths: images,
-      revision: 0,
-      submit: false,
-    }).success,
-  );
+test("빈 양식과 일부만 작성한 양식을 사진 없이 바로 제출할 수 있다", () => {
+  for (const submit of [false, true]) {
+    for (const answers of [EMPTY_ANSWERS, { ...EMPTY_ANSWERS, nickname: "강사" }, complete]) {
+      const result = saveSchema.parse({ answers, photoPaths: [], imagePaths: images, revision: 0, submit });
+      assert.equal(result.answers.nickname, answers.nickname);
+      assert.equal(result.submit, submit);
+    }
+    assert.ok(saveSchema.safeParse({
+      answers: EMPTY_ANSWERS, photoPaths: [], imagePaths: { evidence: [], studentResults: [], reviews: [], opportunity: [] }, revision: 0, submit,
+    }).success);
+    assert.ok(!saveSchema.safeParse({
+      answers: complete, photoPaths: ["same", "same"], imagePaths: images, revision: 0, submit,
+    }).success);
+  }
 });
 test("조건부 강의 경험, 최소 3명, 금액과 안전한 URL을 검증한다", () => {
   assert.equal(answersSchema.parse(complete).phone, "010-1234-5678");

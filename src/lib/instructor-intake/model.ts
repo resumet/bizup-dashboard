@@ -304,11 +304,6 @@ export const saveSchema = z.object({
 }).superRefine((value, context) => {
   const allPaths = [...value.photoPaths, ...Object.values(value.imagePaths).flat()];
   if (new Set(allPaths).size !== allPaths.length) context.addIssue({ code: "custom", message: "중복된 사진이 포함되어 있습니다." });
-  if (value.submit) {
-    const progress = intakeProgress(value.answers, value.photoPaths.length, value.imagePaths);
-    const missing = FIELD_LABELS.filter((label, index) => label !== YOUTUBE_APPLICATION_LABEL && !progress.completed[index]);
-    if (missing.length) context.addIssue({ code: "custom", message: `제출 전에 다음 항목을 입력해 주세요: ${missing.join(", ")}` });
-  }
 });
 export const createIntakeSchema = z.object({ courseId: z.string().uuid("기존 강의를 선택해 주세요.") });
 
