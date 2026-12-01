@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogT
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { pageBackgrounds, removeBoldMarkers, salesSnapshot, type SalesDraft, type VideoOption } from "@/lib/post-sales/model";
-import { giftHeading, invitationHeading, SalesPageView } from "./sales-page";
+import { giftHeading, invitationHeading, overseasCardNotice, SalesPageView } from "./sales-page";
 import { SalesImageEditor } from "./image-editor";
 import { applyCardText } from "@/lib/post-sales/card-text";
 
@@ -199,6 +199,7 @@ export function SalesEditor({ course, videos, ...initial }: Props) {
         <EditorSection title="8. 정규강의 일정 및 커리큘럼">
           <label className={field}>정규과정 결제링크<Input readOnly value={course.payment_link || ""} placeholder="강의 상세에서 결제링크를 저장해 주세요." /></label>
           <a href="https://darkened-stock-6c1.notion.site/39295b2493eb80c08acfdfc44c052c72?pvs=74" target="_blank" rel="noopener noreferrer" className="block text-sm text-primary underline underline-offset-4">분할 결제 방법 (여러개의 카드 혹은 카드와 현금으로 나누어 결제하기)</a>
+          <p className="text-sm text-muted-foreground">{overseasCardNotice}</p>
         </EditorSection>
         <EditorSection title="9. 신용카드 무이자 할부 안내">
           <label className={field}>카드사 할부 안내문 붙여넣기

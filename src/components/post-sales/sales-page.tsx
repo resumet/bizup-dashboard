@@ -4,6 +4,7 @@ import { defaultSalesColors, pageBackgrounds, webLink, youtubeId, type SalesPage
 
 export const invitationHeading = "단, 이것만은 기억해 주세요!";
 export const giftHeading = "혼자서도 첫걸음을 시작할 수 있도록 선물을 준비했습니다!";
+export const overseasCardNotice = "* 해외 카드 (Master, VISA 카드) 의 결제는 지원하지 않습니다.";
 
 function SectionImage({ url, alt }: { url?: string; alt: string }) {
   if (!url || !webLink(url)) return null;
@@ -64,6 +65,7 @@ export function SalesPageView({ page, paymentOnly = false }: { page: SalesPage; 
       <section className="space-y-4 border-t pt-6"><h2 className={heading}>정규강의 일정 및 커리큘럼 안내</h2>
         <Action buttonColor={buttonColor} href={page.paymentUrl}><span aria-hidden>📅</span>커리큘럼 확인하고 수강 신청하기</Action>
         <div><Action href="https://darkened-stock-6c1.notion.site/39295b2493eb80c08acfdfc44c052c72?pvs=74">분할 결제 방법 (여러개의 카드 혹은 카드와 현금으로 나누어 결제하기)</Action></div>
+        <p className="text-sm text-slate-700">{overseasCardNotice}</p>
       </section>
       <section className="space-y-4 border-t pt-6"><h2 className={heading}>신용카드 무이자 할부 안내</h2>
         <table className="w-full border-collapse text-sm tabular-nums"><thead className="bg-stone-100 text-left"><tr>
