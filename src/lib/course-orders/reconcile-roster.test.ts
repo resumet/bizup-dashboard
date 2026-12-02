@@ -29,6 +29,27 @@ const enrollment = (id: string, values: Record<string, unknown> = {}): Reconcile
 const state = (orders: ReconcileOrder[], enrollments: ReconcileEnrollment[]): RosterSnapshot => ({ courseName: "강의", webinarDate: "2026-09-20", jobId: "job", version: 1, orders, enrollments });
 const refund = order("old", { status: "전액환불", current_amount: 0, refund_amount: 120000 });
 
+test("먼저 가져온 엑셀 명단은 같은 결제ID·주문항목이 양쪽에 한 건씩일 때만 자동 연결한다", () => {
+  const sale = order("order", { payment_id: "payment", product_name: "강의 - 기본반" });
+  const row = enrollment("imported", { orderRecordKey: undefined, paymentId: "payment", memo: "보존" });
+  row.original_values["주문항목명"] = sale.product_name;
+  const run = (orders: ReconcileOrder[], rows: ReconcileEnrollment[]) => planAutomaticPaidRosterSync(state(orders, rows));
+  const change = run([sale], [row]).changes;
+  assert.deepEqual(change.map(c => [c.kind, c.orderId, c.targetId, c.removeIds]), [["update", sale.id, row.id, []]]);
+  for (const result of [
+    run([sale, { ...sale, id: "other", record_key: "other" }], [row]),
+    run([sale], [row, { ...row, id: "other" }]),
+    run([sale], [row, enrollment(sale.record_key)]),
+    run([{ ...sale, product_name: "다른 상품" }], [row]),
+    run([sale], [{ ...row, is_manually_added: true }]),
+    run([sale], [{ ...row, is_extra_participant: true }]),
+  ]) {
+    assert.equal(result.changes.length, 0);
+    assert.ok(result.reviewRequiredCount > 0);
+  }
+  assert.equal(run([sale], [enrollment(sale.record_key, { productName: sale.product_name })]).changes.length, 0);
+});
+
 test("동일 주문의 결제항목·옵션·금액 변경을 각각 감지하고 저장 후에는 변경 없음으로 처리한다", () => {
   for (const patch of [{ product_name: "새 강의" }, { option_name: "심화반" }, { payment_amount: 150000 }]) {
     const source = order("same", { product_name: "강의", ...patch });

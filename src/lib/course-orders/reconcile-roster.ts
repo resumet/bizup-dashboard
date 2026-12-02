@@ -86,6 +86,11 @@ function transactionMatches(row: ReconcileEnrollment, order: ReconcileOrder) {
     : Boolean(paymentId && order.payment_id && paymentId === order.payment_id);
 }
 
+function paymentItemKey(paymentId: unknown, productName: unknown) {
+  const id = text(paymentId).trim(), name = text(productName).trim();
+  return id && name ? JSON.stringify([id, name]) : "";
+}
+
 function archiveMatchesOrder(row: ReconcileEnrollment, order: ReconcileOrder) {
   const values = row.normalized_values;
   return Boolean(text(values.refundedAt)) && !values.partialRefunded
@@ -127,6 +132,12 @@ export function planPaidRoster(snapshot: RosterSnapshot, orderIds: string[]): Ro
   };
   const byIdentity = new Map<string, ReconcileEnrollment[]>();
   const byKey = new Map<string, ReconcileEnrollment>();
+  const rowsByPaymentItem = new Map<string, ReconcileEnrollment[]>();
+  const paymentItemCounts = new Map<string, number>();
+  for (const order of snapshot.orders) {
+    const item = paymentItemKey(order.payment_id, order.product_name);
+    if (item) paymentItemCounts.set(item, (paymentItemCounts.get(item) ?? 0) + 1);
+  }
   const activeCounts = new Map<string, number>();
   for (const order of snapshot.orders.filter((item) => isRosterEligibleOrder(snapshot, item))) {
     const person = orderIdentity(order);
@@ -135,6 +146,9 @@ export function planPaidRoster(snapshot: RosterSnapshot, orderIds: string[]): Ro
   for (const row of snapshot.enrollments) {
     const key = text(row.normalized_values.orderRecordKey);
     if (key) byKey.set(key, row);
+    const item = paymentItemKey(row.normalized_values.orderPaymentId || row.normalized_values.paymentId,
+      row.normalized_values.productName || row.original_values["주문항목명"]);
+    if (item) rowsByPaymentItem.set(item, [...(rowsByPaymentItem.get(item) ?? []), row]);
     const person = rowIdentity(row);
     if (person) byIdentity.set(person, [...(byIdentity.get(person) ?? []), row]);
   }
@@ -175,6 +189,19 @@ export function planPaidRoster(snapshot: RosterSnapshot, orderIds: string[]): Ro
         target = candidates[0];
         reason = "같은 주문번호·결제ID의 결제항목이 변경되어 기존 수강생의 결제항목과 금액을 갱신합니다.";
       }
+    }
+    const item = paymentItemKey(order.payment_id, order.product_name);
+    const itemRows = rowsByPaymentItem.get(item) ?? [];
+    const importedRow = itemRows.find(row => !row.normalized_values.orderRecordKey
+      && !row.is_manually_added && !row.is_extra_participant
+      && !row.normalized_values.refundedAt && !row.normalized_values.orderRefundArchiveOnly);
+    if (importedRow) {
+      if (itemRows.length !== 1 || paymentItemCounts.get(item) !== 1 || target || reusable.length) {
+        plan.conflicts.push({ name: order.member_name, reason: "결제ID와 주문항목명으로 하나의 주문과 명단 행을 확정할 수 없습니다. 기존 연결을 확인해 주세요." });
+        continue;
+      }
+      target = importedRow;
+      reason = "결제ID와 주문항목명이 일치하는 기존 수강생을 주문에 연결합니다.";
     }
     if (reusable.length) {
       if (reusable.length !== 1 || activeCounts.get(person) !== 1) {
