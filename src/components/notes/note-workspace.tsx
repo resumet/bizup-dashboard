@@ -8,7 +8,7 @@ import { ArrowLeft, ImagePlus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
-import { MAX_NOTE_BYTES, noteDate, type NoteBlock, type NoteDetail } from "@/lib/notes/model";
+import { MAX_NOTE_BYTES, noteCourseLabel, noteDate, type NoteBlock, type NoteCourse, type NoteDetail } from "@/lib/notes/model";
 
 const listPath = "/services/tools/notes";
 const emptyBlock: NoteBlock = { id: "00000000-0000-4000-8000-000000000001", type: "text", text: "" };
@@ -30,10 +30,11 @@ async function photoBlock(file: File): Promise<NoteBlock> {
   } finally { image.close(); }
 }
 
-export function NoteWorkspace({ note, canEdit }: { note: NoteDetail | null; canEdit: boolean }) {
+export function NoteWorkspace({ note, canEdit, courses }: { note: NoteDetail | null; canEdit: boolean; courses: NoteCourse[] }) {
   const router = useRouter();
   const [editing, setEditing] = useState(!note);
   const [blocks, setBlocks] = useState<NoteBlock[]>(note?.blocks ?? [emptyBlock]);
+  const [courseId, setCourseId] = useState(note?.course?.id ?? "");
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const cursor = useRef<{ id: string; at: number } | null>(null);
@@ -63,7 +64,7 @@ export function NoteWorkspace({ note, canEdit }: { note: NoteDetail | null; canE
     }
     setBusy(true);
     try {
-      const body = JSON.stringify({ blocks: deleting ? undefined : blocks, updatedAt: note?.updated_at });
+      const body = JSON.stringify({ blocks: deleting ? undefined : blocks, courseId: deleting ? undefined : courseId || null, updatedAt: note?.updated_at });
       if (new Blob([body]).size > MAX_NOTE_BYTES) throw new Error("사진을 줄여 메모를 4MB 이내로 저장해 주세요.");
       const response = await fetch(note ? `/api/notes/${note.id}` : "/api/notes", {
         method: deleting ? "DELETE" : note ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body,
@@ -90,7 +91,7 @@ export function NoteWorkspace({ note, canEdit }: { note: NoteDetail | null; canE
           {note && <Button disabled={busy} variant="outline" onClick={() => setEditing(false)}>취소</Button>}
           <Button disabled={busy} onClick={() => void submit()}>저장</Button>
         </> : canEdit && <>
-          <Button onClick={() => { setBlocks(note?.blocks ?? [emptyBlock]); setEditing(true); }} disabled={busy}>수정</Button>
+          <Button onClick={() => { setBlocks(note?.blocks ?? [emptyBlock]); setCourseId(note?.course?.id ?? ""); setEditing(true); }} disabled={busy}>수정</Button>
           <Button variant="outline" onClick={() => void submit(true)} disabled={busy}><Trash2 />삭제</Button>
         </>}
       </div>
@@ -99,6 +100,18 @@ export function NoteWorkspace({ note, canEdit }: { note: NoteDetail | null; canE
       {Object.entries({ 작성자: note.author_name, 작성일: noteDate(note.created_at), "최종 수정일": noteDate(note.updated_at) }).map(([label, value]) =>
         <div key={label} className="flex gap-1.5"><dt>{label}</dt><dd>{value}</dd></div>)}
     </dl>}
+    {editing ? <div className="space-y-1.5">
+      <label htmlFor="note-course" className="text-sm font-medium">관련 강의</label>
+      <select id="note-course" value={courseId} onChange={(e) => setCourseId(e.target.value)} disabled={busy}
+        className="block h-10 w-full rounded-md border bg-background px-3 text-sm">
+        <option value="">연결 안 함</option>
+        {note?.course && !courses.some((course) => course.id === note.course?.id) && (
+          <option disabled value={note.course.id}>{noteCourseLabel(note.course)} (기존 연결)</option>
+        )}
+        {courses.map((course) => <option key={course.id} value={course.id}>{noteCourseLabel(course)}</option>)}
+      </select>
+      <p className="text-xs text-muted-foreground">강의 등록 전에는 메모만 저장하고 나중에 연결할 수 있습니다.</p>
+    </div> : <p className="text-sm"><span className="mr-2 text-muted-foreground">관련 강의</span>{note?.course ? noteCourseLabel(note.course) : "연결 안 함"}</p>}
     <div className="space-y-3 rounded-xl border bg-background p-4 sm:p-6">
       {(editing ? blocks : note?.blocks ?? []).map((b) => b.type === "image" ? <figure key={b.id} className="space-y-1">
         <Image src={b.src} alt={b.alt || "첨부 사진"} width={1200} height={800} unoptimized className="h-auto max-h-[75vh] w-auto max-w-full rounded-lg object-contain" />
