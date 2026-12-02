@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Copy, ExternalLink, Hourglass, Save, Trash2, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,7 +33,7 @@ function UrlDialog({value,onChange,title,disabled,notify,icon=false}:{value:stri
   </Dialog>;
 }
 
-export function AppearanceEditor({initial,publicMode=false,suggestions=[],landingUtms=[],addRequest=0,onSave,onDelete,onSaved,onDeleted}:{initial:Appearance[];publicMode?:boolean;suggestions?:Array<{channelName:string;channelUrl:string;alias?:string|null}>;landingUtms?:LandingUtm[];addRequest?:number;onSave:(row:Appearance)=>Promise<Appearance>;onDelete?:(row:Appearance)=>Promise<void>;onSaved?:(row:Appearance)=>void;onDeleted?:(id:string)=>void}){
+export function AppearanceEditor({initial,publicMode=false,suggestions=[],landingUtms=[],addRequest=0,onSave,onDelete,onSaved,onDeleted,renderHeader}:{initial:Appearance[];publicMode?:boolean;suggestions?:Array<{channelName:string;channelUrl:string;alias?:string|null}>;landingUtms?:LandingUtm[];addRequest?:number;onSave:(row:Appearance)=>Promise<Appearance>;onDelete?:(row:Appearance)=>Promise<void>;onSaved?:(row:Appearance)=>void;onDeleted?:(id:string)=>void;renderHeader?:(saveButton:ReactNode,busy:boolean)=>ReactNode}){
   const [rows,setRows]=useState(initial);
   const [savedRows,setSavedRows]=useState(initial);
   const [busy,setBusy]=useState(false);
@@ -70,13 +70,16 @@ export function AppearanceEditor({initial,publicMode=false,suggestions=[],landin
     finally{setBusy(false);}
   }
   const hasChanges=rows.some((row,index)=>JSON.stringify(row)!==JSON.stringify(savedRows[index]));
+  const saveButton = <Button type="button" size={publicMode ? "sm" : "default"} disabled={busy || !hasChanges} onClick={() => void saveAll()}>
+    {busy ? <Hourglass className="animate-spin" /> : <Save className={publicMode ? "hidden sm:block" : undefined} />}{busy ? "저장 중" : "저장"}
+  </Button>;
   const selectClass="h-9 w-full rounded-md border bg-background px-2 text-sm disabled:cursor-not-allowed disabled:opacity-50";
   return <div className="min-w-0 space-y-3">
     <datalist id="appearance-channel-suggestions">{suggestions.flatMap((item,index)=>[
       <option key={`${index}-name`} value={item.channelName}>{item.channelUrl}</option>,
       ...(item.alias ? [<option key={`${index}-alias`} value={item.alias}>{item.channelName}</option>] : []),
     ])}</datalist>
-    <div className="flex justify-end"><Button type="button" disabled={busy||!hasChanges} onClick={()=>void saveAll()}>{busy?<Hourglass className="animate-spin"/>:<Save />}{busy?"저장 중":"저장"}</Button></div>
+    {renderHeader ? renderHeader(saveButton, busy) : <div className="flex justify-end">{saveButton}</div>}
     <div className="overflow-hidden rounded-lg border">
       <Table className={publicMode?"min-w-[1040px]":"min-w-[1300px]"}>
         <TableHeader><TableRow><TableHead>채널이름</TableHead>{!publicMode&&<TableHead className="w-24 text-center">자체 진행</TableHead>}<TableHead>출연여부</TableHead><TableHead>촬영확정</TableHead><TableHead>촬영일정</TableHead><TableHead>업로드 일정</TableHead><TableHead>UTM</TableHead><TableHead>게시된 영상</TableHead>{!publicMode&&<TableHead className="text-right">작업</TableHead>}</TableRow></TableHeader>
