@@ -490,7 +490,7 @@ export async function instructorContractShare(context: ContractContext, contract
 export async function loadPublicInstructorContract(code: string) {
   if (!/^[A-Za-z0-9_-]{22}$/.test(code)) return null;
   const { data, error } = await createAdminClient().from("instructor_contracts")
-    .select("title,rendered_content")
+    .select("title,rendered_content,created_at")
     .eq("public_code", code)
     .eq("public_enabled", true)
     .maybeSingle();
@@ -498,6 +498,6 @@ export async function loadPublicInstructorContract(code: string) {
   if (!data) return null;
   const content = parseRenderedInstructorContractContent(data.rendered_content);
   if (!content) throw new Error("저장된 계약서 형식이 올바르지 않습니다.");
-  return { title: data.title as string, content };
+  return { title: data.title as string, content, createdAt: data.created_at as string };
 }
 
