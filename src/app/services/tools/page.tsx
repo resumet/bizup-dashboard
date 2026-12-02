@@ -14,6 +14,7 @@ import {
   MessageCircleMore,
   MonitorPlay,
   RadioTower,
+  StickyNote,
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
@@ -156,6 +157,10 @@ const toolAppearance: Record<
   "/services/contracts": {
     icon: FilePenLine,
     iconClassName: "bg-emerald-500/10 text-emerald-700",
+  },
+  "/services/tools/notes": {
+    icon: StickyNote,
+    iconClassName: "bg-amber-500/10 text-amber-700",
   },
 };
 

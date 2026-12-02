@@ -16,6 +16,7 @@ import {
   filterDashboardMenus,
 } from "@/lib/dashboard/menu-search";
 import type { CalendarSearchResult } from "@/lib/shared-calendar/types";
+import { NoteSearchResults, useNoteSearch } from "@/components/notes/note-search";
 
 const MENU_CHIP_COLORS = [
   "border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100",
@@ -45,7 +46,9 @@ export function GlobalDashboardSearch() {
   const menus = filterDashboardMenus(deferred, search.data?.customKeywords).slice(0, 6);
   const courses = filterDashboardCourses(search.data?.courses ?? [], deferred).slice(0, 6);
   const calendarItems = hasQuery ? calendarResults.slice(0, 4) : [];
-  const resultCount = menus.length + (hasQuery ? courses.length + calendarItems.length : 0);
+  const noteResult = useNoteSearch(open && hasQuery ? deferred : "");
+  const noteOffset = menus.length + courses.length + calendarItems.length;
+  const resultCount = menus.length + (hasQuery ? courses.length + calendarItems.length + noteResult.notes.length : 0);
 
   function moveActiveIndex(direction: 1 | -1) {
     if (!resultCount) return;
@@ -140,7 +143,7 @@ export function GlobalDashboardSearch() {
           id={inputId} type="search" role="combobox" aria-expanded={open}
           aria-controls={open ? resultsId : undefined}
           aria-activedescendant={open && activeIndex >= 0 ? `${resultsId}-item-${activeIndex}` : undefined}
-          className="h-9 border-slate-200 bg-slate-50 pl-9 pr-9" placeholder="강사명 또는 메뉴명 검색"
+          className="h-9 border-slate-200 bg-slate-50 pl-9 pr-9" placeholder="메뉴, 강사, 일정, 메모 검색"
           value={query} autoComplete="off"
           onFocus={() => { openSearch(); if (activeIndex < 0) setActiveIndex(0); }}
           onClick={() => { if (!open) openSearch(); }}
@@ -177,6 +180,7 @@ export function GlobalDashboardSearch() {
           </div>}
           {hasQuery && courses.length ? <section className="mt-4 border-t pt-3"><p className="mb-3 text-xs font-semibold tracking-wide text-slate-500">강사·강의 추천</p><div className="space-y-2">{courses.map((course, courseIndex) => { const index = menus.length + courseIndex; return <DropdownMenu key={course.id}><DropdownMenuTrigger asChild><button id={`${resultsId}-item-${index}`} ref={(node) => { searchTargets.current[index] = node; }} role="option" aria-selected={activeIndex === index} type="button" aria-label={`${course.name} 이동 메뉴 열기`} onMouseEnter={() => setActiveIndex(index)} className={`group flex w-full items-start gap-3 rounded-xl border border-slate-200 p-3.5 text-left transition-colors hover:border-blue-300 hover:bg-blue-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 data-[state=open]:border-blue-300 data-[state=open]:bg-blue-50/60 ${activeIndex === index ? "border-slate-900 ring-2 ring-slate-900 ring-offset-1" : ""}`}><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-700"><BookOpenCheck className="size-4" aria-hidden="true" /></span><span className="min-w-0 flex-1"><span className="flex min-w-0 items-center gap-2"><span className="min-w-0 truncate text-sm font-semibold text-slate-900 group-hover:text-blue-700 group-data-[state=open]:text-blue-700">{course.name}</span><Badge variant="secondary" className={course.status === "ongoing" ? "shrink-0 bg-blue-50 text-blue-700" : "shrink-0 bg-slate-100 text-slate-600"}>{course.status === "ongoing" ? "진행중" : "종료"}</Badge></span><span className="mt-0.5 block text-xs text-muted-foreground">{course.instructor || "강사 미정"} · {course.cohort || "기수 미정"} · {course.webinarDate}</span></span><ChevronDown className="mt-1 size-4 shrink-0 text-slate-400 transition-transform group-data-[state=open]:rotate-180 group-data-[state=open]:text-blue-600" aria-hidden="true" /></button></DropdownMenuTrigger><DashboardCourseOptions courseId={course.id} /></DropdownMenu>; })}</div></section> : null}
           {hasQuery && (calendarPending || calendarItems.length) ? <section className="mt-4 border-t pt-3"><p className="mb-2 text-xs font-semibold text-slate-500">공용 캘린더 일정</p>{calendarPending ? <p className="text-sm text-muted-foreground">일정을 검색하는 중입니다.</p> : <div className="space-y-2">{calendarItems.map((event, calendarIndex) => { const index = menus.length + courses.length + calendarIndex; return <Link id={`${resultsId}-item-${index}`} ref={(node) => { searchTargets.current[index] = node; }} role="option" aria-selected={activeIndex === index} key={`${event.source}:${event.id}`} href={`/calendar?date=${encodeURIComponent(event.event_date)}`} onMouseEnter={() => setActiveIndex(index)} onClick={() => setOpen(false)} className={`flex items-center gap-2 rounded-lg border p-2 hover:bg-slate-50 ${activeIndex === index ? "border-slate-900 ring-2 ring-slate-900 ring-offset-1" : ""}`}><CalendarDays className="size-4 shrink-0 text-violet-600" /><span className="min-w-0"><span className="block truncate text-sm font-medium">{event.title}</span><span className="block truncate text-xs text-muted-foreground">{event.event_date} · {event.time_label}</span></span></Link>; })}</div>}</section> : null}
+          <NoteSearchResults result={noteResult} offset={noteOffset} resultsId={resultsId} targets={searchTargets} active={activeIndex} highlight={setActiveIndex} select={() => setOpen(false)} />
         </div>
       ) : null}
     </div>

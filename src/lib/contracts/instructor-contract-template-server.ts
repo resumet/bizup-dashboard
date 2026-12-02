@@ -473,3 +473,31 @@ export async function deleteInstructorContract(context: ContractContext, contrac
   if (error) databaseError(error);
 }
 
+export async function instructorContractShare(context: ContractContext, contractId: string, enabled?: boolean) {
+  const table = context.admin.from("instructor_contracts");
+  const columns = "public_enabled,public_code";
+  const operation = enabled === undefined
+    ? table.select(columns)
+    : table.update({ public_enabled: enabled }).select(columns);
+  let scoped = operation.eq("workspace_id", context.workspaceId).eq("id", contractId);
+  if (!context.isAdmin) scoped = scoped.eq("created_by", context.user.id);
+  const { data, error } = await scoped.maybeSingle();
+  if (error) databaseError(error);
+  if (!data) throw new InstructorContractError("공유를 관리할 수 있는 계약서를 찾을 수 없습니다.", 404);
+  return { enabled: data.public_enabled, path: data.public_enabled ? `/c/${data.public_code}` : null };
+}
+
+export async function loadPublicInstructorContract(code: string) {
+  if (!/^[A-Za-z0-9_-]{22}$/.test(code)) return null;
+  const { data, error } = await createAdminClient().from("instructor_contracts")
+    .select("title,rendered_content")
+    .eq("public_code", code)
+    .eq("public_enabled", true)
+    .maybeSingle();
+  if (error) databaseError(error);
+  if (!data) return null;
+  const content = parseRenderedInstructorContractContent(data.rendered_content);
+  if (!content) throw new Error("저장된 계약서 형식이 올바르지 않습니다.");
+  return { title: data.title as string, content };
+}
+

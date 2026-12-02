@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
   // Preserve Next's default crawlers and send Kakao previews metadata in <head>.
   htmlLimitedBots: new RegExp(`${HTML_LIMITED_BOT_UA_RE.source}|KakaoTalk|KakaoStory|KakaoBot`, "i"),
   async headers() {
-    return ["/auth/callback", "/auth/confirm", "/auth/invite-error", "/set-password"].map((source) => ({
+    return ["/auth/callback", "/auth/confirm", "/auth/invite-error", "/set-password", "/c/:code"].map((source) => ({
       source,
       headers: [
         { key: "Cache-Control", value: "private, no-store, max-age=0" },

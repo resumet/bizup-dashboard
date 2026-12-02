@@ -11,6 +11,7 @@ import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu
 import { Input } from "@/components/ui/input";
 import { filterDashboardCourses, filterDashboardMenus, type DashboardCourseSearchItem, type DashboardMenuCustomKeywords } from "@/lib/dashboard/menu-search";
 import type { CalendarSearchResult } from "@/lib/shared-calendar/types";
+import { NoteSearchResults, useNoteSearch } from "@/components/notes/note-search";
 
 const MENU_CHIP_COLORS = [
   "border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100 hover:text-sky-950",
@@ -44,7 +45,9 @@ export function DashboardMenuSearch({
   const courseResults = filterDashboardCourses(courses, deferredQuery);
   const hasQuery = query.trim().length > 0;
   const calendarItems = hasQuery ? calendarResults.slice(0, 6) : [];
-  const resultCount = menus.length + (hasQuery ? courseResults.length + calendarItems.length : 0);
+  const noteResult = useNoteSearch(hasQuery ? deferredQuery : "");
+  const noteOffset = menus.length + courseResults.length + calendarItems.length;
+  const resultCount = menus.length + (hasQuery ? courseResults.length + calendarItems.length + noteResult.notes.length : 0);
 
   function updateQuery(value: string) {
     setQuery(value);
@@ -137,7 +140,7 @@ export function DashboardMenuSearch({
               activateCurrentResult();
             }
           }}
-          placeholder="강사명 또는 메뉴명을 검색하세요"
+          placeholder="메뉴, 강사, 일정, 메모 검색"
           autoComplete="off"
         />
         {query ? <Button type="button" variant="ghost" size="icon-sm" className="absolute top-1/2 right-2 -translate-y-1/2" aria-label="검색어 지우기" onClick={() => updateQuery("")}><X /></Button> : null}
@@ -199,6 +202,7 @@ export function DashboardMenuSearch({
           })}
         </div>}
       </div> : null}
+      <NoteSearchResults result={noteResult} offset={noteOffset} resultsId={resultsId} targets={searchTargets} active={activeIndex} highlight={setActiveIndex} />
       </div>
     </section>
   );

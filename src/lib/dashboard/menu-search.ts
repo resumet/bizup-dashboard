@@ -55,6 +55,7 @@ export const DASHBOARD_MENU_SEARCH_ITEMS: readonly DashboardMenuSearchItem[] = [
   { label: "영상 대본 추출", href: "/extras", group: "유용한 도구들", keywords: ["부가 기능", "부가기능", "대본"] },
   { label: "링크 모음", href: "/services/tools/links", group: "유용한 도구들", keywords: ["공통 링크", "바로가기", "온라인 도구 링크"] },
   { label: "계약서 작성", href: "/services/contracts", group: "유용한 도구들", keywords: ["강사 계약서", "계약"] },
+  { label: "메모", href: "/services/tools/notes", group: "유용한 도구들", keywords: ["업무 메모", "노트"] },
 ];
 
 export function normalizeDashboardSearchText(value: string) {

@@ -117,6 +117,23 @@ test("기존 계약서 템플릿을 보존하면서 여러 템플릿과 계약�
       template_name: "릴스 대행 계약서",
       rendered_content: [{ id: "00000000-0000-4000-8000-000000000010", type: "paragraph", content: "저장된 전문" }],
     }]);
+
+    const sharingMigration = await readFile("supabase/migrations/20261202040511_instructor_contract_public_share.sql", "utf8");
+    await db.exec(sharingMigration);
+    const { rows: [contract] } = await db.query<{ public_code: string; public_enabled: boolean }>(
+      "select public_code, public_enabled from public.instructor_contracts",
+    );
+    assert.match(contract.public_code, /^[A-Za-z0-9_-]{22}$/);
+    assert.equal(contract.public_enabled, false);
+    const lookup = () => db.query("select rendered_content from public.instructor_contracts where public_code = $1 and public_enabled", [contract.public_code]);
+    for (const enabled of [true, false, true]) {
+      await db.query("update public.instructor_contracts set public_enabled = $1 where public_code = $2", [enabled, contract.public_code]);
+      assert.equal((await lookup()).rows.length, enabled ? 1 : 0);
+    }
+    const access = await db.query(`select
+      has_table_privilege('anon', 'public.instructor_contracts', 'select') as anonymous_read,
+      has_column_privilege('service_role', 'public.instructor_contracts', 'public_enabled', 'update') as share_write`);
+    assert.deepEqual(access.rows, [{ anonymous_read: false, share_write: true }]);
   } finally {
     await db.close();
   }

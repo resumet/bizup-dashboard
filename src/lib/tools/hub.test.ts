@@ -15,6 +15,8 @@ test("도구 허브는 기존 도구와 영상 대본 추출을 카드 대상으
       "/services/nova-settlement-validator",
       "/extras",
       "/services/youtube-channels",
+      "/services/contracts",
+      "/services/tools/notes",
     ],
   );
   assert.equal(

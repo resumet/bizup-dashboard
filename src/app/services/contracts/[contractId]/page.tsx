@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { InstructorContractViewer } from "@/components/contracts/instructor-contract-viewer";
 import { InstructorContractPrintButton } from "@/components/contracts/instructor-contract-print-button";
+import { InstructorContractShareDialog } from "@/components/contracts/instructor-contract-share-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,7 +46,11 @@ export default async function InstructorContractDetailPage({
           <Button variant="ghost" size="sm" asChild><Link href="/services/contracts"><ArrowLeft aria-hidden="true" />계약서 목록</Link></Button>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{contract.title}</h1>
-            <div className="flex flex-wrap items-center gap-2"><Badge variant="secondary">{contract.templateName}</Badge><InstructorContractPrintButton /></div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="secondary">{contract.templateName}</Badge>
+              {context.isAdmin || contract.createdById === context.user.id ? <InstructorContractShareDialog contractId={contract.id} /> : null}
+              <InstructorContractPrintButton />
+            </div>
           </div>
           <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
             <div className="flex gap-2"><dt>작성자</dt><dd className="font-medium text-foreground">{contract.createdByName}</dd></div>
