@@ -32,7 +32,13 @@ export function ChannelShareDialog({ courseId }: { courseId: string }) {
   async function copy() {
     if (!channels?.length) return;
     try {
-      const text = channels.map(c => shareFields(c).map(([label, value]) => `${label}: ${value}`).join("\n")).join("\n\n");
+      const text = channels.map((channel, index) => {
+        const [name, ...details] = shareFields(channel);
+        return [
+          `${index + 1}. ${name[0]}: ${name[1]}`,
+          ...details.map(([label, value]) => `- ${label}: ${value}`),
+        ].join("\n");
+      }).join("\n\n");
       await navigator.clipboard.writeText(text);
       toast("출연 채널 정보를 복사했습니다.");
     } catch { toast("채널 정보를 복사하지 못했습니다.", { tone: "error" }); }
