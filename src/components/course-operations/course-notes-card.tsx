@@ -1,6 +1,9 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import type { LinkedCourseNote } from "@/lib/notes/model";
 import {
   ExternalLink,
   Loader2,
@@ -74,15 +77,19 @@ export function CourseNotesCard({
   currentUserId,
   currentUserEmail,
   initialNotes,
+  linkedNotes,
   loadError,
 }: {
   courseId: string;
   currentUserId: string;
   currentUserEmail: string;
   initialNotes: CourseNote[];
+  linkedNotes: LinkedCourseNote[];
   loadError?: string;
 }) {
   const [notes, setNotes] = useState(initialNotes);
+  const history = [...notes, ...linkedNotes].sort((a, b) =>
+    Date.parse("created_at" in b ? b.created_at : b.createdAt) - Date.parse("created_at" in a ? a.created_at : a.createdAt));
   const [content, setContent] = useState("");
   const [editingId, setEditingId] = useState("");
   const [editingContent, setEditingContent] = useState("");
@@ -194,7 +201,7 @@ export function CourseNotesCard({
             <CardTitle className="flex items-center gap-2">
               <StickyNote className="size-4" />
               강의 메모
-              <Badge variant="secondary">{notes.length}건</Badge>
+              <Badge variant="secondary">{history.length}건</Badge>
             </CardTitle>
           </div>
           <span className="text-xs text-muted-foreground">
@@ -245,12 +252,23 @@ export function CourseNotesCard({
         </form>
 
         <div className="space-y-3 border-t pt-4">
-          {notes.length === 0 ? (
+          {history.length === 0 ? (
             <div className="rounded-xl border border-dashed py-10 text-center text-sm text-muted-foreground">
               아직 작성된 강의 메모가 없습니다.
             </div>
           ) : (
-            notes.map((note) => {
+            history.map((note) => {
+              if ("blocks" in note) return (
+                <article key={`linked-${note.id}`} className="space-y-3 rounded-xl border p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span>{note.author_name} · {formatNoteTime(note.created_at)}{note.updated_at !== note.created_at && ` · 수정 ${formatNoteTime(note.updated_at)}`}</span>
+                    <Link href={`/services/tools/notes/${note.id}`} className="font-medium text-primary hover:underline">원본 메모 보기</Link>
+                  </div>
+                  {note.blocks.map((block, index) => block.type === "text" ? <NoteContent key={block.id} content={block.text} />
+                    : <Image key={block.id} unoptimized width={1200} height={800} alt={block.alt || "첨부 사진"} className="h-auto max-h-[75vh] w-auto max-w-full rounded-lg"
+                        src={`/api/notes/${note.id}/images/${index}?course=${courseId}&version=${encodeURIComponent(note.updated_at)}`} />)}
+                </article>
+              );
               const canManage = note.createdBy === currentUserId;
               const isEditing = editingId === note.id;
               const wasEdited = note.updatedAt !== note.createdAt;

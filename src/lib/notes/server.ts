@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
@@ -7,7 +8,7 @@ import { requireCourseOperationsMembership } from "@/lib/course-operations/serve
 import { hasAdminAccess } from "@/lib/admin/access";
 import { COURSE_STATUSES, isSelectableCourse } from "@/lib/course-operations/course-status";
 import { loadDashboardCourseRows } from "@/lib/dashboard/search-courses-server";
-import { MAX_NOTE_BYTES, noteInput, noteText, type NoteDetail, type NoteSummary } from "./model";
+import { MAX_NOTE_BYTES, noteInput, noteText, type LinkedCourseNote, type NoteDetail, type NoteSummary } from "./model";
 
 const columns = "id,summary,author_name,created_at,updated_at,course:courses!workspace_notes_course_fk(id,name,instructor_name,cohort)";
 export class NoteError extends Error {
@@ -20,6 +21,17 @@ export async function noteContext() {
   return { db: createAdminClient(), workspace: membership.workspace_id as string, user, admin: hasAdminAccess(user.email, membership.role) };
 }
 type Context = Awaited<ReturnType<typeof noteContext>>;
+export async function linkedCourseNotes(workspace: string, courseId: string) {
+  const db = createAdminClient();
+  const notes: LinkedCourseNote[] = [];
+  for (let offset = 0; ; offset += 100) {
+    const { data, error } = await db.from("workspace_note_course_history").select("id,author_name,created_at,updated_at,blocks")
+      .eq("workspace_id", workspace).eq("course_id", courseId).order("id").range(offset, offset + 99);
+    if (error) throw error;
+    notes.push(...data as LinkedCourseNote[]);
+    if (data.length < 100) return notes;
+  }
+}
 export async function noteCourseChoices(ctx: Context) {
   const statuses = COURSE_STATUSES.filter((status) => isSelectableCourse({ status }));
   return loadDashboardCourseRows(ctx.db, ctx.workspace, statuses);
@@ -79,6 +91,7 @@ export async function changeNote(request: Request, id?: string) {
       const note = { ...values(), ...await courseChange(ctx, input.courseId) };
       const { data, error } = await table.insert({ ...note, search_text: `${author}\n${note.search_text}`, workspace_id: ctx.workspace, author_name: author, author_id: ctx.user.id }).select("id").single();
       if (error) throw error;
+      if (note.course_id) revalidatePath(`/services/course-operations/${note.course_id}`);
       return notesResponse(data, 201);
     }
     const { data: existing, error: readError } = await table.select("author_name,author_id,course_id").eq("id", id).eq("workspace_id", ctx.workspace).maybeSingle();
@@ -91,6 +104,9 @@ export async function changeNote(request: Request, id?: string) {
     const { data, error } = await mutation.eq("workspace_id", ctx.workspace).eq("id", id).eq("updated_at", input.updatedAt).select("id").maybeSingle();
     if (error) throw error;
     if (!data) throw new NoteError("다른 변경사항이 있습니다. 메모를 다시 열어 주세요.", 409);
+    for (const courseId of new Set([existing.course_id, note?.course_id])) {
+      if (courseId) revalidatePath(`/services/course-operations/${courseId}`);
+    }
     return notesResponse(data);
   } catch (error) { return noteFailure(error); }
 }

@@ -18,6 +18,9 @@ export function noteCourseLabel(course: NoteCourse) {
 }
 export type NoteSummary = { id: string; summary: string; author_name: string; created_at: string; updated_at: string; course: NoteCourse | null };
 export type NoteDetail = NoteSummary & { blocks: NoteBlock[]; author_id: string | null };
+export type LinkedCourseNote = Pick<NoteSummary, "id" | "author_name" | "created_at" | "updated_at"> & {
+  blocks: (Extract<NoteBlock, { type: "text" }> | Omit<Extract<NoteBlock, { type: "image" }>, "src">)[];
+};
 export function noteText(blocks: NoteBlock[]) {
   return blocks.map((b) => b.type === "text" ? b.text.trim() : b.alt.trim()).filter(Boolean).join("\n");
 }

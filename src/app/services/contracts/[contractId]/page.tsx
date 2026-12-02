@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { InstructorContractViewer } from "@/components/contracts/instructor-contract-viewer";
+import { ContractInquiries } from "@/components/contracts/contract-inquiries";
+import { listContractInquiries } from "@/lib/contracts/inquiries-server";
 import { InstructorContractPrintButton } from "@/components/contracts/instructor-contract-print-button";
 import { InstructorContractShareDialog } from "@/components/contracts/instructor-contract-share-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -58,6 +60,7 @@ export default async function InstructorContractDetailPage({
           </dl>
         </div>
         <InstructorContractViewer content={contract.renderedContent} />
+        {context.isAdmin && <ContractInquiries contractId={contract.id} rows={await listContractInquiries({ contractId: contract.id, workspaceId: context.workspaceId })} />}
       </div>
     </main>
   );

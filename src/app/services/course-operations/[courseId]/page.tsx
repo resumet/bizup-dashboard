@@ -17,6 +17,7 @@ import { toCourseNote, type CourseNote } from "@/lib/course-operations/notes";
 import type { CourseOperationsDraft } from "@/lib/course-operations/types";
 import { normalizeRequiredTasks } from "@/lib/course-operations/required-tasks";
 import { requireCourseOperationsMembership } from "@/lib/course-operations/server";
+import { linkedCourseNotes } from "@/lib/notes/server";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -66,6 +67,7 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
     linkedJobsResult,
     linkedProjectsResult,
     notesResult,
+    linkedNotes,
   ] =
     await Promise.all([
       loadCourseChatAudience(membership.workspace_id, courseId),
@@ -84,6 +86,8 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
         .select("id,content,created_by,author_email,created_at,updated_at")
         .eq("course_id", courseId)
         .order("created_at", { ascending: false }),
+      linkedCourseNotes(membership.workspace_id, courseId).then((items) => ({ items, error: "" }))
+        .catch(() => ({ items: [], error: "연결된 메모를 불러오지 못했습니다." })),
     ]);
 
   const loadError =
@@ -202,7 +206,8 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
           currentUserId={user.id}
           currentUserEmail={user.email ?? "이메일 정보 없음"}
           initialNotes={notes}
-          notesLoadError={notesLoadError}
+          linkedNotes={linkedNotes.items}
+          notesLoadError={[notesLoadError, linkedNotes.error].filter(Boolean).join(" ")}
           loadError={loadError}
         />
       <div className="mx-auto max-w-[1900px] px-5 pb-8 lg:px-8">

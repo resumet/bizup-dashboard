@@ -77,6 +77,7 @@ import type {
   YoutubeChannelSuggestion,
 } from "@/lib/course-operations/types";
 import type { CourseNote } from "@/lib/course-operations/notes";
+import type { LinkedCourseNote } from "@/lib/notes/model";
 import {
   courseBannerUrl,
   validateCourseBannerFile,
@@ -374,6 +375,7 @@ export function CourseOperationsEditor({
   currentUserId = "",
   currentUserEmail = "",
   initialNotes = [],
+  linkedNotes = [],
   notesLoadError,
   loadError,
   deferDetailSections = false,
@@ -395,6 +397,7 @@ export function CourseOperationsEditor({
   currentUserId?: string;
   currentUserEmail?: string;
   initialNotes?: CourseNote[];
+  linkedNotes?: LinkedCourseNote[];
   notesLoadError?: string;
   loadError?: string;
   deferDetailSections?: boolean;
@@ -1776,6 +1779,7 @@ export function CourseOperationsEditor({
             currentUserId={currentUserId}
             currentUserEmail={currentUserEmail}
             initialNotes={initialNotes}
+            linkedNotes={linkedNotes}
             loadError={notesLoadError}
           />
         ) : null}
