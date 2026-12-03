@@ -139,6 +139,7 @@ type CourseLinkFieldKey =
   | "freeGiftLink"
   | "freeGiftShortLink"
   | "paymentGuideShortLink"
+  | "replayGuideShortLink"
   | "courseViewingLink"
   | "courseMaterialsLink"
   | "courseCanvaLink"
@@ -209,7 +210,8 @@ function CourseLinkInput({
       <div className="flex min-w-0 gap-2">
         <Input
           id={inputId}
-          className="h-10 min-w-0 flex-1"
+          className="h-10 min-w-0 flex-1 read-only:bg-slate-100 dark:read-only:bg-slate-800"
+          readOnly={field === "freeGiftLink"}
           type="url"
           required={required}
           disabled={disabled}
@@ -425,7 +427,6 @@ export function CourseOperationsEditor({
     };
   });
   const [saving, setSaving] = useState(false);
-  const savedGiftLink = useRef(initialDraft.freeGiftLink);
   const [issuingQrField, setIssuingQrField] = useState<ShortLinkField | ChatShortLinkField | null>(null);
   const issuingQrRef = useRef(false);
   const [savedBannerUrl, setSavedBannerUrl] = useState(initialBannerUrl);
@@ -826,7 +827,7 @@ export function CourseOperationsEditor({
     try {
       const payload = {
         ...draft,
-        freeGiftLink: courseId && draft.freeGiftLink === savedGiftLink.current ? undefined : draft.freeGiftLink,
+        freeGiftLink: undefined,
         ...(sourceScheduleDraftId ? { sourceScheduleDraftId } : {}),
         freeWebinarAt: koreaDateTimeToIso(
           draft.freeWebinarAt,
@@ -875,7 +876,6 @@ export function CourseOperationsEditor({
         setSavedBannerUrl("");
       }
       setBannerSelection(null);
-      savedGiftLink.current = draft.freeGiftLink;
       setBannerRemoved(false);
       setNotice("강의 정보와 연결 항목을 저장했습니다.");
       router.refresh();
@@ -1761,7 +1761,10 @@ export function CourseOperationsEditor({
               <CourseLinkInput field="paidChatQuestionFormLink" label="유료수강생 단톡방 질문폼 주소" value={draft.paidChatQuestionFormLink} onChange={updateField} />
               <CourseLinkInput field="paidChatQuestionResponsesLink" label="응답지 주소" value={draft.paidChatQuestionResponsesLink} onChange={updateField} />
             </div>
-            {replayGuideLink}
+            {replayGuideLink && <div className="grid gap-4 lg:grid-cols-2">
+              {replayGuideLink}
+              <CourseLinkInput field="replayGuideShortLink" label="다시보기 안내문 짧은 주소" value={draft.replayGuideShortLink} onChange={updateField} />
+            </div>}
           </CardContent>
         </Card>
 

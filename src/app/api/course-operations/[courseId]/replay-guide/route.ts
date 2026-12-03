@@ -16,7 +16,7 @@ const inputSchema = z.discriminatedUnion("action", [
 export async function POST(request: Request, { params }: { params: Promise<{ courseId: string }> }) {
   try {
     const { courseId } = await params;
-    const { admin, workspaceId } = await salesContext(courseId);
+    const { admin, workspaceId, course } = await salesContext(courseId);
     const parsed = inputSchema.safeParse(await request.json());
     if (!parsed.success) return Response.json({ message: "섹션의 내용과 링크 형식을 확인해 주세요." }, { status: 400 });
     let input = parsed.data;
@@ -38,10 +38,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
       }
     }
     const table = admin.from("course_replay_guides");
-    // A course has one provider short link. Retain its token and revision when clearing the content.
+    // Keep the token stable when clearing and republishing a guide.
+    const origin = process.env.APP_ORIGIN || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : request.url);
     const values = input.action === "remove" ? { draft: { removed: true }, published: null, public_enabled: false }
       : input.action === "access" ? { public_enabled: input.enabled } : {
-      draft: input.draft, ...(input.action === "publish" && { published: input.draft, public_enabled: true }),
+      draft: input.draft, ...(input.action === "publish" && { published: input.draft, public_enabled: true, public_origin: new URL(origin).origin }),
     };
     let result;
     if (input.revision === 0 && (input.action === "save" || input.action === "publish")) {
@@ -57,7 +58,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
     if (result.error) throw new Error(input.action === "remove" ? "안내문을 삭제하지 못했습니다." : "안내문을 저장하지 못했습니다.");
     revalidatePath(`/services/course-operations/${courseId}`);
     if (input.action === "remove") revalidatePath(`/services/course-operations/${courseId}/replay-guide`);
-    const state = guideState(result.data);
+    const state = guideState(result.data, course.replay_guide_short_link);
     return Response.json(appliedDraft ? { state, draft: appliedDraft } : state);
   } catch (error) { return courseOperationsApiError(error); }
 }

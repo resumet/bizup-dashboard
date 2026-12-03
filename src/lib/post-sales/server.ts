@@ -21,7 +21,7 @@ export async function salesContext(courseId: string) {
   const membership = await requireCourseOperationsMembership(user.id);
   const admin = createAdminClient();
   const { data: course, error } = await admin.from("courses")
-    .select("id,name,instructor_name,payment_link,free_kakao_room_1_link,free_kakao_room_2_link,webinar_youtube_live_url")
+    .select("id,name,instructor_name,payment_link,free_kakao_room_1_link,free_kakao_room_2_link,webinar_youtube_live_url,replay_guide_short_link")
     .eq("id", courseId).eq("workspace_id", membership.workspace_id).maybeSingle();
   if (error) throw new Error("강의 정보를 불러오지 못했습니다.");
   if (!course) throw new Error("NOT_FOUND");

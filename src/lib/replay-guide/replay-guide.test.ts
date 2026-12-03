@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { guideSchema, initialGuide } from "./model";
-import { registeredReplayType, REPLAY_GUIDE_TYPE_LABEL } from "../short-links/types";
-import { issueCourseShortLink } from "../short-links/browser";
+import { readFile } from "node:fs/promises";
+import { PGlite } from "@electric-sql/pglite";
 
 test("안내문은 강의명과 일곱 섹션으로 시작하고 위험한 링크와 중복 섹션을 거부한다", () => {
   const guide = initialGuide("테스트 강의");
@@ -41,20 +41,25 @@ test("여러 질문의 독립된 이미지와 링크가 저장되며 잘못된 �
   }
 });
 
-test("안내문은 서버에 등록된 전용 유형 하나만 사용하고 기존 화면의 키는 재사용하지 않는다", () => {
-  const type = { key: "provider_test_key", label: REPLAY_GUIDE_TYPE_LABEL, active: true };
-  assert.deepEqual(registeredReplayType([type]), type);
-  for (const types of [[], [{ ...type, active: false }], [{ ...type, key: "aftersales" }], [type, { ...type, key: "another" }]]) {
-    assert.equal(registeredReplayType(types), undefined);
-  }
-});
-
-test("공통 발급 창구에는 강의와 안내문 용도만 전달한다", async () => {
-  const course_id = "00000000-0000-4000-8000-000000000001";
-  const result = await issueCourseShortLink({ course_id, purpose: "replay-guide" }, async (url, init) => {
-    assert.equal(url, `/api/course-operations/${course_id}/short-links`);
-    assert.deepEqual(JSON.parse(String(init?.body)), { purpose: "replay-guide" });
-    return Response.json({ short_url: "https://bizup.im/example", existing: true });
-  });
-  assert.equal(result.short_url, "https://bizup.im/example");
+test("기존 안내문 주소를 이관하고 공개·삭제 시 원본만 갱신한다", async () => {
+  const db = new PGlite();
+  const course = "00000000-0000-4000-8000-000000000001";
+  const token = "00000000-0000-4000-8000-000000000002";
+  try {
+    await db.exec("create role anon; create role authenticated; create role service_role bypassrls; create table courses(id uuid primary key, free_gift_link text not null default '', updated_at timestamptz); grant select, update on courses to authenticated, service_role;");
+    await db.exec(await readFile("supabase/migrations/20261126074242_course_replay_guides.sql", "utf8"));
+    await db.query("insert into courses(id) values ($1)", [course]);
+    await db.query("insert into course_replay_guides(course_id, token, revision, draft, published, short_url) values ($1,$2,1,'{}','{}','https://example.org/old')", [course, token]);
+    await db.exec(await readFile("supabase/migrations/20261203052946_course_replay_guide_links.sql", "utf8"));
+    const links = async () => (await db.query("select replay_guide_link, replay_guide_short_link from courses")).rows[0];
+    assert.deepEqual(await links(), { replay_guide_link: `https://bizup-dashboard.vercel.app/public/replay-guide/${token}`, replay_guide_short_link: "https://example.org/old" });
+    await db.exec("set role authenticated");
+    await assert.rejects(db.exec("update courses set free_gift_link='manual'"), /READ_ONLY_LINK/);
+    await assert.rejects(db.exec("update courses set replay_guide_link='manual'"), /READ_ONLY_LINK/);
+    await db.exec("update courses set replay_guide_short_link='https://example.org/manual'; reset role; set role service_role;");
+    await db.exec("update course_replay_guides set published=null; update course_replay_guides set draft='{}'");
+    assert.deepEqual(await links(), { replay_guide_link: "", replay_guide_short_link: "https://example.org/manual" });
+    await db.exec("update course_replay_guides set published='{}', public_origin='https://example.org', public_enabled=true; update course_replay_guides set public_enabled=false");
+    assert.deepEqual(await links(), { replay_guide_link: `https://example.org/public/replay-guide/${token}`, replay_guide_short_link: "https://example.org/manual" });
+  } finally { await db.close(); }
 });

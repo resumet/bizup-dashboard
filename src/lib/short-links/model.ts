@@ -30,7 +30,3 @@ export const chatLinkRequest = shortLinkInputSchema.pick({ course_id: true, dest
   idempotencyKey: z.string().uuid().optional(),
 });
 export type ChatLinkRequest = z.input<typeof chatLinkRequest>;
-
-export const replayLinkRequest = z.object({
-  course_id: z.uuid(), purpose: z.literal("replay-guide"),
-}).strict();

@@ -47,6 +47,7 @@ const EMPTY_DRAFT: CourseOperationsDraft = {
   freeGiftLink: "",
   freeGiftShortLink: "",
   paymentGuideShortLink: "",
+  replayGuideShortLink: "",
   courseViewingLink: "",
   courseMaterialsLink: "",
   courseCanvaLink: "",

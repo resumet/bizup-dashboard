@@ -74,6 +74,7 @@ export type CourseOperationsDraft = {
   freeGiftLink: string;
   freeGiftShortLink: string;
   paymentGuideShortLink: string;
+  replayGuideShortLink: string;
   courseViewingLink: string;
   courseMaterialsLink: string;
   courseCanvaLink: string;

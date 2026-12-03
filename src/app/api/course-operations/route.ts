@@ -88,7 +88,7 @@ export async function POST(request: Request) {
         curriculum_link: input.curriculumLink,
         pre_blog_link_1: input.preBlogLink1,
         pre_blog_link_2: input.preBlogLink2,
-        free_gift_link: input.freeGiftLink,
+        replay_guide_short_link: input.replayGuideShortLink,
         free_gift_short_link: input.freeGiftShortLink,
         payment_guide_short_link: input.paymentGuideShortLink,
         course_viewing_link: input.courseViewingLink,

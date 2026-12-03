@@ -8,7 +8,6 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
-import { issueCourseShortLink } from "@/lib/short-links/browser";
 import { MAX_FAQ_QUESTIONS, type ReplayGuide, type GuideState, type ReplayQuestion } from "@/lib/replay-guide/model";
 import { GuideView } from "./guide";
 import { GuideImageEditor } from "./image-editor";
@@ -177,11 +176,6 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
         await navigator.clipboard.writeText(new URL(href, window.location.origin).href); toast("링크를 복사했습니다.");
       })}>주소 복사</Button>
       <Button variant="outline" disabled={busy} onClick={() => save("access")}>{state.enabled ? "공개 중지" : "다시 활성화"}</Button>
-      {!state.shortUrl && <Button variant="outline" disabled={busy || !state.enabled} onClick={() => run(async () => {
-        const link = await issueCourseShortLink({ course_id: initial.courseId, purpose: "replay-guide" });
-        setState(prev => ({ ...prev, shortUrl: link.short_url })); toast("단축링크를 저장했습니다.");
-        router.refresh();
-      })}>단축링크 발급</Button>}
     </section>}
     <div className="grid items-start gap-6 lg:grid-cols-2">
       <fieldset disabled={pending === "manual"} className="min-w-0 space-y-4 [&_input]:scroll-mt-[calc(var(--guide-header-height)+8rem)] [&_textarea]:scroll-mt-[calc(var(--guide-header-height)+8rem)]">

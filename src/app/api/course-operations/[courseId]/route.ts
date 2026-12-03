@@ -235,7 +235,7 @@ export async function PATCH(
         pre_blog_link_1: input.preBlogLink1,
         pre_blog_link_2: input.preBlogLink2,
         ...(typeof body === "object" && body !== null ? {
-          ...("freeGiftLink" in body ? { free_gift_link: input.freeGiftLink } : {}),
+          ...("replayGuideShortLink" in body ? { replay_guide_short_link: input.replayGuideShortLink } : {}),
           ...("freeGiftShortLink" in body ? { free_gift_short_link: input.freeGiftShortLink } : {}),
           ...("paymentGuideShortLink" in body ? { payment_guide_short_link: input.paymentGuideShortLink } : {}),
         } : {}),
