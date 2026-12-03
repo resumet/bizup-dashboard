@@ -129,7 +129,10 @@ try {
   const paymentHtml = await checkPage(paymentPath, draft.title);
   assert.ok(paymentHtml.includes("정규강의 일정 및 커리큘럼 안내") && paymentHtml.includes("신용카드 무이자 할부 안내"));
   assert.ok(paymentHtml.includes(course.payment_link));
-  assert.ok(!paymentHtml.includes("무료강의 다시보기") && !paymentHtml.includes("무료 단톡방 참가하기"));
+  const header = paymentHtml.match(/<article\b[^>]*>\s*(<header\b[\s\S]*?<\/header>)/)?.[1] ?? "";
+  assert.ok(header.includes(course.instructor_name) && header.includes("무료 단톡방 참가하기"));
+  assert.ok(header.includes(`href="${draft.chatUrl}"`));
+  assert.ok(!paymentHtml.includes("무료강의 다시보기"));
   await checkPage("/public/post-sales/" + token.toUpperCase(), draft.title);
   assert.equal(reads.get(token), 1, "three public visits must share one published DB read");
   const other = "/public/post-sales/" + otherToken;

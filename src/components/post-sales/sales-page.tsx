@@ -30,10 +30,10 @@ export function SalesPageView({ page, paymentOnly = false }: { page: SalesPage; 
   return <article style={{ backgroundColor: pageBackgrounds[page.background ?? "white"].color }} className="mx-auto max-w-3xl overflow-hidden rounded-2xl border border-stone-200 text-slate-900 shadow-sm">
     <header style={contrastingColorStyle(page.titleBackgroundColor ?? defaultSalesColors.titleBackgroundColor)} className="border-b border-black/10 px-6 py-9 sm:px-10">
       <h1 className="break-words text-3xl leading-tight font-bold tracking-tight sm:text-4xl">{page.title || page.courseName}</h1>
-      {!paymentOnly && page.instructor && <p className="mt-4 font-medium">{page.instructor} 강사</p>}
-      {!paymentOnly && page.chatUrl && <div className="mt-4"><Action buttonColor={buttonColor} href={page.chatUrl}><span aria-hidden>💬</span>무료 단톡방 참가하기</Action></div>}
+      {page.instructor && <p className="mt-4 font-medium">{page.instructor} 강사</p>}
+      {page.chatUrl && <div className="mt-4"><Action buttonColor={buttonColor} href={page.chatUrl}><span aria-hidden>💬</span>무료 단톡방 참가하기</Action></div>}
     </header>
-    <div className="space-y-9 px-6 py-8 sm:px-10">
+    <div className="space-y-12 px-6 py-8 sm:space-y-16 sm:px-10">
       {!paymentOnly && <>
         {page.intro && <section aria-label="인사"><p className={paragraph}>{page.intro}</p></section>}
         {page.videoImageUrl ? <section aria-label="유튜브 대체 이미지"><SectionImage url={page.videoImageUrl} alt="강사 유튜브 대체 이미지" /></section> : video && <section aria-label="강사 유튜브 출연영상" className="space-y-3">
@@ -65,7 +65,7 @@ export function SalesPageView({ page, paymentOnly = false }: { page: SalesPage; 
           <Action buttonColor={buttonColor} href={page.replayUrl}><span aria-hidden>▶️</span>무료강의 다시보기</Action>
           <p className="text-xs text-slate-500">웨비나가 진행된 날을 포함하여 3일간만 공개됩니다</p></section>
       </>}
-      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5"><h2 className={heading}>정규강의 일정 및 커리큘럼 안내</h2>
+      <section className="space-y-4 border-t pt-6"><h2 className={heading}>정규강의 일정 및 커리큘럼 안내</h2>
         <Action buttonColor={buttonColor} href={page.paymentUrl}><span aria-hidden>📅</span>커리큘럼 확인하고 수강 신청하기</Action>
       </section>
       <section className="space-y-4 border-t pt-6"><h2 className={heading}>신용카드 무이자 할부 안내</h2>
