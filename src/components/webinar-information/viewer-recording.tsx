@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
 import { createClient } from "@/lib/supabase/client";
 import { nextViewerSlot, viewerRows, type RecordingStatus, type ViewerSample } from "@/lib/webinar-information/viewers";
+import { ViewerTrendChart } from "./viewer-trend-chart";
 
 const resultLabels = { not_live: "방송 전·종료", unavailable: "수치 미제공", invalid_link: "주소 확인 필요", api_error: "조회 실패" };
 const timeFormat = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
@@ -17,6 +18,7 @@ export function ViewerRecording({ courseId, day, canStart }: { courseId: string;
   const [status, setStatus] = useState<RecordingStatus | null>(null);
   const [endedAt, setEndedAt] = useState<string | null>(null);
   const [samples, setSamples] = useState<ViewerSample[]>([]);
+  const [peak, setPeak] = useState<{ count: number | null; at: string | null }>({ count: null, at: null });
   const [now, setNow] = useState(0);
   const [error, setError] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -24,7 +26,7 @@ export function ViewerRecording({ courseId, day, canStart }: { courseId: string;
   const refresh = useCallback(async () => {
     const request = ++sequence.current;
     const result = await createClient().from("webinar_viewer_recordings")
-      .select("started_at,recording_status,live_ended_at,webinar_viewer_samples(scheduled_at,measured_at,viewers,status)")
+      .select("started_at,recording_status,live_ended_at,peak_viewers,peak_measured_at,webinar_viewer_samples(scheduled_at,measured_at,viewers,status)")
       .eq("course_id", courseId).eq("webinar_day", day).maybeSingle();
     if (request !== sequence.current) return;
     setNow(Date.now());
@@ -33,6 +35,7 @@ export function ViewerRecording({ courseId, day, canStart }: { courseId: string;
       setStartedAt(result.data?.started_at ?? "");
       setStatus(result.data?.recording_status ?? null);
       setEndedAt(result.data?.live_ended_at ?? null);
+      setPeak({ count: result.data?.peak_viewers ?? null, at: result.data?.peak_measured_at ?? null });
       setSamples((result.data?.webinar_viewer_samples ?? []) as ViewerSample[]);
     }
   }, [courseId, day]);
@@ -74,6 +77,7 @@ export function ViewerRecording({ courseId, day, canStart }: { courseId: string;
     <CardContent>
       {error && <p role="alert" className="mb-3 text-sm text-destructive">기록을 불러오지 못했습니다. <button type="button" className="underline" onClick={refresh}>다시 조회</button></p>}
       {!canStart && !startedAt && <p className="mb-3 text-sm text-muted-foreground">유튜브 라이브 영상 주소를 입력하고 저장해 주세요.</p>}
+      {!error && now > 0 && <ViewerTrendChart samples={rows.map(row => row.sample)} peak={peak.count} peakAt={peak.at} />}
       <table className="w-full text-sm tabular-nums">
         <caption className="sr-only">{day} 웨비나 시청자 기록 (한국시간)</caption>
         <thead><tr className="border-b text-muted-foreground">

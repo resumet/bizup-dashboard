@@ -32,9 +32,23 @@ test("강의·날짜별 시작과 측정값은 한 번만 저장되고 해당 �
     await record(course, 0);
     await record(course, 50);
     await record(other, 10);
+    await db.exec("reset role");
+    await db.exec(await readFile("supabase/migrations/20261203113540_webinar_peak_viewers.sql", "utf8"));
+    await db.exec("set role service_role");
+    const peak = () => db.query("select peak_viewers::int as count from webinar_viewer_recordings where course_id=$1", [course]);
+    assert.deepEqual((await peak()).rows, [{ count: 0 }]);
+    const later = (at: string, count: number | null) => db.query(
+      `insert into webinar_viewer_samples values ($1,'2026-12-03',$2,$2,'video',$3,$4)`,
+      [course, at, count, count === null ? "unavailable" : "measured"]);
+    await later("2026-12-03T20:10:00+09:00", 48);
+    await later("2026-12-03T20:20:00+09:00", 17);
+    await later("2026-12-03T20:30:00+09:00", null);
+    await later("2026-12-03T20:00:00+09:00", 48);
+    assert.deepEqual((await peak()).rows, [{ count: 48 }]);
+    assert.deepEqual((await db.query("select peak_measured_at='2026-12-03T20:00:00+09:00'::timestamptz as earliest from webinar_viewer_recordings where course_id=$1", [course])).rows, [{ earliest: true }]);
     await db.exec(`reset role; set test.workspace = '${course}'; set role authenticated`);
     assert.deepEqual((await db.query("select run_id from webinar_viewer_recordings")).rows, [{ run_id: "first" }]);
-    assert.deepEqual((await db.query("select viewers::int from webinar_viewer_samples")).rows, [{ viewers: 0 }]);
+    assert.deepEqual((await db.query("select distinct course_id from webinar_viewer_samples")).rows, [{ course_id: course }]);
     await assert.rejects(() => record(course, 7), /permission denied/);
     await assert.rejects(() => db.exec("update webinar_viewer_recordings set recording_status='live'"), /permission denied/);
   } finally {
