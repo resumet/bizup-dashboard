@@ -16,16 +16,18 @@ import { GuideTemplateDialog } from "./template-dialog";
 
 type Section = ReplayGuide["sections"][number];
 function ItemImages({ item, onRemove, onUpload }: {
-  item: ReplayQuestion; onRemove: (url: string) => void; onUpload: (file: File) => Promise<void>;
+  item: ReplayQuestion; onRemove: (index: number) => void; onUpload: (file: File) => Promise<void>;
 }) {
-  return <>
-    {item.images.map((src, i) => <div key={src} className="flex items-center gap-2">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="h-16 w-24 rounded border object-contain" src={src} alt={`${item.heading} 화면 ${i + 1}`} />
-      <Button variant="ghost" onClick={() => onRemove(src)}>이미지 제거</Button>
-    </div>)}
-    {item.images.length < 8 && <GuideImageEditor onSave={onUpload} />}
-  </>;
+  return <div className="grid justify-items-start gap-2">
+    <GuideImageEditor onSave={onUpload} />
+    {item.images.length > 0 && <ul className="flex flex-wrap gap-2">
+      {item.images.map((src, i) => <li key={`${i}-${src}`} className="grid justify-items-center gap-1 rounded-lg border bg-background p-1.5">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className="h-16 w-24 object-contain" src={src} alt={`${item.heading} 이미지 ${i + 1}`} loading="lazy" />
+        <Button type="button" size="sm" variant="ghost" aria-label={`${item.heading} 이미지 ${i + 1} 삭제`} onClick={() => onRemove(i)}>이미지 삭제</Button>
+      </li>)}
+    </ul>}
+  </div>;
 }
 export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; state: GuideState }) {
   const router = useRouter();
@@ -36,7 +38,6 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
   const [conflict, setConflict] = useState(false);
   const requestInFlight = useRef(false);
   const invalidDraft = useRef<ReplayGuide | null>(null);
-  const [removedSections, setRemovedSections] = useState<{ section: Section; index: number }[]>([]);
   const headerRef = useRef<HTMLElement>(null);
   const busy = pending !== null;
   const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
@@ -116,21 +117,13 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
     return () => window.clearInterval(timer);
   }, []);
 
-  function removeSection(section: Section, index: number) {
-    if (draft.sections.length <= 1) return;
-    const sections = draft.sections.filter(s => s.id !== section.id);
-    setRemovedSections(history => [...history, { section, index }]);
-    setDraft({ ...draft, sections });
-    focusHeading(sections[Math.min(index, sections.length - 1)].id);
+  function changeImages(id: string, update: (images: string[]) => string[], questionId?: string) {
+    change(id, section => questionId ? {
+      questions: section.questions?.map(q => q.id === questionId ? { ...q, images: update(q.images) } : q),
+    } : { images: update(section.images) });
   }
-  function undoRemoval() {
-    const last = removedSections.at(-1);
-    if (!last || draft.sections.length >= 20) return;
-    const sections = [...draft.sections];
-    sections.splice(last.index, 0, last.section);
-    setDraft({ ...draft, sections });
-    setRemovedSections(history => history.slice(0, -1));
-    focusHeading(last.section.id);
+  function removeImage(id: string, index: number, questionId?: string) {
+    changeImages(id, images => images.filter((_, i) => i !== index), questionId);
   }
   async function upload(id: string, file: File, questionId?: string) {
     const form = new FormData();
@@ -138,9 +131,7 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
     const response = await fetch(`${api}/images`, { method: "POST", body: form });
     const result = await response.json().catch(() => null);
     if (!response.ok || !result?.url) throw new Error(result?.message || "이미지를 업로드하지 못했습니다. 파일 크기를 확인해 주세요.");
-    change(id, section => questionId ? {
-      questions: section.questions?.map(q => q.id === questionId ? { ...q, images: [...q.images, result.url] } : q),
-    } : { images: [...section.images, result.url] });
+    changeImages(id, images => [...images, result.url], questionId);
     toast("이미지를 추가했습니다. 안내문을 저장해 주세요.");
   }
   function sectionFields(section: Section) {
@@ -148,7 +139,7 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
       <label className="grid gap-1 text-sm">안내 내용<Textarea value={section.body} rows={4} maxLength={8000} onChange={e => change(section.id, { body: e.target.value })} /></label>
       <label className="grid gap-1 text-sm">참고·주의사항<Textarea value={section.note} maxLength={3000} onChange={e => change(section.id, { note: e.target.value })} /></label>
       <label className="grid gap-1 text-sm">안내 링크<Input type="url" value={section.link} maxLength={2048} onChange={e => change(section.id, { link: e.target.value })} /></label>
-      <ItemImages item={section} onRemove={src => change(section.id, { images: section.images.filter(url => url !== src) })} onUpload={file => upload(section.id, file)} />
+      <ItemImages item={section} onRemove={index => removeImage(section.id, index)} onUpload={file => upload(section.id, file)} />
     </div>;
   }
   return <main className="mx-auto max-w-[1500px] space-y-6 p-4 sm:p-8">
@@ -168,14 +159,12 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
           setState(result.state);
           setDraft(result.draft);
           setSavedDraft(result.draft);
-          setRemovedSections([]);
           setActiveSectionId(null);
           setConflict(false);
           toast("템플릿을 초안에 적용했습니다.");
           close();
           router.refresh();
         })} />
-        <Button variant="outline" disabled={pending === "manual" || !removedSections.length || draft.sections.length >= 20} onClick={undoRemoval}>섹션 되돌리기</Button>
         <Button variant="outline" disabled={busy} onClick={() => save("save")}>초안 저장</Button>
         <Button disabled={busy} onClick={() => save("publish")}>{state.path ? "편집 내용 공개" : "외부 공개"}</Button>
       </div>
@@ -211,7 +200,7 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
               <legend className="px-1 text-sm font-semibold">질문 {index + 1}</legend>
               <label className="grid gap-1 text-sm">소제목<Input value={q.heading} maxLength={200} onChange={e => changeQuestion(section.id, q.id, { heading: e.target.value })} /></label>
               <label className="grid gap-1 text-sm">답변<Textarea value={q.body} rows={3} maxLength={8000} onChange={e => changeQuestion(section.id, q.id, { body: e.target.value })} /></label>
-              <ItemImages item={q} onRemove={src => changeQuestion(section.id, q.id, { images: q.images.filter(url => url !== src) })} onUpload={file => upload(section.id, file, q.id)} />
+              <ItemImages item={q} onRemove={index => removeImage(section.id, index, q.id)} onUpload={file => upload(section.id, file, q.id)} />
               <label className="grid gap-1 text-sm">관련 링크<Input type="url" value={q.link} maxLength={2048} onChange={e => changeQuestion(section.id, q.id, { link: e.target.value })} /></label>
               <AlertDialog>
                 <AlertDialogTrigger asChild><Button variant="outline">질문 제거</Button></AlertDialogTrigger>
@@ -232,21 +221,6 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
               change(section.id, s => ({ questions: [...(s.questions ?? []), question] }));
             }}>질문 추가</Button>
           </>}
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button variant="outline" disabled={draft.sections.length === 1}>섹션 제거</Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>섹션을 제거할까요?</AlertDialogTitle>
-                <AlertDialogDescription>‘{section.heading.trim() || `${i + 1}번 섹션`}’의 내용과 이미지를 초안에서 제거합니다.</AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>취소</AlertDialogCancel>
-                <AlertDialogAction variant="destructive" onClick={() => removeSection(section, i)}>제거</AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
         </div>)}
         <Button variant="outline" disabled={draft.sections.length >= 20} onClick={() => {
           const id = crypto.randomUUID();

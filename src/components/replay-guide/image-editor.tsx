@@ -137,7 +137,7 @@ function ImageWorkspace({ onSave, saving, setSaving, onClose }: {
     if (pasted) { event.preventDefault(); choose(pasted.getAsFile() ?? undefined); }
   }}>
     <DialogHeader>
-      <DialogTitle>이미지 추가</DialogTitle>
+      <DialogTitle>이미지 등록하기</DialogTitle>
       <DialogDescription>이미지를 붙여넣거나 파일을 선택한 뒤, 표시할 곳을 드래그하세요.</DialogDescription>
     </DialogHeader>
     <Input type="file" aria-label="이미지 파일 선택" accept="image/png,image/jpeg,image/webp" disabled={saving}
@@ -178,7 +178,7 @@ export function GuideImageEditor({ onSave }: { onSave: (file: File) => Promise<v
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   return <Dialog open={open} onOpenChange={next => { if (!saving) setOpen(next); }}>
-    <DialogTrigger asChild><Button type="button" variant="outline">이미지 추가</Button></DialogTrigger>
+    <DialogTrigger asChild><Button type="button" variant="outline">이미지 등록하기</Button></DialogTrigger>
     {open && <ImageWorkspace onSave={onSave} saving={saving} setSaving={setSaving} onClose={() => setOpen(false)} />}
   </Dialog>;
 }

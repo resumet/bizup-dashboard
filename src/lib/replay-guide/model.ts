@@ -7,7 +7,7 @@ const guideItem = z.object({
   heading: z.string().trim().max(200),
   body: z.string().trim().max(8000),
   link: optionalUrl,
-  images: z.array(z.string().url().max(2048).refine(url => Boolean(webLink(url)))).max(8),
+  images: z.array(z.string().url().max(2048).refine(url => Boolean(webLink(url)))),
 });
 export type ReplayQuestion = z.infer<typeof guideItem>;
 export const MAX_FAQ_QUESTIONS = 50;

@@ -76,8 +76,10 @@
 .contact:hover { background: #184e91; }
 .contact svg:last-child { margin-left: auto; }
 .preview { padding: .4rem; }
+.preview .sections { display: grid; gap: 1rem; padding: 0; border: 0; background: transparent; }
+.preview .section { min-width: 0; padding: clamp(1.25rem, 4%, 2rem); border: 1px solid #cbd5e1; border-radius: .85rem; background: #fff; }
 .preview [aria-current="true"] { outline: 2px solid #3b82f6; outline-offset: 2px; border-radius: .75rem; }
-.preview .section[aria-current="true"] { background: #eff6ff; box-shadow: 0 0 0 .35rem #eff6ff; }
+.preview .section[aria-current="true"] { background: #eff6ff; border-color: #3b82f6; }
 @media (min-width: 64rem) {
   .layout { max-width: 69rem; grid-template-columns: minmax(0, 1fr) 15rem; gap: 1.75rem 2rem; }
   .layout .sections { grid-column: 1; }
