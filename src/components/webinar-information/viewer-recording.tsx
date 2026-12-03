@@ -5,13 +5,17 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
 import { createClient } from "@/lib/supabase/client";
-import { SAMPLE_WINDOW_MS, viewerRows, viewerSlots, type ViewerSample } from "@/lib/webinar-information/viewers";
+import { nextViewerSlot, viewerRows, type RecordingStatus, type ViewerSample } from "@/lib/webinar-information/viewers";
 
 const resultLabels = { not_live: "방송 전·종료", unavailable: "수치 미제공", invalid_link: "주소 확인 필요", api_error: "조회 실패" };
 const timeFormat = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+const slotFormat = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const statusLabels = { waiting: "방송 대기 중", live: "기록 중", ended: "방송 종료", stopped: "기록 중지", legacy: "이전 일정 기록" };
 
 export function ViewerRecording({ courseId, day, canStart }: { courseId: string; day: string; canStart: boolean }) {
   const [startedAt, setStartedAt] = useState("");
+  const [status, setStatus] = useState<RecordingStatus | null>(null);
+  const [endedAt, setEndedAt] = useState<string | null>(null);
   const [samples, setSamples] = useState<ViewerSample[]>([]);
   const [now, setNow] = useState(0);
   const [error, setError] = useState(false);
@@ -20,29 +24,26 @@ export function ViewerRecording({ courseId, day, canStart }: { courseId: string;
   const refresh = useCallback(async () => {
     const request = ++sequence.current;
     const result = await createClient().from("webinar_viewer_recordings")
-      .select("started_at,webinar_viewer_samples(scheduled_at,measured_at,viewers,status)")
+      .select("started_at,recording_status,live_ended_at,webinar_viewer_samples(scheduled_at,measured_at,viewers,status)")
       .eq("course_id", courseId).eq("webinar_day", day).maybeSingle();
     if (request !== sequence.current) return;
     setNow(Date.now());
     setError(Boolean(result.error));
     if (!result.error) {
       setStartedAt(result.data?.started_at ?? "");
+      setStatus(result.data?.recording_status ?? null);
+      setEndedAt(result.data?.live_ended_at ?? null);
       setSamples((result.data?.webinar_viewer_samples ?? []) as ViewerSample[]);
     }
   }, [courseId, day]);
 
   useEffect(() => {
-    const slots = viewerSlots(day);
     const onVisible = () => { if (document.visibilityState === "visible") void refresh(); };
     const initial = window.setTimeout(onVisible, 0);
-    const timer = window.setInterval(() => {
-      const time = Date.now();
-      setNow(time);
-      if (time >= slots[0].at && time <= slots.at(-1)!.at + SAMPLE_WINDOW_MS + 30_000) onVisible();
-    }, 15_000);
+    const timer = status === "ended" || status === "stopped" ? undefined : window.setInterval(onVisible, 15_000);
     document.addEventListener("visibilitychange", onVisible);
     return () => { window.clearTimeout(initial); window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
-  }, [day, refresh]);
+  }, [status, refresh]);
 
   async function startRecording() {
     setStarting(true);
@@ -58,14 +59,16 @@ export function ViewerRecording({ courseId, day, canStart }: { courseId: string;
     finally { setStarting(false); }
   }
 
-  const rows = viewerRows(day, samples);
-  const last = rows.at(-1)!;
-  const ended = now >= last.at + SAMPLE_WINDOW_MS || Boolean(last.sample);
+  const rows = viewerRows(samples);
+  const last = rows.at(-1)?.sample;
+  const upcoming = status === "waiting" || status === "live"
+    ? nextViewerSlot(day, Math.max(Math.floor(now / 60_000) * 60_000, last ? Date.parse(last.scheduled_at) + 1 : 0))
+    : null;
   return <Card className="mx-auto mt-6 max-w-5xl">
     <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b">
       <CardTitle>시간대별 유튜브 동시 시청자 수</CardTitle>
-      <Button type="button" onClick={startRecording} disabled={!now || error || starting || !!startedAt || !canStart || now >= last.at + 60_000}>
-        {starting ? "시작 중…" : startedAt ? (ended ? "기록 종료" : "기록 중") : "기록 시작"}
+      <Button type="button" onClick={startRecording} disabled={!now || error || starting || !!startedAt || !canStart}>
+        {starting ? "시작 중…" : status ? statusLabels[status] : "기록 시작"}
       </Button>
     </CardHeader>
     <CardContent>
@@ -77,18 +80,21 @@ export function ViewerRecording({ courseId, day, canStart }: { courseId: string;
           <th scope="col" className="py-2 text-left">예정 시각</th><th scope="col">측정 시각</th>
           <th scope="col" className="text-right">동시 시청자</th><th scope="col" className="text-right">직전 측정 대비</th>
         </tr></thead>
-        <tbody>{rows.map(({ at, label, sample, delta }) => {
-          const missed = now >= at + SAMPLE_WINDOW_MS || (startedAt && Date.parse(startedAt) >= at + 60_000);
-          let count = missed ? "미기록" : startedAt ? "측정 예정" : "대기";
-          if (sample) count = sample.status === "measured" ? `${sample.viewers?.toLocaleString("ko-KR")}명` : resultLabels[sample.status];
-          return <tr key={at} className="border-b last:border-0">
-            <th scope="row" className="py-2.5 text-left font-medium">{label}</th>
-            <td className="text-center">{sample ? timeFormat.format(new Date(sample.measured_at)) : "—"}</td>
+        <tbody>{rows.map(({ sample, delta }) => {
+          const count = sample.status === "measured" ? `${sample.viewers?.toLocaleString("ko-KR")}명`
+            : sample.status === "not_live" && status !== "legacy" ? "방송 대기" : resultLabels[sample.status];
+          return <tr key={sample.scheduled_at} className="border-b last:border-0">
+            <th scope="row" className="py-2.5 text-left font-medium">{slotFormat.format(new Date(sample.scheduled_at))}</th>
+            <td className="text-center">{timeFormat.format(new Date(sample.measured_at))}</td>
             <td className="text-right">{count}</td>
             <td className="text-right">{delta === null ? "—" : `${delta > 0 ? "+" : ""}${delta.toLocaleString("ko-KR")}명`}</td>
           </tr>;
-        })}</tbody>
+        })}
+          {upcoming !== null && <tr><th scope="row" className="py-2.5 text-left font-medium">{slotFormat.format(upcoming)}</th><td className="text-center">—</td><td className="text-right">측정 예정</td><td className="text-right">—</td></tr>}
+          {!status && !error && <tr><td colSpan={4} className="py-3 text-muted-foreground">기록을 시작하면 웨비나 당일 오후 7시 20분부터 10분마다 측정합니다.</td></tr>}
+        </tbody>
       </table>
+      {endedAt && <p className="mt-3 text-sm text-muted-foreground">방송 종료 · {slotFormat.format(new Date(endedAt))}</p>}
     </CardContent>
   </Card>;
 }

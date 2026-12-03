@@ -4,7 +4,6 @@ import { courseOperationsApiError, requireCourseOperationsMembership, requireCou
 import { youtubeId } from "@/lib/post-sales/model";
 import { createClient } from "@/lib/supabase/server";
 import { registerViewerRun } from "@/lib/webinar-information/recording-server";
-import { viewerSlots } from "@/lib/webinar-information/viewers";
 import { webinarViewerWorkflow } from "@/workflows/webinar-viewers";
 
 export async function POST(_request: Request, { params }: { params: Promise<{ courseId: string }> }) {
@@ -24,9 +23,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ co
     if (existing.data) return Response.json({ startedAt: existing.data.started_at });
     if (!youtubeId(course.webinar_youtube_live_url)) throw new Error("유튜브 라이브 영상 주소를 먼저 저장해 주세요.");
     if (!process.env.YOUTUBE_API_KEY) throw new Error("서버에 YouTube API 키를 설정해 주세요.");
-    const now = new Date();
-    if (now.getTime() >= viewerSlots(day).at(-1)!.at + 60_000) throw new Error("이 웨비나의 측정 시간이 지났습니다.");
-    const startedAt = now.toISOString();
+    const startedAt = new Date().toISOString();
     const run = await start(webinarViewerWorkflow, [courseId, day, startedAt]);
     const record = await registerViewerRun(courseId, day, startedAt, run.runId);
     return Response.json({ startedAt: record.started_at });

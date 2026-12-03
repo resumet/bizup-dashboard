@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 // or a lost HTTP response cannot replace the run that owns this course and day.
 export async function registerViewerRun(courseId: string, day: string, startedAt: string, runId: string) {
   const table = createAdminClient().from("webinar_viewer_recordings");
-  const { error } = await table.upsert({ course_id: courseId, webinar_day: day, started_at: startedAt, run_id: runId },
+  const { error } = await table.upsert({ course_id: courseId, webinar_day: day, started_at: startedAt, run_id: runId, recording_status: "waiting" },
     { onConflict: "course_id,webinar_day", ignoreDuplicates: true });
   if (error) throw new Error("시청자 기록 시작 정보를 저장하지 못했습니다.");
   const { data, error: readError } = await table.select("run_id,started_at")

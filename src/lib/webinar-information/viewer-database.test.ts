@@ -21,6 +21,11 @@ test("강의·날짜별 시작과 측정값은 한 번만 저장되고 해당 �
     await register(course, "first");
     await register(course, "second");
     await register(other, "another");
+    await db.exec("reset role");
+    await db.exec(await readFile("supabase/migrations/20261203112953_webinar_viewer_live_schedule.sql", "utf8"));
+    await db.exec("set role service_role");
+    assert.deepEqual((await db.query("select distinct recording_status from webinar_viewer_recordings")).rows, [{ recording_status: "legacy" }]);
+    await db.query("update webinar_viewer_recordings set recording_status='ended', live_ended_at=now() where course_id=$1", [course]);
     const record = (id: string, viewers: number) => db.query(
       `insert into webinar_viewer_samples values ($1,'2026-12-03','2026-12-03T19:30:00+09:00',now(),'video',$2,'measured')
         on conflict (course_id,webinar_day,scheduled_at) do nothing`, [id, viewers]);
@@ -31,6 +36,7 @@ test("강의·날짜별 시작과 측정값은 한 번만 저장되고 해당 �
     assert.deepEqual((await db.query("select run_id from webinar_viewer_recordings")).rows, [{ run_id: "first" }]);
     assert.deepEqual((await db.query("select viewers::int from webinar_viewer_samples")).rows, [{ viewers: 0 }]);
     await assert.rejects(() => record(course, 7), /permission denied/);
+    await assert.rejects(() => db.exec("update webinar_viewer_recordings set recording_status='live'"), /permission denied/);
   } finally {
     await db.close();
   }
