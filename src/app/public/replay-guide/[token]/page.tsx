@@ -13,5 +13,5 @@ export default async function PublicGuide({ params }: { params: Promise<{ token:
     .eq("token", token).eq("public_enabled", true).maybeSingle();
   if (error) throw new Error("안내문을 불러오지 못했습니다.");
   if (!data?.published) notFound();
-  return <main className="min-h-dvh bg-muted/40 px-3 py-6 sm:py-12"><PublicGuideView draft={guideSchema.parse(data.published)} /></main>;
+  return <main className="min-h-dvh bg-slate-50 px-3 py-5 sm:px-6 sm:py-12"><PublicGuideView draft={guideSchema.parse(data.published)} /></main>;
 }

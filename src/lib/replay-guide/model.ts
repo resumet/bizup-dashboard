@@ -21,8 +21,10 @@ const sectionSchema = guideItem.extend({
 }).transform(section => {
   if (section.questions || (section.id !== "step-7" && section.heading.replace(/\s/g, "") !== "자주묻는질문")) return section;
   // Preserve custom legacy text verbatim. Only split the original template's known Q&A.
-  if (section.body === defaultQuestion.heading + "\n" + defaultQuestion.body) {
-    return { ...section, body: "", questions: [{ ...defaultQuestion }] };
+  const legacyBody = "강의목차와 자료 탭이 보이지 않아요.\n화면을 아래로 스크롤하거나 브라우저의 화면 배율을 줄여 주세요.";
+  if (section.body === legacyBody || section.body === defaultQuestion.heading + "\n" + defaultQuestion.body) {
+    const [heading, body] = section.body.split("\n");
+    return { ...section, body: "", questions: [{ ...defaultQuestion, heading, body }] };
   }
   return { ...section, questions: [] };
 });
