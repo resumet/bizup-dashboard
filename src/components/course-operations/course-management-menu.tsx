@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useId, useRef, useState } from "react";
 import { BookOpenCheck, BookUser, Camera, ChartNoAxesCombined, CircleDot, ClipboardList, Loader2, MonitorPlay, Radio, Trash2, UsersRound, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -21,7 +22,7 @@ export const courseMenuIcons: Record<CourseMenuKind, LucideIcon> = {
 type Subject = { name: string; status: CourseStatus; canDelete: boolean };
 type Blocker = { id: string; title: string; href: string; status: string; leadCount: number };
 
-export function CourseManagementMenu({ courseId, align = "end", itemClassName }: { courseId: string; align?: "start" | "end"; itemClassName?: string }) {
+export function CourseManagementMenu({ courseId, align = "end", itemClassName, returnToListOnDelete = false }: { courseId: string; align?: "start" | "end"; itemClassName?: string; returnToListOnDelete?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const statusId = useId();
@@ -61,8 +62,9 @@ export function CourseManagementMenu({ courseId, align = "end", itemClassName }:
         }
         throw new Error(data.message || "강의 정보를 변경하지 못했습니다.");
       }
+      toast(action === "delete" ? "강의를 삭제했습니다." : "강의 상태를 변경했습니다.");
       setAction(null);
-      if (action === "delete" && pathname.includes(courseId)) router.replace("/services/course-operations");
+      if (action === "delete" && (returnToListOnDelete || pathname.includes(courseId))) router.replace("/services/course-operations");
       router.refresh();
     } catch (caught) { setError(caught instanceof Error ? caught.message : "강의 정보를 변경하지 못했습니다."); }
     finally { setSaving(false); }

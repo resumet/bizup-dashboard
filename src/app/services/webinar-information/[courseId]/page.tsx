@@ -1,7 +1,10 @@
-import { CourseDetailButton } from "@/components/course-operations/course-detail-button";
+import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import { notFound, redirect } from "next/navigation";
 
 import { WebinarInformationEditor } from "@/components/webinar-information/webinar-information-editor";
+import { StreamImageCard } from "@/components/webinar-information/stream-image-card";
+import { COURSE_BANNER_BUCKET } from "@/lib/course-operations/banner";
+import { STREAM_IMAGE_NAME } from "@/lib/webinar-information/stream-image";
 import { formatCourseDetailHeading } from "@/lib/course-operations/course-detail-heading";
 import { toKoreaDate } from "@/lib/course-operations/schedule";
 import { requireCourseOperationsMembership } from "@/lib/course-operations/server";
@@ -18,13 +21,14 @@ export default async function WebinarInformationPage({
   const supabase = await createClient();
   const user = await getAuthenticatedUser(supabase);
   if (!user) redirect("/login");
-  await requireCourseOperationsMembership(user.id);
+  const membership = await requireCourseOperationsMembership(user.id);
 
-  const [courseResult, videosResult] = await Promise.all([
+  const [courseResult, videosResult, streamImage] = await Promise.all([
     supabase
       .from("courses")
       .select("id,name,instructor_name,cohort,free_webinar_at,course_canva_link,webinar_opening_video_url,webinar_youtube_title,webinar_youtube_description,webinar_command_deck_url,webinar_banner_storage_url,webinar_youtube_live_url")
       .eq("id", courseId)
+      .eq("workspace_id", membership.workspace_id)
       .maybeSingle(),
     supabase
       .from("course_live_videos")
@@ -32,6 +36,7 @@ export default async function WebinarInformationPage({
       .eq("course_id", courseId)
       .order("sort_order")
       .order("created_at"),
+    supabase.storage.from(COURSE_BANNER_BUCKET).list(`${membership.workspace_id}/${courseId}`, { search: STREAM_IMAGE_NAME, limit: 1 }),
   ]);
 
   if (courseResult.error) {
@@ -43,6 +48,7 @@ export default async function WebinarInformationPage({
   }
 
   const course = courseResult.data;
+  const savedImage = streamImage.data?.find(image => image.name === STREAM_IMAGE_NAME);
   const seenVideoUrls = new Set<string>();
   const liveVideos = (videosResult.data ?? []).flatMap((video) => {
     const videoUrl = video.video_url.trim();
@@ -64,7 +70,7 @@ export default async function WebinarInformationPage({
               webinarAt: course.free_webinar_at,
             })}
           </span>
-          <CourseDetailButton courseId={course.id} className="ml-auto" />
+          <CourseHeaderActions courseId={course.id} className="ml-auto" />
         </div>
       </header>
       <div className="px-5 py-8 lg:px-8">
@@ -85,6 +91,9 @@ export default async function WebinarInformationPage({
           }}
           liveVideos={liveVideos}
         />
+        <StreamImageCard key={course.id} courseId={course.id}
+          initialVersion={savedImage ? savedImage.updated_at || "stored" : undefined}
+          loadFailed={Boolean(streamImage.error)} />
       </div>
     </main>
   );

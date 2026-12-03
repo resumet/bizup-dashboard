@@ -1,4 +1,4 @@
-import { CourseDetailButton } from "@/components/course-operations/course-detail-button";
+import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -76,7 +76,7 @@ export default async function InstructorIntakeDetail({ params, searchParams }: {
   return <main className="mx-auto max-w-5xl space-y-7 px-5 py-8">
     <Link href="/services/instructor-intakes" className="text-sm text-muted-foreground hover:underline">← 강사 목록</Link>
     <div className="flex flex-wrap items-center justify-between gap-4"><h1 className="text-2xl font-semibold">{row.title}</h1><div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-      {row.course_id && <CourseDetailButton courseId={row.course_id} />}
+      {row.course_id && <CourseHeaderActions courseId={row.course_id} />}
       <Link href="/services/instructor-intakes/settings" className="inline-flex h-9 items-center rounded-md border px-4 text-sm font-medium hover:bg-accent">예시 설정</Link><Button asChild variant="outline" size="sm"><a href={`/api/instructor-intakes/${row.id}/export`}>강사자료 일괄 다운로드</a></Button><RefreshIntakes />
       <ShareIntake key={row.id} id={row.id} token={row.access_token} enabled={row.share_enabled} revision={row.revision} defaultOpen={openShare} />
     </div></div>

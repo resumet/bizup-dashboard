@@ -1,4 +1,4 @@
-import { CourseDetailButton } from "@/components/course-operations/course-detail-button";
+import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import { DEFAULT_SELECTABLE_COURSE_STATUS } from "@/lib/course-operations/course-status";
 import Link from "next/link";
 import { z } from "zod";
@@ -68,7 +68,7 @@ export default async function InstructorIntakesPage({ searchParams }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">강사 정보 받기</h1>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {requestedCourseId && z.uuid().safeParse(requestedCourseId).success && <CourseDetailButton courseId={requestedCourseId} />}
+          {requestedCourseId && z.uuid().safeParse(requestedCourseId).success && <CourseHeaderActions courseId={requestedCourseId} />}
           <Link href="/services/instructor-intakes/settings" className="inline-flex h-9 items-center rounded-md border px-4 text-sm font-medium hover:bg-accent">
             예시 설정
           </Link>

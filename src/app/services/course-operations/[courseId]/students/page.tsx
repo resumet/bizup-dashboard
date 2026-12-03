@@ -1,4 +1,4 @@
-import { CourseDetailButton } from "@/components/course-operations/course-detail-button";
+import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
@@ -81,7 +81,7 @@ export default async function CombinedCourseRosterPage({ params }: PageProps) {
           <span className="truncate font-semibold">
             {courseResult.data.name} 통합 수강생 명단
           </span>
-          <CourseDetailButton courseId={courseId} className="ml-auto" />
+          <CourseHeaderActions courseId={courseId} className="ml-auto" />
         </div>
       </header>
       <div className="mx-auto max-w-[1900px] px-5 py-8 lg:px-8">

@@ -321,7 +321,7 @@ export function CourseRosterSections({
             </Badge>
             {selectedAddressBook ? (
               <Button variant="outline" size="sm" asChild>
-                <Link href={`/services/address-books/${selectedAddressBook.id}`}>
+                <Link href={`/services/address-books/${selectedAddressBook.id}${courseId ? `?courseId=${encodeURIComponent(courseId)}` : ""}`}>
                   크게 보기<ExternalLink />
                 </Link>
               </Button>

@@ -87,6 +87,7 @@ type History = {
 };
 export function AddressBookDetail({
   mode,
+  courseId,
   book,
   contacts,
   totalContacts,
@@ -99,6 +100,7 @@ export function AddressBookDetail({
   loadError,
 }: {
   mode: "manager" | "automation";
+  courseId?: string;
   book: { id: string; name: string; contact_count: number; updated_at: string };
   contacts: Contact[];
   totalContacts: number;
@@ -177,6 +179,7 @@ export function AddressBookDetail({
     nextSort = sort,
   ) {
     const params = new URLSearchParams();
+    if (courseId) params.set("courseId", courseId);
     const normalizedKeyword = nextKeyword.trim();
     if (normalizedKeyword) params.set("q", normalizedKeyword);
     if (nextSort === "nameDesc") params.set("sort", nextSort);

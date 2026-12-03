@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
 import { AddressBookDetail } from "@/components/address-books/address-book-detail";
+import { CourseExtraMenu } from "@/components/course-operations/course-extra-menu";
 import { BackLink } from "@/components/layout/back-link";
 import { PendingLinkLabel } from "@/components/navigation/pending-link-label";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,7 @@ import { createClient } from "@/lib/supabase/server";
 
 type Props = {
   params: Promise<{ bookId: string }>;
-  searchParams: Promise<{ page?: string; q?: string; sort?: string }>;
+  searchParams: Promise<{ page?: string; q?: string; sort?: string; courseId?: string }>;
 };
 
 const CONTACTS_PER_PAGE = 100;
@@ -37,6 +38,8 @@ export default async function AddressBookDetailPage({
     .eq("id", bookId)
     .maybeSingle();
   if (!book) notFound();
+  const course = queryParams.courseId ? (await supabase.from("courses").select("id")
+    .eq("id", queryParams.courseId).eq("free_address_book_id", book.id).maybeSingle()).data : null;
 
   const contactsResult = await loadAddressBookContactsPage(supabase, bookId, {
     page,
@@ -67,11 +70,13 @@ export default async function AddressBookDetailPage({
           </Button>
           <div className="mx-3 h-5 w-px bg-border" />
           <span className="font-semibold">{book.name}</span>
+          {course && <CourseExtraMenu courseId={course.id} compact className="ml-auto" />}
         </div>
       </header>
       <div className="mx-auto max-w-[1900px] px-5 py-8 lg:px-8">
         <AddressBookDetail
           mode="manager"
+          courseId={course?.id}
           book={book}
           contacts={contactsResult.contacts}
           totalContacts={totalContacts}

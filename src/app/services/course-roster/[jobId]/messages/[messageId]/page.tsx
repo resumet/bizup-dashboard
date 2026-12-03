@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Clock3, MessageSquareText, XCircle } from "lucide-react";
 
 import { BackLink } from "@/components/layout/back-link";
+import { CourseExtraMenu } from "@/components/course-operations/course-extra-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,7 +39,7 @@ export default async function MessageHistoryDetailPage({ params }: PageProps) {
   const user = await getAuthenticatedUser(supabase);
   if (!user) redirect("/login");
 
-  const { data: job } = await supabase.from("course_jobs").select("id,name").eq("id", jobId).maybeSingle();
+  const { data: job } = await supabase.from("course_jobs").select("id,name,course_id").eq("id", jobId).maybeSingle();
   if (!job) notFound();
 
   const detail = messageId.startsWith("test-")
@@ -57,7 +58,7 @@ export default async function MessageHistoryDetailPage({ params }: PageProps) {
 
   return <main className="min-h-screen">
     {!detail.isTest && detail.provider === "directalk" && (detail.status === "processing" || !detail.deliveryCheckedAt) ? <DeliveryStatusRefresher endpoints={[`/api/jobs/${jobId}/messages/${messageId}/sync`]} /> : null}
-    <header className="border-b bg-background"><div className="mx-auto flex h-18 max-w-[1900px] items-center px-5 lg:px-8"><Button variant="ghost" size="sm" asChild><BackLink href={`/services/course-roster/${jobId}`}><ArrowLeft />뒤로가기</BackLink></Button><div className="mx-3 h-5 w-px bg-border" /><span className="truncate font-semibold">발송 이력 상세</span></div></header>
+    <header className="border-b bg-background"><div className="mx-auto flex h-18 max-w-[1900px] items-center px-5 lg:px-8"><Button variant="ghost" size="sm" asChild><BackLink href={`/services/course-roster/${jobId}`}><ArrowLeft />뒤로가기</BackLink></Button><div className="mx-3 h-5 w-px bg-border" /><span className="truncate font-semibold">발송 이력 상세</span>{job.course_id && <CourseExtraMenu courseId={job.course_id} compact className="ml-auto" />}</div></header>
     <div className="mx-auto max-w-[1900px] px-5 py-8 lg:px-8">
       <div className="mb-7"><h1 className="text-3xl font-semibold tracking-tight">{MESSAGE_TEMPLATE_LABELS[templateKey]}</h1></div>
       <div className="grid gap-4 sm:grid-cols-3"><Metric title="발송 대상" value={detail.requestedCount} icon={<MessageSquareText className="size-4" />} /><Metric title="성공" value={detail.successCount} icon={<CheckCircle2 className="size-4 text-emerald-600" />} /><Metric title="실패" value={detail.failedCount} icon={<XCircle className="size-4 text-destructive" />} /></div>

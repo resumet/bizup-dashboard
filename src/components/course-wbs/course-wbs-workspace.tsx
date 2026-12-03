@@ -1,5 +1,5 @@
 "use client";
-import { CourseDetailButton } from "@/components/course-operations/course-detail-button";
+import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import { COURSE_STATUS_LABELS, isSelectableCourse } from "@/lib/course-operations/course-status";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
@@ -699,7 +699,7 @@ export function CourseWbsWorkspace({ initialCourseId }: { initialCourseId: strin
         <Button size="sm" variant="outline" onClick={() => selectCourse("")}>WBS 목록</Button>
         <Button size="sm" variant="outline" onClick={applyTemplate} disabled={!template || !courseReady || loadingWbs || saving}><ClipboardList /> 템플릿 불러오기</Button>
         <div className="flex shrink-0 items-center gap-2">
-          {course ? <CourseDetailButton courseId={course.id} /> : null}
+          {course ? <CourseHeaderActions courseId={course.id} /> : null}
           <Button size="sm" onClick={() => void saveWbs()} disabled={saving || loadingWbs || !courseReady || !courseId || (!dirty && hasWbs)}>
             {saving ? <LoaderCircle className="animate-spin" /> : <Save />} 강의별 해야할일 저장
           </Button>

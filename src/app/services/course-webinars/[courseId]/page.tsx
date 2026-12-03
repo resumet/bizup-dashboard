@@ -1,3 +1,4 @@
+import { CourseExtraMenu } from "@/components/course-operations/course-extra-menu";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
@@ -41,6 +42,7 @@ export default async function CourseWebinarDetailPage({
           </Button>
           <div className="mx-3 h-5 w-px bg-border" />
           <h1 className="truncate font-semibold">{course.name} 라이브 웨비나</h1>
+          <CourseExtraMenu courseId={courseId} compact className="ml-auto" />
         </div>
       </header>
       <div className="mx-auto max-w-[1900px] px-5 py-8 lg:px-8">

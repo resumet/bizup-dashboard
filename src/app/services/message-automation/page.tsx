@@ -6,6 +6,7 @@ import { ArrowLeft, History } from "lucide-react";
 
 import { MessageAutomationManager } from "@/components/address-books/message-automation-manager";
 import { Button } from "@/components/ui/button";
+import { CourseExtraMenu } from "@/components/course-operations/course-extra-menu";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -65,6 +66,7 @@ export default async function MessageAutomationPage({ searchParams }: Props) {
           </Button>
           <div className="mx-3 h-5 w-px bg-border" />
           <span className="font-semibold">알림톡·문자 자동화</span>
+          {query.courseId && coursesResult.data?.some(course => course.id === query.courseId) && <CourseExtraMenu courseId={query.courseId} compact className="ml-2" />}
           <Button variant="outline" size="sm" className="ml-auto" asChild>
             <Link href="/services/message-automation/history">
               <History />

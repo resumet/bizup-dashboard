@@ -1,4 +1,5 @@
 import { hasAdminAccess } from "@/lib/admin/access";
+import { streamImagePath } from "@/lib/webinar-information/stream-image";
 import {
   assertLinkableItems,
   courseOperationsApiError,
@@ -391,6 +392,7 @@ export async function DELETE(
     if (course.banner_image_path) {
       await removeCourseBanner(admin, course.banner_image_path);
     }
+    await removeCourseBanner(admin, streamImagePath(membership.workspace_id, courseId));
 
     await admin.from("audit_logs").insert({
       workspace_id: membership.workspace_id,

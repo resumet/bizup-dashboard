@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { RosterDetailClient } from "@/components/jobs/roster-detail-client";
 import { BackLink } from "@/components/layout/back-link";
 import { Button } from "@/components/ui/button";
+import { CourseExtraMenu } from "@/components/course-operations/course-extra-menu";
 import { loadJobEnrollmentRows } from "@/lib/jobs/server";
 import { toCourseJobNote, type CourseJobNote } from "@/lib/jobs/notes";
 import type { LinkedCourseOptionInvite } from "@/lib/jobs/types";
@@ -101,6 +102,7 @@ export async function CourseRosterDetail({ jobId, embedded = false }: { jobId: s
         <Button variant="ghost" size="sm" asChild><BackLink href="/services/course-roster"><ArrowLeft />뒤로가기</BackLink></Button>
         <div className="mx-3 h-5 w-px bg-border" />
         <span className="truncate font-semibold">{job.name}</span>
+        {job.course_id && <CourseExtraMenu courseId={job.course_id} compact className="ml-auto" />}
       </div>
     </header>
     <div className="mx-auto max-w-[1900px] px-5 py-8 lg:px-8">

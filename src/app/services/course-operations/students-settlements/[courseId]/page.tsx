@@ -1,4 +1,4 @@
-import { CourseDetailButton } from "@/components/course-operations/course-detail-button";
+import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -67,7 +67,7 @@ export default async function StudentSettlementDetailPage({
               webinarAt: course.free_webinar_at,
             })}
           </span>
-          <CourseDetailButton courseId={courseId} className="ml-auto" />
+          <CourseHeaderActions courseId={courseId} className="ml-auto" />
         </div>
       </header>
 

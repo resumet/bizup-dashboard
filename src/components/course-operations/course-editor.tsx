@@ -20,8 +20,7 @@ import { CourseRosterSections } from "@/components/course-operations/course-rost
 import { CourseNotesCard } from "@/components/course-operations/course-notes-card";
 import { CourseLandingUtms } from "@/components/course-operations/course-landing-utms";
 import { CourseShareDialog } from "@/components/course-operations/course-share-dialog";
-import { CourseManagementMenu } from "@/components/course-operations/course-management-menu";
-import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { CourseExtraMenu } from "@/components/course-operations/course-extra-menu";
 import { LinkCopyDialog } from "@/components/course-operations/link-copy-dialog";
 import { CoursePaymentGuideLink, type PaymentGuideLink } from "@/components/post-sales/course-payment-guide-link";
 import { COURSE_PAGE_LINKS, isTemporaryFreeChatUrl, TEMPORARY_FREE_CHAT_URL } from "@/lib/course-operations/course-page-links";
@@ -1247,19 +1246,7 @@ export function CourseOperationsEditor({
         {saving ? <Loader2 className="animate-spin" /> : <Save />}
         {saving ? "저장 중" : courseId ? "변경사항 저장" : "강의 만들기"}
       </Button>
-      {courseId && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" className="min-h-10 bg-purple-700 text-white hover:bg-purple-800 aria-expanded:bg-purple-800 focus-visible:ring-purple-500/50">
-              추가기능 메뉴<ChevronDown aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <CourseManagementMenu
-            courseId={courseId}
-            itemClassName="h-[45px] hover:bg-gray-200! hover:[--accent-foreground:var(--color-gray-900)] not-data-[variant=destructive]:hover:text-accent-foreground dark:hover:[--destructive:var(--color-red-700)]"
-          />
-        </DropdownMenu>
-      )}
+      {courseId && <CourseExtraMenu courseId={courseId} />}
     </div>
   );
 

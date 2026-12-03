@@ -11,6 +11,7 @@ import type {
   MessageStudioProject,
   MessageStudioResource,
 } from "@/lib/message-studio/types";
+import { CourseExtraMenu } from "@/components/course-operations/course-extra-menu";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -57,6 +58,7 @@ export default async function MessageStudioProjectPage({ params }: Props) {
           </Button>
           <div className="mx-3 h-5 w-px bg-border" />
           <span className="truncate font-semibold">{project.course_name}</span>
+          {project.course_id && <CourseExtraMenu courseId={project.course_id} compact className="ml-auto" />}
         </div>
       </header>
       <div className="mx-auto max-w-[1900px] px-5 py-8 lg:px-8">

@@ -1,6 +1,6 @@
 "use client";
 
-import { CourseDetailButton } from "@/components/course-operations/course-detail-button";
+import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -145,7 +145,7 @@ export function GuideEditor(initial: { courseId: string; draft: ReplayGuide; sta
     <header ref={headerRef} className="sticky top-[calc(var(--spacing)*29+1px)] z-20 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background px-4 py-3 shadow-sm lg:top-16">
       <h1 className="text-2xl font-bold">다시보기 안내문 편집</h1>
       <div className="flex flex-wrap items-center gap-2">
-        <CourseDetailButton courseId={initial.courseId} />
+        <CourseHeaderActions courseId={initial.courseId} />
         <span role="status" className="text-xs text-muted-foreground">{conflict ? "자동저장 중지 · 새로고침 필요" : pending === "auto" ? "자동저장 중…" : draft !== savedDraft ? "미저장 변경사항" : "30초 자동저장"}</span>
         <GuideTemplateDialog api={api} draft={draft} busy={busy} onApply={(templateId, close) => run(async () => {
           const response = await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" },

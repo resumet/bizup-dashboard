@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { ArrowLeft, ImagePlus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CourseExtraMenu } from "@/components/course-operations/course-extra-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { MAX_NOTE_BYTES, noteCourseLabel, noteDate, type NoteBlock, type NoteCourse, type NoteDetail } from "@/lib/notes/model";
@@ -85,6 +86,7 @@ export function NoteWorkspace({ note, canEdit, courses }: { note: NoteDetail | n
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-2xl font-semibold">{editing ? note ? "메모 수정" : "메모 작성" : "메모"}</h1>
       <div className="flex flex-wrap gap-2">
+        {note?.course && <CourseExtraMenu courseId={note.course.id} compact />}
         {editing ? <>
           <Button disabled={busy} variant="outline" onClick={() => input.current?.click()}><ImagePlus />사진 삽입</Button>
           <input ref={input} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => { const file = e.target.files?.[0]; if (file) void insertPhoto(file); }} />

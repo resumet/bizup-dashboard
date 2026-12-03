@@ -1,6 +1,6 @@
 "use client";
 
-import { CourseDetailButton } from "@/components/course-operations/course-detail-button";
+import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import Link from "next/link";
 import { chatAudienceAlert } from "@/lib/ad-performance/chat-alert";
 import { ChatAudienceNotice } from "./chat-audience-notice";
@@ -178,7 +178,7 @@ export function AdPerformanceIndex({ initialData, returnCourseId }: { initialDat
       <ToastNotice message={notice} onDismiss={() => setNotice("")} />
 
       <div className="mt-6 flex flex-wrap justify-end gap-2">
-        {returnCourseId && <CourseDetailButton courseId={returnCourseId} />}
+        {returnCourseId && <CourseHeaderActions courseId={returnCourseId} />}
         <OngoingUpdateButton disabled={Boolean(initialData.loadError)} />
         <Button variant="outline" onClick={openSourceSettings}><Settings2 />원본 데이터 설정</Button>
         <Button variant="outline" asChild><Link href="/services/ad-performance/bulk">일괄 보기</Link></Button>

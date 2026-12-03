@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, ArrowLeft, ChevronRight, Loader2, RefreshCw, Settings2 } from "lucide-react";
 import { BackLink } from "@/components/layout/back-link";
 import { Button } from "@/components/ui/button";
+import { CourseExtraMenu } from "@/components/course-operations/course-extra-menu";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -196,7 +197,8 @@ export function CreativePerformance({ initialData, embedded = false }: { initial
     <div className="flex flex-wrap items-center gap-3">
       <Button variant="ghost" size="icon-sm" asChild><BackLink href="/services/ad-performance"><ArrowLeft />뒤로가기</BackLink></Button>
       <h1 className="text-3xl font-semibold tracking-tight">{data.course ? `${data.course.name} 소재성과` : "소재성과 관리"}</h1>
-      <div className="ml-auto flex gap-2">
+      <div className="ml-auto flex flex-wrap gap-2">
+        {data.course && <CourseExtraMenu courseId={data.course.id} compact />}
         <Button variant="outline" disabled={busy || !data.url} onClick={() => void sync()}>{busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}데이터 갱신</Button>
         {data.course ? <Button asChild variant="outline"><Link href={`/services/course-operations/${data.course.id}#instructor-nickname`}><Settings2 />강사 닉네임 설정</Link></Button> :
           <Button variant="outline" disabled={busy || !data.url} onClick={() => { setWebinarName(data.webinarName); setError(""); setFilterSettingsOpen(true); }}><Settings2 />필터값 설정</Button>}
