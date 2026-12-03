@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { CourseCalendarSection } from "@/components/shared-calendar/course-calendar-section";
 import { CourseOperationsEditor } from "@/components/course-operations/course-editor";
 import { CourseReplayLink } from "@/components/replay-guide/course-link";
-import { CoursePaymentGuideLink } from "@/components/post-sales/course-payment-guide-link";
+import { loadPaymentGuideLink } from "@/lib/post-sales/server";
 import { loadCourseChatAudience } from "@/lib/ad-performance/chat-alert-server";
 import { ChatAudienceNotice } from "@/components/ad-performance/chat-audience-notice";
 import { PendingLinkLabel } from "@/components/navigation/pending-link-label";
@@ -50,7 +50,7 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
   const { data: course, error: courseError } = await supabase
     .from("courses")
     .select(
-      "id,name,instructor_name,instructor_nickname,cohort,banner_image_path,free_webinar_at,starts_at,landing_page_link,landing_page_qr_link,basic_payment_page_link,free_kakao_room_1_link,free_kakao_room_1_short_link,free_kakao_room_2_link,free_kakao_room_2_short_link,paid_kakao_room_link,paid_kakao_room_entry_code,paid_chat_question_form_link,paid_chat_question_responses_link,communication_room_link,payment_link,inquiry_link,curriculum_link,pre_blog_link_1,pre_blog_link_2,free_gift_link,course_viewing_link,course_materials_link,course_canva_link,pre_question_form_link,pre_question_responses_link,custom_links,free_address_book_id,required_tasks,updated_at",
+      "id,name,instructor_name,instructor_nickname,cohort,banner_image_path,free_webinar_at,starts_at,landing_page_link,landing_page_qr_link,basic_payment_page_link,free_kakao_room_1_link,free_kakao_room_1_short_link,free_kakao_room_2_link,free_kakao_room_2_short_link,paid_kakao_room_link,paid_kakao_room_entry_code,paid_chat_question_form_link,paid_chat_question_responses_link,communication_room_link,payment_link,inquiry_link,curriculum_link,pre_blog_link_1,pre_blog_link_2,free_gift_link,free_gift_short_link,payment_guide_short_link,course_viewing_link,course_materials_link,course_canva_link,pre_question_form_link,pre_question_responses_link,custom_links,free_address_book_id,required_tasks,updated_at",
     )
     .eq("id", courseId)
     .maybeSingle();
@@ -68,6 +68,7 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
     linkedProjectsResult,
     notesResult,
     linkedNotes,
+    paymentGuideLink,
   ] =
     await Promise.all([
       loadCourseChatAudience(membership.workspace_id, courseId),
@@ -88,6 +89,7 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
         .order("created_at", { ascending: false }),
       linkedCourseNotes(membership.workspace_id, courseId).then((items) => ({ items, error: "" }))
         .catch(() => ({ items: [], error: "연결된 메모를 불러오지 못했습니다." })),
+      loadPaymentGuideLink(courseId, membership.workspace_id),
     ]);
 
   const loadError =
@@ -127,6 +129,8 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
     preBlogLink1: course.pre_blog_link_1 ?? "",
     preBlogLink2: course.pre_blog_link_2 ?? "",
     freeGiftLink: course.free_gift_link,
+    freeGiftShortLink: course.free_gift_short_link,
+    paymentGuideShortLink: course.payment_guide_short_link,
     courseViewingLink: course.course_viewing_link,
     courseMaterialsLink: course.course_materials_link,
     courseCanvaLink: course.course_canva_link,
@@ -195,7 +199,7 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
             notice: <ChatAudienceNotice message={chatAudience[courseId]?.alert} />,
           }}
           initialDraft={draft}
-          paymentGuideLink={<CoursePaymentGuideLink courseId={courseId} workspaceId={membership.workspace_id} />}
+          paymentGuideLink={paymentGuideLink}
           replayGuideLink={<CourseReplayLink courseId={courseId} workspaceId={membership.workspace_id} />}
           initialBannerUrl={
             course.banner_image_path

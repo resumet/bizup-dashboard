@@ -9,7 +9,7 @@ test("섹션 이미지는 기존 초안과 호환되고 공개 스냅샷에 보�
   const draft = newDraft("강의", "", "");
   assert.equal(draftSchema.parse({ ...draft, videoImageUrl: undefined }).videoImageUrl, "");
   assert.equal(draftSchema.safeParse({ ...draft, recapImageUrl: "javascript:alert(1)" }).success, false);
-  const images = { videoImageUrl: "https://example.org/video.webp", recapImageUrl: "https://example.org/recap.webp", concernImageUrl: "https://example.org/concern.webp", invitationImageUrl: "https://example.org/invitation.webp", cardImageUrl: "https://example.org/card.webp" };
+  const images = { videoImageUrl: "https://example.org/video.webp", recapImageUrl: "https://example.org/recap.webp", concernImageUrl: "https://example.org/concern.webp", giftImageUrl: "https://example.org/gift.webp", invitationImageUrl: "https://example.org/invitation.webp", cardImageUrl: "https://example.org/card.webp" };
   const parsed = draftSchema.parse({ ...draft, ...images });
   const snapshot = salesSnapshot(parsed, { name: "강의", instructor_name: "강사", payment_link: "" }, []);
   for (const key of Object.keys(images) as (keyof typeof images)[]) {
@@ -64,6 +64,13 @@ test("초안과 공개본 분리, 최초 공개·재공개 링크 저장, 동시
     await db.exec(await readFile("supabase/migrations/20261120041516_course_post_sales_pages.sql", "utf8"));
     await db.exec(await readFile("supabase/migrations/20261125165300_post_sales_short_link_ownership.sql", "utf8"));
     const course = "00000000-0000-4000-8000-000000000001", workspace = "00000000-0000-4000-8000-000000000002";
+    const oldCourse = "00000000-0000-4000-8000-000000000003";
+    await db.query("insert into courses values($1,$2,'','https://bizup.im/legacy',now())", [oldCourse, workspace]);
+    await db.query("insert into course_post_sales_pages(course_id, draft, published, public_url) values($1,'{}','{}','https://example.org/public/post-sales/legacy')", [oldCourse]);
+    await db.exec(await readFile("supabase/migrations/20261203050458_course_post_sales_manual_short_links.sql", "utf8"));
+    assert.deepEqual((await db.query("select free_gift_link, free_gift_short_link from courses where id=$1", [oldCourse])).rows[0],
+      { free_gift_link: "https://example.org/public/post-sales/legacy", free_gift_short_link: "https://bizup.im/legacy" });
+    await db.query("delete from courses where id=$1", [oldCourse]);
     await db.query("insert into courses values($1,$2,'https://example.org/pay','legacy',now())", [course, workspace]);
     const save = async (revision: number, title: string, publish: boolean, ws = workspace) => {
       const snapshot = { title, paymentUrl: "https://example.org/pay" };
@@ -78,13 +85,14 @@ test("초안과 공개본 분리, 최초 공개·재공개 링크 저장, 동시
     assert.match(published.publicUrl!, /^https:\/\/example.org\/public\/post-sales\//);
     await save(2, "편집 중", false);
     const row = (await db.query<{ title:string; link:string }>("select published->>'title' title, c.free_gift_link link from course_post_sales_pages join courses c on c.id=course_id")).rows[0];
-    assert.deepEqual(row, { title: "첫 공개", link: "legacy" });
-    await db.exec("update courses set free_gift_link='https://bizup.im/saved'");
+    assert.deepEqual(row, { title: "첫 공개", link: published.publicUrl });
+    await db.exec("update courses set free_gift_short_link='https://example.org/s', payment_guide_short_link='https://example.org/p'");
     await assert.rejects(save(2, "충돌", true), /STALE_REVISION/);
     await assert.rejects(save(3, "타 워크스페이스", true, course), /NOT_FOUND/);
     const next = await save(3, "수정 공개", true);
     assert.equal(next.publicUrl, published.publicUrl);
-    assert.equal((await db.query<{ link: string }>("select free_gift_link link from courses")).rows[0].link, "https://bizup.im/saved");
+    assert.deepEqual((await db.query("select free_gift_link, free_gift_short_link, payment_guide_short_link from courses")).rows[0],
+      { free_gift_link: published.publicUrl, free_gift_short_link: "https://example.org/s", payment_guide_short_link: "https://example.org/p" });
     await db.exec(await readFile("supabase/migrations/20261120083952_post_sales_public_access.sql", "utf8"));
     const visible = async () => (await db.query<{ title: string }>(
       "select published->>'title' title from course_post_sales_pages where public_url=$1 and public_enabled and published is not null", [next.publicUrl]

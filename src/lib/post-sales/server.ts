@@ -3,7 +3,17 @@ import { z } from "zod";
 import { requireCourseOperationsMembership, requireCourseOperationsUser } from "@/lib/course-operations/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { draftSchema, newDraft, youtubeId, type VideoOption } from "./model";
+import { draftSchema, newDraft, webLink, youtubeId, type VideoOption } from "./model";
+
+export async function loadPaymentGuideLink(courseId: string, workspaceId: string) {
+  const { data, error } = await createAdminClient().from("course_post_sales_pages")
+    .select("public_url,public_enabled,courses!inner(workspace_id)")
+    .eq("course_id", courseId).eq("courses.workspace_id", workspaceId).maybeSingle();
+  const original = webLink(data?.public_url ?? "");
+  const url = original ? new URL(original) : null;
+  url?.searchParams.set("view", "payment");
+  return { url: url?.href ?? "", enabled: Boolean(data?.public_enabled), failed: Boolean(error) };
+}
 
 export async function salesContext(courseId: string) {
   if (!z.uuid().safeParse(courseId).success) throw new Error("NOT_FOUND");

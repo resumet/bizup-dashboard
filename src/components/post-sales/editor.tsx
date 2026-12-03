@@ -55,7 +55,7 @@ export function SalesEditor({ course, videos, ...initial }: Props) {
   function edit<K extends keyof SalesDraft>(field: K, value: SalesDraft[K]) {
     setDraft(prev => ({ ...prev, [field]: value }));
   }
-  async function saveImage(field: "videoImageUrl" | "recapImageUrl" | "concernImageUrl" | "invitationImageUrl" | "cardImageUrl", file?: File) {
+  async function saveImage(field: Extract<keyof SalesDraft, `${string}ImageUrl`>, file?: File) {
     if (pending.current) return false;
     pending.current = true;
     setBusy("image");
@@ -73,8 +73,7 @@ export function SalesEditor({ course, videos, ...initial }: Props) {
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || "이미지를 저장하지 못했습니다.");
       setDraft(next); setRevision(result.revision); setPublicUrl(result.publicUrl || "");
-      if (result.shortLinkWarning) toast(result.shortLinkWarning, { tone: "error" });
-      else toast(file ? "이미지를 초안에 저장했습니다." : "이미지를 초안에서 삭제했습니다.");
+      toast(file ? "이미지를 초안에 저장했습니다." : "이미지를 초안에서 삭제했습니다.");
       return true;
     } catch (error) { toast(error instanceof Error ? error.message : "이미지를 저장하지 못했습니다.", { tone: "error" }); return false; }
     finally { pending.current = false; setBusy(""); }
@@ -98,11 +97,9 @@ export function SalesEditor({ course, videos, ...initial }: Props) {
           toast(result.enabled ? "공개 주소를 활성화했습니다." : "공개 주소를 비활성화했습니다.");
         } else if (action === "publish") {
           setEnabled(true);
-          if (result.shortLinkWarning) toast(result.shortLinkWarning, { tone: "error" });
-          else toast("외부에 공개하고 강의에 짧은 주소를 저장했습니다.");
+          toast("외부에 공개하고 강의에 원본 주소를 저장했습니다.");
           router.refresh();
-        } else if (result.shortLinkWarning) toast(result.shortLinkWarning, { tone: "error" });
-        else toast(result.shortUrl ? "초안을 저장하고 강의에 짧은 주소를 저장했습니다." : "초안을 저장했습니다.");
+        } else toast("초안을 저장했습니다.");
       }
     } catch (error) { toast(error instanceof Error ? error.message : "요청을 처리하지 못했습니다.", { tone: "error" }); }
     finally { pending.current = false; setBusy(""); }
@@ -185,6 +182,7 @@ export function SalesEditor({ course, videos, ...initial }: Props) {
         </EditorSection>
         <EditorSection title="5. 무료 강의 선물">
           <label className={field}>{giftHeading}<Textarea rows={4} maxLength={6000} placeholder="선물 내용과 활용 방법을 입력해 주세요." value={draft.gifts} onChange={e => edit("gifts", e.target.value)} /></label>
+          <SalesImageEditor label="선물 이미지" url={draft.giftImageUrl} busy={!!busy} onSave={file => saveImage("giftImageUrl", file)} onDelete={() => saveImage("giftImageUrl")} />
           <label className={field}>무료 선물 드라이브 링크<Input type="url" value={draft.giftUrl} onChange={e => { edit("giftUrl", e.target.value); setDriveMessage(""); }} /></label>
           <div className="space-y-2"><Button type="button" variant="outline" size="sm" disabled={!draft.giftUrl || !!busy} onClick={() => submit("check-drive")}>{busy === "check-drive" && <Loader2 className="animate-spin" />}공유 권한 검사</Button>
             {driveMessage && <p role="status" className="text-sm">{driveMessage}</p>}</div>
@@ -196,12 +194,12 @@ export function SalesEditor({ course, videos, ...initial }: Props) {
         <EditorSection title="7. 무료강의 다시보기">
           <label className={field}>무료강의 다시보기 링크<Input type="url" value={draft.replayUrl} onChange={e => edit("replayUrl", e.target.value)} /></label>
         </EditorSection>
-        <EditorSection title="8. 정규강의 일정 및 커리큘럼">
+        <EditorSection title="8. 정규강의 일정 및 커리큘럼 안내">
           <label className={field}>정규과정 결제링크<Input readOnly value={course.payment_link || ""} placeholder="강의 상세에서 결제링크를 저장해 주세요." /></label>
-          <a href="https://darkened-stock-6c1.notion.site/39295b2493eb80c08acfdfc44c052c72?pvs=74" target="_blank" rel="noopener noreferrer" className="block text-sm text-primary underline underline-offset-4">분할 결제 방법 (여러개의 카드 혹은 카드와 현금으로 나누어 결제하기)</a>
-          <p className="text-sm text-muted-foreground">{overseasCardNotice}</p>
         </EditorSection>
         <EditorSection title="9. 신용카드 무이자 할부 안내">
+          <a href="https://darkened-stock-6c1.notion.site/39295b2493eb80c08acfdfc44c052c72?pvs=74" target="_blank" rel="noopener noreferrer" className="block text-sm text-primary underline underline-offset-4">분할 결제 방법 (여러개의 카드 혹은 카드와 현금으로 나누어 결제하기)</a>
+          <p className="text-sm text-muted-foreground">{overseasCardNotice}</p>
           <label className={field}>카드사 할부 안내문 붙여넣기
             <Textarea rows={7} maxLength={20000} value={draft.cardText} placeholder={"신한\n2,3,4,5,6,7,8,9,10,11,12개월\n\n우리\n2,3,4,5개월"} onChange={event => {
               const text = event.target.value;

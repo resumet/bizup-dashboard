@@ -23,6 +23,7 @@ import { CourseShareDialog } from "@/components/course-operations/course-share-d
 import { CourseManagementMenu } from "@/components/course-operations/course-management-menu";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { LinkCopyDialog } from "@/components/course-operations/link-copy-dialog";
+import { CoursePaymentGuideLink, type PaymentGuideLink } from "@/components/post-sales/course-payment-guide-link";
 import { COURSE_PAGE_LINKS, isTemporaryFreeChatUrl, TEMPORARY_FREE_CHAT_URL } from "@/lib/course-operations/course-page-links";
 import { CHAT_SHORT_LINKS, SHORT_LINK_TYPES, isChatShortLinkField, isShortLinkField, type ChatShortLinkField, type ShortLinkField } from "@/lib/short-links/types";
 import { issueCourseShortLink } from "@/lib/short-links/browser";
@@ -136,6 +137,8 @@ type CourseLinkFieldKey =
   | "preBlogLink1"
   | "preBlogLink2"
   | "freeGiftLink"
+  | "freeGiftShortLink"
+  | "paymentGuideShortLink"
   | "courseViewingLink"
   | "courseMaterialsLink"
   | "courseCanvaLink"
@@ -164,6 +167,7 @@ const PROMOTION_CONTENT_LINKS: Array<{ field: CourseLinkFieldKey; label: string 
   { field: "preBlogLink1", label: "사전 블로그 링크 1" },
   { field: "preBlogLink2", label: "사전 블로그 링크 2" },
   { field: "freeGiftLink", label: "사후 세일즈 링크" },
+  { field: "freeGiftShortLink", label: "사후 세일즈 짧은 주소" },
 ];
 
 function getOpenableLink(value: string) {
@@ -402,7 +406,7 @@ export function CourseOperationsEditor({
   loadError?: string;
   deferDetailSections?: boolean;
   replayGuideLink?: React.ReactNode;
-  paymentGuideLink?: React.ReactNode;
+  paymentGuideLink?: PaymentGuideLink;
   detailLayout?: { heading: React.ReactNode; notice: React.ReactNode };
 }) {
   const router = useRouter();
@@ -421,6 +425,7 @@ export function CourseOperationsEditor({
     };
   });
   const [saving, setSaving] = useState(false);
+  const savedGiftLink = useRef(initialDraft.freeGiftLink);
   const [issuingQrField, setIssuingQrField] = useState<ShortLinkField | ChatShortLinkField | null>(null);
   const issuingQrRef = useRef(false);
   const [savedBannerUrl, setSavedBannerUrl] = useState(initialBannerUrl);
@@ -821,6 +826,7 @@ export function CourseOperationsEditor({
     try {
       const payload = {
         ...draft,
+        freeGiftLink: courseId && draft.freeGiftLink === savedGiftLink.current ? undefined : draft.freeGiftLink,
         ...(sourceScheduleDraftId ? { sourceScheduleDraftId } : {}),
         freeWebinarAt: koreaDateTimeToIso(
           draft.freeWebinarAt,
@@ -869,6 +875,7 @@ export function CourseOperationsEditor({
         setSavedBannerUrl("");
       }
       setBannerSelection(null);
+      savedGiftLink.current = draft.freeGiftLink;
       setBannerRemoved(false);
       setNotice("강의 정보와 연결 항목을 저장했습니다.");
       router.refresh();
@@ -1628,7 +1635,8 @@ export function CourseOperationsEditor({
                   </Button> : undefined}
                 />
               ))}
-              {paymentGuideLink}
+              {paymentGuideLink && <CoursePaymentGuideLink {...paymentGuideLink} />}
+              {paymentGuideLink && <CourseLinkInput field="paymentGuideShortLink" label="결제 안내 짧은 주소" value={draft.paymentGuideShortLink} onChange={updateField} />}
             </div>
           </CardContent>
         </Card>
@@ -1648,7 +1656,9 @@ export function CourseOperationsEditor({
                     <ExternalLink aria-hidden="true" />비즈업 단축링크<span className="sr-only"> (새 탭에서 열기)</span>
                   </a>
                 </Button>
-                <LinkCopyDialog paymentQr={draft.paymentLink} inquiryQr={draft.inquiryLink} freeGiftLink={draft.freeGiftLink} />
+                <LinkCopyDialog paymentQr={draft.paymentLink} inquiryQr={draft.inquiryLink}
+                  freeGiftLink={draft.freeGiftLink} freeGiftShortLink={draft.freeGiftShortLink}
+                  paymentGuideLink={paymentGuideLink?.url ?? ""} paymentGuideShortLink={draft.paymentGuideShortLink} />
               </div>
             </div>
           </CardHeader>

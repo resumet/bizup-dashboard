@@ -234,7 +234,11 @@ export async function PATCH(
         curriculum_link: input.curriculumLink,
         pre_blog_link_1: input.preBlogLink1,
         pre_blog_link_2: input.preBlogLink2,
-        free_gift_link: input.freeGiftLink,
+        ...(typeof body === "object" && body !== null ? {
+          ...("freeGiftLink" in body ? { free_gift_link: input.freeGiftLink } : {}),
+          ...("freeGiftShortLink" in body ? { free_gift_short_link: input.freeGiftShortLink } : {}),
+          ...("paymentGuideShortLink" in body ? { payment_guide_short_link: input.paymentGuideShortLink } : {}),
+        } : {}),
         course_viewing_link: input.courseViewingLink,
         course_materials_link: input.courseMaterialsLink,
         course_canva_link: input.courseCanvaLink,

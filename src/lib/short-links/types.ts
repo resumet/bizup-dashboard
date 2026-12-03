@@ -29,8 +29,8 @@ export function isChatShortLinkField(field: string): field is ChatShortLinkField
   return Object.hasOwn(CHAT_SHORT_LINKS, field);
 }
 
-// Automatically synchronized after a post-sales page has a public URL.
-export const POST_SALES_SHORT_LINK_TYPE = { typeKey: "aftersales", label: "사후 세일즈", sourceField: "publicUrl", targetField: "freeGiftLink" } as const;
+// Reserved provider type. The course editor currently accepts a manual short URL.
+export const POST_SALES_SHORT_LINK_TYPE = { typeKey: "aftersales", label: "사후 세일즈", sourceField: "publicUrl", targetField: "freeGiftShortLink" } as const;
 
 export function isShortLinkField(field: string): field is ShortLinkField {
   return Object.hasOwn(SHORT_LINK_TYPES, field);

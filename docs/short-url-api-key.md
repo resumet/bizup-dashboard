@@ -20,7 +20,5 @@
 
 ## 사후 세일즈 자동 연결
 
-- `POST_SALES_SHORT_LINK_TYPE.typeKey = "aftersales"`. 공개 주소가 있는 사후 세일즈를 저장·공개할 때 `syncPostSalesShortLink()`가 공통 `createShortLink()`를 호출하고 결과를 해당 강의의 `free_gift_link`에 저장한다. 홍보컨텐츠의 사후 세일즈 링크에 표시된다.
-- 첫 미공개 초안은 공개 주소가 없어 발급하지 않는다. 최초 외부공개부터 자동 연결하며, 이후 초안·이미지 저장도 실패했던 링크 연결을 재시도한다.
-- 페이지 저장 RPC는 원본 주소로 강의 링크를 덮어쓰지 않는다. 발급·연결 실패 시 본문과 최신 revision은 정상 반환하고 `shortLinkWarning`을 공통 Toast로 표시한다. 기존 강의 링크는 그대로 유지한다.
-- `aftersales`가 서버에 미등록이면 임의로 생성하거나 대체하지 않고 공통 함수의 유형 확인 오류를 안내한다.
+- 공개 시 원본 주소가 강의의 `free_gift_link`에 저장된다. 결제 안내 원본은 같은 공개 주소에 `view=payment`를 지정한다.
+- 강의 상세에서 `free_gift_short_link`와 `payment_guide_short_link`를 직접 입력한다. 링크 관리의 복사 문구는 각 짧은 주소를 우선 사용하고 미입력 시 해당 원본 주소를 사용한다. `aftersales` 유형은 향후 연동용으로 유지한다.

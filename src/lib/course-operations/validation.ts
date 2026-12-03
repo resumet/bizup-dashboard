@@ -183,6 +183,8 @@ export function parseCourseOperationsInput(
       "사후 세일즈 링크",
       false,
     ),
+    freeGiftShortLink: url(input.freeGiftShortLink, "사후 세일즈 짧은 주소", false),
+    paymentGuideShortLink: url(input.paymentGuideShortLink, "결제 안내 짧은 주소", false),
     courseViewingLink: url(input.courseViewingLink, "강의 시청하기 링크", false),
     courseMaterialsLink: url(input.courseMaterialsLink, "강사자료 폴더 링크", false),
     courseCanvaLink: url(input.courseCanvaLink, "교안(캔바) 링크", false),

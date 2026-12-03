@@ -51,23 +51,26 @@ export function SalesPageView({ page, paymentOnly = false }: { page: SalesPage; 
           {page.concernExplanation?.trim() && <p className={paragraph}>{page.concernExplanation}</p>}
           <SectionImage url={page.concernImageUrl} alt="고객 고민 안내 이미지" />
         </section>}
-        {(page.gifts || page.giftUrl) && <section className="space-y-4 rounded-xl border border-teal-100 bg-teal-50/60 p-5">
+        {(page.gifts || page.giftImageUrl || page.giftUrl) && <section className="space-y-4 rounded-xl border border-teal-100 bg-teal-50/60 p-5">
           <h2 className={heading}>{giftHeading}</h2>
-          {page.gifts && <p className={paragraph}>{page.gifts}</p>}<Action buttonColor={buttonColor} href={page.giftUrl}><span aria-hidden>🎁</span>무료특강 선물 받기</Action></section>}
+          {page.gifts && <p className={paragraph}>{page.gifts}</p>}
+          <SectionImage url={page.giftImageUrl} alt="무료강의 선물 이미지" />
+          <Action buttonColor={buttonColor} href={page.giftUrl}><span aria-hidden>🎁</span>무료특강 선물 받기</Action></section>}
         {(page.invitation.trim() || page.invitationImageUrl) && <section className="space-y-3">
           <h2 className={heading}>{invitationHeading}</h2>
           {page.invitation.trim() && <p className={paragraph}>{page.invitation}</p>}
           <SectionImage url={page.invitationImageUrl} alt="주의 안내 이미지" />
         </section>}
         <section className="space-y-3 border-t pt-6"><h2 className={heading}>무료강의 다시보기</h2>
-          <Action buttonColor={buttonColor} href={page.replayUrl}><span aria-hidden>▶️</span>무료강의 다시보기</Action></section>
+          <Action buttonColor={buttonColor} href={page.replayUrl}><span aria-hidden>▶️</span>무료강의 다시보기</Action>
+          <p className="text-xs text-slate-500">웨비나가 진행된 날을 포함하여 3일간만 공개됩니다</p></section>
       </>}
-      <section className="space-y-4 border-t pt-6"><h2 className={heading}>정규강의 일정 및 커리큘럼 안내</h2>
+      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5"><h2 className={heading}>정규강의 일정 및 커리큘럼 안내</h2>
         <Action buttonColor={buttonColor} href={page.paymentUrl}><span aria-hidden>📅</span>커리큘럼 확인하고 수강 신청하기</Action>
-        <div><Action href="https://darkened-stock-6c1.notion.site/39295b2493eb80c08acfdfc44c052c72?pvs=74">분할 결제 방법 (여러개의 카드 혹은 카드와 현금으로 나누어 결제하기)</Action></div>
-        <p className="text-sm text-slate-700">{overseasCardNotice}</p>
       </section>
       <section className="space-y-4 border-t pt-6"><h2 className={heading}>신용카드 무이자 할부 안내</h2>
+        <div><Action href="https://darkened-stock-6c1.notion.site/39295b2493eb80c08acfdfc44c052c72?pvs=74">분할 결제 방법 (여러개의 카드 혹은 카드와 현금으로 나누어 결제하기)</Action></div>
+        <p className="text-sm text-slate-700">{overseasCardNotice}</p>
         <table className="w-full border-collapse text-sm tabular-nums"><thead className="bg-stone-100 text-left"><tr>
           {["카드사", "최대 무이자 할부"].map(label => <th key={label} scope="col" className="px-3 py-3">{label}</th>)}</tr></thead>
           <tbody>{page.cards.map(row => <tr key={row.issuer} className="border-b border-stone-100"><th scope="row" className="px-3 py-2 text-left font-medium">{row.issuer}</th>
