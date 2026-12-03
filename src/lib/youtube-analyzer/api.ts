@@ -2,7 +2,7 @@ import "server-only";
 import { type Channel, type Video, parseSource } from "./model";
 
 type Item = { id: string; snippet?: { title: string; channelId: string; publishedAt: string; customUrl?: string; thumbnails?: { default?: { url: string } } }; statistics?: { viewCount?: string; likeCount?: string; commentCount?: string; videoCount?: string; subscriberCount?: string; hiddenSubscriberCount?: boolean }; contentDetails?: { relatedPlaylists?: { uploads: string }; videoId?: string; duration?: string }; player?: { embedWidth?: number | string; embedHeight?: number | string }; status?: { privacyStatus: string } };
-type ApiResult = { items?: Item[]; nextPageToken?: string; error?: { errors?: { reason: string }[] } };
+type ApiResult = { items?: (Item & { liveStreamingDetails?: import("@/lib/webinar-information/viewers").LiveDetails })[]; nextPageToken?: string; error?: { errors?: { reason: string }[] } };
 export function setting(name: string, fallback: number, max: number) {
   const n = Number(process.env[name]);
   return Number.isInteger(n) && n > 0 ? Math.min(n, max) : fallback;

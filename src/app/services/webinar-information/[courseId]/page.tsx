@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { WebinarInformationEditor } from "@/components/webinar-information/webinar-information-editor";
 import { formatCourseDetailHeading } from "@/lib/course-operations/course-detail-heading";
+import { toKoreaDate } from "@/lib/course-operations/schedule";
 import { requireCourseOperationsMembership } from "@/lib/course-operations/server";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -69,6 +70,7 @@ export default async function WebinarInformationPage({
       <div className="px-5 py-8 lg:px-8">
         <WebinarInformationEditor
           courseId={course.id}
+          webinarDay={course.free_webinar_at ? toKoreaDate(course.free_webinar_at) : ""}
           courseName={course.name}
           instructorName={course.instructor_name}
           cohort={course.cohort ?? ""}

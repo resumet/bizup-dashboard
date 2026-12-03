@@ -16,6 +16,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { youtubeId } from "@/lib/post-sales/model";
+import { ViewerRecording } from "./viewer-recording";
 import {
   buildWebinarInformationShareText,
   type WebinarInformation,
@@ -33,6 +35,7 @@ type Props = {
   instructorName: string;
   cohort: string;
   initialInformation: WebinarInformation;
+  webinarDay: string;
   liveVideos: LiveVideoOption[];
 };
 
@@ -69,9 +72,11 @@ export function WebinarInformationEditor({
   instructorName,
   cohort,
   initialInformation,
+  webinarDay,
   liveVideos,
 }: Props) {
   const [draft, setDraft] = useState(initialInformation);
+  const [savedLiveUrl, setSavedLiveUrl] = useState(initialInformation.youtubeLiveUrl);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -122,6 +127,7 @@ export function WebinarInformationEditor({
         throw new Error(result.message || "웨비나 정보를 저장하지 못했습니다.");
       }
       setDraft(result.information);
+      setSavedLiveUrl(result.information.youtubeLiveUrl);
       toast("저장했습니다.");
     } catch (saveError) {
       toast(saveError instanceof Error ? saveError.message : "웨비나 정보를 저장하지 못했습니다.", { tone: "error" });
@@ -149,7 +155,7 @@ export function WebinarInformationEditor({
   }
 
   return (
-    <form onSubmit={save}>
+    <><form onSubmit={save}>
       <Card className="mx-auto max-w-5xl">
         <CardHeader className="border-b">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -282,5 +288,10 @@ export function WebinarInformationEditor({
         </CardContent>
       </Card>
     </form>
+      {webinarDay ? (
+        <ViewerRecording key={courseId + webinarDay} courseId={courseId} day={webinarDay}
+          canStart={!!youtubeId(savedLiveUrl) && savedLiveUrl === draft.youtubeLiveUrl.trim()} />
+      ) : <p className="mx-auto mt-6 max-w-5xl text-sm text-muted-foreground">시청자 수를 기록하려면 강의 상세에서 웨비나 날짜를 저장해 주세요.</p>}
+    </>
   );
 }

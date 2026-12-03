@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+
+test("강의·날짜별 시작과 측정값은 한 번만 저장되고 해당 워크스페이스에서만 조회된다", async () => {
+  const db = new PGlite();
+  const course = "00000000-0000-4000-8000-000000000001";
+  const other = "00000000-0000-4000-8000-000000000002";
+  try {
+    await db.exec(`create role authenticated; create role anon; create role service_role bypassrls;
+      create table public.courses (id uuid primary key, workspace_id uuid not null);
+      create function public.is_workspace_member(id uuid) returns boolean language sql stable
+        as $$ select id::text = current_setting('test.workspace', true) $$;
+      grant select on public.courses to authenticated;
+      insert into public.courses values ('${course}','${course}'), ('${other}','${other}');`);
+    await db.exec(await readFile("supabase/migrations/20261203110507_webinar_live_viewer_samples.sql", "utf8"));
+    await db.exec("set role service_role");
+    const register = (id: string, run: string) => db.query(
+      "insert into webinar_viewer_recordings values ($1,'2026-12-03',$2,now()) on conflict (course_id,webinar_day) do nothing", [id, run]);
+    await register(course, "first");
+    await register(course, "second");
+    await register(other, "another");
+    const record = (id: string, viewers: number) => db.query(
+      `insert into webinar_viewer_samples values ($1,'2026-12-03','2026-12-03T19:30:00+09:00',now(),'video',$2,'measured')
+        on conflict (course_id,webinar_day,scheduled_at) do nothing`, [id, viewers]);
+    await record(course, 0);
+    await record(course, 50);
+    await record(other, 10);
+    await db.exec(`reset role; set test.workspace = '${course}'; set role authenticated`);
+    assert.deepEqual((await db.query("select run_id from webinar_viewer_recordings")).rows, [{ run_id: "first" }]);
+    assert.deepEqual((await db.query("select viewers::int from webinar_viewer_samples")).rows, [{ viewers: 0 }]);
+    await assert.rejects(() => record(course, 7), /permission denied/);
+  } finally {
+    await db.close();
+  }
+});
