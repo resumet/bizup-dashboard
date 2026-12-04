@@ -225,7 +225,7 @@ function SidebarContent({
         </div>
       </nav>
       <div className="shrink-0 border-t border-white/10 p-3 [&_button]:text-slate-200 [&_button:hover]:bg-white/10 [&_button:hover]:text-white">
-        <CommonLinksDrawer />
+        <CommonLinksDrawer onNavigate={onNavigate} />
         <UserAccountMenu email={email} name={userName} isSuperAdmin={isSuperAdmin} showDetailLabel />
       </div>
     </div>
