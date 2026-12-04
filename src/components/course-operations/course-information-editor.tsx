@@ -45,6 +45,29 @@ function DeleteRow({ label, onDelete }: { label: string; onDelete: () => void })
 
 const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
 
+function GiftValueInput({ label, value, onChange }: { label: string; value: number | null; onChange: (value: number | null) => void }) {
+  return <Input aria-label={label} inputMode="numeric" placeholder="0" className="w-36 text-right tabular-nums"
+    value={value?.toLocaleString("ko-KR") ?? ""} onChange={event => {
+      const input = event.currentTarget;
+      const raw = input.value;
+      const digits = raw.replace(/[,\s₩원]/gu, "");
+      const amount = digits ? Number(digits) : null;
+      if (!/^\d*$/u.test(digits) || (amount !== null && !Number.isSafeInteger(amount))) return;
+      const formatted = amount?.toLocaleString("ko-KR") ?? "";
+      if (formatted !== raw) {
+        let remaining = raw.slice(input.selectionStart ?? raw.length).replace(/\D/gu, "").length;
+        let caret = formatted.length;
+        while (caret > 0 && remaining > 0) {
+          if (formatted[--caret] !== ",") remaining--;
+        }
+        if ((event.nativeEvent as InputEvent).inputType === "deleteContentBackward" && formatted[caret - 1] === ",") caret--;
+        input.value = formatted;
+        input.setSelectionRange(caret, caret);
+      }
+      if (amount !== (value ?? null)) onChange(amount);
+    }} />;
+}
+
 export function CourseInformationEditor({ courseId, startDate, initialRevision, initialSessions, initialGifts, initialOptions }: Props) {
   const [sessions, setSessions] = useState(initialSessions);
   const [gifts, setGifts] = useState(initialGifts);
@@ -106,18 +129,23 @@ export function CourseInformationEditor({ courseId, startDate, initialRevision, 
         })}</TableBody></Table> : <p className="text-sm text-muted-foreground">등록된 회차가 없습니다.</p>}
     </Section>
     <Section title="유료 강의 선물 목록" addLabel="선물 추가" feedback={feedback("gifts")}
-      onAdd={() => changeGifts([...gifts, { id: crypto.randomUUID(), name: "", format: "PDF" }], true)}>
+      onAdd={() => changeGifts([...gifts, { id: crypto.randomUUID(), name: "", format: "PDF", valueWon: null }], true)}>
       {gifts.length ? <Table onBlur={() => void flush()}><TableHeader><TableRow>
-        <TableHead>선물 이름</TableHead><TableHead>형태</TableHead><TableHead>삭제</TableHead>
+        <TableHead>선물 이름</TableHead><TableHead>형태</TableHead><TableHead>가치(원)</TableHead><TableHead>삭제</TableHead>
       </TableRow></TableHeader><TableBody>{gifts.map((row, index) => {
         const label = `${index + 1}번째 선물`;
         return <TableRow key={row.id}>
           <TableCell><Input aria-label={label + " 이름"} maxLength={300} value={row.name} onChange={e => editGift(row.id, { name: e.target.value })} /></TableCell>
           <TableCell><select aria-label={label + " 형태"} className={selectClass} value={row.format} onChange={e => editGift(row.id, { format: e.target.value as PaidGift["format"] })}>
             {giftFormats.map(value => <option key={value}>{value}</option>)}</select></TableCell>
+          <TableCell><GiftValueInput label={label + " 가치(원)"} value={row.valueWon} onChange={valueWon => editGift(row.id, { valueWon })} /></TableCell>
           <TableCell><DeleteRow label={label} onDelete={() => changeGifts(gifts.filter(item => item.id !== row.id), true)} /></TableCell>
         </TableRow>;
       })}</TableBody></Table> : <p className="text-sm text-muted-foreground">등록된 선물이 없습니다.</p>}
+      <div className="mt-3 flex items-center justify-end gap-4 border-t pt-3 text-sm">
+        <span>선물 가치 총합</span>
+        <strong className="tabular-nums">{gifts.reduce((sum, gift) => sum + BigInt(gift.valueWon ?? 0), BigInt(0)).toLocaleString("ko-KR")}원</strong>
+      </div>
     </Section>
     <CourseOptionsEditor options={options} onChange={rows => { setOptions(rows); setOptionsDirty(true); }}
       onSave={() => enqueue({ section: "options", rows: options }, true)}

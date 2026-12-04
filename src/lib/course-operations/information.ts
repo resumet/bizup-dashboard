@@ -15,6 +15,7 @@ const sessionSchema = z.object({
 });
 const giftSchema = z.object({
   id: z.uuid(), name: z.string().trim().max(300), format: z.enum(giftFormats),
+  valueWon: z.number().int().nonnegative().nullable().default(null),
 });
 
 export type PaidSession = z.infer<typeof sessionSchema>;

@@ -1,3 +1,8 @@
+export const defaultPaidOptions = [
+  { name: "기본반", listPrice: 3_290_000, salePrice: 2_790_000 },
+  { name: "프리미엄반", listPrice: 3_990_000, salePrice: 3_490_000 },
+] as const;
+
 export function calculateDiscountRate(
   listPriceValue: string | number,
   salePriceValue: string | number,

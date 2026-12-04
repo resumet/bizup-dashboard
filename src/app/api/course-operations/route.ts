@@ -7,6 +7,7 @@ import {
   requireCourseOperationsUser,
 } from "@/lib/course-operations/server";
 import { parseCourseOperationsInput } from "@/lib/course-operations/validation";
+import { defaultPaidOptions } from "@/lib/course-operations/pricing";
 import { invalidateCourseOperationsList } from "@/lib/course-operations/list-cache";
 import { expirePublicSalesPage } from "@/lib/post-sales/public-cache";
 import {
@@ -54,7 +55,7 @@ export async function POST(request: Request) {
     if (sourceScheduleDraft?.memo && !user.email) {
       throw new Error("메모 작성자 이메일 정보를 확인할 수 없습니다.");
     }
-    const input = parseCourseOperationsInput(body, { requireFreeChatUrl: true });
+    const input = parseCourseOperationsInput({ ...bodyRecord, options: bodyRecord.options ?? defaultPaidOptions }, { requireFreeChatUrl: true });
     await assertLinkableItems(membership.workspace_id, input, null);
 
     const admin = createAdminClient();

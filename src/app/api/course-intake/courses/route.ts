@@ -8,6 +8,7 @@ import {
 import { getCourseIntakeConfig } from "@/lib/course-intake/config";
 import { parseCourseIntakeInput } from "@/lib/course-intake/validation";
 import { invalidateCourseOperationsList } from "@/lib/course-operations/list-cache";
+import { defaultPaidOptions } from "@/lib/course-operations/pricing";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
@@ -52,13 +53,11 @@ export async function POST(request: NextRequest) {
     if (courseError) throw new Error(`강의 생성 실패: ${courseError.code}`);
     courseId = course.id;
 
-    const { error: optionError } = await admin.from("course_options").insert({
-      course_id: course.id,
-      name: "기본반",
-      list_price: 0,
-      sale_price: 0,
-      sort_order: 0,
-    });
+    const { error: optionError } = await admin.from("course_options").insert(
+      defaultPaidOptions.map((option, index) => ({
+        course_id: course.id, name: option.name, list_price: option.listPrice, sale_price: option.salePrice, sort_order: index,
+      })),
+    );
     if (optionError) throw new Error(`기본 옵션 생성 실패: ${optionError.code}`);
 
     await admin.from("audit_logs").insert({

@@ -4,6 +4,37 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { nextPaidSession, parseInformationChange, type PaidSession } from "./information";
+import { defaultPaidOptions } from "./pricing";
+
+test("선물 가치는 기존 빈 금액과 0원을 구별하고 음수와 소수는 거부한다", () => {
+  const gift = { id: randomUUID(), name: "교재", format: "PDF" };
+  const parse = (fields: Record<string, unknown>) =>
+    parseInformationChange({ section: "gifts", revision: 0, rows: [{ ...gift, ...fields }] }).rows[0];
+  for (const valueWon of [0, 120000, null]) assert.deepEqual(parse({ valueWon }), { ...gift, valueWon });
+  assert.deepEqual(parse({}), { ...gift, valueWon: null });
+  for (const valueWon of [-1, 3.5, Number.MAX_SAFE_INTEGER + 1]) assert.throws(() => parse({ valueWon }));
+});
+
+test("선물은 기존 행을 유지하며 10행으로 초기화하고 옵션 없는 강의만 기본 가격을 적용한다", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`create table courses(id int primary key, paid_course_gifts jsonb not null default '[]', course_info_revision int not null default 0);
+      create table course_options(course_id int, sort_order int, name text, list_price int, sale_price int);
+      insert into courses(id) values(1),(2);
+      insert into course_options values(2,0,'기존반',100,70);`);
+    const gift = { id: randomUUID(), name: "교재", format: "기타", valueWon: 15000 };
+    await db.query("update courses set paid_course_gifts=$1 where id=2", [JSON.stringify([gift])]);
+    await db.exec(await readFile("supabase/migrations/20261204062741_course_gift_values_and_default_options.sql", "utf8"));
+    await db.exec("insert into courses(id) values(3)");
+    const gifts = (await db.query<{ gifts: { id: string }[] }>("select paid_course_gifts as gifts from courses order by id")).rows;
+    assert.deepEqual(gifts.map(row => row.gifts.length), [10,10,10]);
+    assert.equal(new Set(gifts.flatMap(row => row.gifts.map(g => g.id))).size, 30);
+    assert.deepEqual(gifts[1].gifts[0], gift);
+    const prices = await db.query('select name,list_price as "listPrice",sale_price as "salePrice" from course_options where course_id=1 order by sort_order');
+    assert.deepEqual(prices.rows, defaultPaidOptions);
+    assert.deepEqual((await db.query("select name,sale_price from course_options where course_id=2")).rows, [{ name: "기존반", sale_price: 70 }]);
+  } finally { await db.close(); }
+});
 
 test("기본 8회차는 한국 개강일부터 매주 생성되며 기존 회차와 삭제된 빈 목록을 보존한다", async () => {
   const db = new PGlite();

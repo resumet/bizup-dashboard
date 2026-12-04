@@ -13,6 +13,7 @@ import type {
 import { buildYoutubeChannelSuggestions } from "@/lib/course-operations/youtube-channels";
 import { requireCourseOperationsMembership } from "@/lib/course-operations/server";
 import { createDefaultRequiredTasks } from "@/lib/course-operations/required-tasks";
+import { defaultPaidOptions } from "@/lib/course-operations/pricing";
 import { loadCourseScheduleDraft } from "@/lib/course-schedule-planner/server";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -55,7 +56,9 @@ const EMPTY_DRAFT: CourseOperationsDraft = {
   preQuestionFormLink: "",
   preQuestionResponsesLink: "",
   customLinks: [],
-  options: [],
+  options: defaultPaidOptions.map(({ name, listPrice, salePrice }) => ({
+    name, listPrice: String(listPrice), salePrice: String(salePrice), groupChatLink: "", entryCode: "",
+  })),
   youtubeAppearances: [],
   liveVideos: [],
   rosterJobIds: [],
