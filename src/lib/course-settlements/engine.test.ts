@@ -203,6 +203,26 @@ test("전체 검증의 부가서비스 이용료는 강사명 예외 없이 모�
   assert.equal(result.totals.finalSettlement, 103);
 });
 
+test("11월 부가서비스 양식의 강사·상세·VAT 포함 총계를 열 제목으로 연결한다", () => {
+  const input = workbook();
+  const sheet = input.sheets.find(item => item.sheet === "비즈업_부가서비스")!;
+  const header = ["플랫폼명", "이용날짜", "강사명", "이용서비스 명", "수량", "단가", "공급가액", "부가세", "기타 비용", "총계(VAT포함)", "비고"];
+  const detail = ["플랫폼", new Date("2026-11-26T00:00:00Z"), "김강사", "장비 대여", 1.5, 100000, 150000, 15000, 200, 165200, "리허설"];
+  for (const rows of [[header, detail], [header.toReversed(), detail.toReversed()]]) {
+    sheet.data = rows;
+    const result = analyzeWorkbook(input);
+    assert.equal(result.instructorResults[0].additionalServiceFee, 165200);
+    assert.equal(result.totals.additionalServiceFee, 165200);
+    assert.deepEqual(result.detailsByInstructor["김강사"].service, [{
+      date: "2026-11-26", serviceName: "장비 대여", otherCost: 200, total: 165200, note: "리허설",
+    }]);
+  }
+  sheet.data = [["부가서비스"], header, [], detail.map((value, i) => i === 2 ? "" : value)];
+  assert.throws(() => analyzeWorkbook(input), /4행의 강사명이 비어/);
+  sheet.data = [header.map(name => name === "총계(VAT포함)" ? "" : name), detail];
+  assert.throws(() => analyzeWorkbook(input), /총계.*열을 찾을 수 없습니다/);
+});
+
 test("요약의 쉼표 공동 강사명은 거래 시트의 x 표기와 연결한다", () => {
   const input = workbook();
   input.sheets.find((item) => item.sheet === "비즈업_요약")!.data[2][0] = "김강사,파트너";

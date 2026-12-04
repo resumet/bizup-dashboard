@@ -298,14 +298,42 @@ function matchesInstructor(value: unknown, instructor: string) {
   return instructorKey(value) === instructorKey(instructor);
 }
 
-function validateServiceRows(rows: Cell[][], fileName: string) {
-  const headerIndex = rows.findIndex((row) => normalizeName(row[1]) === "강사명");
-  const start = headerIndex >= 0 ? headerIndex + 1 : 0;
-  for (let index = start; index < rows.length; index += 1) {
-    if (rowHasValue(rows[index]) && !normalizeName(rows[index][1])) {
+type ServiceEntry = { instructor: string; detail: InstructorSourceDetails["service"][number] };
+
+function serviceHeader(cell: Cell) {
+  return normalizeName(cell).replace(/\s+/gu, "").toUpperCase();
+}
+
+function readServiceEntries(rows: Cell[][], fileName: string): ServiceEntry[] {
+  const headerIndex = rows.findIndex(row => row.some(cell => serviceHeader(cell) === "강사명"));
+  const header = (rows[headerIndex] ?? []).map(serviceHeader);
+  // Older exports also exist without column titles or with only B1 labelled.
+  let columns = { instructor: 1, name: 2, date: 3, otherCost: 4, total: 5, note: 6 };
+  if (headerIndex >= 0 && !(header[1] === "강사명" && header.filter(Boolean).length === 1)) {
+    columns = {
+      instructor: header.indexOf("강사명"), name: header.indexOf("이용서비스명"),
+      date: header.indexOf("이용날짜"), otherCost: header.indexOf("기타비용"), note: header.indexOf("비고"),
+      total: header.includes("총계(VAT포함)") ? header.indexOf("총계(VAT포함)") : header.indexOf("총계"),
+    };
+    if (columns.total < 0) throw new Error(`${fileName}: 비즈업_부가서비스의 총계 또는 총계(VAT포함) 열을 찾을 수 없습니다.`);
+  } else if (headerIndex < 0 && rows.some(row => row.some(cell => ["총계", "총계(VAT포함)"].includes(serviceHeader(cell))))) {
+    throw new Error(`${fileName}: 비즈업_부가서비스의 강사명 열을 찾을 수 없습니다.`);
+  }
+  const entries: ServiceEntry[] = [];
+  for (let index = headerIndex + 1; index < rows.length; index += 1) {
+    const row = rows[index];
+    if (!rowHasValue(row)) continue;
+    const instructor = normalizeName(row[columns.instructor]);
+    if (!instructor) {
       throw new Error(`${fileName}: 비즈업_부가서비스 ${index + 1}행의 강사명이 비어 있습니다.`);
     }
+    entries.push({ instructor, detail: {
+      serviceName: displayValue(row[columns.name]), date: displayValue(row[columns.date]),
+      otherCost: roundWon(parseAmount(row[columns.otherCost])), total: roundWon(parseAmount(row[columns.total])),
+      note: displayValue(row[columns.note]),
+    } });
   }
+  return entries;
 }
 
 function sumCells(rows: Cell[][], instructor: string, instructorColumn: number, amountColumn: number) {
@@ -314,15 +342,15 @@ function sumCells(rows: Cell[][], instructor: string, instructorColumn: number, 
     : sum, 0);
 }
 
-function analyzeInstructor(instructor: string, tossRows: Cell[][], cashRows: Cell[][], serviceRows: Cell[][]) {
+function analyzeInstructor(instructor: string, tossRows: Cell[][], cashRows: Cell[][], services: ServiceEntry[]) {
   const tossMatches = tossRows.filter((row) => matchesInstructor(row[19], instructor));
   const cashMatches = cashRows.filter((row) => matchesInstructor(row[8], instructor));
-  const serviceMatches = serviceRows.filter((row) => matchesInstructor(row[1], instructor));
+  const serviceMatches = services.filter(entry => matchesInstructor(entry.instructor, instructor));
   const tossSales = sumCells(tossMatches, instructor, 19, 10);
   const pgFee = sumCells(tossMatches, instructor, 19, 11);
   const cashPayments = sumCells(cashMatches, instructor, 8, 5);
   const cashCancellations = sumCells(cashMatches, instructor, 8, 6);
-  const additionalServiceFee = roundWon(sumCells(serviceMatches, instructor, 1, 5));
+  const additionalServiceFee = serviceMatches.reduce((sum, entry) => sum + entry.detail.total, 0);
   const cashSales = roundWon(cashPayments + cashCancellations);
   const totalSales = roundWon(tossSales + cashSales);
   const settlementBase = roundWon(totalSales - pgFee);
@@ -412,9 +440,8 @@ export function analyzeWorkbook(input: WorkbookInput): MonthlyAnalysis {
   if (missing.length) throw new Error(`${input.fileName}: 필수 시트가 없습니다: ${missing.join(", ")}`);
   const tossRows = sheetMap.get(SHEETS.toss) ?? [];
   const cashRows = sheetMap.get(SHEETS.cash) ?? [];
-  const serviceRows = sheetMap.get(SHEETS.service) ?? [];
+  const services = readServiceEntries(sheetMap.get(SHEETS.service) ?? [], input.fileName);
   const summaryRows = sheetMap.get(SHEETS.summary) ?? [];
-  validateServiceRows(serviceRows, input.fileName);
 
   const instructors = findSummaryInstructorNames(summaryRows);
   if (!instructors.length) {
@@ -422,14 +449,9 @@ export function analyzeWorkbook(input: WorkbookInput): MonthlyAnalysis {
   }
   const instructorResults = instructors
     .sort((left, right) => left.localeCompare(right, "ko"))
-    .map((instructor) => analyzeInstructor(instructor, tossRows, cashRows, serviceRows));
+    .map((instructor) => analyzeInstructor(instructor, tossRows, cashRows, services));
   const totals = instructorResults.reduce((sum, result) => addResult(sum, result), emptyResult("전체"));
-  totals.additionalServiceFee = roundWon(
-    serviceRows.reduce(
-      (sum, row) => sum + roundWon(parseAmount(row[5])),
-      0,
-    ),
-  );
+  totals.additionalServiceFee = services.reduce((sum, entry) => sum + entry.detail.total, 0);
   totals.settlementAmount = roundWon(
     totals.settlementBase
       - totals.cashSales
@@ -457,9 +479,7 @@ export function analyzeWorkbook(input: WorkbookInput): MonthlyAnalysis {
       date: displayValue(row[1]), buyer: displayValue(row[2]), email: displayValue(row[3]), phone: displayValue(row[4]),
       paymentAmount: roundWon(parseAmount(row[5])), cancellationAmount: roundWon(parseAmount(row[6])), lectureName: displayValue(row[7]),
     })),
-    service: serviceRows.filter((row) => matchesInstructor(row[1], instructor)).map((row) => ({
-      serviceName: displayValue(row[2]), date: displayValue(row[3]), otherCost: roundWon(parseAmount(row[4])), total: roundWon(parseAmount(row[5])), note: displayValue(row[6]),
-    })),
+    service: services.filter(entry => matchesInstructor(entry.instructor, instructor)).map(entry => entry.detail),
   } satisfies InstructorSourceDetails]));
   return {
     fileName: input.fileName,
