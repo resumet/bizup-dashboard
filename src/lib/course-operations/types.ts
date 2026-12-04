@@ -1,6 +1,7 @@
 import type { CourseStatus } from "./course-status";
 
 export type CourseOptionDraft = {
+  id?: string;
   name: string;
   listPrice: string;
   salePrice: string;

@@ -1,6 +1,7 @@
 export const COURSE_MENU_ITEMS = [
   { kind: "detail", label: "강의 상세보기" },
   { kind: "intake", label: "강사 정보 받기" },
+  { kind: "information", label: "강의 정보 받기" },
   { kind: "instagram", label: "강사 인스타그램 관리" },
   { kind: "youtube", label: "강사 출연 유튜브 관리" },
   { kind: "internal-youtube", label: "자체 유튜브 관리" },
@@ -24,6 +25,7 @@ export function getCourseMenuItems(courseId: string) {
   const paths: Record<CourseNavigationKind, string> = {
     detail: courseDetailPath(courseId),
     intake: `/services/instructor-intakes?courseId=${id}`,
+    information: `${courseDetailPath(courseId)}/information`,
     instagram: `/services/instagram-management/${id}`,
     youtube: `/services/youtube-management/${id}`,
     "internal-youtube": `/services/internal-youtube?courseId=${id}`,

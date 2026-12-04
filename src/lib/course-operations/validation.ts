@@ -65,19 +65,11 @@ function optionalId(value: unknown, label: string) {
   return normalized;
 }
 
-export function parseCourseOperationsInput(
-  value: unknown,
-  parseOptions: { ignoreYoutubeAppearances?: boolean; requireFreeChatUrl?: boolean } = {},
-): CourseOperationsInput {
-  const input =
-    typeof value === "object" && value !== null
-      ? (value as Record<string, unknown>)
-      : {};
-
-  const rawOptions = Array.isArray(input.options) ? input.options : [];
+export function parseCourseOptions(value: unknown) {
+  const rawOptions = Array.isArray(value) ? value : [];
   if (rawOptions.length > 50) throw new Error("강의 옵션은 최대 50개입니다.");
 
-  const options = rawOptions.map((item, index) => {
+  return rawOptions.map((item, index) => {
     const option =
       typeof item === "object" && item !== null
         ? (item as Record<string, unknown>)
@@ -109,6 +101,18 @@ export function parseCourseOperationsInput(
       entryCode: parseEntryCode(option.entryCode, `${index + 1}번 옵션 입장코드`),
     };
   });
+}
+
+export function parseCourseOperationsInput(
+  value: unknown,
+  parseOptions: { ignoreYoutubeAppearances?: boolean; requireFreeChatUrl?: boolean } = {},
+): CourseOperationsInput {
+  const input =
+    typeof value === "object" && value !== null
+      ? (value as Record<string, unknown>)
+      : {};
+
+  const options = parseCourseOptions(input.options);
 
   const appearances =
     !parseOptions.ignoreYoutubeAppearances && Array.isArray(input.youtubeAppearances)

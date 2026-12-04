@@ -1,0 +1,38 @@
+import { z } from "zod";
+import { parseCourseOptions } from "./validation";
+
+export const sessionFormats = ["온라인", "오프라인", "VOD"] as const;
+export const giftFormats = ["PDF", "VOD", "기타"] as const;
+
+const sessionSchema = z.object({
+  id: z.uuid(),
+  number: z.number().int().positive("회차는 1 이상의 정수로 입력해 주세요."),
+  format: z.enum(sessionFormats),
+  date: z.iso.date("진행 날짜를 확인해 주세요."),
+  time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u, "시작시간은 24시간 HH:mm 형식으로 입력해 주세요."),
+  title: z.string().trim().min(1, "회차 제목을 입력해 주세요.").max(300),
+  details: z.string().trim().max(20000),
+});
+const giftSchema = z.object({
+  id: z.uuid(), name: z.string().trim().min(1, "선물 이름을 입력해 주세요.").max(300), format: z.enum(giftFormats),
+});
+
+export type PaidSession = z.infer<typeof sessionSchema>;
+export type PaidGift = z.infer<typeof giftSchema>;
+
+export function parseInformationChange(value: unknown) {
+  const request = z.object({
+    section: z.enum(["sessions", "gifts", "options"]), revision: z.number().int().nonnegative(), rows: z.array(z.unknown()),
+  }).parse(value);
+  const { section, revision } = request;
+  const ids = z.array(z.object({ id: z.uuid() })).parse(request.rows).map(row => row.id);
+  if (new Set(ids).size !== ids.length) throw new Error("항목이 중복되었습니다. 새로고침 후 다시 시도해 주세요.");
+  if (section === "sessions") {
+    const rows = z.array(sessionSchema).parse(request.rows);
+    if (new Set(rows.map(row => row.number)).size !== rows.length) throw new Error("이미 등록된 회차입니다.");
+    return { section, revision, rows: rows.sort((a, b) => a.number - b.number) };
+  }
+  if (section === "gifts") return { section, revision, rows: z.array(giftSchema).parse(request.rows) };
+  const rows = parseCourseOptions(request.rows).map((row, index) => ({ ...row, id: ids[index] }));
+  return { section, revision, rows };
+}

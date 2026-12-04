@@ -83,11 +83,7 @@ import {
   validateCourseBannerFile,
 } from "@/lib/course-operations/banner";
 import { createTemporaryCourseBannerFile } from "@/lib/course-operations/temporary-banner";
-import {
-  calculateDiscountRate,
-  calculateEarlyBirdDiscountAmount,
-  calculateTwelveMonthInstallment,
-} from "@/lib/course-operations/pricing";
+import { CourseOptionsEditor } from "./course-options-editor";
 import {
   formatKoreaWeekday,
   koreaDateTimeToIso,
@@ -104,20 +100,6 @@ import {
   TASK_DEADLINE_WEEKS,
 } from "@/lib/course-operations/task-deadlines";
 import { toast, ToastNotice } from "@/components/ui/toast";
-
-function formatPrice(value: string) {
-  const digits = value.replace(/\D/gu, "");
-  return digits ? Number(digits).toLocaleString("ko-KR") : "";
-}
-
-function formatDiscountRate(listPrice: string, salePrice: string) {
-  const rate = calculateDiscountRate(listPrice, salePrice);
-  return rate === null ? "-" : `${rate}%`;
-}
-
-function formatCalculatedPrice(value: number | null, suffix = "원") {
-  return value === null ? "-" : `${value.toLocaleString("ko-KR")}${suffix}`;
-}
 
 type CourseLinkFieldKey =
   | "landingPageLink"
@@ -835,7 +817,7 @@ export function CourseOperationsEditor({
           draft.freeWebinarTime,
         ),
         startsAt: koreaDateToIso(draft.startsAt),
-        options: draft.options.map((option) => ({
+        options: courseId ? undefined : draft.options.map((option) => ({
           ...option,
           listPrice: option.listPrice.replace(/\D/gu, ""),
           salePrice: option.salePrice.replace(/\D/gu, ""),
@@ -984,232 +966,10 @@ export function CourseOperationsEditor({
       </details>
     </Card>
   );
-  const courseOptionsCard = (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-wrap items-center gap-2">
-          <CardTitle>강의 옵션과 가격</CardTitle>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              setDraft((current) => ({
-                ...current,
-                options: [
-                  ...current.options,
-                  {
-                    name: "",
-                    listPrice: "",
-                    salePrice: "",
-                    groupChatLink: "",
-                    entryCode: "",
-                  },
-                ],
-              }))
-            }
-          >
-            <Plus />
-            옵션 추가
-          </Button>
-        </div>
-        <CardDescription>
-          정상가와 판매가를 입력하면 할인금액과 12개월 무이자 월 납부액을
-          자동으로 계산합니다.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <div className="pb-1">
-          <div className="space-y-2">
-            {draft.options.length > 0 ? (
-              <div className="hidden grid-cols-[minmax(120px,0.8fr)_110px_110px_64px_130px_140px_minmax(180px,1fr)_90px_44px] items-center gap-2 px-1 text-xs font-medium text-muted-foreground xl:grid">
-                <span>옵션명</span>
-                <span>정상가</span>
-                <span>판매가</span>
-                <span>할인율</span>
-                <span>얼리버드 할인금액</span>
-                <span>12개월 무이자</span>
-                <span>단톡방 주소</span>
-                <span>입장코드</span>
-                <span className="sr-only">삭제</span>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-                등록된 옵션이 없습니다. 옵션 없이도 강의를 만들 수 있습니다.
-              </div>
-            )}
-            {draft.options.map((option, index) => (
-              <div
-                key={`option-${index}`}
-                className="grid grid-cols-1 items-center gap-2 xl:grid-cols-[minmax(120px,0.8fr)_110px_110px_64px_130px_140px_minmax(180px,1fr)_90px_44px]"
-              >
-                <Input
-                  id={`option-name-${index}`}
-                  className="h-10 text-sm"
-                  aria-label={`${index + 1}번 옵션명`}
-                  placeholder="예: 기본 과정"
-                  value={option.name}
-                  onChange={(event) =>
-                    setDraft((current) => ({
-                      ...current,
-                      options: current.options.map((item, itemIndex) =>
-                        itemIndex === index
-                          ? { ...item, name: event.target.value }
-                          : item,
-                      ),
-                    }))
-                  }
-                />
-                <Input
-                  id={`list-price-${index}`}
-                  className="h-10 text-right"
-                  aria-label={`${index + 1}번 옵션 정상가`}
-                  inputMode="numeric"
-                  placeholder="0"
-                  value={formatPrice(option.listPrice)}
-                  onChange={(event) =>
-                    setDraft((current) => ({
-                      ...current,
-                      options: current.options.map((item, itemIndex) =>
-                        itemIndex === index
-                          ? {
-                              ...item,
-                              listPrice: event.target.value.replace(
-                                /\D/gu,
-                                "",
-                              ),
-                            }
-                          : item,
-                      ),
-                    }))
-                  }
-                />
-                <Input
-                  id={`sale-price-${index}`}
-                  className="h-10 text-right"
-                  aria-label={`${index + 1}번 옵션 판매가`}
-                  inputMode="numeric"
-                  placeholder="0"
-                  value={formatPrice(option.salePrice)}
-                  onChange={(event) =>
-                    setDraft((current) => ({
-                      ...current,
-                      options: current.options.map((item, itemIndex) =>
-                        itemIndex === index
-                          ? {
-                              ...item,
-                              salePrice: event.target.value.replace(
-                                /\D/gu,
-                                "",
-                              ),
-                            }
-                          : item,
-                      ),
-                    }))
-                  }
-                />
-                <Badge
-                  variant="outline"
-                  className="h-8 justify-center font-mono text-xs"
-                >
-                  {formatDiscountRate(option.listPrice, option.salePrice)}
-                </Badge>
-                <div
-                  className="flex h-10 items-center justify-between rounded-md border bg-muted/30 px-3 font-mono text-xs xl:justify-end"
-                  aria-label={`${index + 1}번 옵션 얼리버드 할인금액`}
-                >
-                  <span className="text-muted-foreground xl:hidden">
-                    얼리버드 할인
-                  </span>
-                  <span>
-                    {formatCalculatedPrice(
-                      calculateEarlyBirdDiscountAmount(
-                        option.listPrice,
-                        option.salePrice,
-                      ),
-                    )}
-                  </span>
-                </div>
-                <div
-                  className="flex h-10 items-center justify-between rounded-md border bg-muted/30 px-3 font-mono text-xs xl:justify-end"
-                  aria-label={`${index + 1}번 옵션 12개월 무이자 월 납부액`}
-                >
-                  <span className="text-muted-foreground xl:hidden">
-                    12개월 무이자
-                  </span>
-                  <span>
-                    {formatCalculatedPrice(
-                      calculateTwelveMonthInstallment(
-                        option.listPrice,
-                        option.salePrice,
-                      ),
-                      "원/월",
-                    )}
-                  </span>
-                </div>
-                <Input
-                  id={`group-chat-link-${index}`}
-                  className="h-10"
-                  aria-label={`${index + 1}번 옵션 단톡방 주소`}
-                  type="url"
-                  placeholder="https://open.kakao.com/o/..."
-                  value={option.groupChatLink}
-                  onChange={(event) =>
-                    setDraft((current) => ({
-                      ...current,
-                      options: current.options.map((item, itemIndex) =>
-                        itemIndex === index
-                          ? { ...item, groupChatLink: event.target.value }
-                          : item,
-                      ),
-                    }))
-                  }
-                />
-                <Input
-                  id={`entry-code-${index}`}
-                  className="h-10"
-                  aria-label={`${index + 1}번 옵션 입장코드`}
-                  placeholder="4~6글자"
-                  maxLength={6}
-                  value={option.entryCode}
-                  onChange={(event) =>
-                    setDraft((current) => ({
-                      ...current,
-                      options: current.options.map((item, itemIndex) =>
-                        itemIndex === index
-                          ? { ...item, entryCode: event.target.value }
-                          : item,
-                      ),
-                    }))
-                  }
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="text-destructive hover:text-destructive"
-                  aria-label={`${index + 1}번 옵션 삭제`}
-                  onClick={() =>
-                    setDraft((current) => ({
-                      ...current,
-                      options: current.options.filter(
-                        (_, itemIndex) => itemIndex !== index,
-                      ),
-                    }))
-                  }
-                >
-                  <Trash2 />
-                </Button>
-              </div>
-            ))}
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
   const salesSections = sectionStatuses.sales === "loaded" ? (
     <div className="min-w-0 space-y-6">
-      {courseId ? <>{courseOptionsCard}{salesEventsCard}</> : <>{salesEventsCard}{courseOptionsCard}</>}
+      {salesEventsCard}
+      {!courseId && <CourseOptionsEditor options={draft.options} onChange={options => setDraft(current => ({ ...current, options }))} />}
     </div>
   ) : (
     <DeferredSectionState status={sectionStatuses.sales} error={sectionErrors.sales} onRetry={() => retrySection("sales")} />

@@ -186,7 +186,7 @@ export async function PATCH(
 
     await assertLinkableItems(membership.workspace_id, input, courseId);
     await replaceCourseChildren(courseId, input, {
-      replaceOptions: replaceSales,
+      replaceOptions: false,
       replaceVideos,
       replaceAppearances: false,
     });
