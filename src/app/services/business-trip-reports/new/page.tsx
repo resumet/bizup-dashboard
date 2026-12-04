@@ -32,9 +32,9 @@ export default async function NewBusinessTripReportPage({ searchParams }: { sear
       </header>
       <div className="mx-auto w-full max-w-[1900px] space-y-6 px-5 py-8 lg:px-8">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">출장보고 작성</h1>
-        {(await searchParams).mode === "file" ? <BusinessTripReportForm canUpdatePaymentStatus={context.isSuperAdmin} />
+        {(await searchParams).mode === "file" ? <BusinessTripReportForm />
           : <TripDocumentEditor names={await tripInstructorNames(context)} defaultName={context.user.displayName || ""}
-              today={toKoreaDate(new Date().toISOString())} canSetPayment={context.isSuperAdmin} />}
+              today={toKoreaDate(new Date().toISOString())} />}
       </div>
     </main>
   );

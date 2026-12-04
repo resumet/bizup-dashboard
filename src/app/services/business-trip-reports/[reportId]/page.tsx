@@ -68,7 +68,7 @@ export default async function BusinessTripReportDetailPage({ params }: { params:
           <Card><CardContent><p className="text-sm text-muted-foreground">최종 비용</p><p className="mt-2 text-xl font-semibold tabular-nums">{money.format(report.finalCost)}원</p></CardContent></Card>
         </div>
 
-        {report.document && <TripDocumentView document={report.document} imageUrl={key=>receiptUrl(report.id,key)} />}
+        {report.document && <TripDocumentView document={report.document} finalCost={report.finalCost} imageUrl={key=>receiptUrl(report.id,key)} />}
         {(!report.document || report.fileName) && <Card>
           <CardHeader className="border-b"><CardTitle>출장보고서 파일</CardTitle></CardHeader>
           <CardContent>

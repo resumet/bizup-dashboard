@@ -1,6 +1,6 @@
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, PageSizes, rgb } from "pdf-lib";
-import { overviewRows, tripFooter, type TripDocument } from "./document";
+import { overviewRows, receiptCaption, tripFooter, type TripDocument } from "./document";
 
 export async function buildTripPdf(
   doc: TripDocument,
@@ -56,16 +56,15 @@ export async function buildTripPdf(
   y -= 12;
   text("1. 출장개요", 15);
   y -= 5;
-  for (const [label, value] of overviewRows(doc))
+  for (const [label, value] of overviewRows(doc, cost))
     text(`${label}    ${value}`, 11);
-  text(`최종 비용    ${cost.toLocaleString("ko-KR")}원`, 11);
   y -= 15;
   space(100);
   text("2. 경비 영수증", 15);
   if (!doc.receipts.length) text("첨부된 영수증이 없습니다.", 11);
   for (const [i, receipt] of doc.receipts.entries()) {
     const image = await pdf.embedJpg(await receiptJpeg(receipt.image));
-    const heading = `${i + 1}. ${receipt.label}`;
+    const heading = receiptCaption(receipt, i);
     const headingSpace = 24 + Math.ceil(font.widthOfTextAtSize(heading, 12) / width) * 20;
     const available = y - margin - headingSpace;
     const imageHeight = available >= 320 ? Math.min(580, available) : 580;

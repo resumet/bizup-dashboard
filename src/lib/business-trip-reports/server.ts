@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { ZodError } from "zod";
 import { prepareCourseDocumentImage } from "@/lib/course-documents/image";
-import { validReceiptKey, type TripDocument } from "./document";
+import { receiptTotal, validReceiptKey, type TripDocument } from "./document";
 
 import { isSuperAdminEmail } from "@/lib/admin/access";
 import { requireCourseOperationsMembership, requireCourseOperationsUser } from "@/lib/course-operations/server";
@@ -244,6 +244,9 @@ export async function createBusinessTripReport(
 ) {
   assertCanSetPaymentStatus(context, false, input.paymentCompleted);
   const id = input.draftId ?? randomUUID();
+  if (input.document && input.finalCost !== receiptTotal(input.document.receipts)) {
+    throw new BusinessTripReportError("최종 비용과 항목별 금액 합계가 일치하지 않습니다.");
+  }
   if (input.document) await checkDocument(context, id, input.document);
   const now = new Date().toISOString();
   const { data, error } = await context.admin
@@ -286,6 +289,11 @@ export async function updateBusinessTripReport(
   );
   if (current.version !== input.version) {
     throw new BusinessTripReportError("다른 변경이 먼저 저장되었습니다. 새로고침 후 다시 시도해 주세요.", 409);
+  }
+  if (input.document || current.document) {
+    const expected = input.document && (input.document.receipts.length || current.document?.receipts.length)
+      ? receiptTotal(input.document.receipts) : Number(current.final_cost);
+    if (input.finalCost !== expected) throw new BusinessTripReportError("최종 비용과 항목별 금액 합계가 일치하지 않습니다.");
   }
   if (input.document) await checkDocument(context, reportId, input.document, current.document);
   const now = new Date().toISOString();

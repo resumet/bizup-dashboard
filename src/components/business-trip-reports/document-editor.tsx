@@ -1,11 +1,14 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import {
   purposeText,
+  formatTripCost,
+  receiptTotal,
   receiptUrl,
   tripDocumentSchema,
   tripPurposes,
@@ -17,6 +20,7 @@ import { TripDocumentView } from "./trip-document-view";
 type Item = {
   id: string;
   label: string;
+  amount?: number;
   image: string;
   file?: File;
   preview?: string;
@@ -52,13 +56,11 @@ export function TripDocumentEditor({
   names,
   today,
   defaultName,
-  canSetPayment,
 }: {
   initial?: BusinessTripReport;
   names: string[];
   today: string;
   defaultName: string;
-  canSetPayment: boolean;
 }) {
   const router = useRouter();
   const draftId = useRef(initial?.id ?? "");
@@ -79,8 +81,12 @@ export function TripDocumentEditor({
   const [items, setItems] = useState<Item[]>(
     doc?.receipts.map((r) => ({ ...r, id: r.image.split("/")[1] })) ?? [],
   );
-  const [cost, setCost] = useState(String(initial?.finalCost ?? 0));
-  const [paid, setPaid] = useState(initial?.paymentCompleted ?? false);
+  const newItemFocus = useRef("");
+  const [dragging, setDragging] = useState("");
+  const showPreviousTotal = doc && items.length === doc.receipts.length &&
+    items.every((item, index) => item.amount === undefined && doc.receipts[index].amount === undefined &&
+      item.image === doc.receipts[index].image);
+  const cost = initial && showPreviousTotal ? initial.finalCost : receiptTotal(items);
   const [busy, setBusy] = useState("");
   const urls = useRef(new Set<string>());
   useEffect(() => {
@@ -116,6 +122,7 @@ export function TripDocumentEditor({
     ...overview,
     receipts: items.map((r) => ({
       label: r.label,
+      amount: r.amount,
       image: r.preview || r.image,
     })),
   };
@@ -132,12 +139,14 @@ export function TripDocumentEditor({
         otherPurpose: overview.purpose === "기타" ? overview.otherPurpose : "",
         receipts: items.map((r) => ({
           label: r.label,
+          amount: r.amount,
           image: r.image || `${id}/${r.id}`,
         })),
       };
       const validation = tripDocumentSchema.safeParse(candidate);
       if (!validation.success)
         throw new Error(validation.error.issues[0].message);
+      if (!Number.isSafeInteger(cost)) throw new Error("최종 비용이 너무 큽니다.");
       setBusy("저장 중");
       const receipts: TripDocument["receipts"] = [];
       for (const [i, item] of items.entries()) {
@@ -156,7 +165,7 @@ export function TripDocumentEditor({
           image = body.image;
           changeItem(item.id, { image });
         }
-        receipts.push({ label: item.label, image });
+        receipts.push({ label: item.label, amount: item.amount, image });
       }
       const document = { ...validation.data, receipts };
       const response = await fetch(
@@ -172,8 +181,8 @@ export function TripDocumentEditor({
                 0,
                 200,
               ),
-            finalCost: Number(cost),
-            paymentCompleted: paid,
+            finalCost: cost,
+            paymentCompleted: initial?.paymentCompleted ?? false,
             document,
             ...(initial ? { version: initial.version } : { draftId: id }),
           }),
@@ -276,6 +285,10 @@ export function TripDocumentEditor({
                 />
               </label>
             )}
+            <div className="flex items-center justify-between rounded-md bg-muted px-3 py-2 text-sm">
+              <span>최종 비용</span>
+              <output className="font-semibold tabular-nums">{items.length}건 · {formatTripCost(cost)}</output>
+            </div>
           </section>
           <section className="space-y-3 border-t pt-5">
             <div className="flex items-center justify-between">
@@ -284,16 +297,18 @@ export function TripDocumentEditor({
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() =>
-                  setItems((prev) => [
-                    ...prev,
-                    { id: crypto.randomUUID(), label: "", image: "" },
-                  ])
-                }
+                onClick={() => {
+                  const id = crypto.randomUUID();
+                  newItemFocus.current = id;
+                  setItems(prev => [...prev, { id, label: "", image: "" }]);
+                }}
               >
                 영수증 추가
               </Button>
             </div>
+            {doc?.receipts.some(receipt => receipt.amount === undefined) && initial && (
+              <p className="text-sm text-muted-foreground">기존 최종 비용은 {formatTripCost(initial.finalCost)}입니다. 각 항목에 해당 금액을 나누어 입력해 주세요.</p>
+            )}
             {items.map((item, i) => (
               <div
                 key={item.id}
@@ -319,15 +334,35 @@ export function TripDocumentEditor({
                     }
                   />
                 </label>
-                <div
-                  tabIndex={0}
-                  role="group"
-                  aria-label={`${i + 1}번 영수증 이미지 붙여넣기`}
-                  className="space-y-2 rounded-md border border-dashed p-3 text-sm focus-visible:ring-2"
+                <label className="grid gap-1 text-sm">
+                  {i + 1}. 금액 (원)
+                  <Input type="number" inputMode="numeric" min="0" step="1" required
+                    value={item.amount ?? ""}
+                    onChange={e => changeItem(item.id, { amount: Number.isFinite(e.target.valueAsNumber) ? e.target.valueAsNumber : undefined })}
+                  />
+                </label>
+                <label
+                  className={`flex min-h-32 cursor-pointer items-center justify-center rounded-md border-2 border-dashed p-4 text-center text-sm text-muted-foreground focus-within:ring-2 focus-within:ring-ring ${dragging === item.id ? "border-primary bg-primary/5" : "bg-muted/20 hover:border-primary/60"}`}
+                  onDragOver={e => {
+                    e.preventDefault();
+                    if (!busy) { e.dataTransfer.dropEffect = "copy"; setDragging(item.id); }
+                  }}
+                  onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(""); }}
+                  onDrop={e => {
+                    e.preventDefault();
+                    setDragging("");
+                    if (!busy) attach(item, e.dataTransfer.files[0]);
+                  }}
                 >
-                  이 영역을 클릭하고 이미지를 붙여넣거나 파일을 선택해 주세요.
-                  <Input
+                  <input
                     type="file"
+                    className="sr-only"
+                    ref={input => {
+                      if (input && newItemFocus.current === item.id) {
+                        input.focus();
+                        newItemFocus.current = "";
+                      }
+                    }}
                     aria-label={`${i + 1}번 영수증 파일 선택`}
                     accept="image/png,image/jpeg,image/webp"
                     onChange={(e) => {
@@ -335,7 +370,13 @@ export function TripDocumentEditor({
                       e.target.value = "";
                     }}
                   />
-                </div>
+                  {item.preview || item.image ? (
+                    <Image unoptimized draggable={false} width={760} height={800}
+                      src={item.preview || receiptUrl(initial?.id ?? "", item.image)}
+                      alt={`${item.label || (i + 1) + "번"} 영수증`}
+                      className="max-h-72 w-auto max-w-full rounded object-contain" />
+                  ) : "이미지를 끌어다 놓거나 붙여넣기 하세요."}
+                </label>
                 <Button
                   type="button"
                   variant="outline"
@@ -349,27 +390,6 @@ export function TripDocumentEditor({
               </div>
             ))}
           </section>
-          <label className="grid gap-1 text-sm">
-            최종 비용 (원)
-            <Input
-              type="number"
-              required
-              min="0"
-              step="1"
-              value={cost}
-              onChange={(e) => setCost(e.target.value)}
-            />
-          </label>
-          {canSetPayment && (
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={paid}
-                onChange={(e) => setPaid(e.target.checked)}
-              />
-              비용 지급 완료
-            </label>
-          )}
           <Button type="submit">{busy || "출장보고서 저장"}</Button>
         </fieldset>
       </form>
@@ -377,6 +397,7 @@ export function TripDocumentEditor({
         <h2 className="font-semibold">미리보기</h2>
         <TripDocumentView
           document={preview}
+          finalCost={cost}
           imageUrl={(image) =>
             image.startsWith("blob:")
               ? image

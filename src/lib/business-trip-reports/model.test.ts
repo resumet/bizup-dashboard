@@ -7,6 +7,22 @@ import {
   saveBusinessTripReportSchema,
 } from "./model";
 import { BUSINESS_TRIP_REPORT_MAX_BYTES, validateBusinessTripFile } from "./file";
+import { overviewRows, receiptTotal, tripDocumentSchema } from "./document";
+
+test("출장개요에 항목별 원화 금액을 합산하고, 과거 보고서는 저장된 총액을 표시한다", () => {
+  const receipt = { label: "교통비", image: "00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000002" };
+  const doc = tripDocumentSchema.parse({
+    name: "직원", writtenOn: "2026-12-04", destination: "서울", companions: "",
+    from: "2026-12-04", until: "2026-12-04", instructor: "강사", purpose: "강사미팅", otherPurpose: "",
+    receipts: [{ ...receipt, amount: 10000 }, { ...receipt, label: "식비", amount: 15000 }],
+  });
+  assert.deepEqual(overviewRows(doc, receiptTotal(doc.receipts)).at(-1), ["최종 비용", "2건 · 25,000원"]);
+  assert.equal(receiptTotal([]), 0);
+  assert.deepEqual(overviewRows({ ...doc, receipts: [receipt] }, 12500).at(-1), ["최종 비용", "1건 · 12,500원"]);
+  for (const amount of [undefined, -1, 1.5]) {
+    assert.equal(tripDocumentSchema.safeParse({ ...doc, receipts: [{ ...receipt, amount }] }).success, false);
+  }
+});
 
 test("출장보고서 제목과 최종 비용, 지급 상태를 검증한다", () => {
   assert.deepEqual(saveBusinessTripReportSchema.parse({

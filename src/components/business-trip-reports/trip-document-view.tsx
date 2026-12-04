@@ -1,15 +1,18 @@
 import Image from "next/image";
 import {
   overviewRows,
+  receiptCaption,
   tripFooter,
   type TripDocument,
 } from "@/lib/business-trip-reports/document";
 
 export function TripDocumentView({
   document: doc,
+  finalCost,
   imageUrl,
 }: {
   document: TripDocument;
+  finalCost: number;
   imageUrl: (image: string) => string;
 }) {
   return (
@@ -18,7 +21,7 @@ export function TripDocumentView({
       <section>
         <h3 className="mb-3 font-semibold">1. 출장개요</h3>
         <dl className="divide-y border-y">
-          {overviewRows(doc).map(([label, value]) => (
+          {overviewRows(doc, finalCost).map(([label, value]) => (
             <div
               key={label}
               className="grid grid-cols-[5rem_1fr] gap-3 py-2 text-sm"
@@ -37,7 +40,7 @@ export function TripDocumentView({
           doc.receipts.map((r, i) => (
             <figure key={i} className="mb-4 space-y-2">
               <figcaption className="break-words text-sm font-medium">
-                {i + 1}. {r.label}
+                {receiptCaption(r, i)}
               </figcaption>
               {r.image && (
                 <Image

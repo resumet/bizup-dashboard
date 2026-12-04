@@ -25,15 +25,12 @@ async function readJson(response: Response) {
 
 export function BusinessTripReportForm({
   initialReport,
-  canUpdatePaymentStatus,
 }: {
   initialReport?: BusinessTripReport;
-  canUpdatePaymentStatus: boolean;
 }) {
   const router = useRouter();
   const [title, setTitle] = useState(initialReport?.title ?? "");
   const [finalCost, setFinalCost] = useState(String(initialReport?.finalCost ?? 0));
-  const [paymentCompleted, setPaymentCompleted] = useState(initialReport?.paymentCompleted ?? false);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState("");
@@ -57,7 +54,7 @@ export function BusinessTripReportForm({
         body: JSON.stringify({
           title,
           finalCost: amount,
-          paymentCompleted,
+          paymentCompleted: initialReport?.paymentCompleted ?? false,
           ...(initialReport ? { version: initialReport.version } : {}),
         }),
       }));
@@ -143,10 +140,6 @@ export function BusinessTripReportForm({
             </div>
           </div>
 
-          <div className={canUpdatePaymentStatus
-            ? "grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]"
-            : "grid gap-5"}
-          >
             <div className="space-y-2">
               <Label htmlFor="trip-report-file">작성된 출장보고서 파일</Label>
               <Input
@@ -162,21 +155,6 @@ export function BusinessTripReportForm({
               </p>
             </div>
 
-            {canUpdatePaymentStatus ? (
-              <div className="space-y-2">
-                <Label>비용 지급 상태</Label>
-                <label className="flex h-9 w-full cursor-pointer items-center gap-3 rounded-md border bg-muted/20 px-3">
-                  <input
-                    type="checkbox"
-                    checked={paymentCompleted}
-                    onChange={(event) => setPaymentCompleted(event.target.checked)}
-                    className="size-4 accent-emerald-600"
-                  />
-                  <span className="text-sm font-medium">비용 지급 완료</span>
-                </label>
-              </div>
-            ) : null}
-          </div>
 
           {error ? <p role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p> : null}
 

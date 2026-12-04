@@ -30,6 +30,7 @@ export const tripDocumentSchema = z
     receipts: z.array(
       z.object({
         label: field("영수증 항목명", 100),
+        amount: z.number({ error: "영수증 금액을 입력해 주세요." }).int().nonnegative(),
         image: z
           .string()
           .refine(validReceiptKey, "영수증 이미지를 첨부해 주세요."),
@@ -44,11 +45,24 @@ export const tripDocumentSchema = z
     message: "기타 출장목적을 입력해 주세요.",
     path: ["otherPurpose"],
   });
-export type TripDocument = z.infer<typeof tripDocumentSchema>;
+type SavedDocument = z.infer<typeof tripDocumentSchema>;
+// Reports saved before itemized costs only contain a report-level total.
+type Receipt = Omit<SavedDocument["receipts"][number], "amount"> & { amount?: number };
+export type TripDocument = Omit<SavedDocument, "receipts"> & { receipts: Receipt[] };
+export function receiptTotal(receipts: { amount?: number }[]) {
+  return receipts.reduce((total, receipt) => total + (receipt.amount ?? 0), 0);
+}
+export function formatTripCost(amount: number) {
+  return `${amount.toLocaleString("ko-KR")}원`;
+}
+export function receiptCaption(receipt: Receipt, index: number) {
+  const amount = receipt.amount === undefined ? "" : ` · ${formatTripCost(receipt.amount)}`;
+  return `${index + 1}. ${receipt.label}${amount}`;
+}
 export function purposeText(d: TripDocument) {
   return d.purpose === "기타" ? d.otherPurpose : d.purpose;
 }
-export function overviewRows(d: TripDocument) {
+export function overviewRows(d: TripDocument, finalCost: number) {
   return [
     ["이름", d.name],
     ["작성일", d.writtenOn],
@@ -56,6 +70,7 @@ export function overviewRows(d: TripDocument) {
     ["출장지", d.destination],
     ["출장기간", [d.from, d.until].filter(Boolean).join(" ~ ")],
     ["출장목적", [d.instructor, purposeText(d)].filter(Boolean).join(" · ")],
+    ["최종 비용", `${d.receipts.length}건 · ${formatTripCost(finalCost)}`],
   ];
 }
 export function receiptUrl(reportId: string, image: string) {

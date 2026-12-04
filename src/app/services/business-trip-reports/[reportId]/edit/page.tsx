@@ -26,9 +26,8 @@ export default async function EditBusinessTripReportPage({ params }: { params: P
       <div className="mx-auto w-full max-w-[1600px] space-y-6 p-5 sm:p-7 lg:p-9">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">출장보고서 수정</h1>
         {report.document ? <TripDocumentEditor initial={report} names={await tripInstructorNames(context)}
-          today={report.document.writtenOn} defaultName={report.document.name} canSetPayment={context.isSuperAdmin} /> : <BusinessTripReportForm
+          today={report.document.writtenOn} defaultName={report.document.name} /> : <BusinessTripReportForm
           initialReport={report}
-          canUpdatePaymentStatus={context.isSuperAdmin}
         />}
       </div>
     </main>
