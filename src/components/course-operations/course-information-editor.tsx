@@ -131,10 +131,11 @@ export function CourseInformationEditor({ courseId, startDate, initialRevision, 
     <Section title="유료 강의 선물 목록" addLabel="선물 추가" feedback={feedback("gifts")}
       onAdd={() => changeGifts([...gifts, { id: crypto.randomUUID(), name: "", format: "PDF", valueWon: null }], true)}>
       {gifts.length ? <Table onBlur={() => void flush()}><TableHeader><TableRow>
-        <TableHead>선물 이름</TableHead><TableHead>형태</TableHead><TableHead>가치(원)</TableHead><TableHead>삭제</TableHead>
+        <TableHead className="w-12 text-center">번호</TableHead><TableHead>선물 이름</TableHead><TableHead>형태</TableHead><TableHead>가치(원)</TableHead><TableHead>삭제</TableHead>
       </TableRow></TableHeader><TableBody>{gifts.map((row, index) => {
         const label = `${index + 1}번째 선물`;
         return <TableRow key={row.id}>
+          <TableCell className="text-center tabular-nums">{index + 1}</TableCell>
           <TableCell><Input aria-label={label + " 이름"} maxLength={300} value={row.name} onChange={e => editGift(row.id, { name: e.target.value })} /></TableCell>
           <TableCell><select aria-label={label + " 형태"} className={selectClass} value={row.format} onChange={e => editGift(row.id, { format: e.target.value as PaidGift["format"] })}>
             {giftFormats.map(value => <option key={value}>{value}</option>)}</select></TableCell>
