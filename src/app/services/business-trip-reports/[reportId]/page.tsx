@@ -38,14 +38,14 @@ export default async function BusinessTripReportDetailPage({ params }: { params:
       <div className="mx-auto w-full max-w-[1200px] space-y-6 p-5 sm:p-7 lg:p-9">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-3">
-            <div className="space-y-1">
+            {!report.document && <div className="space-y-1">
               <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{tripReportTitle}</h1>
               <p className="text-sm text-muted-foreground">{savedTripByline(report)}</p>
-            </div>
+            </div>}
             <BusinessTripPaymentStatusBadge completed={report.paymentCompleted} />
           </div>
           <div className="flex flex-wrap gap-2">
-            {report.document && <TripPdfDownload reportId={report.id} doc={report.document} title={`${tripReportTitle}_${report.document.name}_${report.document.writtenOn}`} cost={report.finalCost} />}
+            {report.document && <TripPdfDownload title={`${tripReportTitle}_${report.document.name}_${report.document.writtenOn}`} />}
             {report.canManage && <>
               <Button variant="outline" asChild>
                 <Link href={`/services/business-trip-reports/${report.id}/edit`}><Pencil aria-hidden="true" />수정</Link>
@@ -55,7 +55,9 @@ export default async function BusinessTripReportDetailPage({ params }: { params:
           </div>
         </div>
 
-        {report.document && <TripDocumentView document={report.document} finalCost={report.finalCost} showHeading={false} imageUrl={key=>receiptUrl(report.id,key)} />}
+        {report.document && <div id="trip-report-paper" className="mx-auto w-full max-w-[186mm]">
+          <TripDocumentView document={report.document} finalCost={report.finalCost} headingLevel={1} imageUrl={key=>receiptUrl(report.id,key)} />
+        </div>}
         {(!report.document || report.fileName) && <Card>
           <CardHeader className="border-b"><CardTitle>출장보고서 파일</CardTitle></CardHeader>
           <CardContent>

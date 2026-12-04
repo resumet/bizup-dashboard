@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Download, FilePlus2, FileText } from "lucide-react";
+import { FilePlus2, FileText } from "lucide-react";
 
 import { BusinessTripPaymentStatusBadge } from "@/components/business-trip-reports/payment-status-badge";
 import { tripReportTitle } from "@/lib/business-trip-reports/document";
@@ -33,21 +33,12 @@ export default async function BusinessTripReportsPage() {
       <div className="mx-auto w-full max-w-[1600px] space-y-6 p-5 sm:p-7 lg:p-9">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">출장보고서</h1>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" asChild>
-              <a href="/templates/business-trip-report-template.docx" download="출장보고서_최종.docx">
-                <Download aria-hidden="true" />
-                출장보고서 양식
-              </a>
-            </Button>
-            <Button variant="outline" asChild><Link href="/services/business-trip-reports/new?mode=file">파일로 등록</Link></Button>
-            <Button asChild>
-              <Link href="/services/business-trip-reports/new">
-                <FilePlus2 aria-hidden="true" />
-                출장보고서 작성
-              </Link>
-            </Button>
-          </div>
+          <Button asChild>
+            <Link href="/services/business-trip-reports/new">
+              <FilePlus2 aria-hidden="true" />
+              출장보고서 작성
+            </Link>
+          </Button>
         </div>
 
         <Card className="overflow-hidden py-0">

@@ -482,3 +482,36 @@
     opacity: 0.6;
   }
 }
+
+@page trip-report {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  /* Keep only the report and its ancestor chain in the print layout. */
+  :is(body, body *):has(#trip-report-paper) > :not(#trip-report-paper):not(:has(#trip-report-paper)) {
+    display: none !important;
+  }
+
+  :is(html, body, body *):has(#trip-report-paper) {
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+    page: trip-report;
+  }
+
+  #trip-report-paper {
+    margin: 0 auto;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  #trip-report-paper :is(header, h3) { break-after: avoid; }
+  #trip-report-paper :is(figure, dl > div, footer) { break-inside: avoid; }
+}
