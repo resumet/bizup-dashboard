@@ -2,10 +2,22 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parseApplicants, filterApplicants, applicantValue } from "./model";
 import { fetchApplicants, resolveFreeCourseId } from "./source";
+import { freeStudentsPhoneSalesCsv } from "./phone-sales";
 
 const id = "88b413ed-0ee1-4fd5-872d-b7ede9cb1f53";
 const link = `https://www.bizupclass.com/free-courses/${id}`;
 const fixture = { title: '강의 ["A"]', username: "테스트", email: "TEST@example.test", phone: "010-1234-5678", appliedAt: "$D2026-11-15T17:00:00.000Z", inflowPath: "오가닉", mediaChannel: "구글", isNewUser: false, createdAt: null, firstInflowFreeCourseTitle: "첫 강의", kakaoRefreshToken: "must-not-save" };
+
+test("전화세일즈 CSV에 필수 연락처를 합치고 같은 번호는 관리자 이름으로 한 번만 내보낸다", () => {
+  const rows = [fixture, { ...fixture, username: "수강생", phone: "010 0000 0002" },
+    { ...fixture, username: "해외", phone: "+82 10 1111 2222" }];
+  const required = [{ name: "필수", phone: "01012345678" }, { name: "추가", phone: "01000000003" }];
+  const { contacts, csv } = freeStudentsPhoneSalesCsv(rows, required);
+  assert.equal(contacts.length, 3);
+  assert.equal(csv, '\uFEFF"이름","전화번호"\r\n"수강생","010-0000-0002"\r\n"추가","010-0000-0003"\r\n"필수","010-1234-5678"');
+  assert.equal(freeStudentsPhoneSalesCsv([], required).contacts.length, 2);
+  assert.equal(freeStudentsPhoneSalesCsv(rows, []).contacts.length, 2);
+});
 
 test("RSC의 괄호와 이스케이프 문자열, 날짜, 빈 값과 회원 상태를 보존하고 인증 필드는 제외한다", () => {
   const rows = parseApplicants(`a:["$",{"data":${JSON.stringify([fixture])}}]`);

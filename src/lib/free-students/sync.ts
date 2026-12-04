@@ -36,7 +36,7 @@ export async function saveFetchedApplicants(context: Context, rows: Applicant[],
 
 export async function clearFreeStudents(context: Awaited<ReturnType<typeof authorizeFreeStudents>>, expectedUpdatedAt: string) {
   const { admin, course } = context;
-  if (course.landing_page_link?.trim()) throw new FreeStudentsError("랜딩 링크가 등록되어 있습니다. 명단 가져오기로 새 명단을 갱신해 주세요.", 409);
+  if (course.landing_page_link?.trim()) throw new FreeStudentsError("랜딩 링크가 등록되어 있습니다. 명단 업데이트로 새 명단을 갱신해 주세요.", 409);
   const currentCourse = await admin.from("courses").select("landing_page_link").eq("id", course.id).single();
   if (currentCourse.error || currentCourse.data.landing_page_link?.trim()) throw new FreeStudentsError("강의 링크가 변경되었습니다. 새로고침 후 다시 시도해 주세요.", 409);
   const result = await admin.from("course_free_students").delete().eq("course_id", course.id).eq("updated_at", expectedUpdatedAt).select("course_id").maybeSingle();

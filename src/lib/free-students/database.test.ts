@@ -32,3 +32,24 @@ test("강의별 명단은 원자적으로 저장하고 중복·잘못된 형식�
     assert.equal((await db.query("select * from public.course_free_students")).rows.length, 0);
   } finally { await db.close(); }
 });
+
+test("필수 연락처는 워크스페이스별로 번호가 유일하고 직접 조회할 수 없다", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
+      create table public.workspaces(id uuid primary key);
+      insert into public.workspaces values ('00000000-0000-4000-8000-000000000001'), ('00000000-0000-4000-8000-000000000002');`);
+    await db.exec(await readFile("supabase/migrations/20261204023227_required_phone_sales_contacts.sql", "utf8"));
+    await db.exec("set role service_role");
+    const insert = (workspace: number, phone: string) => db.query("insert into public.required_phone_sales_contacts values ($1,$2,'테스트')",
+      [`00000000-0000-4000-8000-00000000000${workspace}`, phone]);
+    await insert(1, "01000000001");
+    await assert.rejects(insert(1, "01000000001"), /duplicate/);
+    await assert.rejects(insert(1, "+821000000001"), /check constraint/);
+    await insert(2, "01000000001");
+    for (const role of ["anon", "authenticated"]) {
+      await db.exec(`reset role; set role ${role}`);
+      await assert.rejects(db.query("select * from public.required_phone_sales_contacts"), /permission denied/);
+    }
+  } finally { await db.close(); }
+});
