@@ -31,3 +31,16 @@ test("연결되지 않은 변수는 미리보기에 남고 연결된 변수는 �
   assert.equal(generateCoursePhrase("#{강사명}").text, "#{강사명}");
   assert.equal(generateCoursePhrase("안녕하세요").complete, true);
 });
+
+test("같은 일반 문구와 연속·반복 변수의 강조 범위를 구분한다", () => {
+  const body = "김강사\n#{강사명}#{이름}#{강사명}!";
+  const { parts, text } = generateCoursePhrase(body, course);
+  assert.deepEqual(parts, [
+    "김강사\n",
+    { offset: 4, token: "#{강사명}", replacement: "김강사" },
+    { offset: 10, token: "#{이름}", replacement: undefined },
+    { offset: 15, token: "#{강사명}", replacement: "김강사" },
+    "!",
+  ]);
+  assert.equal(text, "김강사\n김강사#{이름}김강사!");
+});

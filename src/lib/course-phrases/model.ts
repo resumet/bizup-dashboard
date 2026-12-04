@@ -16,6 +16,7 @@ export type PhraseCourse = { id: string; cohort: string | null } & Record<typeof
 export type PhraseTemplate = { id: string; title: string; body: string; revision: number };
 export type PhraseField = keyof typeof phraseFields;
 export type PhraseBinding = { field: PhraseField } | { manual: string };
+type PhrasePart = string | { offset: number; token: string; replacement?: string };
 const tokenPattern = /#\{([^{}\r\n]*)\}/gu;
 
 export function variableError(body: string) {
@@ -28,7 +29,11 @@ export function variableError(body: string) {
 
 export function generateCoursePhrase(body: string, course?: PhraseCourse, bindings: ReadonlyMap<string, PhraseBinding> = new Map()) {
   const variables = new Map<string, { field: PhraseField | ""; value: string }>();
-  const text = body.replace(tokenPattern, (token, name: string) => {
+  const parts: PhrasePart[] = [];
+  let cursor = 0;
+  for (const match of body.matchAll(tokenPattern)) {
+    const [token, name] = match;
+    if (cursor < match.index) parts.push(body.slice(cursor, match.index));
     let row = variables.get(name);
     if (!row) {
       const binding = bindings.get(name);
@@ -44,8 +49,11 @@ export function generateCoursePhrase(body: string, course?: PhraseCourse, bindin
       row = { field, value };
       variables.set(name, row);
     }
-    return row.value.trim() ? row.value : token;
-  });
+    parts.push({ offset: match.index, token, replacement: row.value.trim() ? row.value : undefined });
+    cursor = match.index + token.length;
+  }
+  if (cursor < body.length) parts.push(body.slice(cursor));
+  const text = parts.map(part => typeof part === "string" ? part : part.replacement ?? part.token).join("");
   const rows = Array.from(variables, ([name, row]) => ({ name, ...row }));
-  return { text, rows, complete: rows.every(row => !!row.value.trim()) };
+  return { text, parts, rows, complete: rows.every(row => !!row.value.trim()) };
 }

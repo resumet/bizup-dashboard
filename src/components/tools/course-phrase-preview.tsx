@@ -16,7 +16,7 @@ export function CoursePhrasePreview({ body, courses }: { body: string; courses: 
   const [courseId, setCourseId] = useState("");
   const [bindings, setBindings] = useState(new Map<string, PhraseBinding>());
   const course = courses.find(item => item.id === courseId);
-  const { text, rows, complete } = generateCoursePhrase(body, course, bindings);
+  const { text, parts, rows, complete } = generateCoursePhrase(body, course, bindings);
 
   function bind(name: string, value: PhraseBinding) {
     setBindings(previous => new Map(previous).set(name, value));
@@ -40,7 +40,11 @@ export function CoursePhrasePreview({ body, courses }: { body: string; courses: 
     <div className="grid min-w-0 gap-5">
       <Card>
         <CardHeader><h2 className={headingStyle}>저장된 문구</h2></CardHeader>
-        <CardContent><p className="whitespace-pre-wrap wrap-anywhere leading-6">{body}</p></CardContent>
+        <CardContent><p className="whitespace-pre-wrap wrap-anywhere leading-6">
+          {parts.map(part => typeof part === "string" ? part : (
+            <mark key={part.offset} className="rounded-sm bg-yellow-200 text-yellow-950">{part.token}</mark>
+          ))}
+        </p></CardContent>
       </Card>
       <Card>
         <CardHeader><label className={headingStyle} htmlFor="phrase-course">연결할 강의</label></CardHeader>
@@ -76,7 +80,13 @@ export function CoursePhrasePreview({ body, courses }: { body: string; courses: 
         <Button size="sm" variant="outline" disabled={!complete} onClick={copy}><Copy />복사</Button>
       </CardHeader>
       <CardContent>
-        <div className="min-h-48 whitespace-pre-wrap wrap-anywhere rounded-lg border bg-muted/30 p-4 leading-7 lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto">{text}</div>
+        <div className="min-h-48 whitespace-pre-wrap wrap-anywhere rounded-lg border bg-muted/30 p-4 leading-7 lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto">
+          {parts.map(part => {
+            if (typeof part === "string") return part;
+            if (part.replacement === undefined) return part.token;
+            return <mark key={part.offset} className="rounded-sm bg-violet-100 text-violet-950">{part.replacement}</mark>;
+          })}
+        </div>
         {!complete && <p className="mt-3 text-xs text-muted-foreground">모든 변수에 값을 연결하면 문구를 복사할 수 있습니다.</p>}
       </CardContent>
     </Card>
