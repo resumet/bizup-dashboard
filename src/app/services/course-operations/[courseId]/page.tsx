@@ -2,8 +2,6 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
 import { BackLink } from "@/components/layout/back-link";
-import { Suspense } from "react";
-import { CourseCalendarSection } from "@/components/shared-calendar/course-calendar-section";
 import { CourseOperationsEditor } from "@/components/course-operations/course-editor";
 import { CourseReplayLink } from "@/components/replay-guide/course-link";
 import { loadPaymentGuideLink } from "@/lib/post-sales/server";
@@ -216,11 +214,6 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
           notesLoadError={[notesLoadError, linkedNotes.error].filter(Boolean).join(" ")}
           loadError={loadError}
         />
-      <div className="mx-auto max-w-[1900px] px-5 pb-8 lg:px-8">
-        <Suspense fallback={<p className="mt-6 text-sm text-muted-foreground">공용캘린더 일정을 불러오는 중…</p>}>
-          <CourseCalendarSection supabase={supabase} workspaceId={membership.workspace_id} courseId={courseId} />
-        </Suspense>
-      </div>
     </main>
   );
 }

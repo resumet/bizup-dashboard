@@ -1518,22 +1518,6 @@ export function CourseOperationsEditor({
         </Card>
 
         {courseId ? <CourseLandingUtms key={courseId} courseId={courseId} instructorName={draft.instructorName} /> : null}
-        {courseId ? (
-          <div className="grid overflow-hidden rounded-xl border bg-card sm:grid-cols-2 sm:divide-x">
-            <Link
-              href={`/services/instagram-management/${courseId}`}
-              className="px-5 py-4 font-semibold underline-offset-4 transition-colors hover:bg-muted/50 hover:underline"
-            >
-              강사 인스타그램 관리
-            </Link>
-            <Link
-              href={`/services/youtube-management/${courseId}`}
-              className="border-t px-5 py-4 font-semibold underline-offset-4 transition-colors hover:bg-muted/50 hover:underline sm:border-t-0"
-            >
-              강사 출연 유튜브 관리
-            </Link>
-          </div>
-        ) : null}
 
         {courseId ? (
           <CourseNotesCard
