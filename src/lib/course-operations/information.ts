@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { parseCourseOptions } from "./validation";
 
+import { isDriveFolderLink } from "../post-sales/model";
+
+export const folderChange = z.object({
+  revision: z.number().int().nonnegative(),
+  url: z.string().trim().max(2048).refine(value => !value || isDriveFolderLink(value), "Google 드라이브 폴더의 공유 주소를 입력해 주세요."),
+});
+
 export const sessionFormats = ["온라인", "오프라인", "VOD"] as const;
 export const giftFormats = ["PDF", "VOD", "기타"] as const;
 

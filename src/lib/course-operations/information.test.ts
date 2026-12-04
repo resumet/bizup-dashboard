@@ -6,6 +6,51 @@ import { PGlite } from "@electric-sql/pglite";
 import { nextPaidSession, parseInformationChange, type PaidSession } from "./information";
 import { defaultPaidOptions } from "./pricing";
 
+test("공개 입력은 한 강의에만 저장되며 비활성화·공유 중지와 관리자 동시 수정을 반영한다", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`create role anon; create role authenticated; create role service_role;
+      create table courses(id uuid primary key, workspace_id uuid not null, paid_course_gift_folder_link text);`);
+    for (const migration of ["20261204054820_course_information", "20261204072657_course_information_sharing"]) {
+      await db.exec(await readFile(`supabase/migrations/${migration}.sql`, "utf8"));
+    }
+    const course = randomUUID(), otherCourse = randomUUID(), workspace = randomUUID();
+    await db.query("insert into courses(id,workspace_id) values ($1,$3),($2,$3)", [course, otherCourse, workspace]);
+    const share = async (action: string, revision: number, ws = workspace) =>
+      (await db.query<{ token: string; enabled: boolean }>("select token,enabled from set_course_information_share($1,$2,$3,$4)",
+        [ws, course, action, revision])).rows[0];
+    const save = async (token: string, revision: number, section: string, value: unknown = []) =>
+      (await db.query<{ revision: number | null }>("select save_shared_course_information($1,$2,$3,$4) as revision",
+        [token, revision, section, JSON.stringify(value)])).rows[0].revision;
+    assert.equal(await share("open", 0, randomUUID()), undefined);
+    const { token } = await share("open", 0);
+    assert.equal(await share("open", 0), undefined);
+    assert.equal(await save(token, 0, "sessions", [{ number: 1 }]), 1);
+    assert.equal(await save(token, 0, "gifts"), null);
+    await assert.rejects(save(token, 1, "options"), /Invalid public section/);
+    assert.equal(await save(token, 1, "gifts", [{ name: "교재" }]), 2);
+    assert.equal(await save(token, 2, "giftFolder", "https://drive.google.com/drive/folders/abcdefgh"), 3);
+    assert.deepEqual((await db.query("select course_info_revision,paid_course_gifts from courses where id=$1", [otherCourse])).rows,
+      [{ course_info_revision: 0, paid_course_gifts: [] }]);
+    assert.deepEqual(await share("close", 1), { token, enabled: false });
+    assert.equal(await save(token, 3, "gifts"), -1);
+    assert.deepEqual(await share("open", 2), { token, enabled: true });
+    const replacement = await share("stop", 3);
+    assert.notEqual(replacement.token, token);
+    assert.equal(replacement.enabled, false);
+    await share("open", 4);
+    assert.equal(await save(token, 3, "sessions"), -1);
+    assert.equal(await save(replacement.token, 3, "sessions"), 4);
+    for (const role of ["anon", "authenticated"]) {
+      await db.exec(`set role ${role}`);
+      await assert.rejects(db.query("select token from course_information_shares"), /permission denied/);
+      await assert.rejects(save(replacement.token, 4, "gifts"), /permission denied/);
+      await assert.rejects(share("stop", 5), /permission denied/);
+      await db.exec("reset role");
+    }
+  } finally { await db.close(); }
+});
+
 test("선물 가치는 기존 빈 금액과 0원을 구별하고 음수와 소수는 거부한다", () => {
   const gift = { id: randomUUID(), name: "교재", format: "PDF" };
   const parse = (fields: Record<string, unknown>) =>

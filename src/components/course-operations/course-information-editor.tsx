@@ -15,13 +15,14 @@ import { GiftFolderField } from "./gift-folder-field";
 import { useCourseInformationSave } from "./use-course-information-save";
 
 type Props = {
-  courseId: string;
+  saveEndpoint: string;
+  folderCheckEndpoint: string;
   startDate: string;
   initialRevision: number;
   initialSessions: PaidSession[];
   initialGifts: PaidGift[];
   initialGiftFolder: string;
-  initialOptions: CourseOptionDraft[];
+  initialOptions?: CourseOptionDraft[];
 };
 
 function Section({ title, addLabel, onAdd, feedback, children }: {
@@ -70,16 +71,16 @@ function GiftValueInput({ label, value, onChange }: { label: string; value: numb
     }} />;
 }
 
-export function CourseInformationEditor({ courseId, startDate, initialRevision, initialSessions, initialGifts, initialGiftFolder, initialOptions }: Props) {
+export function CourseInformationEditor({ saveEndpoint, folderCheckEndpoint, startDate, initialRevision, initialSessions, initialGifts, initialGiftFolder, initialOptions }: Props) {
   const [sessions, setSessions] = useState(initialSessions);
   const [gifts, setGifts] = useState(initialGifts);
-  const [options, setOptions] = useState(initialOptions);
+  const [options, setOptions] = useState(initialOptions ?? []);
   const [optionsDirty, setOptionsDirty] = useState(false);
   const onOptionsSaved = useCallback((rows: CourseOptionDraft[]) => {
     setOptions(rows.map(row => ({ ...row, listPrice: String(row.listPrice), salePrice: String(row.salePrice) })));
     setOptionsDirty(false);
   }, []);
-  const { states, enqueue, flush, retry } = useCourseInformationSave(courseId, initialRevision, onOptionsSaved);
+  const { states, enqueue, flush, retry } = useCourseInformationSave(saveEndpoint, initialRevision, onOptionsSaved);
 
   function feedback(section: "sessions" | "gifts" | "giftFolder") {
     const state = states[section];
@@ -132,7 +133,7 @@ export function CourseInformationEditor({ courseId, startDate, initialRevision, 
     </Section>
     <Section title="유료 강의 선물 목록" addLabel="선물 추가" feedback={feedback("gifts")}
       onAdd={() => changeGifts([...gifts, { id: crypto.randomUUID(), name: "", format: "PDF", valueWon: null }], true)}>
-      <GiftFolderField courseId={courseId} initialUrl={initialGiftFolder} feedback={feedback("giftFolder")}
+      <GiftFolderField checkEndpoint={folderCheckEndpoint} initialUrl={initialGiftFolder} feedback={feedback("giftFolder")}
         onSave={url => enqueue({ section: "giftFolder", url })} onBlur={() => void flush()} />
       {gifts.length ? <Table onBlur={() => void flush()}><TableHeader><TableRow>
         <TableHead className="w-12 text-center">번호</TableHead><TableHead>선물 이름</TableHead><TableHead>형태</TableHead><TableHead>가치(원)</TableHead><TableHead>삭제</TableHead>
@@ -152,8 +153,8 @@ export function CourseInformationEditor({ courseId, startDate, initialRevision, 
         <strong className="tabular-nums">{gifts.reduce((sum, gift) => sum + BigInt(gift.valueWon ?? 0), BigInt(0)).toLocaleString("ko-KR")}원</strong>
       </div>
     </Section>
-    <CourseOptionsEditor options={options} onChange={rows => { setOptions(rows); setOptionsDirty(true); }}
+    {initialOptions && <CourseOptionsEditor options={options} onChange={rows => { setOptions(rows); setOptionsDirty(true); }}
       onSave={() => enqueue({ section: "options", rows: options }, true)}
-      busy={states.options?.phase === "saving" || states.options?.phase === "waiting"} dirty={optionsDirty} />
+      busy={states.options?.phase === "saving" || states.options?.phase === "waiting"} dirty={optionsDirty} />}
   </>;
 }

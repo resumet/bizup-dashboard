@@ -9,8 +9,8 @@ import { isDriveFolderLink } from "@/lib/post-sales/model";
 
 type CheckResult = { accessible: boolean; message: string };
 
-export function GiftFolderField({ courseId, initialUrl, feedback, onSave, onBlur }: {
-  courseId: string; initialUrl: string; feedback: ReactNode;
+export function GiftFolderField({ checkEndpoint, initialUrl, feedback, onSave, onBlur }: {
+  checkEndpoint: string; initialUrl: string; feedback: ReactNode;
   onSave: (url: string) => void; onBlur: () => void;
 }) {
   const [url, setUrl] = useState(initialUrl);
@@ -30,7 +30,7 @@ export function GiftFolderField({ courseId, initialUrl, feedback, onSave, onBlur
     setChecking(true);
     setResult(null);
     try {
-      const response = await fetch(`/api/course-operations/${courseId}/post-sales`, {
+      const response = await fetch(checkEndpoint, {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: request.signal,
         body: JSON.stringify({ action: "check-drive", url: value }),
       });

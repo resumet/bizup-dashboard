@@ -13,7 +13,7 @@ type Change =
 type Section = Change["section"];
 type SaveState = { phase: "waiting" | "saving" | "saved" | "error"; message?: string; conflict?: boolean };
 
-export function useCourseInformationSave(courseId: string, initialRevision: number, onOptionsSaved: (rows: CourseOptionDraft[]) => void) {
+export function useCourseInformationSave(endpoint: string, initialRevision: number, onOptionsSaved: (rows: CourseOptionDraft[]) => void) {
   const revision = useRef(initialRevision);
   const queued = useRef(new Map<Section, Change>());
   const failed = useRef(new Map<Section, Change>());
@@ -37,7 +37,7 @@ export function useCourseInformationSave(courseId: string, initialRevision: numb
         let conflict = false;
         try {
           const body = JSON.stringify({ ...change, revision: revision.current });
-          const response = await fetch(`/api/course-operations/${courseId}/information`, {
+          const response = await fetch(endpoint, {
             method: "PATCH", headers: { "Content-Type": "application/json" }, body,
             keepalive: new Blob([body]).size < 60000,
           });
@@ -60,7 +60,7 @@ export function useCourseInformationSave(courseId: string, initialRevision: numb
         }
       }
     } finally { running.current = false; }
-  }, [courseId, mark, onOptionsSaved]);
+  }, [endpoint, mark, onOptionsSaved]);
 
   function enqueue(change: Change, immediate = false) {
     failed.current.delete(change.section);

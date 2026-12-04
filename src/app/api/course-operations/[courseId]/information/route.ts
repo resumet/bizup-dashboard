@@ -3,14 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { courseOperationsApiError, requireCourseOperationsUser, requireCourseOperationsMembership } from "@/lib/course-operations/server";
 import { invalidateCourseOperationsList } from "@/lib/course-operations/list-cache";
-import { parseInformationChange } from "@/lib/course-operations/information";
-import { isDriveFolderLink } from "@/lib/post-sales/model";
-
-const folderChange = z.object({
-  revision: z.number().int().nonnegative(),
-  url: z.string().trim().max(2048).refine(value => !value || isDriveFolderLink(value), "Google 드라이브 폴더의 공유 주소를 입력해 주세요."),
-});
-
+import { folderChange, parseInformationChange } from "@/lib/course-operations/information";
 export async function PATCH(request: Request, { params }: { params: Promise<{ courseId: string }> }) {
   try {
     const user = await requireCourseOperationsUser(await createClient());
