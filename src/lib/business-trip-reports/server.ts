@@ -217,7 +217,7 @@ async function checkDocument(context: ReportContext, reportId: string, doc: Trip
   }
   const retained = new Set(old?.receipts.map(r => r.image));
   for (const { image } of doc.receipts) {
-    if (retained.has(image)) continue;
+    if (!image || retained.has(image)) continue;
     if (!validReceiptKey(image) || !image.startsWith(context.user.id + "/")) throw new BusinessTripReportError("영수증 이미지가 올바르지 않습니다.");
     const found = await context.admin.storage.from(BUSINESS_TRIP_REPORT_BUCKET).exists(receiptPath(context, reportId, image));
     if (!found.data) throw new BusinessTripReportError("저장할 영수증 이미지를 확인하지 못했습니다.");
@@ -225,13 +225,13 @@ async function checkDocument(context: ReportContext, reportId: string, doc: Trip
 }
 
 export function tripReceiptBlob(context: ReportContext, report: BusinessTripReport, image: string) {
-  if (!report.document?.receipts.some(r => r.image === image)) throw new BusinessTripReportError("영수증을 찾을 수 없습니다.", 404);
+  if (!image || !report.document?.receipts.some(r => r.image === image)) throw new BusinessTripReportError("영수증을 찾을 수 없습니다.", 404);
   return context.admin.storage.from(BUSINESS_TRIP_REPORT_BUCKET).download(receiptPath(context, report.id, image));
 }
 
 async function removeReceipts(context: ReportContext, reportId: string, old?: TripDocument | null, next?: TripDocument) {
   const kept = new Set(next?.receipts.map(r => r.image));
-  const paths = old?.receipts.filter(r => !kept.has(r.image)).map(r => receiptPath(context, reportId, r.image)) ?? [];
+  const paths = old?.receipts.filter(r => r.image && !kept.has(r.image)).map(r => receiptPath(context, reportId, r.image)) ?? [];
   if (paths.length) {
     const removed = await context.admin.storage.from(BUSINESS_TRIP_REPORT_BUCKET).remove(paths);
     if (removed.error) console.error("trip_receipt_cleanup_failed", removed.error.message);

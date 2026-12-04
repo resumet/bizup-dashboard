@@ -33,7 +33,7 @@ export const tripDocumentSchema = z
         amount: z.number({ error: "영수증 금액을 입력해 주세요." }).int().nonnegative(),
         image: z
           .string()
-          .refine(validReceiptKey, "영수증 이미지를 첨부해 주세요."),
+          .refine(value => value === "" || validReceiptKey(value), "영수증 이미지가 올바르지 않습니다."),
       }),
     ),
   })

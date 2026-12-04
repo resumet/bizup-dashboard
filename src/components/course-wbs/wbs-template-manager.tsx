@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, LoaderCircle, Plus, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { applyTemplateToCourse, WEBINAR_ITEM_ID } from "@/lib/course-wbs/webinar-date";
 import { WBS_START_OFFSETS, WBS_DUE_OFFSETS, datesForStartOffset, dueDateForOffset } from "@/lib/course-wbs/schedule-options";
 import { reusableItems } from "@/lib/course-wbs/template-items";
+import { sortWbsItemsByStartDate } from "@/lib/course-wbs/start-date-sort";
 import { parseWbsTemplateBody } from "@/lib/course-wbs/validation";
 import { WBS_INTERNAL_PAGES } from "@/lib/course-wbs/task-links";
 import { savedCourseLinkOptions, type WbsCourseLinkOption } from "@/lib/course-wbs/course-links";
@@ -20,6 +21,7 @@ const selectClass = "h-9 w-full rounded-lg border border-input bg-background px-
 export function WbsTemplateManager({ canManage }: { canManage: boolean }) {
   const [template, setTemplate] = useState<WbsTemplate | null>(null);
   const [items, setItems] = useState<WbsItem[]>([]);
+  const sortedItems = useMemo(() => sortWbsItemsByStartDate(items), [items]);
   const [name, setName] = useState("");
   const [referenceDate, setReferenceDate] = useState("2000-06-15");
   const [people, setPeople] = useState<string[]>([]);
@@ -67,7 +69,7 @@ export function WbsTemplateManager({ canManage }: { canManage: boolean }) {
 
   function move(index: number, direction: number) {
     if (disabled) return;
-    const next = [...items];
+    const next = [...sortedItems];
     [next[index], next[index + direction]] = [next[index + direction], next[index]];
     setItems(next.map((item, position) => ({ ...item, position }))); setDirty(true);
   }
@@ -88,7 +90,7 @@ export function WbsTemplateManager({ canManage }: { canManage: boolean }) {
     if (disabled || !template) return;
     setError(""); setNotice("");
     let input;
-    try { input = parseWbsTemplateBody({ name, items: reusableItems(items) }); }
+    try { input = parseWbsTemplateBody({ name, items: reusableItems(sortedItems.map((item, position) => ({ ...item, position }))) }); }
     catch (caught) { setError(caught instanceof Error ? caught.message : "입력 내용을 확인해 주세요."); return; }
     setSaving(true);
     try {
@@ -118,14 +120,14 @@ export function WbsTemplateManager({ canManage }: { canManage: boolean }) {
           <p className="w-full text-xs text-muted-foreground">기준 날짜와의 간격을 유지해 강의별 웨비나 날짜에 맞춰 적용합니다. {canManage ? "기존 강의의 일정과 완료 상태는 유지됩니다." : "최고관리자만 템플릿을 수정할 수 있습니다."}</p>
         </div>
         <datalist id="wbs-template-people">{people.map((person) => <option key={person} value={person} />)}</datalist>
-        <div className="space-y-4">{items.map((item, index) => {
+        <div className="space-y-4">{sortedItems.map((item, index) => {
           const isWebinar = item.id === WEBINAR_ITEM_ID;
           const start = WBS_START_OFFSETS.find((option) => datesForStartOffset(referenceDate, option.daysBefore)?.startDate === item.startDate);
           const due = WBS_DUE_OFFSETS.find((option) => dueDateForOffset(item.startDate, option.daysAfter) === item.dueDate);
           return <section key={item.id} className="rounded-xl border bg-background p-5" aria-label={`템플릿 항목 ${index + 1}`}>
             <div className="mb-4 flex flex-wrap items-center gap-2"><span className="mr-auto text-sm font-medium">항목 {index + 1}</span>
-              <Button variant="ghost" size="icon-sm" aria-label={`${index + 1}번째 항목 위로`} disabled={disabled || index === 0} onClick={() => move(index, -1)}><ArrowUp /></Button>
-              <Button variant="ghost" size="icon-sm" aria-label={`${index + 1}번째 항목 아래로`} disabled={disabled || index === items.length - 1} onClick={() => move(index, 1)}><ArrowDown /></Button>
+              <Button variant="ghost" size="icon-sm" aria-label={`${index + 1}번째 항목 위로`} disabled={disabled || sortedItems[index - 1]?.startDate !== item.startDate} onClick={() => move(index, -1)}><ArrowUp /></Button>
+              <Button variant="ghost" size="icon-sm" aria-label={`${index + 1}번째 항목 아래로`} disabled={disabled || sortedItems[index + 1]?.startDate !== item.startDate} onClick={() => move(index, 1)}><ArrowDown /></Button>
               <Button variant="ghost" size="icon-sm" aria-label={`${index + 1}번째 항목 삭제`} disabled={disabled || isWebinar} className="text-destructive" onClick={() => { if (window.confirm("이 항목을 템플릿에서 삭제할까요?")) { setItems((current) => current.filter((entry) => entry.id !== item.id).map((entry, position) => ({ ...entry, position }))); setDirty(true); } }}><Trash2 /></Button>
             </div>
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">

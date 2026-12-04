@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
+import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
@@ -24,6 +25,7 @@ type Item = {
   image: string;
   file?: File;
   preview?: string;
+  showImageBox?: boolean;
 };
 const selectClass = "h-9 w-full rounded-md border bg-background px-2 text-sm";
 
@@ -79,7 +81,7 @@ export function TripDocumentEditor({
     },
   );
   const [items, setItems] = useState<Item[]>(
-    doc?.receipts.map((r) => ({ ...r, id: r.image.split("/")[1] })) ?? [],
+    doc?.receipts.map((receipt, index) => ({ ...receipt, id: `saved-${index}` })) ?? [],
   );
   const newItemFocus = useRef("");
   const [dragging, setDragging] = useState("");
@@ -127,16 +129,19 @@ export function TripDocumentEditor({
     }
     changeItem(id, { amount });
   }
+  function releasePreview(item: Item) {
+    if (item.preview) {
+      URL.revokeObjectURL(item.preview);
+      urls.current.delete(item.preview);
+    }
+  }
   function attach(item: Item, file?: File | null) {
     if (!file) return;
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
       toast("JPG, PNG, WebP 이미지를 선택해 주세요.", { tone: "error" });
       return;
     }
-    if (item.preview) {
-      URL.revokeObjectURL(item.preview);
-      urls.current.delete(item.preview);
-    }
+    releasePreview(item);
     const preview = URL.createObjectURL(file);
     urls.current.add(preview);
     changeItem(item.id, { file, preview, image: "" });
@@ -153,8 +158,6 @@ export function TripDocumentEditor({
     e.preventDefault();
     if (busy) return;
     try {
-      if (items.some((r) => !r.file && !r.image))
-        throw new Error("각 영수증 항목에 이미지를 첨부해 주세요.");
       if (!draftId.current) draftId.current = crypto.randomUUID();
       const id = draftId.current;
       const candidate = {
@@ -163,7 +166,7 @@ export function TripDocumentEditor({
         receipts: items.map((r) => ({
           label: r.label,
           amount: r.amount,
-          image: r.image || `${id}/${r.id}`,
+          image: r.image,
         })),
       };
       const validation = tripDocumentSchema.safeParse(candidate);
@@ -322,7 +325,6 @@ export function TripDocumentEditor({
                 variant="outline"
                 onClick={() => {
                   const id = crypto.randomUUID();
-                  newItemFocus.current = id;
                   setItems(prev => [...prev, { id, label: "", image: "" }]);
                 }}
               >
@@ -340,7 +342,7 @@ export function TripDocumentEditor({
                   const image = Array.from(e.clipboardData.items).find((it) =>
                     it.type.startsWith("image/"),
                   );
-                  if (image && !busy) {
+                  if (image && !busy && (item.showImageBox || item.image || item.preview)) {
                     e.preventDefault();
                     attach(item, image.getAsFile());
                   }
@@ -364,49 +366,63 @@ export function TripDocumentEditor({
                     onChange={e => changeAmount(item.id, e.currentTarget, (e.nativeEvent as InputEvent).inputType)}
                   />
                 </label>
-                <label
-                  className={`flex min-h-32 cursor-pointer items-center justify-center rounded-md border-2 border-dashed p-4 text-center text-sm text-muted-foreground focus-within:ring-2 focus-within:ring-ring ${dragging === item.id ? "border-primary bg-primary/5" : "bg-muted/20 hover:border-primary/60"}`}
-                  onDragOver={e => {
-                    e.preventDefault();
-                    if (!busy) { e.dataTransfer.dropEffect = "copy"; setDragging(item.id); }
-                  }}
-                  onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(""); }}
-                  onDrop={e => {
-                    e.preventDefault();
-                    setDragging("");
-                    if (!busy) attach(item, e.dataTransfer.files[0]);
-                  }}
-                >
-                  <input
-                    type="file"
-                    className="sr-only"
-                    ref={input => {
-                      if (input && newItemFocus.current === item.id) {
-                        input.focus();
-                        newItemFocus.current = "";
-                      }
-                    }}
-                    aria-label={`${i + 1}번 영수증 파일 선택`}
-                    accept="image/png,image/jpeg,image/webp"
-                    onChange={(e) => {
-                      attach(item, e.target.files?.[0]);
-                      e.target.value = "";
-                    }}
-                  />
-                  {item.preview || item.image ? (
-                    <Image unoptimized draggable={false} width={760} height={800}
-                      src={item.preview || receiptUrl(initial?.id ?? "", item.image)}
-                      alt={`${item.label || (i + 1) + "번"} 영수증`}
-                      className="max-h-72 w-auto max-w-full rounded object-contain" />
-                  ) : "이미지를 끌어다 놓거나 붙여넣기 하세요."}
-                </label>
+                {item.showImageBox || item.image || item.preview ? (
+                  <div className={item.image || item.preview ? "relative mx-auto w-fit max-w-full" : "relative"}>
+                    <label
+                      className={`flex min-h-32 cursor-pointer items-center justify-center rounded-md border-2 border-dashed p-4 text-center text-sm text-muted-foreground focus-within:ring-2 focus-within:ring-ring ${dragging === item.id ? "border-primary bg-primary/5" : "bg-muted/20 hover:border-primary/60"}`}
+                      onDragOver={e => {
+                        e.preventDefault();
+                        if (!busy) { e.dataTransfer.dropEffect = "copy"; setDragging(item.id); }
+                      }}
+                      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(""); }}
+                      onDrop={e => {
+                        e.preventDefault();
+                        setDragging("");
+                        if (!busy) attach(item, e.dataTransfer.files[0]);
+                      }}
+                    >
+                      <input
+                        type="file"
+                        className="sr-only"
+                        ref={input => {
+                          if (input && newItemFocus.current === item.id) {
+                            input.focus();
+                            newItemFocus.current = "";
+                          }
+                        }}
+                        aria-label={`${i + 1}번 영수증 파일 선택`}
+                        accept="image/png,image/jpeg,image/webp"
+                        onChange={(e) => {
+                          attach(item, e.target.files?.[0]);
+                          e.target.value = "";
+                        }}
+                      />
+                      {item.preview || item.image ? (
+                        <Image unoptimized draggable={false} width={760} height={800}
+                          src={item.preview || receiptUrl(initial?.id ?? "", item.image)}
+                          alt={`${item.label || (i + 1) + "번"} 영수증`}
+                          className="max-h-72 w-auto max-w-full rounded object-contain" />
+                      ) : "이미지를 끌어다 놓거나 붙여넣기 하세요."}
+                    </label>
+                    {(item.image || item.preview) && <Button size="icon-sm" type="button" variant="outline"
+                      className="absolute top-1 right-1 rounded-full bg-background shadow-sm"
+                      aria-label={`${i + 1}번 영수증 이미지 삭제`} onClick={() => {
+                        releasePreview(item);
+                        changeItem(item.id, { image: "", preview: undefined, file: undefined, showImageBox: false });
+                      }}><X aria-hidden="true" /></Button>}
+                  </div>
+                ) : <Button type="button" size="sm" variant="outline" onClick={() => {
+                  newItemFocus.current = item.id;
+                  changeItem(item.id, { showImageBox: true });
+                }}>이미지 추가</Button>}
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() =>
-                    setItems((prev) => prev.filter((r) => r.id !== item.id))
-                  }
+                  onClick={() => {
+                    releasePreview(item);
+                    setItems((prev) => prev.filter((r) => r.id !== item.id));
+                  }}
                 >
                   항목 제거
                 </Button>

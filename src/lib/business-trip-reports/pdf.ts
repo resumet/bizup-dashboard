@@ -63,8 +63,12 @@ export async function buildTripPdf(
   text("2. 경비 영수증", 15);
   if (!doc.receipts.length) text("첨부된 영수증이 없습니다.", 11);
   for (const [i, receipt] of doc.receipts.entries()) {
-    const image = await pdf.embedJpg(await receiptJpeg(receipt.image));
     const heading = receiptCaption(receipt, i);
+    if (!receipt.image) {
+      text(heading, 12);
+      continue;
+    }
+    const image = await pdf.embedJpg(await receiptJpeg(receipt.image));
     const headingSpace = 24 + Math.ceil(font.widthOfTextAtSize(heading, 12) / width) * 20;
     const available = y - margin - headingSpace;
     const imageHeight = available >= 320 ? Math.min(580, available) : 580;
