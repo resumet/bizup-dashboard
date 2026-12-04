@@ -25,6 +25,10 @@ export function youtubeId(value: string) {
   return id && /^[\w-]{11}$/.test(id) ? id : "";
 }
 
+export function isDriveFolderLink(value: string) {
+  return driveResource(value)?.pathname.startsWith("/drive/folders/") === true;
+}
+
 export function driveResource(value: string) {
   if (!webLink(value)) return null;
   const url = new URL(value);

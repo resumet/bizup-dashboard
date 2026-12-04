@@ -8,6 +8,7 @@ import type { CourseOptionDraft } from "@/lib/course-operations/types";
 type Change =
   | { section: "sessions"; rows: PaidSession[] }
   | { section: "gifts"; rows: PaidGift[] }
+  | { section: "giftFolder"; url: string }
   | { section: "options"; rows: CourseOptionDraft[] };
 type Section = Change["section"];
 type SaveState = { phase: "waiting" | "saving" | "saved" | "error"; message?: string; conflict?: boolean };
@@ -30,12 +31,12 @@ export function useCourseInformationSave(courseId: string, initialRevision: numb
     running.current = true;
     try {
       for (let change = queued.current.values().next().value; change; change = queued.current.values().next().value) {
-        const { section, rows } = change;
+        const { section } = change;
         queued.current.delete(section);
         mark(section, { phase: "saving" });
         let conflict = false;
         try {
-          const body = JSON.stringify({ section, revision: revision.current, rows });
+          const body = JSON.stringify({ ...change, revision: revision.current });
           const response = await fetch(`/api/course-operations/${courseId}/information`, {
             method: "PATCH", headers: { "Content-Type": "application/json" }, body,
             keepalive: new Blob([body]).size < 60000,

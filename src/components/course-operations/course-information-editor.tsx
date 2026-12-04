@@ -11,6 +11,7 @@ import { formatKoreaWeekday } from "@/lib/course-operations/schedule";
 import { sessionFormats, giftFormats, nextPaidSession, type PaidSession, type PaidGift } from "@/lib/course-operations/information";
 import type { CourseOptionDraft } from "@/lib/course-operations/types";
 import { CourseOptionsEditor } from "./course-options-editor";
+import { GiftFolderField } from "./gift-folder-field";
 import { useCourseInformationSave } from "./use-course-information-save";
 
 type Props = {
@@ -19,6 +20,7 @@ type Props = {
   initialRevision: number;
   initialSessions: PaidSession[];
   initialGifts: PaidGift[];
+  initialGiftFolder: string;
   initialOptions: CourseOptionDraft[];
 };
 
@@ -68,7 +70,7 @@ function GiftValueInput({ label, value, onChange }: { label: string; value: numb
     }} />;
 }
 
-export function CourseInformationEditor({ courseId, startDate, initialRevision, initialSessions, initialGifts, initialOptions }: Props) {
+export function CourseInformationEditor({ courseId, startDate, initialRevision, initialSessions, initialGifts, initialGiftFolder, initialOptions }: Props) {
   const [sessions, setSessions] = useState(initialSessions);
   const [gifts, setGifts] = useState(initialGifts);
   const [options, setOptions] = useState(initialOptions);
@@ -79,7 +81,7 @@ export function CourseInformationEditor({ courseId, startDate, initialRevision, 
   }, []);
   const { states, enqueue, flush, retry } = useCourseInformationSave(courseId, initialRevision, onOptionsSaved);
 
-  function feedback(section: "sessions" | "gifts") {
+  function feedback(section: "sessions" | "gifts" | "giftFolder") {
     const state = states[section];
     if (!state || state.phase === "saved") return null;
     if (state.phase === "error") return <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
@@ -130,6 +132,8 @@ export function CourseInformationEditor({ courseId, startDate, initialRevision, 
     </Section>
     <Section title="유료 강의 선물 목록" addLabel="선물 추가" feedback={feedback("gifts")}
       onAdd={() => changeGifts([...gifts, { id: crypto.randomUUID(), name: "", format: "PDF", valueWon: null }], true)}>
+      <GiftFolderField courseId={courseId} initialUrl={initialGiftFolder} feedback={feedback("giftFolder")}
+        onSave={url => enqueue({ section: "giftFolder", url })} onBlur={() => void flush()} />
       {gifts.length ? <Table onBlur={() => void flush()}><TableHeader><TableRow>
         <TableHead className="w-12 text-center">번호</TableHead><TableHead>선물 이름</TableHead><TableHead>형태</TableHead><TableHead>가치(원)</TableHead><TableHead>삭제</TableHead>
       </TableRow></TableHeader><TableBody>{gifts.map((row, index) => {

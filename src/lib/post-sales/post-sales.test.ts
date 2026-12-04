@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { draftSchema, driveResource, newDraft, salesSnapshot } from "./model";
+import { draftSchema, driveResource, isDriveFolderLink, newDraft, salesSnapshot } from "./model";
 import { checkDriveAccess } from "./drive";
 
 test("섹션 이미지는 기존 초안과 호환되고 공개 스냅샷에 보존된다", () => {
@@ -46,6 +46,10 @@ test("강의 소속 영상, 결제 주소, 카드사별 기본값을 공개 데�
 
 test("드라이브 검사는 익명 공개·로그인 필요·확인 불가를 구분한다", async t => {
   const url = "https://drive.google.com/drive/folders/abcdefghijk?resourcekey=xyz";
+  assert.equal(isDriveFolderLink(url), true);
+  assert.equal(isDriveFolderLink("https://drive.google.com/drive/u/1/folders/abcdefghijk?usp=sharing"), true);
+  assert.equal(isDriveFolderLink("https://drive.google.com/file/d/abcdefghijk/view"), false);
+  assert.equal(isDriveFolderLink("https://example.org/drive/folders/abcdefghijk"), false);
   assert.equal(driveResource(url)?.searchParams.get("resourcekey"), "xyz");
   assert.equal(driveResource("https://docs.google.com/spreadsheets/d/abcdefghijk/edit")?.pathname, "/spreadsheets/d/abcdefghijk/edit");
   assert.equal(driveResource("https://example.org/drive/folders/abcdefghijk"), null);
