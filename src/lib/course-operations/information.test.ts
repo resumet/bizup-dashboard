@@ -6,6 +6,49 @@ import { PGlite } from "@electric-sql/pglite";
 import { nextPaidSession, parseInformationChange, type PaidSession } from "./information";
 import { defaultPaidOptions } from "./pricing";
 
+test("리셋은 선택한 섹션만 초기화하고 공개 권한과 동시 수정 버전을 확인한다", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`create role anon; create role authenticated; create role service_role;
+      create table courses(id uuid primary key, workspace_id uuid, starts_at timestamptz);
+      create table course_options(id uuid primary key default gen_random_uuid(),course_id uuid,name text,sort_order int,
+        list_price bigint,sale_price bigint,group_chat_link text,entry_code text);`);
+    for (const name of ["20261204054820_course_information","20261204061832_default_weekly_course_sessions",
+      "20261204062741_course_gift_values_and_default_options","20261204070328_paid_course_gift_folder",
+      "20261204072657_course_information_sharing","20261204091012_reset_course_information_section"]) {
+      await db.exec(await readFile(`supabase/migrations/${name}.sql`, "utf8"));
+    }
+    const course = randomUUID(), workspace = randomUUID(), token = randomUUID();
+    await db.query(`insert into courses(id,workspace_id,starts_at,paid_course_sessions,paid_course_gifts,paid_course_gift_folder_link)
+      values ($1,$2,'2026-12-27T15:00:00Z','[{"title":"기존 회차"}]','[{"name":"교재"}]','folder')`, [course,workspace]);
+    await db.query("insert into course_information_shares(course_id,token,enabled) values($1,$2,true)",[course,token]);
+    const reset = async (section: string, rev: number, publicToken: string | null = null, ws = workspace) =>
+      (await db.query<{ result: { revision?: number; unavailable?: boolean; rows: Record<string,unknown>[] } | null }>(
+        "select reset_course_information_section($1,$2,$3,$4,$5,$6) as result",
+        [publicToken ? null : course,publicToken ? null : ws,publicToken,rev,section,JSON.stringify(defaultPaidOptions)])).rows[0].result;
+    assert.equal((await reset("sessions",0,null,randomUUID()))?.unavailable,true);
+    const sessions = (await reset("sessions",0,token))!.rows;
+    assert.equal(sessions.length,8);
+    assert.deepEqual([sessions[0].date,sessions[7].date],["2026-12-28","2027-02-15"]);
+    assert.ok(sessions.every(row => row.time === "20:00" && row.format === "온라인" && row.title === ""));
+    assert.deepEqual((await db.query("select paid_course_gifts,paid_course_gift_folder_link from courses")).rows,
+      [{paid_course_gifts:[{name:"교재"}],paid_course_gift_folder_link:"folder"}]);
+    assert.equal(await reset("gifts",0,token),null);
+    await assert.rejects(reset("options",1,token),/Forbidden section/);
+    const gifts = (await reset("gifts",1,token))!.rows;
+    assert.equal(gifts.length,10);
+    assert.ok(gifts.every(g => g.name === "" && g.valueWon === null && g.format === "PDF"));
+    await db.query("insert into course_options(course_id,name,group_chat_link) values ($1,'삭제할 옵션','기존 주소')",[course]);
+    assert.deepEqual((await reset("options",2))!.rows.map(row => [row.name,row.listPrice,row.salePrice,row.groupChatLink,row.entryCode]),
+      defaultPaidOptions.map(o => [o.name,o.listPrice,o.salePrice,"",""]));
+    assert.equal((await db.query("select id from course_options")).rows.length,2);
+    assert.deepEqual((await db.query("select paid_course_sessions,paid_course_gifts,paid_course_gift_folder_link from courses")).rows,
+      [{paid_course_sessions:sessions,paid_course_gifts:gifts,paid_course_gift_folder_link:""}]);
+    await db.exec("update course_information_shares set enabled=false");
+    assert.equal((await reset("sessions",3,token))?.unavailable,true);
+  } finally { await db.close(); }
+});
+
 test("공개 입력은 한 강의에만 저장되며 비활성화·공유 중지와 관리자 동시 수정을 반영한다", async () => {
   const db = new PGlite();
   try {
@@ -118,6 +161,16 @@ test("회차를 정렬하고 중복 회차, 잘못된 일정, 지원하지 않�
   assert.throws(() => parse([{ ...session, time: "24:05" }]));
   assert.throws(() => parse([{ ...session, date: "2026-02-30" }]));
   assert.throws(() => parseInformationChange({ section: "gifts", revision: 0, rows: [{ id: randomUUID(), name: "선물", format: "온라인" }] }));
+});
+
+test("컨설팅 회차는 24시간 시작시간과 미정 상태를 함께 저장한다", () => {
+  for (const format of ["1:1컨설팅", "그룹컨설팅"]) {
+    const row = { ...nextPaidSession([], "2026-12-28"), format, time: "09:05", timeUndecided: true };
+    const parse = (changes: object) => parseInformationChange({ section: "sessions", revision: 0, rows: [{ ...row, ...changes }] });
+    assert.deepEqual(parse({}).rows, [row]);
+    assert.deepEqual(parse({ timeUndecided: false }).rows, [{ ...row, timeUndecided: false }]);
+    assert.throws(() => parse({ time: "29:00" }));
+  }
 });
 
 test("강의별 저장은 기존 옵션 ID를 보존하고 동시 수정 및 다른 강의 옵션 충돌 시 원자적으로 보호한다", async () => {

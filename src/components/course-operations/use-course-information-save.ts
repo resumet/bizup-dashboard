@@ -11,6 +11,7 @@ type Change =
   | { section: "giftFolder"; url: string }
   | { section: "options"; rows: CourseOptionDraft[] };
 type Section = Change["section"];
+type ResetRows = { sessions: PaidSession[]; gifts: PaidGift[]; options: CourseOptionDraft[] };
 type SaveState = { phase: "waiting" | "saving" | "saved" | "error"; message?: string; conflict?: boolean };
 
 export function useCourseInformationSave(endpoint: string, initialRevision: number, onOptionsSaved: (rows: CourseOptionDraft[]) => void) {
@@ -76,6 +77,36 @@ export function useCourseInformationSave(endpoint: string, initialRevision: numb
     if (change) enqueue(change, true);
   }
 
+  async function reset<S extends keyof ResetRows>(section: S, apply: (rows: ResetRows[S]) => void) {
+    if (running.current || queued.current.size) {
+      toast("저장이 끝나면 다시 시도해 주세요.", { tone: "info" });
+      return false;
+    }
+    running.current = true;
+    try {
+      const response = await fetch(endpoint, { method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resetSection: section, revision: revision.current }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "섹션을 리셋하지 못했습니다.");
+      revision.current = result.revision;
+      failed.current.delete(section);
+      mark(section, { phase: "saved" });
+      if (section === "gifts") {
+        failed.current.delete("giftFolder");
+        mark("giftFolder", { phase: "saved" });
+      }
+      apply(result.rows);
+      toast("섹션을 기본값으로 리셋했습니다.");
+      return true;
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "섹션을 리셋하지 못했습니다.", { tone: "error" });
+      return false;
+    } finally {
+      running.current = false;
+      if (queued.current.size) void flush();
+    }
+  }
+
   useEffect(() => {
     function beforeUnload(event: BeforeUnloadEvent) {
       if (queued.current.size || running.current || failed.current.size) {
@@ -94,5 +125,5 @@ export function useCourseInformationSave(endpoint: string, initialRevision: numb
     };
   }, [flush]);
 
-  return { states, enqueue, flush, retry };
+  return { states, enqueue, flush, retry, reset };
 }

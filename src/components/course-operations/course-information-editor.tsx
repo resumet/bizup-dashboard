@@ -1,14 +1,15 @@
 "use client";
 
 import { useCallback, useState, type ReactNode } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatKoreaWeekday } from "@/lib/course-operations/schedule";
-import { sessionFormats, giftFormats, nextPaidSession, type PaidSession, type PaidGift } from "@/lib/course-operations/information";
+import { sessionFormats, giftFormats, defaultSessionTime, sessionTimePattern, nextPaidSession, type PaidSession, type PaidGift } from "@/lib/course-operations/information";
 import type { CourseOptionDraft } from "@/lib/course-operations/types";
 import { CourseOptionsEditor } from "./course-options-editor";
 import { GiftFolderField } from "./gift-folder-field";
@@ -25,13 +26,38 @@ type Props = {
   initialOptions?: CourseOptionDraft[];
 };
 
-function Section({ title, addLabel, onAdd, feedback, children }: {
-  title: string; addLabel: string; onAdd: () => void; feedback: ReactNode; children: ReactNode;
+function ResetSection({ title, description, saving, onReset }: {
+  title: string; description: string; saving: boolean; onReset: () => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  async function confirm() {
+    setPending(true);
+    try { if (await onReset()) setOpen(false); }
+    finally { setPending(false); }
+  }
+  return <Dialog open={open} onOpenChange={next => { if (!pending) setOpen(next); }}>
+    <DialogTrigger asChild><Button type="button" size="sm" variant="outline" className="text-destructive" aria-label={title + " 리셋"}>
+      <RotateCcw />리셋</Button></DialogTrigger>
+    <DialogContent className="sm:max-w-md" showCloseButton={!pending}>
+      <DialogHeader><DialogTitle>{title} 리셋</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
+      <DialogFooter>
+        <Button type="button" variant="outline" disabled={pending} onClick={() => setOpen(false)}>취소</Button>
+        <Button type="button" variant="destructive" disabled={saving || pending} onClick={confirm}>
+          {pending ? "리셋 중…" : saving ? "저장 중…" : "리셋 실행"}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
+}
+
+function Section({ title, addLabel, onAdd, feedback, resetButton, children }: {
+  title: string; addLabel: string; onAdd: () => void; feedback: ReactNode; resetButton: ReactNode; children: ReactNode;
 }) {
   return <Card>
     <CardHeader className="flex flex-row flex-wrap items-center gap-2">
       <CardTitle className="mr-auto">{title}</CardTitle>
-      {feedback}<Button size="sm" variant="outline" onClick={onAdd}><Plus />{addLabel}</Button>
+      {feedback}{resetButton}<Button size="sm" variant="outline" onClick={onAdd}><Plus />{addLabel}</Button>
     </CardHeader>
     <CardContent>{children}</CardContent>
   </Card>;
@@ -74,13 +100,15 @@ function GiftValueInput({ label, value, onChange }: { label: string; value: numb
 export function CourseInformationEditor({ saveEndpoint, folderCheckEndpoint, startDate, initialRevision, initialSessions, initialGifts, initialGiftFolder, initialOptions }: Props) {
   const [sessions, setSessions] = useState(initialSessions);
   const [gifts, setGifts] = useState(initialGifts);
+  const [giftResets, setGiftResets] = useState(0);
   const [options, setOptions] = useState(initialOptions ?? []);
   const [optionsDirty, setOptionsDirty] = useState(false);
   const onOptionsSaved = useCallback((rows: CourseOptionDraft[]) => {
     setOptions(rows.map(row => ({ ...row, listPrice: String(row.listPrice), salePrice: String(row.salePrice) })));
     setOptionsDirty(false);
   }, []);
-  const { states, enqueue, flush, retry } = useCourseInformationSave(saveEndpoint, initialRevision, onOptionsSaved);
+  const { states, enqueue, flush, retry, reset } = useCourseInformationSave(saveEndpoint, initialRevision, onOptionsSaved);
+  const saving = Object.values(states).some(state => state.phase === "saving" || state.phase === "waiting");
 
   function feedback(section: "sessions" | "gifts" | "giftFolder") {
     const state = states[section];
@@ -109,6 +137,8 @@ export function CourseInformationEditor({ saveEndpoint, folderCheckEndpoint, sta
 
   return <>
     <Section title="유료 강의 커리큘럼" addLabel="회차 추가" feedback={feedback("sessions")}
+      resetButton={<ResetSection title="유료 강의 커리큘럼" saving={saving} onReset={() => reset("sessions", setSessions)}
+        description="입력한 회차를 모두 지우고 개강일부터 매주 온라인 20:00에 진행하는 기본 8회차로 복원합니다." />}
       onAdd={() => changeSessions([...sessions, nextPaidSession(sessions, startDate)], true)}>
       {sessions.length ? <Table className="min-w-[920px]" onBlur={() => void flush()}>
         <TableHeader><TableRow>{["회차", "형태", "진행일", "요일", "시작시간 (24시간)", "제목", "상세 내용", "삭제"].map(label => <TableHead key={label}>{label}</TableHead>)}</TableRow></TableHeader>
@@ -122,8 +152,16 @@ export function CourseInformationEditor({ saveEndpoint, folderCheckEndpoint, sta
               {sessionFormats.map(value => <option key={value}>{value}</option>)}</select></TableCell>
             <TableCell><Input aria-label={label + " 진행일"} type="date" value={row.date} onChange={e => editSession(row.id, { date: e.target.value })} /></TableCell>
             <TableCell>{formatKoreaWeekday(row.date)}</TableCell>
-            <TableCell><Input aria-label={label + " 시작시간"} className="w-20" placeholder="20:00" maxLength={5}
-              value={row.time} onChange={e => editSession(row.id, { time: e.target.value })} /></TableCell>
+            <TableCell><div className="flex items-center gap-2">
+              <Input aria-label={label + " 시작시간"} className="w-20 tabular-nums" placeholder="HH:mm" maxLength={5}
+                disabled={row.timeUndecided} value={row.timeUndecided ? "미정" : row.time}
+                onChange={e => editSession(row.id, { time: e.target.value })} />
+              <label className="inline-flex items-center gap-1 whitespace-nowrap text-sm">
+                <input type="checkbox" aria-label={label + " 시작시간 미정"} checked={row.timeUndecided ?? false}
+                  onChange={e => editSession(row.id, { timeUndecided: e.target.checked, time: sessionTimePattern.test(row.time) ? row.time : defaultSessionTime })} />
+                미정
+              </label>
+            </div></TableCell>
             <TableCell className="w-1/5"><Input aria-label={label + " 제목"} maxLength={300} value={row.title} onChange={e => editSession(row.id, { title: e.target.value })} /></TableCell>
             <TableCell className="w-1/3"><Textarea aria-label={label + " 상세 내용"} rows={2} className="min-h-10" maxLength={20000} value={row.details}
               onChange={e => editSession(row.id, { details: e.target.value })} /></TableCell>
@@ -132,8 +170,12 @@ export function CourseInformationEditor({ saveEndpoint, folderCheckEndpoint, sta
         })}</TableBody></Table> : <p className="text-sm text-muted-foreground">등록된 회차가 없습니다.</p>}
     </Section>
     <Section title="유료 강의 선물 목록" addLabel="선물 추가" feedback={feedback("gifts")}
+      resetButton={<ResetSection title="유료 강의 선물 목록" saving={saving} onReset={() => reset("gifts", rows => {
+        setGifts(rows);
+        setGiftResets(count => count + 1);
+      })} description="선물 이름·형태·가치와 드라이브 폴더 주소를 지우고 빈 PDF 선물 10개로 복원합니다." />}
       onAdd={() => changeGifts([...gifts, { id: crypto.randomUUID(), name: "", format: "PDF", valueWon: null }], true)}>
-      <GiftFolderField checkEndpoint={folderCheckEndpoint} initialUrl={initialGiftFolder} feedback={feedback("giftFolder")}
+      <GiftFolderField key={giftResets} checkEndpoint={folderCheckEndpoint} initialUrl={giftResets ? "" : initialGiftFolder} feedback={feedback("giftFolder")}
         onSave={url => enqueue({ section: "giftFolder", url })} onBlur={() => void flush()} />
       {gifts.length ? <Table onBlur={() => void flush()}><TableHeader><TableRow>
         <TableHead className="w-12 text-center">번호</TableHead><TableHead>선물 이름</TableHead><TableHead>형태</TableHead><TableHead>가치(원)</TableHead><TableHead>삭제</TableHead>
@@ -154,6 +196,8 @@ export function CourseInformationEditor({ saveEndpoint, folderCheckEndpoint, sta
       </div>
     </Section>
     {initialOptions && <CourseOptionsEditor options={options} onChange={rows => { setOptions(rows); setOptionsDirty(true); }}
+      resetButton={<ResetSection title="강의 옵션과 가격" saving={saving} onReset={() => reset("options", onOptionsSaved)}
+        description="입력한 옵션과 가격을 기본반·프리미엄반의 기본 가격으로 복원하고, 옵션별 단톡방 주소와 입장코드를 지웁니다." />}
       onSave={() => enqueue({ section: "options", rows: options }, true)}
       busy={states.options?.phase === "saving" || states.options?.phase === "waiting"} dirty={optionsDirty} />}
   </>;

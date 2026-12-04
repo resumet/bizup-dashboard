@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { courseOperationsApiError, requireCourseOperationsUser, requireCourseOperationsMembership } from "@/lib/course-operations/server";
 import { invalidateCourseOperationsList } from "@/lib/course-operations/list-cache";
 import { folderChange, parseInformationChange } from "@/lib/course-operations/information";
+import { resetInformation } from "@/lib/course-operations/reset-information";
 export async function PATCH(request: Request, { params }: { params: Promise<{ courseId: string }> }) {
   try {
     const user = await requireCourseOperationsUser(await createClient());
@@ -11,6 +12,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
     const { courseId } = await params;
     if (!z.uuid().safeParse(courseId).success) throw new Error("NOT_FOUND");
     const body = await request.json();
+    if (body?.resetSection) return resetInformation(body, { courseId, workspaceId: workspace_id });
     if (body?.section === "giftFolder") {
       const { revision, url } = folderChange.parse(body);
       const { data, error } = await createAdminClient().from("courses")

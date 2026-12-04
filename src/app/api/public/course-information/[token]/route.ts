@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { folderChange, parseInformationChange } from "@/lib/course-operations/information";
+import { resetInformation } from "@/lib/course-operations/reset-information";
 import { checkDriveAccess } from "@/lib/post-sales/drive";
 import { isDriveFolderLink } from "@/lib/post-sales/model";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -11,6 +12,7 @@ export async function PATCH(request: Request, { params }: Context) {
   const { token } = await params;
   if (!z.uuid().safeParse(token).success) return unavailable();
   const body = await request.json().catch(() => null);
+  if (body?.resetSection) return resetInformation(body, { token });
   const section = body?.section;
   if (section !== "sessions" && section !== "gifts" && section !== "giftFolder") {
     return Response.json({ message: "커리큘럼과 유료 강의 선물 목록만 수정할 수 있습니다." }, { status: 400 });

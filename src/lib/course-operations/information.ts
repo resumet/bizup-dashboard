@@ -8,7 +8,9 @@ export const folderChange = z.object({
   url: z.string().trim().max(2048).refine(value => !value || isDriveFolderLink(value), "Google 드라이브 폴더의 공유 주소를 입력해 주세요."),
 });
 
-export const sessionFormats = ["온라인", "오프라인", "VOD"] as const;
+export const sessionFormats = ["온라인", "오프라인", "VOD", "1:1컨설팅", "그룹컨설팅"] as const;
+export const sessionTimePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/u;
+export const defaultSessionTime = "20:00";
 export const giftFormats = ["PDF", "VOD", "기타"] as const;
 
 const sessionSchema = z.object({
@@ -16,7 +18,8 @@ const sessionSchema = z.object({
   number: z.number().int().positive("회차는 1 이상의 정수로 입력해 주세요."),
   format: z.enum(sessionFormats),
   date: z.iso.date("진행 날짜를 확인해 주세요."),
-  time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u, "시작시간은 24시간 HH:mm 형식으로 입력해 주세요."),
+  time: z.string().regex(sessionTimePattern, "시작시간은 24시간 HH:mm 형식으로 입력해 주세요."),
+  timeUndecided: z.boolean().optional(),
   title: z.string().trim().max(300),
   details: z.string().trim().max(20000),
 });
@@ -34,7 +37,7 @@ export function nextPaidSession(rows: PaidSession[], startDate: string): PaidSes
   const number = (last?.number ?? 0) + 1;
   const date = new Date((last?.date || startDate) + "T00:00:00Z");
   date.setUTCDate(date.getUTCDate() + (last?.date ? 7 : (number - 1) * 7));
-  return { id: crypto.randomUUID(), number, date: date.toISOString().slice(0, 10), time: "20:00", format: "온라인", title: "", details: "" };
+  return { id: crypto.randomUUID(), number, date: date.toISOString().slice(0, 10), time: defaultSessionTime, format: "온라인", title: "", details: "" };
 }
 
 export function parseInformationChange(value: unknown) {

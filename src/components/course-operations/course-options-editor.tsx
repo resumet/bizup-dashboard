@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardHeader, CardContent, CardTitle } from "@/components/ui/card";
@@ -12,16 +13,18 @@ const fields = [
   ["groupChatLink", "단톡방 주소"], ["entryCode", "입장코드"],
 ] as const;
 
-export function CourseOptionsEditor({ options, onChange, onSave, busy = false, dirty = false }: {
+export function CourseOptionsEditor({ options, onChange, onSave, resetButton, busy = false, dirty = false }: {
   options: CourseOptionDraft[];
   onChange: (rows: CourseOptionDraft[]) => void;
   onSave?: () => void;
+  resetButton?: ReactNode;
   busy?: boolean;
   dirty?: boolean;
 }) {
   return <Card>
     <CardHeader className="flex flex-row flex-wrap items-center gap-2">
       <CardTitle className="mr-auto">강의 옵션과 가격</CardTitle>
+      {resetButton}
       <Button type="button" size="sm" variant="outline" disabled={busy || options.length >= 50}
         onClick={() => onChange([...options, { id: crypto.randomUUID(), name: "", listPrice: "", salePrice: "", groupChatLink: "", entryCode: "" }])}>
         <Plus />옵션 추가
