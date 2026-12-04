@@ -14,29 +14,38 @@ export const phraseFields = {
 
 export type PhraseCourse = { id: string; cohort: string | null } & Record<typeof phraseFields[keyof typeof phraseFields], string | null>;
 export type PhraseTemplate = { id: string; title: string; body: string; revision: number };
+export type PhraseField = keyof typeof phraseFields;
+export type PhraseBinding = { field: PhraseField } | { manual: string };
 const tokenPattern = /#\{([^{}\r\n]*)\}/gu;
 
 export function variableError(body: string) {
   if (body.replace(tokenPattern, "").includes("#{")) return "변수의 중괄호를 확인해 주세요.";
   for (const [, name] of body.matchAll(tokenPattern)) {
-    if (!Object.hasOwn(phraseFields, name)) return `등록되지 않은 변수입니다. #{${name}}`;
+    if (!name.trim() || name !== name.trim()) return "변수 이름을 공백 없이 시작하고 끝내 주세요.";
   }
   return "";
 }
 
-export function generateCoursePhrase(body: string, course: PhraseCourse) {
-  const invalid = variableError(body);
-  if (invalid) return { text: "", error: invalid };
-  const missing = new Set<string>();
-  const text = body.replace(tokenPattern, (_, name: keyof typeof phraseFields) => {
-    const field = phraseFields[name];
-    const value = course[field]?.trim() ?? "";
-    if (value && (field === "free_webinar_at" || field === "starts_at")) {
-      const date = formatWebinarDate(value);
-      if (date !== "—") return date;
-    } else if (value) return value;
-    missing.add(name);
-    return "";
+export function generateCoursePhrase(body: string, course?: PhraseCourse, bindings: ReadonlyMap<string, PhraseBinding> = new Map()) {
+  const variables = new Map<string, { field: PhraseField | ""; value: string }>();
+  const text = body.replace(tokenPattern, (token, name: string) => {
+    let row = variables.get(name);
+    if (!row) {
+      const binding = bindings.get(name);
+      const field = binding ? ("field" in binding ? binding.field : "") : (Object.hasOwn(phraseFields, name) ? name as PhraseField : "");
+      let value = binding && "manual" in binding ? binding.manual : "";
+      if (field && course) {
+        value = course[phraseFields[field]]?.trim() ?? "";
+        if (value && (field === "웨비나날짜" || field === "개강일")) {
+          const date = formatWebinarDate(value);
+          value = date === "—" ? "" : date;
+        }
+      }
+      row = { field, value };
+      variables.set(name, row);
+    }
+    return row.value.trim() ? row.value : token;
   });
-  return missing.size ? { text: "", error: `강의 상세에서 다음 항목을 입력해 주세요. ${[...missing].join(", ")}` } : { text, error: "" };
+  const rows = Array.from(variables, ([name, row]) => ({ name, ...row }));
+  return { text, rows, complete: rows.every(row => !!row.value.trim()) };
 }
