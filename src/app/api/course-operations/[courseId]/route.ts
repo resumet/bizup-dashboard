@@ -242,6 +242,8 @@ export async function PATCH(
         } : {}),
         course_viewing_link: input.courseViewingLink,
         course_materials_link: input.courseMaterialsLink,
+        ...(typeof body === "object" && body !== null && "freeGiftFolderLink" in body
+          ? { free_gift_folder_link: input.freeGiftFolderLink } : {}),
         course_canva_link: input.courseCanvaLink,
         ...(typeof body === "object" && body !== null && "preQuestionFormLink" in body
           ? { pre_question_form_link: input.preQuestionFormLink } : {}),

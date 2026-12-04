@@ -93,6 +93,7 @@ export async function POST(request: Request) {
         payment_guide_short_link: input.paymentGuideShortLink,
         course_viewing_link: input.courseViewingLink,
         course_materials_link: input.courseMaterialsLink,
+        free_gift_folder_link: input.freeGiftFolderLink,
         course_canva_link: input.courseCanvaLink,
         pre_question_form_link: input.preQuestionFormLink,
         pre_question_responses_link: input.preQuestionResponsesLink,

@@ -252,8 +252,8 @@ test("교안(캔바) 링크는 비어 있거나 HTTP·HTTPS 주소여야 한다"
   );
 });
 
-test("사전질문과 유료수강생 질문폼·응답지 주소는 각각 입력하거나 비울 수 있다", () => {
-  for (const field of ["preQuestionFormLink", "preQuestionResponsesLink", "paidChatQuestionFormLink", "paidChatQuestionResponsesLink"] as const) {
+test("무료선물 폴더와 질문폼·응답지 주소는 각각 입력하거나 비울 수 있다", () => {
+  for (const field of ["freeGiftFolderLink", "preQuestionFormLink", "preQuestionResponsesLink", "paidChatQuestionFormLink", "paidChatQuestionResponsesLink"] as const) {
     const link = "https://example.com/" + field;
     assert.equal(parseCourseOperationsInput({ ...validInput, [field]: link })[field], link);
     assert.equal(parseCourseOperationsInput({ ...validInput, [field]: "" })[field], "");

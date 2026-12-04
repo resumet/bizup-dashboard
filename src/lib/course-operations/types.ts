@@ -77,6 +77,7 @@ export type CourseOperationsDraft = {
   replayGuideShortLink: string;
   courseViewingLink: string;
   courseMaterialsLink: string;
+  freeGiftFolderLink: string;
   courseCanvaLink: string;
   preQuestionFormLink: string;
   preQuestionResponsesLink: string;

@@ -50,6 +50,7 @@ const EMPTY_DRAFT: CourseOperationsDraft = {
   replayGuideShortLink: "",
   courseViewingLink: "",
   courseMaterialsLink: "",
+  freeGiftFolderLink: "",
   courseCanvaLink: "",
   preQuestionFormLink: "",
   preQuestionResponsesLink: "",

@@ -141,6 +141,7 @@ type CourseLinkFieldKey =
   | "replayGuideShortLink"
   | "courseViewingLink"
   | "courseMaterialsLink"
+  | "freeGiftFolderLink"
   | "courseCanvaLink"
   | "preQuestionFormLink"
   | "preQuestionResponsesLink";
@@ -157,6 +158,7 @@ const COURSE_LINK_GROUPS: Array<{ title: string; items: ReadonlyArray<{ field: C
   { title: "기타링크", items: [
     { field: "courseViewingLink", label: "유튜브 라이브 링크" },
     { field: "courseMaterialsLink", label: "강사자료 드라이브" },
+    { field: "freeGiftFolderLink", label: "무료선물 폴더" },
     { field: "courseCanvaLink", label: "교안 (캔바)" },
     { field: "preQuestionFormLink", label: "사전질문지 폼주소" },
     { field: "preQuestionResponsesLink", label: "사전질문지 응답지 주소" },

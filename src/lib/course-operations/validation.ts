@@ -188,6 +188,7 @@ export function parseCourseOperationsInput(
     replayGuideShortLink: url(input.replayGuideShortLink, "다시보기 안내문 짧은 주소", false),
     courseViewingLink: url(input.courseViewingLink, "강의 시청하기 링크", false),
     courseMaterialsLink: url(input.courseMaterialsLink, "강사자료 폴더 링크", false),
+    freeGiftFolderLink: url(input.freeGiftFolderLink, "무료선물 폴더", false),
     courseCanvaLink: url(input.courseCanvaLink, "교안(캔바) 링크", false),
     preQuestionFormLink: url(input.preQuestionFormLink, "사전질문지 폼주소", false),
     preQuestionResponsesLink: url(input.preQuestionResponsesLink, "사전질문 응답지 주소", false),
