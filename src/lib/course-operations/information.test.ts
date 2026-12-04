@@ -3,7 +3,36 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { parseInformationChange } from "./information";
+import { nextPaidSession, parseInformationChange, type PaidSession } from "./information";
+
+test("기본 8회차는 한국 개강일부터 매주 생성되며 기존 회차와 삭제된 빈 목록을 보존한다", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`create table courses(
+      id integer primary key, starts_at timestamptz not null default '2026-12-27T15:00:00Z',
+      paid_course_sessions jsonb not null default '[]', course_info_revision integer not null default 0
+    ); insert into courses(id) values(1); insert into courses(id, paid_course_sessions) values(2, '[{"title":"기존"}]');`);
+    await db.exec(await readFile("supabase/migrations/20261204061832_default_weekly_course_sessions.sql", "utf8"));
+    await db.exec("insert into courses(id) values(3)");
+    async function sessions(id: number) {
+      return (await db.query<{ paid_course_sessions: PaidSession[] }>("select paid_course_sessions from courses where id=$1", [id])).rows[0].paid_course_sessions;
+    }
+    for (const id of [1, 3]) {
+      const rows = await sessions(id);
+      assert.equal(rows.length, 8);
+      assert.deepEqual(rows.map(row => row.number), [1,2,3,4,5,6,7,8]);
+      assert.ok(rows.every(row => row.time === "20:00" && row.format === "온라인"));
+      assert.equal(rows[0].date, "2026-12-28");
+      assert.equal(rows[7].date, "2027-02-15");
+      assert.doesNotThrow(() => parseInformationChange({ section: "sessions", rows, revision: 0 }));
+      assert.equal(nextPaidSession(rows, rows[0].date).date, "2027-02-22");
+    }
+    assert.deepEqual(await sessions(2), [{ title: "기존" }]);
+    await db.exec("update courses set paid_course_sessions='[]' where id=3");
+    assert.deepEqual(await sessions(3), []);
+    assert.equal(nextPaidSession([], "2026-12-28").time, "20:00");
+  } finally { await db.close(); }
+});
 
 test("회차를 정렬하고 중복 회차, 잘못된 일정, 지원하지 않는 선물 형태를 거부한다", () => {
   const session = { id: randomUUID(), title: "기본", details: "", number: 2, format: "VOD", date: "2026-12-07", time: "19:30" };

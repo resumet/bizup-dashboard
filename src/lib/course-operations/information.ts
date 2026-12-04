@@ -10,15 +10,24 @@ const sessionSchema = z.object({
   format: z.enum(sessionFormats),
   date: z.iso.date("진행 날짜를 확인해 주세요."),
   time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/u, "시작시간은 24시간 HH:mm 형식으로 입력해 주세요."),
-  title: z.string().trim().min(1, "회차 제목을 입력해 주세요.").max(300),
+  title: z.string().trim().max(300),
   details: z.string().trim().max(20000),
 });
 const giftSchema = z.object({
-  id: z.uuid(), name: z.string().trim().min(1, "선물 이름을 입력해 주세요.").max(300), format: z.enum(giftFormats),
+  id: z.uuid(), name: z.string().trim().max(300), format: z.enum(giftFormats),
 });
 
 export type PaidSession = z.infer<typeof sessionSchema>;
 export type PaidGift = z.infer<typeof giftSchema>;
+
+export function nextPaidSession(rows: PaidSession[], startDate: string): PaidSession {
+  const last = rows.reduce<PaidSession | undefined>((highest, row) =>
+    !highest || row.number > highest.number ? row : highest, undefined);
+  const number = (last?.number ?? 0) + 1;
+  const date = new Date((last?.date || startDate) + "T00:00:00Z");
+  date.setUTCDate(date.getUTCDate() + (last?.date ? 7 : (number - 1) * 7));
+  return { id: crypto.randomUUID(), number, date: date.toISOString().slice(0, 10), time: "20:00", format: "온라인", title: "", details: "" };
+}
 
 export function parseInformationChange(value: unknown) {
   const request = z.object({
