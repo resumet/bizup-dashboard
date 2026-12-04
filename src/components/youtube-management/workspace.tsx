@@ -59,7 +59,7 @@ export function YoutubeWorkspace({initial,embedded=false,todayKoreaDate}:{initia
         </p>
       </div>
       <div role="group" aria-label="강의 및 출연 관리" className="ml-auto flex max-w-full items-center gap-1 overflow-x-auto py-1 max-sm:-mx-3 max-sm:[&>*]:px-1 max-sm:[&>*]:text-xs sm:gap-2">
-        <CourseHeaderActions courseId={course.id} newTab />
+        <CourseHeaderActions courseId={course.id} />
         {appearanceActionsDisabled
           ? <Button size="sm" variant="outline" disabled>강사정보 받기</Button>
           : <Button asChild size="sm" variant="outline"><Link href={`/services/instructor-intakes?courseId=${course.id}`}>강사정보 받기</Link></Button>}

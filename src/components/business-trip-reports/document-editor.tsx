@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import {
-  purposeText,
+  tripReportTitle,
   formatTripCost,
   receiptTotal,
   receiptUrl,
@@ -202,11 +202,7 @@ export function TripDocumentEditor({
           method: initial ? "PATCH" : "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            title:
-              `${document.destination} · ${document.instructor} ${purposeText(document)}`.slice(
-                0,
-                200,
-              ),
+            title: tripReportTitle,
             finalCost: cost,
             paymentCompleted: initial?.paymentCompleted ?? false,
             document,

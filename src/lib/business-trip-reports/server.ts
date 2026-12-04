@@ -166,7 +166,7 @@ export async function loadBusinessTripReports(context: ReportContext) {
   for (let from = 0; ; from += pageSize) {
     const { data, error } = await context.admin
       .from("business_trip_reports")
-      .select(REPORT_COLUMNS)
+      .select(`${REPORT_COLUMNS},document`)
       .eq("workspace_id", context.workspaceId)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })

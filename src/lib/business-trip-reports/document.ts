@@ -7,6 +7,7 @@ export const tripPurposes = [
   "기타",
 ] as const;
 export const tripFooter = "국내출장보고서 작성시 의무사항 : 여비규정에 근거";
+export const tripReportTitle = "출장보고서";
 const field = (label: string, max = 200) =>
   z.string().trim().min(1, `${label}을(를) 입력해 주세요.`).max(max);
 const date = z.iso.date({ error: "날짜를 확인해 주세요." });
@@ -54,6 +55,10 @@ export function receiptTotal(receipts: { amount?: number }[]) {
 }
 export function formatTripCost(amount: number) {
   return `${amount.toLocaleString("ko-KR")}원`;
+}
+export function tripByline(name: string, writtenOn: string, count: number | undefined, cost: number) {
+  const countText = count === undefined ? "건수 미기록" : `${count}건`;
+  return `${name || "—"} | ${writtenOn || "—"} | ${countText} · ${formatTripCost(cost)}`;
 }
 export function receiptCaption(receipt: Receipt, index: number) {
   const amount = receipt.amount === undefined ? "" : ` · ${formatTripCost(receipt.amount)}`;

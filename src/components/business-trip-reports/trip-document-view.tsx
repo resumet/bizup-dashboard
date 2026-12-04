@@ -3,6 +3,8 @@ import {
   overviewRows,
   receiptCaption,
   tripFooter,
+  tripByline,
+  tripReportTitle,
   type TripDocument,
 } from "@/lib/business-trip-reports/document";
 
@@ -10,14 +12,19 @@ export function TripDocumentView({
   document: doc,
   finalCost,
   imageUrl,
+  showHeading = true,
 }: {
   document: TripDocument;
   finalCost: number;
   imageUrl: (image: string) => string;
+  showHeading?: boolean;
 }) {
   return (
     <article className="space-y-7 rounded-xl border bg-white p-5 text-slate-900 shadow-sm sm:p-8">
-      <h2 className="border-b pb-4 text-xl font-semibold">국내출장보고서</h2>
+      {showHeading && <header className="space-y-1 border-b pb-4">
+        <h2 className="text-xl font-semibold">{tripReportTitle}</h2>
+        <p className="text-sm text-slate-600">{tripByline(doc.name, doc.writtenOn, doc.receipts.length, finalCost)}</p>
+      </header>}
       <section>
         <h3 className="mb-3 font-semibold">1. 출장개요</h3>
         <dl className="divide-y border-y">

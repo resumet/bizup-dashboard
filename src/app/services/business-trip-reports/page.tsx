@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { Download, FilePlus2, FileText } from "lucide-react";
 
 import { BusinessTripPaymentStatusBadge } from "@/components/business-trip-reports/payment-status-badge";
+import { tripReportTitle } from "@/lib/business-trip-reports/document";
+import { savedTripByline } from "@/lib/business-trip-reports/model";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -18,16 +20,6 @@ import {
   loadBusinessTripReports,
   requireBusinessTripReportContext,
 } from "@/lib/business-trip-reports/server";
-
-const money = new Intl.NumberFormat("ko-KR");
-const dateTime = new Intl.DateTimeFormat("ko-KR", {
-  timeZone: "Asia/Seoul",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-});
 
 export default async function BusinessTripReportsPage() {
   const context = await requireBusinessTripReportContext().catch((error: unknown) => {
@@ -62,13 +54,10 @@ export default async function BusinessTripReportsPage() {
           <CardContent className="px-0">
             {reports.length ? (
               <div className="overflow-x-auto">
-                <Table className="min-w-[920px]">
+                <Table className="min-w-[540px]">
                   <TableHeader>
                     <TableRow>
                       <TableHead className="pl-5">제목</TableHead>
-                      <TableHead className="w-32">작성자</TableHead>
-                      <TableHead className="w-48">작성 시간</TableHead>
-                      <TableHead className="w-36 text-right">최종 비용</TableHead>
                       <TableHead className="w-36">첨부파일</TableHead>
                       <TableHead className="w-28 pr-5">지급 상태</TableHead>
                     </TableRow>
@@ -77,13 +66,11 @@ export default async function BusinessTripReportsPage() {
                     {reports.map((report) => (
                       <TableRow key={report.id}>
                         <TableCell className="pl-5 font-medium">
-                          <Link href={`/services/business-trip-reports/${report.id}`} className="hover:text-primary hover:underline">
-                            {report.title}
+                          <Link href={`/services/business-trip-reports/${report.id}`} className="group inline-block">
+                            <span className="group-hover:text-primary group-hover:underline">{tripReportTitle}</span>
+                            <span className="mt-1 block text-xs font-normal text-muted-foreground">{savedTripByline(report)}</span>
                           </Link>
                         </TableCell>
-                        <TableCell>{report.authorName}</TableCell>
-                        <TableCell className="whitespace-nowrap text-muted-foreground">{dateTime.format(new Date(report.createdAt))}</TableCell>
-                        <TableCell className="text-right font-medium tabular-nums">{money.format(report.finalCost)}원</TableCell>
                         <TableCell className="max-w-40 truncate text-muted-foreground">{report.fileName ?? "-"}</TableCell>
                         <TableCell className="pr-5"><BusinessTripPaymentStatusBadge completed={report.paymentCompleted} /></TableCell>
                       </TableRow>

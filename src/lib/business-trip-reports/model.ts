@@ -1,6 +1,14 @@
 import { z } from "zod";
-import { tripDocumentSchema } from "./document";
+import { tripByline, tripDocumentSchema } from "./document";
+import { toKoreaDate } from "@/lib/course-operations/schedule";
+import type { BusinessTripReport } from "./types";
 import { BUSINESS_TRIP_REPORT_MAX_BYTES } from "./file";
+
+export function savedTripByline(report: BusinessTripReport) {
+  const doc = report.document;
+  return tripByline(doc?.name ?? report.authorName, doc?.writtenOn ?? toKoreaDate(report.createdAt),
+    doc?.receipts.length, report.finalCost);
+}
 
 export const saveBusinessTripReportSchema = z.object({
   title: z.string().trim().min(1, "제목을 입력해 주세요.").max(200),

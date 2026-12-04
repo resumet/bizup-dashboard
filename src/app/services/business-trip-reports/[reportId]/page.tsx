@@ -5,7 +5,8 @@ import { Download, FileText, Pencil } from "lucide-react";
 import { DeleteBusinessTripReportButton } from "@/components/business-trip-reports/delete-report-button";
 import { TripPdfDownload } from "@/components/business-trip-reports/pdf-download";
 import { TripDocumentView } from "@/components/business-trip-reports/trip-document-view";
-import { receiptUrl } from "@/lib/business-trip-reports/document";
+import { receiptUrl, tripReportTitle } from "@/lib/business-trip-reports/document";
+import { savedTripByline } from "@/lib/business-trip-reports/model";
 import { BusinessTripPaymentStatusBadge } from "@/components/business-trip-reports/payment-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,17 +15,6 @@ import {
   loadBusinessTripReport,
   requireBusinessTripReportContext,
 } from "@/lib/business-trip-reports/server";
-
-const money = new Intl.NumberFormat("ko-KR");
-const dateTime = new Intl.DateTimeFormat("ko-KR", {
-  timeZone: "Asia/Seoul",
-  year: "numeric",
-  month: "long",
-  day: "numeric",
-  weekday: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-});
 
 function fileSize(value: number | null) {
   if (value === null) return "";
@@ -48,11 +38,14 @@ export default async function BusinessTripReportDetailPage({ params }: { params:
       <div className="mx-auto w-full max-w-[1200px] space-y-6 p-5 sm:p-7 lg:p-9">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-3">
-            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{report.title}</h1>
+            <div className="space-y-1">
+              <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{tripReportTitle}</h1>
+              <p className="text-sm text-muted-foreground">{savedTripByline(report)}</p>
+            </div>
             <BusinessTripPaymentStatusBadge completed={report.paymentCompleted} />
           </div>
           <div className="flex flex-wrap gap-2">
-            {report.document && <TripPdfDownload reportId={report.id} doc={report.document} title={report.title} cost={report.finalCost} />}
+            {report.document && <TripPdfDownload reportId={report.id} doc={report.document} title={`${tripReportTitle}_${report.document.name}_${report.document.writtenOn}`} cost={report.finalCost} />}
             {report.canManage && <>
               <Button variant="outline" asChild>
                 <Link href={`/services/business-trip-reports/${report.id}/edit`}><Pencil aria-hidden="true" />수정</Link>
@@ -62,13 +55,7 @@ export default async function BusinessTripReportDetailPage({ params }: { params:
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Card><CardContent><p className="text-sm text-muted-foreground">작성자</p><p className="mt-2 font-semibold">{report.authorName}</p></CardContent></Card>
-          <Card><CardContent><p className="text-sm text-muted-foreground">작성 시간</p><p className="mt-2 font-semibold">{dateTime.format(new Date(report.createdAt))}</p></CardContent></Card>
-          <Card><CardContent><p className="text-sm text-muted-foreground">최종 비용</p><p className="mt-2 text-xl font-semibold tabular-nums">{money.format(report.finalCost)}원</p></CardContent></Card>
-        </div>
-
-        {report.document && <TripDocumentView document={report.document} finalCost={report.finalCost} imageUrl={key=>receiptUrl(report.id,key)} />}
+        {report.document && <TripDocumentView document={report.document} finalCost={report.finalCost} showHeading={false} imageUrl={key=>receiptUrl(report.id,key)} />}
         {(!report.document || report.fileName) && <Card>
           <CardHeader className="border-b"><CardTitle>출장보고서 파일</CardTitle></CardHeader>
           <CardContent>

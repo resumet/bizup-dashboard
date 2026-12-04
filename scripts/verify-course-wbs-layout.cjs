@@ -199,12 +199,11 @@ async function assertNoPageOverflow(page, label) {
       const detailHeading = '김해준 • 1기 • 인스타그램 숏폼 대행 • 2026-12-14 • 20:00';
       await page.getByLabel('강의 WBS 상단').getByText(detailHeading, { exact: true }).waitFor();
       const actions = page.getByRole('group', { name: 'WBS 작업', exact: true });
-      const courseDetail = actions.getByRole('link', { name: '강의 상세로', exact: true });
+      assert.equal(await actions.getByRole('link', { name: '강의 상세로', exact: true }).count(), 0);
+      await actions.getByRole('button', { name: '추가기능 메뉴', exact: true }).waitFor();
       const saveWbs = actions.getByRole('button', { name: '강의 WBS 저장', exact: true });
       await saveWbs.waitFor();
       assert.equal(await page.getByRole('button', { name: '강의 WBS 저장', exact: true }).count(), 1);
-      const [detailBox, saveBox] = await Promise.all([courseDetail.boundingBox(), saveWbs.boundingBox()]);
-      assert.ok(detailBox && saveBox && saveBox.x > detailBox.x, `${width}px: save button is not right of course detail`);
       assert.equal(await page.getByRole('button', { name: 'WBS 목록', exact: true }).count(), 0);
       assert.equal(await page.getByLabel('연결된 강의').count(), 0);
       assert.equal(await page.getByText('담당자·관계자는 목록에서 선택하거나 새 이름을 입력한 뒤 저장할 수 있습니다.', { exact: true }).count(), 0);

@@ -1,6 +1,6 @@
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, PageSizes, rgb } from "pdf-lib";
-import { overviewRows, receiptCaption, tripFooter, type TripDocument } from "./document";
+import { overviewRows, receiptCaption, tripByline, tripFooter, tripReportTitle, type TripDocument } from "./document";
 
 export async function buildTripPdf(
   doc: TripDocument,
@@ -9,7 +9,7 @@ export async function buildTripPdf(
   receiptJpeg: (image: string) => Promise<Uint8Array>,
 ) {
   const pdf = await PDFDocument.create();
-  pdf.setTitle("국내출장보고서");
+  pdf.setTitle(tripReportTitle);
   pdf.setAuthor(doc.name);
   pdf.registerFontkit(fontkit);
   const font = await pdf.embedFont(fontBytes);
@@ -52,7 +52,8 @@ export async function buildTripPdf(
       line(buffer);
     }
   }
-  text("국내출장보고서", 23);
+  text(tripReportTitle, 23);
+  text(tripByline(doc.name, doc.writtenOn, doc.receipts.length, cost), 10);
   y -= 12;
   text("1. 출장개요", 15);
   y -= 5;
