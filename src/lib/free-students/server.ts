@@ -13,7 +13,7 @@ export async function authorizeFreeStudents(courseId: string) {
   if (!user) throw new FreeStudentsError("로그인이 필요합니다.", 401);
   if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(courseId)) throw new FreeStudentsError("강의 ID를 확인해 주세요.");
   const admin = createAdminClient();
-  const { data: course, error } = await admin.from("courses").select("id,name,instructor_name,cohort,workspace_id,landing_page_link").eq("id", courseId).maybeSingle();
+  const { data: course, error } = await admin.from("courses").select("id,name,instructor_name,free_webinar_at,cohort,workspace_id,landing_page_link").eq("id", courseId).maybeSingle();
   if (error) throw new FreeStudentsError("강의를 조회하지 못했습니다.", 500);
   if (!course) throw new FreeStudentsError("강의를 찾을 수 없습니다.", 404);
   const member = await admin.from("workspace_members").select("user_id").eq("workspace_id", course.workspace_id).eq("user_id", user.id).maybeSingle();

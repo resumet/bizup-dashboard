@@ -48,10 +48,12 @@ export function FreeStudentsManager({ courseId, landingPageLink, initialSnapshot
     try {
       const response = await fetch(`/api/course-operations/${courseId}/free-students/phone-sales`, { cache: "no-store" });
       if (!response.ok) throw new Error((await response.json()).message || "명단을 다운로드하지 못했습니다.");
+      const encodedFilename = response.headers.get("Content-Disposition")?.match(/filename\*=UTF-8''([^;]+)/iu)?.[1];
+      const filename = encodedFilename ? decodeURIComponent(encodedFilename) : "무료수강생명단.csv";
       const url = URL.createObjectURL(await response.blob());
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = "무료수강생_전화세일즈명단.csv";
+      anchor.download = filename;
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       toast(`${Number(response.headers.get("X-Contact-Count")).toLocaleString("ko-KR")}명의 전화세일즈 명단을 다운로드했습니다.`);

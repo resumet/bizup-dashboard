@@ -2,11 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parseApplicants, filterApplicants, applicantValue } from "./model";
 import { fetchApplicants, resolveFreeCourseId } from "./source";
-import { freeStudentsPhoneSalesCsv } from "./phone-sales";
+import { freeStudentsPhoneSalesCsv, freeStudentsPhoneSalesFilename } from "./phone-sales";
 
 const id = "88b413ed-0ee1-4fd5-872d-b7ede9cb1f53";
 const link = `https://www.bizupclass.com/free-courses/${id}`;
 const fixture = { title: '강의 ["A"]', username: "테스트", email: "TEST@example.test", phone: "010-1234-5678", appliedAt: "$D2026-11-15T17:00:00.000Z", inflowPath: "오가닉", mediaChannel: "구글", isNewUser: false, createdAt: null, firstInflowFreeCourseTitle: "첫 강의", kakaoRefreshToken: "must-not-save" };
+
+test("전화세일즈 파일명에 강사명과 한국 기준 웨비나 날짜를 사용한다", () => {
+  assert.equal(freeStudentsPhoneSalesFilename(" 김선아 ", "2026-12-06T15:30:00Z"), "김선아-2026-12-07-무료수강생명단.csv");
+  assert.equal(freeStudentsPhoneSalesFilename("강사/대표", null), "강사_대표-날짜미정-무료수강생명단.csv");
+});
 
 test("전화세일즈 CSV에 필수 연락처를 합치고 같은 번호는 관리자 이름으로 한 번만 내보낸다", () => {
   const rows = [fixture, { ...fixture, username: "수강생", phone: "010 0000 0002" },

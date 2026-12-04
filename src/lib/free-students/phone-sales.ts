@@ -1,7 +1,14 @@
-import { formatPhoneSalesPhone, type PhoneSalesContact } from "@/lib/phone-sales/jobs";
+import { toKoreaDate } from "@/lib/course-operations/schedule";
+import { formatPhoneSalesPhone, safePhoneSalesFilenamePart, type PhoneSalesContact } from "@/lib/phone-sales/jobs";
 import type { Applicant } from "./model";
 
 export type RequiredPhoneSalesContact = Pick<PhoneSalesContact, "name" | "phone">;
+
+export function freeStudentsPhoneSalesFilename(instructor: string | null, webinarAt: string | null) {
+  const name = safePhoneSalesFilenamePart(instructor ?? "");
+  const date = toKoreaDate(webinarAt ?? "") || "날짜미정";
+  return `${name}-${date}-무료수강생명단.csv`;
+}
 
 export function normalizeKoreanMobilePhone(value: unknown) {
   const digits = String(value ?? "").replace(/\D/gu, "");
