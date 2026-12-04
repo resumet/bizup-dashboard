@@ -1,4 +1,7 @@
+import type { TripDocument } from "./document";
+
 export type BusinessTripReport = {
+  document?: TripDocument | null;
   id: string;
   authorId: string | null;
   authorName: string;

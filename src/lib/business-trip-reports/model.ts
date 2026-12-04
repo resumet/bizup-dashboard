@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { tripDocumentSchema } from "./document";
 import { BUSINESS_TRIP_REPORT_MAX_BYTES } from "./file";
 
 export const saveBusinessTripReportSchema = z.object({
@@ -6,6 +7,8 @@ export const saveBusinessTripReportSchema = z.object({
   finalCost: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
   paymentCompleted: z.boolean(),
   version: z.number().int().positive().optional(),
+  document: tripDocumentSchema.optional(),
+  draftId: z.uuid().optional(),
 }).strict();
 
 export const prepareBusinessTripFileSchema = z.object({

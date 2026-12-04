@@ -1,7 +1,10 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { ZodError } from "zod";
+import { prepareCourseDocumentImage } from "@/lib/course-documents/image";
+import { validReceiptKey, type TripDocument } from "./document";
 
 import { isSuperAdminEmail } from "@/lib/admin/access";
 import { requireCourseOperationsMembership, requireCourseOperationsUser } from "@/lib/course-operations/server";
@@ -15,6 +18,7 @@ import {
 import type { BusinessTripDashboardSummary, BusinessTripReport } from "./types";
 
 type ReportRow = {
+  document?: TripDocument | null;
   id: string;
   workspace_id: string;
   author_id: string | null;
@@ -94,6 +98,7 @@ function canManageReport(context: Pick<ReportContext, "user" | "isSuperAdmin">, 
 
 function normalizeReport(context: Pick<ReportContext, "user" | "isSuperAdmin">, row: ReportRow): BusinessTripReport {
   return {
+    document: row.document,
     id: row.id,
     authorId: row.author_id,
     authorName: row.author_name,
@@ -121,7 +126,7 @@ function databaseError(error: { code?: string; message: string }) {
 async function reportRow(context: ReportContext, reportId: string) {
   const { data, error } = await context.admin
     .from("business_trip_reports")
-    .select(REPORT_COLUMNS)
+    .select(`${REPORT_COLUMNS},document`)
     .eq("workspace_id", context.workspaceId)
     .eq("id", reportId)
     .maybeSingle();
@@ -177,15 +182,74 @@ export async function loadBusinessTripReport(context: ReportContext, reportId: s
   return normalizeReport(context, await reportRow(context, reportId));
 }
 
+export async function tripInstructorNames(context: ReportContext) {
+  const names = new Set<string>();
+  for (let from = 0; ; from += 500) {
+    const { data, error } = await context.admin.from("courses").select("instructor_name")
+      .eq("workspace_id", context.workspaceId).order("id").range(from, from + 499);
+    if (error) throw new Error("강사 목록을 조회하지 못했습니다.");
+    for (const row of data) if (row.instructor_name?.trim()) names.add(row.instructor_name.trim());
+    if (data.length < 500) return [...names].sort((a, b) => a.localeCompare(b, "ko"));
+  }
+}
+
+function receiptPath(context: ReportContext, reportId: string, image: string) {
+  return `${context.workspaceId}/${reportId}/receipts/${image}.webp`;
+}
+
+export async function uploadTripReceipt(context: ReportContext, reportId: string, file: File) {
+  const { data, error } = await context.admin.from("business_trip_reports").select("author_id")
+    .eq("workspace_id", context.workspaceId).eq("id", reportId).maybeSingle();
+  if (error) databaseError(error);
+  if (data && !canManageReport(context, data)) throw new BusinessTripReportError("이미지를 첨부할 권한이 없습니다.", 403);
+  if (!file.size || file.size > 4 * 1024 * 1024) throw new BusinessTripReportError("전송할 영수증 이미지는 4MB 이하여야 합니다.");
+  const image = await prepareCourseDocumentImage(file).catch(() => { throw new BusinessTripReportError("읽을 수 있는 JPG, PNG 또는 WebP 이미지를 선택해 주세요."); });
+  const key = `${context.user.id}/${randomUUID()}`;
+  const result = await context.admin.storage.from(BUSINESS_TRIP_REPORT_BUCKET)
+    .upload(receiptPath(context, reportId, key), image.buffer, { contentType: "image/webp" });
+  if (result.error) throw new Error("영수증 이미지 저장 실패");
+  return key;
+}
+
+async function checkDocument(context: ReportContext, reportId: string, doc: TripDocument, old?: TripDocument | null) {
+  if (doc.instructor !== old?.instructor && !(await tripInstructorNames(context)).includes(doc.instructor)) {
+    throw new BusinessTripReportError("등록된 강사를 선택해 주세요.");
+  }
+  const retained = new Set(old?.receipts.map(r => r.image));
+  for (const { image } of doc.receipts) {
+    if (retained.has(image)) continue;
+    if (!validReceiptKey(image) || !image.startsWith(context.user.id + "/")) throw new BusinessTripReportError("영수증 이미지가 올바르지 않습니다.");
+    const found = await context.admin.storage.from(BUSINESS_TRIP_REPORT_BUCKET).exists(receiptPath(context, reportId, image));
+    if (!found.data) throw new BusinessTripReportError("저장할 영수증 이미지를 확인하지 못했습니다.");
+  }
+}
+
+export function tripReceiptBlob(context: ReportContext, report: BusinessTripReport, image: string) {
+  if (!report.document?.receipts.some(r => r.image === image)) throw new BusinessTripReportError("영수증을 찾을 수 없습니다.", 404);
+  return context.admin.storage.from(BUSINESS_TRIP_REPORT_BUCKET).download(receiptPath(context, report.id, image));
+}
+
+async function removeReceipts(context: ReportContext, reportId: string, old?: TripDocument | null, next?: TripDocument) {
+  const kept = new Set(next?.receipts.map(r => r.image));
+  const paths = old?.receipts.filter(r => !kept.has(r.image)).map(r => receiptPath(context, reportId, r.image)) ?? [];
+  if (paths.length) {
+    const removed = await context.admin.storage.from(BUSINESS_TRIP_REPORT_BUCKET).remove(paths);
+    if (removed.error) console.error("trip_receipt_cleanup_failed", removed.error.message);
+  }
+}
+
 export async function createBusinessTripReport(
   context: ReportContext,
-  input: { title: string; finalCost: number; paymentCompleted: boolean },
+  input: { title: string; finalCost: number; paymentCompleted: boolean; document?: TripDocument; draftId?: string },
 ) {
   assertCanSetPaymentStatus(context, false, input.paymentCompleted);
+  const id = input.draftId ?? randomUUID();
+  if (input.document) await checkDocument(context, id, input.document);
   const now = new Date().toISOString();
   const { data, error } = await context.admin
     .from("business_trip_reports")
     .insert({
+      id, document: input.document,
       workspace_id: context.workspaceId,
       author_id: context.user.id,
       author_name: authorName(context),
@@ -196,6 +260,14 @@ export async function createBusinessTripReport(
     })
     .select(REPORT_COLUMNS)
     .single();
+  if (error?.code === "23505" && input.draftId) {
+    const existing = await reportRow(context, id);
+    if (existing.author_id === context.user.id && isDeepStrictEqual(existing.document, input.document)
+      && existing.title === input.title && Number(existing.final_cost) === input.finalCost && existing.payment_completed === input.paymentCompleted) {
+      return normalizeReport(context, existing);
+    }
+    throw new BusinessTripReportError("이미 저장된 보고서입니다. 목록에서 열어 수정해 주세요.", 409);
+  }
   if (error) databaseError(error);
   return normalizeReport(context, data as ReportRow);
 }
@@ -203,7 +275,7 @@ export async function createBusinessTripReport(
 export async function updateBusinessTripReport(
   context: ReportContext,
   reportId: string,
-  input: { title: string; finalCost: number; paymentCompleted: boolean; version: number },
+  input: { title: string; finalCost: number; paymentCompleted: boolean; version: number; document?: TripDocument },
 ) {
   const current = await reportRow(context, reportId);
   assertCanManage(context, current);
@@ -215,10 +287,12 @@ export async function updateBusinessTripReport(
   if (current.version !== input.version) {
     throw new BusinessTripReportError("다른 변경이 먼저 저장되었습니다. 새로고침 후 다시 시도해 주세요.", 409);
   }
+  if (input.document) await checkDocument(context, reportId, input.document, current.document);
   const now = new Date().toISOString();
   const { data, error } = await context.admin
     .from("business_trip_reports")
     .update({
+      document: input.document,
       title: input.title,
       final_cost: input.finalCost,
       payment_completed: input.paymentCompleted,
@@ -233,6 +307,7 @@ export async function updateBusinessTripReport(
     .maybeSingle();
   if (error) databaseError(error);
   if (!data) throw new BusinessTripReportError("다른 변경이 먼저 저장되었습니다. 새로고침 후 다시 시도해 주세요.", 409);
+  if (input.document) await removeReceipts(context, reportId, current.document, input.document);
   return normalizeReport(context, data as ReportRow);
 }
 
@@ -256,6 +331,7 @@ export async function deleteBusinessTripReport(context: ReportContext, reportId:
     const removed = await context.admin.storage.from(BUSINESS_TRIP_REPORT_BUCKET).remove([current.file_path]);
     if (removed.error) console.error("business_trip_report_file_cleanup_failed", removed.error.message);
   }
+  await removeReceipts(context, reportId, current.document);
 }
 
 export async function prepareBusinessTripReportUpload(

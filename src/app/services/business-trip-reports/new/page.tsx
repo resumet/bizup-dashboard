@@ -2,14 +2,17 @@ import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
 import { BusinessTripReportForm } from "@/components/business-trip-reports/report-form";
+import { TripDocumentEditor } from "@/components/business-trip-reports/document-editor";
+import { toKoreaDate } from "@/lib/course-operations/schedule";
 import { BackLink } from "@/components/layout/back-link";
 import { Button } from "@/components/ui/button";
 import {
   BusinessTripReportError,
   requireBusinessTripReportContext,
+  tripInstructorNames,
 } from "@/lib/business-trip-reports/server";
 
-export default async function NewBusinessTripReportPage() {
+export default async function NewBusinessTripReportPage({ searchParams }: { searchParams: Promise<{ mode?: string }> }) {
   const context = await requireBusinessTripReportContext().catch((error: unknown) => {
     if (error instanceof BusinessTripReportError && error.status === 401) redirect("/login");
     throw error;
@@ -29,7 +32,9 @@ export default async function NewBusinessTripReportPage() {
       </header>
       <div className="mx-auto w-full max-w-[1900px] space-y-6 px-5 py-8 lg:px-8">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">출장보고 작성</h1>
-        <BusinessTripReportForm canUpdatePaymentStatus={context.isSuperAdmin} />
+        {(await searchParams).mode === "file" ? <BusinessTripReportForm canUpdatePaymentStatus={context.isSuperAdmin} />
+          : <TripDocumentEditor names={await tripInstructorNames(context)} defaultName={context.user.displayName || ""}
+              today={toKoreaDate(new Date().toISOString())} canSetPayment={context.isSuperAdmin} />}
       </div>
     </main>
   );

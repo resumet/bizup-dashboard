@@ -48,10 +48,11 @@ export default async function BusinessTripReportsPage() {
                 출장보고서 양식
               </a>
             </Button>
+            <Button variant="outline" asChild><Link href="/services/business-trip-reports/new?mode=file">파일로 등록</Link></Button>
             <Button asChild>
               <Link href="/services/business-trip-reports/new">
                 <FilePlus2 aria-hidden="true" />
-                출장보고 작성
+                출장보고서 작성
               </Link>
             </Button>
           </div>

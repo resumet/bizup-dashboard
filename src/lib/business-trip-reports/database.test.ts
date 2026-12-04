@@ -37,6 +37,17 @@ test("출장보고서 DB가 비용·지급 상태·파일 메타데이터를 일
       payment_completed: true,
     }]);
 
+    await db.exec(`create schema storage;
+      create table storage.buckets (id text primary key, allowed_mime_types text[]);
+      insert into storage.buckets values ('business-trip-reports', array['application/pdf']);`);
+    await db.exec(await readFile("supabase/migrations/20261204005106_business_trip_report_document.sql", "utf8"));
+    assert.deepEqual((await db.query("select document from public.business_trip_reports")).rows, [{ document: null }]);
+    assert.deepEqual((await db.query("select allowed_mime_types from storage.buckets")).rows, [
+      { allowed_mime_types: ["application/pdf", "image/webp"] },
+    ]);
+    await db.query("update public.business_trip_reports set document = $1::jsonb", [JSON.stringify({ receipts: [] })]);
+    await assert.rejects(db.query("update public.business_trip_reports set document = '{}'::jsonb"), /check/i);
+
     await assert.rejects(
       db.query(
         `insert into public.business_trip_reports

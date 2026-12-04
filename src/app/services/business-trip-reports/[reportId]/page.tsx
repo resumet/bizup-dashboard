@@ -3,6 +3,9 @@ import { notFound, redirect } from "next/navigation";
 import { Download, FileText, Pencil } from "lucide-react";
 
 import { DeleteBusinessTripReportButton } from "@/components/business-trip-reports/delete-report-button";
+import { TripPdfDownload } from "@/components/business-trip-reports/pdf-download";
+import { TripDocumentView } from "@/components/business-trip-reports/trip-document-view";
+import { receiptUrl } from "@/lib/business-trip-reports/document";
 import { BusinessTripPaymentStatusBadge } from "@/components/business-trip-reports/payment-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -48,14 +51,15 @@ export default async function BusinessTripReportDetailPage({ params }: { params:
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{report.title}</h1>
             <BusinessTripPaymentStatusBadge completed={report.paymentCompleted} />
           </div>
-          {report.canManage ? (
-            <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2">
+            {report.document && <TripPdfDownload reportId={report.id} doc={report.document} title={report.title} cost={report.finalCost} />}
+            {report.canManage && <>
               <Button variant="outline" asChild>
                 <Link href={`/services/business-trip-reports/${report.id}/edit`}><Pencil aria-hidden="true" />수정</Link>
               </Button>
               <DeleteBusinessTripReportButton reportId={report.id} title={report.title} version={report.version} />
-            </div>
-          ) : null}
+            </>}
+          </div>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-3">
@@ -64,7 +68,8 @@ export default async function BusinessTripReportDetailPage({ params }: { params:
           <Card><CardContent><p className="text-sm text-muted-foreground">최종 비용</p><p className="mt-2 text-xl font-semibold tabular-nums">{money.format(report.finalCost)}원</p></CardContent></Card>
         </div>
 
-        <Card>
+        {report.document && <TripDocumentView document={report.document} imageUrl={key=>receiptUrl(report.id,key)} />}
+        {(!report.document || report.fileName) && <Card>
           <CardHeader className="border-b"><CardTitle>출장보고서 파일</CardTitle></CardHeader>
           <CardContent>
             {report.fileName ? (
@@ -77,7 +82,7 @@ export default async function BusinessTripReportDetailPage({ params }: { params:
               </div>
             ) : <p className="text-sm text-muted-foreground">업로드된 출장보고서 파일이 없습니다.</p>}
           </CardContent>
-        </Card>
+        </Card>}
 
         <Button variant="outline" asChild><Link href="/services/business-trip-reports">목록으로</Link></Button>
       </div>
