@@ -104,6 +104,29 @@ export function TripDocumentEditor({
       prev.map((item) => (item.id === id ? { ...item, ...values } : item)),
     );
   }
+  function changeAmount(id: string, input: HTMLInputElement, inputType: string) {
+    const raw = input.value;
+    const digits = raw.replaceAll(",", "");
+    const amount = digits ? Number(digits) : undefined;
+    if (!/^\d*$/.test(digits) || (amount !== undefined && !Number.isSafeInteger(amount))) {
+      input.setCustomValidity("금액은 0 이상의 정수로 입력해 주세요.");
+      changeItem(id, { amount: undefined });
+      return;
+    }
+    input.setCustomValidity("");
+    const formatted = amount?.toLocaleString("ko-KR") ?? "";
+    if (formatted !== raw) {
+      let remaining = raw.slice(input.selectionStart ?? raw.length).replaceAll(",", "").length;
+      let caret = formatted.length;
+      while (caret > 0 && remaining > 0) {
+        if (formatted[--caret] !== ",") remaining--;
+      }
+      if (inputType === "deleteContentBackward" && formatted[caret - 1] === ",") caret--;
+      input.value = formatted;
+      input.setSelectionRange(caret, caret);
+    }
+    changeItem(id, { amount });
+  }
   function attach(item: Item, file?: File | null) {
     if (!file) return;
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
@@ -336,9 +359,9 @@ export function TripDocumentEditor({
                 </label>
                 <label className="grid gap-1 text-sm">
                   {i + 1}. 금액 (원)
-                  <Input type="number" inputMode="numeric" min="0" step="1" required
-                    value={item.amount ?? ""}
-                    onChange={e => changeItem(item.id, { amount: Number.isFinite(e.target.valueAsNumber) ? e.target.valueAsNumber : undefined })}
+                  <Input type="text" inputMode="numeric" required
+                    defaultValue={item.amount?.toLocaleString("ko-KR") ?? ""}
+                    onChange={e => changeAmount(item.id, e.currentTarget, (e.nativeEvent as InputEvent).inputType)}
                   />
                 </label>
                 <label
