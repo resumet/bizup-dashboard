@@ -9,13 +9,13 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
-import { pageBackgrounds, removeBoldMarkers, salesSnapshot, type SalesDraft, type VideoOption } from "@/lib/post-sales/model";
+import { pageBackgrounds, removeBoldMarkers, salesSnapshot, webLink, type SalesDraft, type VideoOption } from "@/lib/post-sales/model";
 import { giftHeading, invitationHeading, overseasCardNotice, SalesPageView } from "./sales-page";
 import { SalesImageEditor } from "./image-editor";
 import { applyCardText } from "@/lib/post-sales/card-text";
 
 type Props = {
-  course: { id: string; name: string; instructor_name: string; payment_link: string };
+  course: { id: string; name: string; instructor_name: string; payment_link: string; course_materials_link: string | null };
   videos: VideoOption[]; draft: SalesDraft; revision: number; publicUrl: string; enabled: boolean;
 };
 function EditorSection({ title, children }: { title: string; children: ReactNode }) {
@@ -41,6 +41,7 @@ function pasteSalesText(event: ClipboardEvent<HTMLFieldSetElement>) {
 
 export function SalesEditor({ course, videos, ...initial }: Props) {
   const router = useRouter();
+  const materialsUrl = webLink(course.course_materials_link ?? "");
   const [draft, setDraft] = useState(initial.draft);
   const [revision, setRevision] = useState(initial.revision);
   const [publicUrl, setPublicUrl] = useState(initial.publicUrl);
@@ -183,7 +184,15 @@ export function SalesEditor({ course, videos, ...initial }: Props) {
         <EditorSection title="5. 무료 강의 선물">
           <label className={field}>{giftHeading}<Textarea rows={4} maxLength={6000} placeholder="선물 내용과 활용 방법을 입력해 주세요." value={draft.gifts} onChange={e => edit("gifts", e.target.value)} /></label>
           <SalesImageEditor label="선물 이미지" url={draft.giftImageUrl} busy={!!busy} onSave={file => saveImage("giftImageUrl", file)} onDelete={() => saveImage("giftImageUrl")} />
-          <label className={field}>무료 선물 드라이브 링크<Input type="url" value={draft.giftUrl} onChange={e => { edit("giftUrl", e.target.value); setDriveMessage(""); }} /></label>
+          <div className={field}>
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <label htmlFor="sales-gift-url">무료 선물 드라이브 링크</label>
+              {materialsUrl && <a href={materialsUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-700 underline underline-offset-2 hover:text-blue-900">
+                강사자료 드라이브 바로가기<span className="sr-only"> (새 창)</span>
+              </a>}
+            </div>
+            <Input id="sales-gift-url" type="url" value={draft.giftUrl} onChange={e => { edit("giftUrl", e.target.value); setDriveMessage(""); }} />
+          </div>
           <div className="space-y-2"><Button type="button" variant="outline" size="sm" disabled={!draft.giftUrl || !!busy} onClick={() => submit("check-drive")}>{busy === "check-drive" && <Loader2 className="animate-spin" />}공유 권한 검사</Button>
             {driveMessage && <p role="status" className="text-sm">{driveMessage}</p>}</div>
         </EditorSection>
