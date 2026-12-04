@@ -81,7 +81,9 @@ export async function loadSettlementState(
   admin: ReturnType<typeof createAdminClient>,
   settlement: SettlementRecord,
 ) {
-  const [manualCash, uploadResult, attachmentResult] = await Promise.all([
+  const [library, manualCash, uploadResult, attachmentResult] = await Promise.all([
+    admin.from("settlement_monthly_workbooks").select("version_id,period,original_filename")
+      .eq("workspace_id", settlement.workspace_id).order("period", { ascending: false }),
     loadManualCashSummary(admin, settlement.course_id),
     admin
       .from("course_settlement_uploads")
@@ -100,6 +102,7 @@ export async function loadSettlementState(
       .eq("settlement_id", settlement.id)
       .order("created_at"),
   ]);
+  if (library.error) throw new Error(`월별 보관 파일 조회 실패: ${library.error.code}`);
   if (uploadResult.error) {
     throw new Error(`정산 엑셀 조회 실패: ${uploadResult.error.code}`);
   }
@@ -197,6 +200,7 @@ export async function loadSettlementState(
     analysis: settlement.analysis_snapshot,
     draft: settlement.statement_draft,
     uploads,
+    library: library.data,
     attachments,
     courseCosts,
     appliedCourseCosts,

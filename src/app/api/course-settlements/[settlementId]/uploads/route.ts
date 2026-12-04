@@ -49,62 +49,39 @@ function transactionRowCount(analysis: MonthlyAnalysis) {
   );
 }
 
-async function refreshAnalysis(
-  admin: Awaited<ReturnType<typeof authorizeSettlement>>["admin"],
-  settlement: Awaited<ReturnType<typeof authorizeSettlement>>["settlement"],
-  monthlyAnalyses: MonthlyAnalysis[],
-  userId: string,
-  reason: string,
-) {
-  const analysis = monthlyAnalyses.length
-    ? aggregateMonthlyAnalyses(monthlyAnalyses)
-    : null;
-  const currentDraft =
-    typeof settlement.statement_draft === "object" &&
-    settlement.statement_draft !== null
-      ? (settlement.statement_draft as Record<string, unknown>)
-      : {};
-  const statementDraft = {
-    ...currentDraft,
-    status: analysis ? "검토대기" : "작성중",
-    confirmedAt: "",
-  };
-  const version = settlement.latest_version + 1;
-  const now = new Date().toISOString();
-  const { data: updated, error } = await admin
-    .from("course_settlement_projects")
-    .update({
-      analysis_snapshot: analysis,
-      statement_draft: statementDraft,
-      settlement_months:
-        analysis?.monthlyAnalyses.map((month) => month.periodLabel) ?? [],
-      latest_version: version,
-      status: analysis ? (analysis.allMatched ? "검증완료" : "검증필요") : "자료대기",
-      updated_at: now,
-    })
-    .eq("id", settlement.id)
-    .eq("latest_version", settlement.latest_version)
-    .select("*")
-    .maybeSingle();
-  if (error || !updated) {
-    throw new Error("정산 자료가 동시에 변경되었습니다. 새로고침 후 다시 시도해 주세요.");
-  }
+type Workbook = {
+  analysis: MonthlyAnalysis;
+  checksum: string;
+  path: string;
+  bytes?: Buffer;
+  libraryVersion?: string;
+};
 
-  const { error: versionError } = await admin
-    .from("course_settlement_versions")
-    .insert({
-      settlement_id: settlement.id,
-      version,
-      input_snapshot: {
-        upload_count: monthlyAnalyses.length,
-        periods: monthlyAnalyses.map((month) => month.periodLabel),
-      },
-      result_snapshot: analysis ?? {},
-      reason,
-      calculated_by: userId,
-    });
-  if (versionError) throw new Error(`정산 버전 저장 실패: ${versionError.code}`);
-  return updated;
+async function saveWorkbooks(
+  { admin, workspaceId, settlement }: Awaited<ReturnType<typeof authorizeSettlement>>,
+  months: MonthlyAnalysis[], files: Workbook[], removed: string[], userId: string, reason: string,
+) {
+  const result = months.length ? aggregateMonthlyAnalyses(months) : null;
+  const { data, error } = await admin.rpc("save_settlement_workbooks", {
+    p_workspace: workspaceId, p_settlement: settlement.id, p_actor: userId, p_version: settlement.latest_version,
+    p_removed: removed, p_files: files.map(file => ({
+      period: periodKey(file.analysis), path: file.path, checksum: file.checksum, libraryVersion: file.libraryVersion,
+      rowCount: transactionRowCount(file.analysis), analysisIndex: result!.monthlyAnalyses.indexOf(file.analysis),
+    })), p_result: result, p_reason: reason,
+  }).single();
+  if (error?.message.includes("WORKBOOK_CHANGED")) throw new Error("선택한 월의 보관 파일이 교체되었습니다. 새로고침 후 다시 선택해 주세요.");
+  if (error?.message.includes("SETTLEMENT_CHANGED")) throw new Error("정산 자료가 동시에 변경되었습니다. 새로고침 후 다시 시도해 주세요.");
+  if (error || !data) throw new Error(`정산 엑셀 저장 실패: ${error?.code ?? "결과 없음"}`);
+  return data as typeof settlement;
+}
+
+async function analyze(bytes: Buffer, fileName: string, inputOrder: number) {
+  const sheets = (await readXlsxFile(bytes)) as unknown as WorkbookInput["sheets"];
+  const analysis = analyzeWorkbook({ fileName, fileSize: bytes.length, inputOrder, sheets });
+  if (!analysis.periodYear || !analysis.periodMonth) {
+    throw new Error(`${fileName}: 정산 연월을 확인할 수 없습니다. 파일명에 YYYY-MM을 넣어 주세요.`);
+  }
+  return analysis;
 }
 
 export async function POST(request: Request, { params }: Context) {
@@ -116,10 +93,11 @@ export async function POST(request: Request, { params }: Context) {
 
   try {
     const { settlementId } = await params;
-    const { admin, workspaceId, settlement } = await authorizeSettlement(
+    const context = await authorizeSettlement(
       settlementId,
       user.id,
     );
+    const { admin, workspaceId, settlement } = context;
     const form = await request.formData();
     const files = form
       .getAll("files")
@@ -135,34 +113,33 @@ export async function POST(request: Request, { params }: Context) {
     const targetInstructor = normalizeName(course.instructor_name);
     if (!targetInstructor) throw new Error("강의에 강사명을 먼저 입력해 주세요.");
 
-    const parsed = [] as Array<{
-      file: File;
-      bytes: Buffer;
-      checksum: string;
-      analysis: MonthlyAnalysis;
-    }>;
-    for (const [index, file] of files.entries()) {
-      if (!file.name.toLowerCase().endsWith(".xlsx")) {
-        throw new Error(`${file.name}: .xlsx 파일만 추가할 수 있습니다.`);
-      }
-      if (file.size > MAX_FILE_SIZE) {
-        throw new Error(`${file.name}: 파일 크기가 25 MiB를 초과합니다.`);
+    const parsed: Workbook[] = [];
+    for (const file of files) {
+      if (!file.name.toLowerCase().endsWith(".xlsx") || file.size > MAX_FILE_SIZE) {
+        throw new Error(`${file.name}: 25 MiB 이하의 .xlsx 파일을 선택해 주세요.`);
       }
       const bytes = Buffer.from(await file.arrayBuffer());
-      const sheets = (await readXlsxFile(bytes)) as unknown as WorkbookInput["sheets"];
-      const analysis = analyzeWorkbook({
-        fileName: file.name,
-        fileSize: file.size,
-        lastModified: file.lastModified,
-        inputOrder: index,
-        sheets,
-      });
-      parsed.push({
-        file,
-        bytes,
-        checksum: createHash("sha256").update(bytes).digest("hex"),
-        analysis,
-      });
+      const checksum = createHash("sha256").update(bytes).digest("hex");
+      parsed.push({ bytes, checksum, path: `${workspaceId}/monthly/${checksum}.xlsx`,
+        analysis: await analyze(bytes, file.name, parsed.length) });
+    }
+    const versions = form.getAll("libraryVersions");
+    if (versions.length) {
+      if (!versions.every(v => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v))) throw new Error("보관 파일을 다시 선택해 주세요.");
+      const { data, error } = await admin.from("settlement_monthly_workbooks")
+        .select("version_id,period,original_filename,storage_path,checksum_sha256")
+        .eq("workspace_id", workspaceId).in("version_id", versions);
+      if (error || data?.length !== versions.length) throw new Error("선택한 보관 파일이 변경되었습니다. 새로고침 후 다시 선택해 주세요.");
+      for (const stored of data) {
+        const download = await admin.storage.from("course-settlement-files").download(stored.storage_path);
+        if (download.error || !download.data) throw new Error("보관 파일을 불러오지 못했습니다.");
+        const bytes = Buffer.from(await download.data.arrayBuffer());
+        const analysis = await analyze(bytes, stored.original_filename, parsed.length);
+        if (periodKey(analysis) !== stored.period || createHash("sha256").update(bytes).digest("hex") !== stored.checksum_sha256) {
+          throw new Error("보관 파일의 내용이 일치하지 않습니다. 해당 월의 엑셀을 다시 등록해 주세요.");
+        }
+        parsed.push({ analysis, path: stored.storage_path, checksum: stored.checksum_sha256, libraryVersion: stored.version_id });
+      }
     }
 
     const incomingPeriods = parsed.map((item) => periodKey(item.analysis));
@@ -174,13 +151,14 @@ export async function POST(request: Request, { params }: Context) {
       .from("course_settlement_uploads")
       .select("id,checksum_sha256,storage_path,analysis_snapshot,is_active")
       .eq("settlement_id", settlement.id)
-      .eq("source_type", "workbook");
+      .eq("source_type", "workbook")
+      .eq("is_active", true);
     if (existingError) throw new Error(`기존 정산 엑셀 조회 실패: ${existingError.code}`);
     const existing = (existingData ?? []) as StoredUpload[];
     const activeExisting = existing.filter(
       (upload) => upload.is_active && upload.analysis_snapshot,
     );
-    if (!files.length && !activeExisting.length) {
+    if (!parsed.length && !activeExisting.length) {
       throw new Error("검증할 정산 엑셀을 선택해 주세요.");
     }
     const replacedPeriods = new Set(incomingPeriods);
@@ -203,87 +181,21 @@ export async function POST(request: Request, { params }: Context) {
         `강사 '${targetInstructor}'의 정산 내역이 없습니다. 확인된 강사: ${availableInstructors.join(", ") || "없음"}`,
       );
     }
-    const activatedIds: string[] = [];
-
-    for (const item of parsed) {
-      const duplicate = existing.find(
-        (upload) => upload.checksum_sha256 === item.checksum,
-      );
-      let uploadId = duplicate?.id;
-      let storagePath = duplicate?.storage_path ?? null;
-      if (!storagePath) {
-        storagePath = `${workspaceId}/${course.id}/${settlement.id}/${item.checksum}.xlsx`;
-        const { error: storageError } = await admin.storage
-          .from("course-settlement-files")
-          .upload(storagePath, item.bytes, {
-            contentType: XLSX_CONTENT_TYPE,
-            upsert: true,
-          });
-        if (storageError) throw new Error(`정산 엑셀 저장 실패: ${storageError.message}`);
-      }
-
-      if (uploadId) {
-        const { error } = await admin
-          .from("course_settlement_uploads")
-          .update({
-            original_filename: item.file.name,
-            storage_path: storagePath,
-            row_count: transactionRowCount(item.analysis),
-            settlement_months: [item.analysis.periodLabel],
-            analysis_snapshot: item.analysis,
-            is_active: true,
-            replaced_at: null,
-          })
-          .eq("id", uploadId);
-        if (error) throw new Error(`정산 엑셀 갱신 실패: ${error.code}`);
-      } else {
-        const { data, error } = await admin
-          .from("course_settlement_uploads")
-          .insert({
-            settlement_id: settlement.id,
-            source_type: "workbook",
-            original_filename: item.file.name,
-            checksum_sha256: item.checksum,
-            row_count: transactionRowCount(item.analysis),
-            settlement_months: [item.analysis.periodLabel],
-            rows: [],
-            storage_path: storagePath,
-            analysis_snapshot: item.analysis,
-            is_active: true,
-            uploaded_by: user.id,
-          })
-          .select("id")
-          .single();
-        if (error || !data) throw new Error(`정산 엑셀 기록 실패: ${error?.code}`);
-        uploadId = data.id;
-      }
-      if (!uploadId) throw new Error("정산 엑셀 기록 ID를 확인하지 못했습니다.");
-      activatedIds.push(uploadId);
+    if (new Set(parsed.map(file => file.checksum)).size !== parsed.length || parsed.some(file =>
+      activeExisting.some(old => old.checksum_sha256 === file.checksum && periodKey(old.analysis_snapshot!) !== periodKey(file.analysis)))) {
+      throw new Error("동일한 엑셀을 다른 월의 자료로 중복 적용할 수 없습니다.");
     }
-
-    const replacedIds = activeExisting
-      .filter(
-        (upload) =>
-          upload.analysis_snapshot &&
-          replacedPeriods.has(periodKey(upload.analysis_snapshot)) &&
-          !activatedIds.includes(upload.id),
-      )
-      .map((upload) => upload.id);
-    if (replacedIds.length) {
-      const { error } = await admin
-        .from("course_settlement_uploads")
-        .update({ is_active: false, replaced_at: new Date().toISOString() })
-        .in("id", replacedIds);
-      if (error) throw new Error(`이전 정산 엑셀 교체 실패: ${error.code}`);
+    for (const file of parsed) {
+      if (!file.bytes) continue;
+      const { error } = await admin.storage.from("course-settlement-files").upload(file.path, file.bytes, {
+        // The path contains the full content hash, so retries write identical bytes.
+        contentType: XLSX_CONTENT_TYPE, upsert: true,
+      });
+      if (error) throw new Error("정산 엑셀 원본을 보관하지 못했습니다.");
     }
-
-    const updatedSettlement = await refreshAnalysis(
-      admin,
-      settlement,
-      [...keptAnalyses, ...parsed.map((item) => item.analysis)],
-      user.id,
-      files.length ? "정산 엑셀 추가 또는 교체" : "비용 변경 후 저장된 정산 엑셀 재검증",
-    );
+    const replacedIds = activeExisting.filter(row => replacedPeriods.has(periodKey(row.analysis_snapshot!))).map(row => row.id);
+    const updatedSettlement = await saveWorkbooks(context, [...keptAnalyses, ...parsed.map(item => item.analysis)],
+      parsed, replacedIds, user.id, parsed.length ? "정산 엑셀 추가 또는 교체" : "비용 변경 후 저장된 정산 엑셀 재검증");
     await admin.from("audit_logs").insert({
       workspace_id: workspaceId,
       actor_id: user.id,
@@ -292,7 +204,7 @@ export async function POST(request: Request, { params }: Context) {
       entity_id: settlement.id,
       metadata: {
         course_id: course.id,
-        files: parsed.map((item) => item.file.name),
+        files: parsed.map((item) => item.analysis.fileName),
         replaced_count: replacedIds.length,
       },
     });
@@ -314,10 +226,11 @@ export async function DELETE(request: Request, { params }: Context) {
 
   try {
     const { settlementId } = await params;
-    const { admin, workspaceId, settlement } = await authorizeSettlement(
+    const context = await authorizeSettlement(
       settlementId,
       user.id,
     );
+    const { admin, workspaceId, settlement } = context;
     const body = (await request.json()) as { uploadId?: string };
     if (!body.uploadId) throw new Error("삭제할 정산 엑셀을 선택해 주세요.");
     const { data: target } = await admin
@@ -329,31 +242,20 @@ export async function DELETE(request: Request, { params }: Context) {
       .eq("is_active", true)
       .maybeSingle();
     if (!target) throw new Error("삭제할 정산 엑셀을 찾을 수 없습니다.");
-    const { error: deactivateError } = await admin
-      .from("course_settlement_uploads")
-      .update({ is_active: false, replaced_at: new Date().toISOString() })
-      .eq("id", target.id);
-    if (deactivateError) throw new Error(`정산 엑셀 삭제 실패: ${deactivateError.code}`);
-
     const { data: remaining, error: remainingError } = await admin
       .from("course_settlement_uploads")
       .select("analysis_snapshot")
       .eq("settlement_id", settlement.id)
       .eq("source_type", "workbook")
-      .eq("is_active", true);
+      .eq("is_active", true)
+      .neq("id", target.id);
     if (remainingError) throw new Error(`정산 재계산 자료 조회 실패: ${remainingError.code}`);
     const monthlyAnalyses = (remaining ?? []).flatMap((upload) =>
       upload.analysis_snapshot
         ? [upload.analysis_snapshot as MonthlyAnalysis]
         : [],
     );
-    const updatedSettlement = await refreshAnalysis(
-      admin,
-      settlement,
-      monthlyAnalyses,
-      user.id,
-      "정산 엑셀 제외",
-    );
+    const updatedSettlement = await saveWorkbooks(context, monthlyAnalyses, [], [target.id], user.id, "정산 엑셀 제외");
     await admin.from("audit_logs").insert({
       workspace_id: workspaceId,
       actor_id: user.id,

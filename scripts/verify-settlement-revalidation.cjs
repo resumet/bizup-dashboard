@@ -10,6 +10,7 @@ async function loadRoute(name, fixture) {
       exports.loadSettlementState = async (_, project) => project;
       exports.settlementError = error => Response.json({message: error.message}, {status: 400});`,
     '@/lib/course-costs/server': 'exports.loadCourseCosts = async () => []; exports.filterSettlementCosts = costs => costs;',
+    '@/lib/course-settlements/manual-cash-server': 'exports.loadManualCashSummary = async () => ({ amount: 0 });',
     '@/lib/admin/access': 'exports.hasAdminAccess = () => true;',
   };
   const result = await build({ entryPoints: [`src/app/api/course-settlements/[settlementId]/${name}/route.ts`], bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external', plugins: [{ name: 'fixtures', setup(plugin) {
@@ -25,8 +26,15 @@ async function loadRoute(name, fixture) {
   const numeric = ['totalSales', 'tossSales', 'pgFee', 'cashPayments', 'cashCancellations', 'cashSales', 'settlementBase', 'systemNovaFee', 'additionalServiceFee', 'settlementAmount', 'finalSettlement', 'tossMatchCount', 'cashMatchCount', 'serviceMatchCount'];
   const row = { ...Object.fromEntries(numeric.map(key => [key, 0])), instructor: '강사', tossSales: 100000, totalSales: 100000, finalSettlement: 100000 };
   const month = { inputOrder: 0, fileName: 'saved.xlsx', periodYear: 2026, periodMonth: 10, periodLabel: '2026-10', totals: row, instructorResults: [row], comparisons: [], detailsByInstructor: {} };
-  const fixture = { user: { id: 'user' }, project: { id: 'settlement', course_id: 'course', latest_version: 4, analysis_snapshot: null, statement_draft: { lectureName: '강의', coursePeriod: '', settlementPeriod: '', manager: '' } }, uploads: [{ is_active: true, analysis_snapshot: month }, { is_active: false, analysis_snapshot: { ...month, totals: { ...row, totalSales: 999999 } } }], versions: [] };
-  fixture.admin = { from(table) {
+  const fixture = { user: { id: 'user' }, project: { id: 'settlement', course_id: 'course', latest_version: 4, analysis_snapshot: null, statement_draft: { lectureName: '강의', coursePeriod: '', settlementPeriod: '', manager: '', instructorAllocations: [{ name: '강사', ratioPercent: 100 }] } }, uploads: [{ is_active: true, analysis_snapshot: month }, { is_active: false, analysis_snapshot: { ...month, totals: { ...row, totalSales: 999999 } } }], versions: [] };
+  fixture.admin = { rpc(name, args) {
+    assert.equal(name, 'save_settlement_workbooks');
+    assert.equal(args.p_version, fixture.project.latest_version);
+    fixture.project.analysis_snapshot = args.p_result;
+    fixture.project.latest_version++;
+    fixture.versions.push({ reason: args.p_reason });
+    return { single: async () => ({ data: fixture.project }) };
+  }, from(table) {
     let patch;
     const response = () => {
       if (table === 'courses') return { data: { id: 'course', name: '강의', instructor_name: '강사' }, error: null };

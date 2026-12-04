@@ -47,7 +47,7 @@ import {
 } from "@/lib/course-settlements/statement";
 import type { CourseCost } from "@/lib/course-costs/types";
 import type { ManualCashSummary } from "@/lib/course-settlements/manual-cash";
-import { ToastNotice } from "@/components/ui/toast";
+import { toast, ToastNotice } from "@/components/ui/toast";
 
 type SettlementUpload = {
   id: string;
@@ -74,6 +74,7 @@ type SettlementState = {
   analysis: SettlementAnalysis | null;
   draft: unknown;
   uploads: SettlementUpload[];
+  library: { version_id: string; period: string; original_filename: string }[];
   attachments: SettlementAttachment[];
   courseCosts: CourseCost[];
   appliedCourseCosts: CourseCost[];
@@ -170,6 +171,8 @@ export function CourseSettlementManager({
   const [settlementId, setSettlementId] = useState("");
   const [uploads, setUploads] = useState<SettlementUpload[]>([]);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [library, setLibrary] = useState<SettlementState["library"]>([]);
+  const [selectedVersions, setSelectedVersions] = useState<string[]>([]);
   const [analysis, setAnalysis] = useState<SettlementAnalysis | null>(null);
   const [courseCosts, setCourseCosts] = useState<CourseCost[]>([]);
   const [appliedCourseCosts, setAppliedCourseCosts] = useState<CourseCost[]>([]);
@@ -189,6 +192,7 @@ export function CourseSettlementManager({
     setManualCash(state.manualCash ?? { payerCount: 0, paymentCount: 0, amount: 0 });
     setSettlementId(state.settlementId);
     setUploads(state.uploads);
+    setLibrary(state.library ?? []);
     setAnalysis(state.analysis);
     setCourseCosts(state.courseCosts ?? []);
     setAppliedCourseCosts(state.appliedCourseCosts ?? state.courseCosts ?? []);
@@ -245,6 +249,7 @@ export function CourseSettlementManager({
       (item) => normalizeName(item.instructor) === targetInstructor,
     ) ?? null;
   const canRevalidate = !analysis && uploads.length > 0;
+  const pendingCount = pendingFiles.length + selectedVersions.length;
 
   function chooseFiles(selected: FileList | null) {
     if (!selected) return;
@@ -265,7 +270,7 @@ export function CourseSettlementManager({
   }
 
   async function uploadAndAnalyze() {
-    if (!settlementId || (!pendingFiles.length && !canRevalidate)) return;
+    if (!settlementId || (!pendingCount && !canRevalidate)) return;
     setFileBusy(true);
     setError("");
     setNotice("");
@@ -273,21 +278,22 @@ export function CourseSettlementManager({
       await saveStatement(draft, false);
       const form = new FormData();
       pendingFiles.forEach((file) => form.append("files", file));
+      selectedVersions.forEach(version => form.append("libraryVersions", version));
       const state = await stateRequest(
         `/api/course-settlements/${settlementId}/uploads`,
         { method: "POST", body: form },
       );
-      if (state) applyState(state);
+      if (!state) throw new Error("저장 결과를 확인하지 못했습니다.");
+      applyState(state);
       setPendingFiles([]);
-      setNotice(
-        pendingFiles.length
-          ? `${pendingFiles.length}개 엑셀의 전체 내역과 '${targetInstructor}' 강사 내역을 검증하고 저장했습니다.`
+      setSelectedVersions([]);
+      toast(
+        pendingCount
+          ? `${pendingCount}개 엑셀의 전체 내역과 '${targetInstructor}' 강사 내역을 검증하고 저장했습니다.`
           : "저장된 정산 엑셀을 다시 검증하고 최신 비용을 반영했습니다.",
       );
     } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "엑셀을 검증하지 못했습니다.",
-      );
+      toast(caught instanceof Error ? caught.message : "엑셀을 검증하지 못했습니다.", { tone: "error" });
     } finally {
       setFileBusy(false);
     }
@@ -448,6 +454,7 @@ export function CourseSettlementManager({
             type="file"
             accept=".xlsx"
             multiple
+            disabled={fileBusy || statementBusy}
             className="sr-only"
             onChange={(event) => {
               chooseFiles(event.target.files);
@@ -456,7 +463,7 @@ export function CourseSettlementManager({
           />
           <Button
             onClick={uploadAndAnalyze}
-            disabled={fileBusy || statementBusy || !settlementId || (!pendingFiles.length && !canRevalidate)}
+            disabled={fileBusy || statementBusy || !settlementId || (!pendingCount && !canRevalidate)}
           >
             {fileBusy ? <Loader2 className="animate-spin" /> : <Calculator />}
             검증 및 저장
@@ -476,10 +483,22 @@ export function CourseSettlementManager({
         <CardHeader>
           <CardTitle>정산 엑셀</CardTitle>
           <CardDescription>
-            같은 월의 파일을 다시 저장하면 누적 계산에서는 새 파일만 사용합니다.
+            새 엑셀을 검증 및 저장하면 월별 보관 목록에 추가됩니다. 같은 달의 파일은 교체되며, 다른 강의에서는 새 파일을 선택해 적용할 수 있습니다.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
+          <fieldset disabled={fileBusy || statementBusy} className="rounded-md border px-3 pb-3">
+            <legend className="px-1 text-sm font-medium">월별 노바 정산 엑셀 선택</legend>
+            {library.length ? <div className="mt-1 grid max-h-52 gap-1 overflow-y-auto">
+              {library.map(file => <label key={file.version_id} className="flex cursor-pointer items-center gap-2 px-1 py-1 text-sm">
+                <input type="checkbox" checked={selectedVersions.includes(file.version_id)} onChange={event => {
+                  const checked = event.target.checked;
+                  setSelectedVersions(current => checked ? [...current, file.version_id] : current.filter(id => id !== file.version_id));
+                }} />
+                <span className="shrink-0 font-medium">{file.period}</span><span className="break-all">{file.original_filename}</span>
+              </label>)}
+            </div> : <p className="text-sm text-muted-foreground">보관된 월별 파일이 없습니다.</p>}
+          </fieldset>
           {pendingFiles.length ? (
             <div className="rounded-md border border-dashed p-3">
               <p className="font-medium">저장 대기 {pendingFiles.length}개</p>
