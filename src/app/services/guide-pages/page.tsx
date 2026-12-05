@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { NewGuideButton } from "@/components/guide-pages/new-guide-button";
 import { Badge } from "@/components/ui/badge";
-import { guideContext, guideTable } from "@/lib/guide-pages/server";
+import { guidePageContext, guideTable } from "@/lib/guide-pages/server";
 
 export default async function GuidePages({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
-  const { admin, workspaceId } = await guideContext();
+  const { admin, workspaceId } = await guidePageContext();
   const index = Math.max(0, (Number.parseInt((await searchParams).page ?? "1", 10) || 1) - 1);
   const size = 30;
   const { data, error } = await admin.from(guideTable).select("id,title,share_enabled,updated_at")

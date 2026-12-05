@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { notFound, redirect } from "next/navigation";
 import { requireWorkTaskContext } from "@/lib/work-tasks/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { saveCourseDocumentSchema } from "@/lib/course-documents/validation";
@@ -9,6 +10,14 @@ import { isSameOriginRequest } from "@/lib/course-intake/auth";
 export const guideTable = "workspace_guide_pages";
 export const guideBucket = "guide-page-images";
 export const guideContext = requireWorkTaskContext;
+export async function guidePageContext() {
+  try { return await guideContext(); }
+  catch (error) {
+    if (error instanceof Error && error.message === "UNAUTHORIZED") redirect("/login");
+    if (error instanceof Error && ["FORBIDDEN", "PERSONNEL_INACTIVE"].includes(error.message)) notFound();
+    throw error;
+  }
+}
 export const guideId = z.uuid();
 export const guideInput = saveCourseDocumentSchema.extend({
   version: z.number().int().nonnegative(),
