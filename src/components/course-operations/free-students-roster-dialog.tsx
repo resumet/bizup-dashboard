@@ -143,6 +143,7 @@ export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: str
               원본명단 (모든 정보)
             </label>
           </div>
+          <p className="text-muted-foreground">두 형식 모두 같은 전화번호는 한 번만 포함합니다.</p>
         </fieldset>
       </>}
       <DialogFooter>

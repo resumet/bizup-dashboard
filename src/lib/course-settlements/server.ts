@@ -110,19 +110,14 @@ export async function loadSettlementState(
     throw new Error(`정산 증빙 조회 실패: ${attachmentResult.error.code}`);
   }
 
-  const uploads = await Promise.all(
-    (uploadResult.data ?? []).map(async (upload) => ({
-      id: upload.id,
-      fileName: upload.original_filename,
-      periodLabel: upload.settlement_months?.[0] ?? "기간 미확인",
-      createdAt: upload.created_at,
-      downloadUrl: await signedUrl(
-        admin,
-        "course-settlement-files",
-        upload.storage_path,
-      ),
-    })),
-  );
+  const workbookUrl = `/api/course-settlements/${settlement.id}/workbooks`;
+  const uploads = (uploadResult.data ?? []).map(upload => ({
+    id: upload.id,
+    fileName: upload.original_filename,
+    periodLabel: upload.settlement_months?.[0] ?? "기간 미확인",
+    createdAt: upload.created_at,
+    downloadUrl: upload.storage_path ? `${workbookUrl}/upload/${upload.id}` : null,
+  }));
   const attachments = await Promise.all(
     (attachmentResult.data ?? []).map(async (attachment) => ({
       id: attachment.id,
@@ -200,7 +195,10 @@ export async function loadSettlementState(
     analysis: settlement.analysis_snapshot,
     draft: settlement.statement_draft,
     uploads,
-    library: library.data,
+    library: (library.data ?? []).map(file => ({
+      ...file,
+      downloadUrl: `${workbookUrl}/library/${file.version_id}`,
+    })),
     attachments,
     courseCosts,
     appliedCourseCosts,

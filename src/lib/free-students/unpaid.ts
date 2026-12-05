@@ -5,10 +5,11 @@ import { normalizePhoneForStorage } from "@/lib/import/roster";
 import { refundDate } from "@/lib/jobs/refund";
 import { filterApplicants, type Applicant } from "./model";
 
-function phoneKey(value: unknown) {
+export function applicantPhoneKey(value: unknown) {
   const raw = String(value ?? "").normalize("NFKC").trim();
   if (!/^[+\d\s().-]+$/u.test(raw)) return "";
-  const phone = normalizePhoneForStorage(raw) ?? "";
+  const digits = raw.replace(/\D/gu, "").replace(/^(?:0082|82)0?/u, "0");
+  const phone = normalizePhoneForStorage(digits) ?? "";
   return /^\d{8,15}$/u.test(phone) ? phone : "";
 }
 
@@ -21,7 +22,7 @@ export type PaidApplicantContacts = { phones: Set<string>; emails: Set<string> }
 
 export function addPaidApplicantContacts({ phones, emails }: PaidApplicantContacts, snapshot: RosterSnapshot) {
   function addContact(phone: unknown, email: unknown) {
-    for (const number of String(phone ?? "").split(" / ").map(phoneKey)) if (number) phones.add(number);
+    for (const number of String(phone ?? "").split(" / ").map(applicantPhoneKey)) if (number) phones.add(number);
     for (const address of String(email ?? "").split(" / ").map(emailKey)) if (address) emails.add(address);
   }
 
@@ -53,7 +54,7 @@ export function addPaidApplicantContacts({ phones, emails }: PaidApplicantContac
 }
 
 export function isUnpaidApplicant(row: Applicant, { phones, emails }: PaidApplicantContacts) {
-  return !phones.has(phoneKey(row.phone)) && !emails.has(emailKey(row.email));
+  return !phones.has(applicantPhoneKey(row.phone)) && !emails.has(emailKey(row.email));
 }
 
 export function unpaidApplicants(rows: Applicant[], snapshot: RosterSnapshot, query: string) {

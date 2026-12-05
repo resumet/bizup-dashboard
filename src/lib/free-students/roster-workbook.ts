@@ -2,6 +2,7 @@ import writeXlsxFile, { type Row } from "write-excel-file/node";
 import { normalizeOrderStudentPhone } from "@/lib/course-orders/student-roster";
 import { formatPhone } from "@/lib/jobs/filter";
 import { applicantColumns, type Applicant } from "./model";
+import { applicantPhoneKey } from "./unpaid";
 
 type RosterCourse = { name: string; cohort: string | null; rows: readonly Applicant[] };
 
@@ -15,8 +16,14 @@ export async function buildFreeStudentRosterWorkbook(
     "선택 강의명", "기수", ...applicantColumns.map(([, label]) => label.replace("(KST)", "(원본)")),
   ];
   const sheet: Row[] = [headers.map(value => ({ value, fontWeight: "bold" }))];
+  const seenPhones = new Set<string>();
   for (const course of courses) {
     for (const row of course.rows) {
+      const key = applicantPhoneKey(row.phone);
+      if (key) {
+        if (seenPhones.has(key)) continue;
+        seenPhones.add(key);
+      }
       if (simple) {
         const phone = typeof row.phone === "string" ? normalizeOrderStudentPhone(row.phone) : "";
         sheet.push([row.username, phone ? formatPhone(phone) : row.phone]);

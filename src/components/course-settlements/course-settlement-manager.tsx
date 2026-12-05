@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Calculator,
   CheckCircle2,
-  Download,
+  ExternalLink,
   FileSpreadsheet,
   Loader2,
   Printer,
@@ -74,7 +74,7 @@ type SettlementState = {
   analysis: SettlementAnalysis | null;
   draft: unknown;
   uploads: SettlementUpload[];
-  library: { version_id: string; period: string; original_filename: string }[];
+  library: { version_id: string; period: string; original_filename: string; downloadUrl: string | null }[];
   attachments: SettlementAttachment[];
   courseCosts: CourseCost[];
   appliedCourseCosts: CourseCost[];
@@ -88,6 +88,18 @@ const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
 const currency = (value: number | null | undefined) =>
   value == null ? "-" : `${roundWon(value).toLocaleString("ko-KR")}원`;
+
+function WorkbookOpenLink({ fileName, url }: { fileName: string; url: string | null }) {
+  if (!url) return null;
+  const label = `${fileName} 열기 (엑셀 다운로드)`;
+  return (
+    <Button variant="ghost" size="icon-xs" asChild>
+      <a href={url} download={fileName} title={label} aria-label={label}>
+        <ExternalLink aria-hidden="true" />
+      </a>
+    </Button>
+  );
+}
 
 function Metric({
   label,
@@ -490,13 +502,19 @@ export function CourseSettlementManager({
           <fieldset disabled={fileBusy || statementBusy} className="rounded-md border px-3 pb-3">
             <legend className="px-1 text-sm font-medium">월별 노바 정산 엑셀 선택</legend>
             {library.length ? <div className="mt-1 grid max-h-52 gap-1 overflow-y-auto">
-              {library.map(file => <label key={file.version_id} className="flex cursor-pointer items-center gap-2 px-1 py-1 text-sm">
-                <input type="checkbox" checked={selectedVersions.includes(file.version_id)} onChange={event => {
-                  const checked = event.target.checked;
-                  setSelectedVersions(current => checked ? [...current, file.version_id] : current.filter(id => id !== file.version_id));
-                }} />
-                <span className="shrink-0 font-medium">{file.period}</span><span className="break-all">{file.original_filename}</span>
-              </label>)}
+              {library.map(file => (
+                <div key={file.version_id} className="flex items-center gap-1 px-1 text-sm">
+                  <label className="flex min-w-0 cursor-pointer items-center gap-2 py-1">
+                    <input type="checkbox" checked={selectedVersions.includes(file.version_id)} onChange={event => {
+                      const checked = event.target.checked;
+                      setSelectedVersions(current => checked ? [...current, file.version_id] : current.filter(id => id !== file.version_id));
+                    }} />
+                    <span className="shrink-0 font-medium">{file.period}</span>
+                    <span className="break-all">{file.original_filename}</span>
+                  </label>
+                  <WorkbookOpenLink fileName={file.original_filename} url={file.downloadUrl} />
+                </div>
+              ))}
             </div> : <p className="text-sm text-muted-foreground">보관된 월별 파일이 없습니다.</p>}
           </fieldset>
           {pendingFiles.length ? (
@@ -511,32 +529,21 @@ export function CourseSettlementManager({
             uploads.map((upload) => (
               <div
                 key={upload.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3"
+                className="flex items-center gap-2 rounded-md border p-3"
               >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="secondary">{upload.periodLabel}</Badge>
-                    <span className="truncate font-medium">{upload.fileName}</span>
-                  </div>
-                </div>
-                <div className="flex gap-1">
-                  {upload.downloadUrl ? (
-                    <Button variant="ghost" size="icon" asChild>
-                      <a href={upload.downloadUrl} aria-label={`${upload.fileName} 다운로드`}>
-                        <Download />
-                      </a>
-                    </Button>
-                  ) : null}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    disabled={fileBusy}
-                    aria-label={`${upload.fileName} 제외`}
-                    onClick={() => void removeUpload(upload.id)}
-                  >
-                    <Trash2 className="text-destructive" />
-                  </Button>
-                </div>
+                <Badge variant="secondary">{upload.periodLabel}</Badge>
+                <span className="min-w-0 break-all font-medium">{upload.fileName}</span>
+                <WorkbookOpenLink fileName={upload.fileName} url={upload.downloadUrl} />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="ml-auto"
+                  disabled={fileBusy}
+                  aria-label={`${upload.fileName} 제외`}
+                  onClick={() => void removeUpload(upload.id)}
+                >
+                  <Trash2 className="text-destructive" />
+                </Button>
               </div>
             ))
           ) : (

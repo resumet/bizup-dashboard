@@ -10,25 +10,29 @@ const applicant: Applicant = {
   isNewUser: false, createdAt: "2024-01-02T00:00:00Z", firstInflowFreeCourseTitle: "첫 수업",
 };
 const courses = [
-  { name: "광고중개사", cohort: "1", rows: [applicant, { ...applicant, phone: null }] },
+  { name: "광고중개사", cohort: "1", rows: [
+    applicant, { ...applicant, phone: "010-1234-5678" }, { ...applicant, phone: null },
+  ] },
   { name: "광고중개사", cohort: "2", rows: [
-    { ...applicant, phone: "1012345678" },
+    { ...applicant, username: "다른 이름", phone: "1012345678" },
     { ...applicant, username: "=1+1", phone: "02-123-4567", isNewUser: true },
+    { ...applicant, phone: "+82 2 123 4567" },
+    { ...applicant, username: "연락처 없음", phone: null },
   ] },
 ];
 
-test("단순명단은 선택 강의의 신청 순서를 지키고 중복·빈 번호·유선번호를 포함해 이름과 전화번호만 담는다", async () => {
+test("단순명단은 강의 안과 강의 간에 중복된 휴대폰·유선번호의 첫 신청만 남기고 빈 번호는 개별 행으로 보존한다", async () => {
   const { buffer, count } = await buildFreeStudentRosterWorkbook(courses, "simple");
   const [sheet] = await readXlsxFile(buffer);
   assert.equal(count, 4);
   assert.equal(sheet.sheet, "단순명단");
   assert.deepEqual(sheet.data, [
     ["이름", "전화번호"], ["홍길동", "010-1234-5678"], ["홍길동", null],
-    ["홍길동", "010-1234-5678"], ["=1+1", "02-123-4567"],
+    ["=1+1", "02-123-4567"], ["연락처 없음", null],
   ]);
 });
 
-test("원본명단은 강의와 기수별 출처, 원래 시각과 정밀도, 불리언과 연락처 원문을 포함한 전체 필드를 보존한다", async () => {
+test("원본명단은 중복 번호의 첫 신청에서 출처, 원래 시각과 정밀도, 불리언과 연락처 원문까지 보존한다", async () => {
   const { buffer, count } = await buildFreeStudentRosterWorkbook(courses, "original");
   const [sheet] = await readXlsxFile(buffer);
   assert.equal(count, 4);
@@ -42,8 +46,23 @@ test("원본명단은 강의와 기수별 출처, 원래 시각과 정밀도, �
     applicant.inflowPath, applicant.mediaChannel, false, applicant.createdAt, applicant.firstInflowFreeCourseTitle,
   ]);
   assert.deepEqual(sheet.data.slice(1).map(row => [row[1], row[5], row[9]]), [
-    ["1", applicant.phone, false], ["1", null, false], ["2", "1012345678", false], ["2", "02-123-4567", true],
+    ["1", applicant.phone, false], ["1", null, false], ["2", "02-123-4567", true], ["2", null, false],
   ]);
+});
+
+test("같은 이름과 이메일이라도 전화번호가 다르거나 식별할 수 없으면 합치지 않는다", async () => {
+  const numbers = ["０１０９８７６５４３２", "010-9876-5432", "01098765433", "010-****-5432", "010-****-5432"];
+  for (const format of ["simple", "original"] as const) {
+    const { buffer, count } = await buildFreeStudentRosterWorkbook([
+      { name: "테스트 강의", cohort: null, rows: numbers.map(phone => ({ ...applicant, phone })) },
+    ], format);
+    const [sheet] = await readXlsxFile(buffer);
+    assert.equal(count, 4);
+    assert.deepEqual(sheet.data.slice(1).map(row => row[format === "simple" ? 1 : 5]), [
+      ...(format === "simple" ? ["010-9876-5432", "010-9876-5433"] : [numbers[0], numbers[2]]),
+      numbers[3], numbers[4],
+    ]);
+  }
 });
 
 test("제외 후 남은 신청자가 없어도 올바른 열 제목과 0건을 반환한다", async () => {
