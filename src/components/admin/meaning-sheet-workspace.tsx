@@ -103,7 +103,7 @@ function formatInteger(value: number | null | undefined) {
 }
 
 function metricCellClass(displayColumn: number, channelCount: number, includeGoogleDedicated: boolean) {
-  const column = includeGoogleDedicated && displayColumn >= 15 ? displayColumn - 1 : displayColumn;
+  const column = includeGoogleDedicated && displayColumn >= 17 ? displayColumn - 1 : displayColumn;
   if (column === 12 || column === 13) return "bg-violet-500/[0.03]";
   if (column < 16) return "";
   if (column < 18) return "bg-sky-500/[0.03]";
@@ -737,7 +737,7 @@ export function MeaningSheetWorkspace({
                   </TableHead>
                 ))}
                 <TableHead
-                  colSpan={2}
+                  colSpan={headers.landingColumns.length}
                   className="sticky top-0 z-20 h-7 border-r border-b bg-sky-100 text-center leading-tight font-semibold text-sky-900 dark:bg-sky-950 dark:text-sky-200"
                 >
                   랜딩페이지
@@ -812,7 +812,7 @@ export function MeaningSheetWorkspace({
                 <TableHead
                   rowSpan={HEADER_ROW_COUNT}
                   className="sticky top-0 z-20 min-w-20 whitespace-normal border-r border-b bg-indigo-100 text-center leading-tight font-semibold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200"
-                  title={unifiedUpdate ? "총 광고비 ÷ (구글광고 + 구글전용 + 메타광고 접수 DB)" : "총 광고비 ÷ (구글광고 + 메타광고 접수 DB)"}
+                  title="총 광고비 ÷ (구글광고 + 메타광고 접수 DB)"
                 >
                   광고접수
                   <br />
@@ -855,12 +855,11 @@ export function MeaningSheetWorkspace({
                       : cell.label}
                   </TableHead>
                 ))}
-                <TableHead className="sticky z-20 h-7 min-w-14 border-r border-b bg-sky-50 text-center dark:bg-sky-950/90" style={secondHeaderStyle}>
-                  구글
-                </TableHead>
-                <TableHead className="sticky z-20 h-7 min-w-14 border-r border-b bg-sky-50 text-center dark:bg-sky-950/90" style={secondHeaderStyle}>
-                  메타
-                </TableHead>
+                {headers.landingColumns.map(label => (
+                  <TableHead key={label} className="sticky z-20 h-7 min-w-14 border-r border-b bg-sky-50 text-center dark:bg-sky-950/90" style={secondHeaderStyle}>
+                    {label}
+                  </TableHead>
+                ))}
                 {organicChannels.map((channel) => (
                   <TableHead
                     key={channel}

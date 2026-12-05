@@ -191,7 +191,7 @@ export function adPerformanceSourceLandingDb(
   };
 }
 
-export function googleDedicatedAdCount(tracking: MeaningTrackingImport | AdPerformanceTrackingImport | null | undefined, date: string | null) {
+export function googleDedicatedLandingCount(tracking: MeaningTrackingImport | AdPerformanceTrackingImport | null | undefined, date: string | null) {
   if (!date || !tracking || !("googleDedicatedCountsByDate" in tracking) || !tracking.googleDedicatedCountsByDate
     || !tracking.bizupDbCumulativeDate || date > tracking.bizupDbCumulativeDate) return null;
   return nonnegativeInteger(tracking.googleDedicatedCountsByDate[date]);
@@ -205,7 +205,7 @@ export function adPerformanceDataRows<T extends readonly string[]>(
   if (!tracking || !("googleDedicatedCountsByDate" in tracking) || !tracking.googleDedicatedCountsByDate) return rows;
   const existingDates = new Set(rows.map(row => resolveAdPerformanceSourceDate(row[0], startDate)));
   const missingDates = Object.keys(tracking.googleDedicatedCountsByDate).filter(date =>
-    date >= startDate && !existingDates.has(date) && (googleDedicatedAdCount(tracking, date) ?? 0) > 0,
+    date >= startDate && !existingDates.has(date) && (googleDedicatedLandingCount(tracking, date) ?? 0) > 0,
   ).sort();
   return [...rows, ...missingDates.map(date => [date])];
 }
@@ -252,7 +252,7 @@ export function buildAdPerformanceMetricSnapshot(input: {
       metaImpressions: nonnegativeInteger(row[3]),
       googleClicks: nonnegativeInteger(row[4]),
       metaClicks: nonnegativeInteger(row[5]),
-      googleAdLeads: nonnegativeInteger(row[12]) + (googleDedicatedAdCount(input.tracking, metricDate) ?? 0),
+      googleAdLeads: nonnegativeInteger(row[12]),
       metaAdLeads: nonnegativeInteger(row[13]),
       googleSpend: nonnegativeInteger(row[10]),
       metaSpend: nonnegativeInteger(row[11]),

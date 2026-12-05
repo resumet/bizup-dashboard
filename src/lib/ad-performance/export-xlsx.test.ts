@@ -4,6 +4,7 @@ import readXlsxFile from "read-excel-file/node";
 import { unzipSync } from "fflate";
 
 import { adPerformanceExportFileName, buildAdPerformanceXlsx } from "./export-xlsx";
+import { buildAdPerformanceMetricSnapshot } from "./sheet-workspace";
 import type { AdPerformanceSheetState } from "./types";
 
 function fixture(): AdPerformanceSheetState {
@@ -74,19 +75,30 @@ test("내부광고의 구글전용 열에는 전용 랜딩 접수만 표시하�
   const state = fixture();
   state.tracking!.bizupDbCumulativeDate = "2026-10-15";
   state.tracking!.googleDedicatedCountsByDate = { "2026-10-14": 2, "2026-10-15": 3 };
+  state.tracking!.dailyByDate["10-15"] = {
+    fullDate: "2026-10-15", googleLandingDb: 3, metaLandingDb: 0, landingDbImported: true, organicByChannel: {},
+  };
   const blob = await buildAdPerformanceXlsx(state, "2026-10-01", { includeGoogleDedicated: true });
   const buffer = Buffer.from(await blob.arrayBuffer());
   const xml = Buffer.from(unzipSync(buffer)["xl/worksheets/sheet1.xml"]).toString();
-  assert.match(xml, /<mergeCell ref="O1:Q1"\s*\/>/u);
+  assert.match(xml, /<mergeCell ref="O1:P1"\s*\/>/u);
+  assert.match(xml, /<mergeCell ref="Q1:S1"\s*\/>/u);
   const [sheet] = await readXlsxFile(buffer);
   const [top, labels, totals, firstDay, dedicatedOnly] = sheet.data;
   assert.equal(top[14], "광고접수 DB");
-  assert.deepEqual(labels.slice(14, 17), ["구글광고", "구글전용", "메타광고"]);
-  assert.deepEqual(firstDay.slice(14, 17), [10, 2, 20]);
+  assert.equal(top[16], "랜딩페이지 접수된DB");
+  assert.deepEqual(labels.slice(14, 19), ["구글광고", "메타광고", "구글", "구글전용", "메타"]);
+  assert.deepEqual(firstDay.slice(14, 20), [10, 20, 3, 2, 10, 15]);
   assert.equal(dedicatedOnly[0], "2026-10-15");
-  assert.deepEqual(dedicatedOnly.slice(14, 17), [null, 3, null]);
-  assert.deepEqual(totals.slice(14, 17), [10, 5, 20]);
-  assert.equal(totals[31], Math.round(300000 / 35));
+  assert.deepEqual(dedicatedOnly.slice(14, 20), [null, null, 0, 3, 0, 3]);
+  assert.deepEqual(totals.slice(14, 20), [10, 20, 3, 5, 10, 18]);
+  assert.equal(totals[24], Math.round(100000 / 8));
+  assert.equal(totals[31], 300000 / 30);
+  assert.equal(totals[32], Math.round(300000 / 18));
+  const snapshot = buildAdPerformanceMetricSnapshot({
+    ...state, dashboardStartDate: "2026-10-01", exclusiveEndDate: "2026-10-16",
+  });
+  assert.deepEqual(snapshot.map(day => [day.googleAdLeads, day.googleLandingLeads]), [[10, 5], [0, 3]]);
 });
 
 test("페이지 크기를 넘는 전체 행과 마지막 행을 내보낸다", async () => {

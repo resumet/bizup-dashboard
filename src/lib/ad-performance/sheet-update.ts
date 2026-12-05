@@ -1,5 +1,5 @@
 import { adPerformanceSheetRow } from "./sheet-row";
-import { adPerformanceDataRows, googleDedicatedAdCount, resolveAdPerformanceSourceDate } from "./sheet-workspace";
+import { adPerformanceDataRows, resolveAdPerformanceSourceDate } from "./sheet-workspace";
 import { buildMeaningSheetHeaders } from "@/lib/admin/meaning-sheet-headers";
 import { formatMeaningSheetSourceCell } from "@/lib/admin/meaning-sheet-metrics";
 import type { AdPerformanceSheetState, AdPerformanceTrackingImport } from "./types";
@@ -72,8 +72,8 @@ function reviewValues(state: AdPerformanceSheetState, startDate: string) {
       values[`${label} (${String.fromCharCode(65 + i)}열)`] = formatMeaningSheetSourceCell(row[i] ?? "", i) || null;
     }
     const view = adPerformanceSheetRow(row, startDate, state);
-    values["광고접수 DB · 구글전용"] = googleDedicatedAdCount(state.tracking, view.metricDate);
-    values["랜딩접수 DB · 구글"] = view.hasLandingDb ? view.landingDb.googleLandingDb : null;
+    values["랜딩접수 DB · 구글"] = view.googleRegular;
+    values["랜딩접수 DB · 구글전용"] = view.googleDedicated;
     values["랜딩접수 DB · 메타"] = view.hasLandingDb ? view.landingDb.metaLandingDb : null;
     values["랜딩접수총DB (광고)"] = view.importedTotals?.landing ?? null;
     for (const channel of state.tracking?.organicChannels ?? []) values[`오가닉 · ${channel}`] = view.importedValues ? view.importedValues.organicByChannel[channel] ?? 0 : null;

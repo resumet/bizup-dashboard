@@ -68,7 +68,7 @@ export function adPerformanceExportRows(
     }
   }
 
-  addHeader("랜딩페이지 접수된DB", "#E0F2FE", ["구글", "메타"]);
+  addHeader("랜딩페이지 접수된DB", "#E0F2FE", headers.landingColumns);
   addHeader("랜딩접수총DB (광고)", "#DBEAFE");
   addHeader("자연유입 (오가닉)", "#D1FAE5", [...channels, "오가닉총합"]);
   addHeader("DB총합", "#FEF3C7");

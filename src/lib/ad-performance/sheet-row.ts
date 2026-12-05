@@ -8,6 +8,7 @@ import {
 import {
   AD_PERFORMANCE_VISIBLE_SOURCE_COLUMN_COUNT,
   adPerformanceSourceLandingDb,
+  googleDedicatedLandingCount,
   resolveAdPerformanceSourceDate,
 } from "./sheet-workspace";
 import type { AdPerformanceSheetState } from "./types";
@@ -61,6 +62,9 @@ export function adPerformanceSheetRow(
   );
   const hasLandingDb =
     Boolean(importedValues?.landingDbImported) || hasSourceLandingDb;
+  const googleDedicated = googleDedicatedLandingCount(tracking, metricDate);
+  // Imported Google landing counts already include registrations from the dedicated page.
+  const googleRegular = hasLandingDb ? landingDb.googleLandingDb - (googleDedicated ?? 0) : null;
   const importedTotals = hasLandingDb || importedValues
     ? calculateMeaningSheetImportedTotals(
         {
@@ -103,6 +107,6 @@ export function adPerformanceSheetRow(
     0,
     AD_PERFORMANCE_VISIBLE_SOURCE_COLUMN_COUNT,
   );
-  return { metricDate, manualInput, importedValues, landingDb, hasLandingDb,
+  return { metricDate, manualInput, importedValues, landingDb, hasLandingDb, googleRegular, googleDedicated,
     importedTotals, chatEntries, unitCosts, visibleSourceRow };
 }
