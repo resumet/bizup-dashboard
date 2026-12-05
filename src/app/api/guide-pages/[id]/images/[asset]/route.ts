@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { guideBucket, guideContext, guideId, guideTable } from "@/lib/guide-pages/server";
+import { guideBucket, guideContext, guideFailure, guideId, guideMutationContext, guideTable } from "@/lib/guide-pages/server";
+import { readGuideImage } from "@/lib/guide-pages/image-upload";
 import { guideUsesImage } from "@/lib/guide-pages/images";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +21,22 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     try { workspace = (await guideContext()).workspaceId; }
     catch { return missing(); }
   }
-  const image = await db.storage.from(guideBucket).download(`${workspace}/${id}/${asset}.webp`);
+  // An edited photo keeps its URL; always read the current private object.
+  const image = await db.storage.from(guideBucket).download(`${workspace}/${id}/${asset}.webp`, { cacheNonce: crypto.randomUUID() });
   if (image.error || !image.data) return missing();
   return new Response(image.data, { headers: { ...headers, "Content-Type": "image/webp", "X-Content-Type-Options": "nosniff" } });
+}
+
+export async function PUT(request: Request, { params }: { params: Promise<{ id: string; asset: string }> }) {
+  try {
+    const { admin, workspaceId } = await guideMutationContext(request);
+    const { id, asset } = await params;
+    const path = `${workspaceId}/${guideId.parse(id)}/${guideId.parse(asset)}.webp`;
+    const image = await readGuideImage(request);
+    const { error } = await admin.storage.from(guideBucket).update(path, image.buffer, {
+      contentType: image.contentType, cacheControl: "0", upsert: false,
+    });
+    if (error) throw error;
+    return new Response(null, { status: 204 });
+  } catch (error) { return guideFailure(error); }
 }

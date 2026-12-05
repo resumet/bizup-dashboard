@@ -50,6 +50,7 @@ import {
   Unlink,
 } from "lucide-react";
 import { DocumentRenderer } from "@/components/course-documents/document-renderer";
+import { EditableGuideImage, GuidePhotos } from "@/components/guide-pages/editable-photo";
 import { Callout } from "@/components/course-documents/callout-extension";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -381,7 +382,7 @@ export function CourseDocumentEditor({
         defaultProtocol: "https",
         HTMLAttributes: { target: "_blank", rel: "noopener noreferrer" },
       }),
-      ImageExtension.configure({ inline: false, allowBase64: false }),
+      (mode === "guide" ? EditableGuideImage : ImageExtension).configure({ inline: false, allowBase64: false }),
       TableKit.configure({
         table: { resizable: true, renderWrapper: true, allowTableNodeSelection: true },
       }),
@@ -900,7 +901,9 @@ export function CourseDocumentEditor({
                   className="h-auto rounded-none border-0 bg-transparent px-0 py-2 text-4xl font-bold tracking-tight shadow-none placeholder:text-muted-foreground/45 focus-visible:border-transparent focus-visible:ring-0 sm:text-5xl dark:bg-transparent"
                 />
               )}
-              <EditorContent editor={editor} className={mode === "contract" ? "" : "mt-8"} />
+              {mode === "guide" && guideId
+                ? <GuidePhotos guideId={guideId}><EditorContent editor={editor} className="mt-8" /></GuidePhotos>
+                : <EditorContent editor={editor} className={mode === "contract" ? "" : "mt-8"} />}
             </div>
           )}
           </div>

@@ -1,14 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { prepareCourseDocumentImage } from "@/lib/course-documents/image";
-import { guideBucket, guideMutationContext, GuideError, guideFailure, guideId } from "@/lib/guide-pages/server";
+import { guideBucket, guideMutationContext, guideFailure, guideId } from "@/lib/guide-pages/server";
+import { readGuideImage } from "@/lib/guide-pages/image-upload";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { admin, workspaceId } = await guideMutationContext(request);
     const id = guideId.parse((await params).id);
-    const file = (await request.formData()).get("file");
-    if (!(file instanceof File)) throw new GuideError("이미지를 선택해 주세요.", 400);
-    const image = await prepareCourseDocumentImage(file).catch((error: Error) => { throw new GuideError(error.message, 400); });
+    const image = await readGuideImage(request);
     const asset = randomUUID();
     const { error } = await admin.storage.from(guideBucket).upload(`${workspaceId}/${id}/${asset}.webp`, image.buffer, { contentType: image.contentType });
     if (error) throw error;

@@ -25,7 +25,8 @@ function pointOnCanvas(event: PointerEvent<HTMLCanvasElement>): Point {
   };
 }
 
-function ImageWorkspace({ onSave, saving, setSaving, onClose }: {
+function ImageWorkspace({ existingSrc, onSave, saving, setSaving, onClose }: {
+  existingSrc?: string;
   onSave: (file: File) => Promise<void>; saving: boolean; setSaving: (saving: boolean) => void; onClose: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -36,6 +37,7 @@ function ImageWorkspace({ onSave, saving, setSaving, onClose }: {
   const marks = history.at(-1) ?? emptyMarks;
   const [selected, setSelected] = useState<number | null>(null);
   const [drawing, setDrawing] = useState<Stroke | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   function startStroke(event: PointerEvent<HTMLCanvasElement>) {
     if (!event.isPrimary || event.button !== 0 || drawing || saving || file) return;
@@ -82,11 +84,11 @@ function ImageWorkspace({ onSave, saving, setSaving, onClose }: {
   }
 
   useEffect(() => {
-    if (!file) return;
+    if (!file && !existingSrc) return;
     let current = true;
-    const url = URL.createObjectURL(file);
+    const objectUrl = file ? URL.createObjectURL(file) : null;
     const next = new Image();
-    next.src = url;
+    next.src = objectUrl ?? existingSrc!;
     void next.decode().then(() => {
       if (!current) return;
       setHistory([]);
@@ -94,10 +96,13 @@ function ImageWorkspace({ onSave, saving, setSaving, onClose }: {
       setDrawing(null);
       setImage(next);
     }).catch(() => {
-      if (current) toast("이미지를 열 수 없습니다. 파일을 확인해 주세요.", { tone: "error" });
+      if (current) {
+        setLoadFailed(true);
+        toast("이미지를 열 수 없습니다. 파일을 확인해 주세요.", { tone: "error" });
+      }
     }).finally(() => { if (current) setFile(null); });
-    return () => { current = false; URL.revokeObjectURL(url); };
-  }, [file]);
+    return () => { current = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [file, existingSrc]);
 
   const scale = image ? Math.min(1, 2400 / Math.max(image.naturalWidth, image.naturalHeight)) : 1;
   const width = image ? Math.max(1, Math.round(image.naturalWidth * scale)) : 1;
@@ -133,15 +138,17 @@ function ImageWorkspace({ onSave, saving, setSaving, onClose }: {
   }
 
   return <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-3xl" showCloseButton={!saving} onPaste={event => {
+    if (existingSrc) return;
     const pasted = Array.from(event.clipboardData.items).find(item => item.kind === "file" && item.type.startsWith("image/"));
     if (pasted) { event.preventDefault(); choose(pasted.getAsFile() ?? undefined); }
   }}>
     <DialogHeader>
-      <DialogTitle>이미지 등록하기</DialogTitle>
-      <DialogDescription>이미지를 붙여넣거나 파일을 선택한 뒤, 표시할 곳을 드래그하세요.</DialogDescription>
+      <DialogTitle>{existingSrc ? "사진 편집" : "이미지 등록하기"}</DialogTitle>
+      <DialogDescription>{existingSrc ? "도구를 선택하고 사진 위를 드래그하세요. 저장하면 원본 사진이 수정본으로 교체됩니다." : "이미지를 붙여넣거나 파일을 선택한 뒤, 표시할 곳을 드래그하세요."}</DialogDescription>
     </DialogHeader>
-    <Input type="file" aria-label="이미지 파일 선택" accept="image/png,image/jpeg,image/webp" disabled={saving}
-      onChange={event => { choose(event.target.files?.[0]); event.target.value = ""; }} />
+    {existingSrc ? !image && <p role="status">{loadFailed ? "사진을 열 수 없습니다. 창을 닫고 다시 열어 주세요." : "사진을 불러오는 중입니다."}</p> :
+      <Input type="file" aria-label="이미지 파일 선택" accept="image/png,image/jpeg,image/webp" disabled={saving}
+        onChange={event => { choose(event.target.files?.[0]); event.target.value = ""; }} />}
     {image && <>
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="그리기 도구">
         <Button type="button" variant={tool === "rectangle" ? "default" : "outline"} aria-pressed={tool === "rectangle"} disabled={saving} onClick={() => setTool("rectangle")}><Square />사각형</Button>
@@ -169,16 +176,16 @@ function ImageWorkspace({ onSave, saving, setSaving, onClose }: {
     </>}
     <DialogFooter>
       <Button type="button" variant="outline" disabled={saving} onClick={onClose}>취소</Button>
-      <Button type="button" disabled={!image || !!file || !!drawing || saving} onClick={save}>{saving ? "저장 중…" : "이미지 저장"}</Button>
+      <Button type="button" disabled={!image || !!file || !!drawing || saving || (!!existingSrc && !marks.length)} onClick={save}>{saving ? "저장 중…" : existingSrc ? "수정본 저장" : "이미지 저장"}</Button>
     </DialogFooter>
   </DialogContent>;
 }
 
-export function GuideImageEditor({ onSave }: { onSave: (file: File) => Promise<void> }) {
+export function GuideImageEditor({ onSave, existingSrc }: { onSave: (file: File) => Promise<void>; existingSrc?: string }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   return <Dialog open={open} onOpenChange={next => { if (!saving) setOpen(next); }}>
-    <DialogTrigger asChild><Button type="button" variant="outline">이미지 등록하기</Button></DialogTrigger>
-    {open && <ImageWorkspace onSave={onSave} saving={saving} setSaving={setSaving} onClose={() => setOpen(false)} />}
+    <DialogTrigger asChild><Button type="button" size={existingSrc ? "sm" : "default"} variant="outline">{existingSrc ? "사진 편집" : "이미지 등록하기"}</Button></DialogTrigger>
+    {open && <ImageWorkspace existingSrc={existingSrc} onSave={onSave} saving={saving} setSaving={setSaving} onClose={() => setOpen(false)} />}
   </Dialog>;
 }
