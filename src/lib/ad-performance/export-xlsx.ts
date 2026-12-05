@@ -2,7 +2,7 @@ import type { Cell, CellObject, Row } from "write-excel-file/universal";
 
 import { parseMeaningSheetMetricNumber } from "@/lib/admin/meaning-sheet-metrics";
 import { adPerformanceTableRow, adPerformanceTableTotals, buildAdPerformanceTableHeaders, type AdPerformanceTableCell } from "./sheet-table";
-import { currentSeoulDate } from "./sheet-workspace";
+import { adPerformanceDataRows, currentSeoulDate } from "./sheet-workspace";
 import type { AdPerformanceSheetState } from "./types";
 
 const WON_FORMAT = '#,##0"원"';
@@ -24,15 +24,16 @@ function sourceCell(value: string, column: number): Cell {
 
 type AdPerformanceExportOptions = {
   cumulativeDbLabel?: string;
+  includeGoogleDedicated?: boolean;
 };
 
 export function adPerformanceExportRows(
   state: AdPerformanceSheetState,
   startDate: string,
-  { cumulativeDbLabel = "누적비즈업 DB" }: AdPerformanceExportOptions = {},
+  { cumulativeDbLabel = "누적비즈업 DB", includeGoogleDedicated = false }: AdPerformanceExportOptions = {},
 ): Row[] {
   const channels = state.tracking?.organicChannels ?? [];
-  const headers = buildAdPerformanceTableHeaders(state.sourceRows.slice(0, 2));
+  const headers = buildAdPerformanceTableHeaders(state.sourceRows.slice(0, 2), includeGoogleDedicated);
   const top: Row = [];
   const bottom: Row = [];
   let bottomIndex = 0;
@@ -86,10 +87,10 @@ export function adPerformanceExportRows(
       ? { value, type: String }
       : numberCell(format === "won" && value !== null ? Math.round(value) : value, format === "won" ? WON_FORMAT : format === "percent" ? "0.00%" : "#,##0"));
   }
-  const dataRows = state.sourceRows.slice(2);
-  const totals = exportCells(adPerformanceTableTotals(dataRows, startDate, state))
+  const dataRows = adPerformanceDataRows(state.sourceRows, startDate, includeGoogleDedicated ? state.tracking : null);
+  const totals = exportCells(adPerformanceTableTotals(dataRows, startDate, state, includeGoogleDedicated))
     .map((item) => item ? { ...item, fontWeight: "bold" as const, backgroundColor: "#E0E7FF" } : null);
-  return [top, bottom, totals, ...dataRows.map((row) => exportCells(adPerformanceTableRow(row, startDate, state).cells))];
+  return [top, bottom, totals, ...dataRows.map((row) => exportCells(adPerformanceTableRow(row, startDate, state, includeGoogleDedicated).cells))];
 }
 
 export async function buildAdPerformanceXlsx(

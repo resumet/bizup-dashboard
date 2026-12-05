@@ -191,6 +191,25 @@ export function adPerformanceSourceLandingDb(
   };
 }
 
+export function googleDedicatedAdCount(tracking: MeaningTrackingImport | AdPerformanceTrackingImport | null | undefined, date: string | null) {
+  if (!date || !tracking || !("googleDedicatedCountsByDate" in tracking) || !tracking.googleDedicatedCountsByDate
+    || !tracking.bizupDbCumulativeDate || date > tracking.bizupDbCumulativeDate) return null;
+  return nonnegativeInteger(tracking.googleDedicatedCountsByDate[date]);
+}
+
+export function adPerformanceDataRows<T extends readonly string[]>(
+  sourceRows: readonly T[], startDate: string,
+  tracking?: MeaningTrackingImport | AdPerformanceTrackingImport | null,
+) {
+  const rows = sourceRows.slice(2);
+  if (!tracking || !("googleDedicatedCountsByDate" in tracking) || !tracking.googleDedicatedCountsByDate) return rows;
+  const existingDates = new Set(rows.map(row => resolveAdPerformanceSourceDate(row[0], startDate)));
+  const missingDates = Object.keys(tracking.googleDedicatedCountsByDate).filter(date =>
+    date >= startDate && !existingDates.has(date) && (googleDedicatedAdCount(tracking, date) ?? 0) > 0,
+  ).sort();
+  return [...rows, ...missingDates.map(date => [date])];
+}
+
 export function buildAdPerformanceMetricSnapshot(input: {
   sourceRows: readonly (readonly string[])[];
   dashboardStartDate: string;
@@ -200,7 +219,7 @@ export function buildAdPerformanceMetricSnapshot(input: {
 }) {
   const metrics = new Map<string, AdPerformanceMetricSnapshot>();
   const exclusiveEndDate = input.exclusiveEndDate ?? currentSeoulDate();
-  for (const row of input.sourceRows.slice(2)) {
+  for (const row of adPerformanceDataRows(input.sourceRows, input.dashboardStartDate, input.tracking)) {
     const metricDate = resolveAdPerformanceSourceDate(
       row[0],
       input.dashboardStartDate,
@@ -233,7 +252,7 @@ export function buildAdPerformanceMetricSnapshot(input: {
       metaImpressions: nonnegativeInteger(row[3]),
       googleClicks: nonnegativeInteger(row[4]),
       metaClicks: nonnegativeInteger(row[5]),
-      googleAdLeads: nonnegativeInteger(row[12]),
+      googleAdLeads: nonnegativeInteger(row[12]) + (googleDedicatedAdCount(input.tracking, metricDate) ?? 0),
       metaAdLeads: nonnegativeInteger(row[13]),
       googleSpend: nonnegativeInteger(row[10]),
       metaSpend: nonnegativeInteger(row[11]),

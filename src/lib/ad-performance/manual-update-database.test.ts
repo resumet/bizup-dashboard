@@ -29,9 +29,10 @@ test("수동 광고 저장은 확정 시점의 권한·강의 연결·신청 스
     const name = (await readdir("supabase/migrations")).find(value => value.endsWith("_ad_performance_manual_previews.sql"));
     assert.ok(name);
     await db.exec(await readFile("supabase/migrations/" + name, "utf8"));
-    const save = (rosterStamp: string, requireOngoing = false) => db.query<{ version: number }>(
+    await db.exec(await readFile("supabase/migrations/20261205005231_google_landing_page.sql", "utf8"));
+    const save = (rosterStamp: string | null, requireOngoing = false, googleUrl = "", baseUrl = "https://example.com") => db.query<{ version: number }>(
       `select public.save_ad_performance_manual_update($1,$2,3,'url','id','sheet','[]',null,'{}','{}','[]',$3,$4,
-        '2026-11-01','https://example.com',$5,$6) as version`, [dashboard,actor,workspace,course,rosterStamp,requireOngoing],
+        '2026-11-01',$8,$5,$6,$7) as version`, [dashboard,actor,workspace,course,rosterStamp,requireOngoing,googleUrl,baseUrl],
     );
     await db.exec("set role authenticated");
     await assert.rejects(save(stamp), /permission denied/);
@@ -45,6 +46,12 @@ test("수동 광고 저장은 확정 시점의 권한·강의 연결·신청 스
     await db.query("update public.courses set landing_page_link='changed'");
     await assert.rejects(save(stamp), /MANUAL_UPDATE_CHANGED/);
     await db.query("update public.courses set landing_page_link='https://example.com'");
+    await db.query("update public.courses set google_landing_page_link='google'");
+    await assert.rejects(save(stamp), /MANUAL_UPDATE_CHANGED/);
+    assert.equal((await save(stamp, false, "google")).rows[0].version, 4);
+    await db.query("update public.courses set landing_page_link=''");
+    assert.equal((await save(null, false, "google", "")).rows[0].version, 4);
+    await db.query("update public.courses set landing_page_link='https://example.com', google_landing_page_link=''");
     await db.query("update public.ad_performance_dashboards set course_id=null");
     await assert.rejects(save(stamp), /MANUAL_UPDATE_CHANGED/);
   } finally { await db.close(); }

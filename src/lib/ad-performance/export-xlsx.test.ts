@@ -70,6 +70,25 @@ test("외부마케팅용 엑셀에서는 누적고객사 DB 머리글을 사용�
   assert.equal(rows[0][27], "누적고객사 DB");
 });
 
+test("내부광고의 구글전용 열에는 전용 랜딩 접수만 표시하며 원본에 없는 날짜도 합산한다", async () => {
+  const state = fixture();
+  state.tracking!.bizupDbCumulativeDate = "2026-10-15";
+  state.tracking!.googleDedicatedCountsByDate = { "2026-10-14": 2, "2026-10-15": 3 };
+  const blob = await buildAdPerformanceXlsx(state, "2026-10-01", { includeGoogleDedicated: true });
+  const buffer = Buffer.from(await blob.arrayBuffer());
+  const xml = Buffer.from(unzipSync(buffer)["xl/worksheets/sheet1.xml"]).toString();
+  assert.match(xml, /<mergeCell ref="O1:Q1"\s*\/>/u);
+  const [sheet] = await readXlsxFile(buffer);
+  const [top, labels, totals, firstDay, dedicatedOnly] = sheet.data;
+  assert.equal(top[14], "광고접수 DB");
+  assert.deepEqual(labels.slice(14, 17), ["구글광고", "구글전용", "메타광고"]);
+  assert.deepEqual(firstDay.slice(14, 17), [10, 2, 20]);
+  assert.equal(dedicatedOnly[0], "2026-10-15");
+  assert.deepEqual(dedicatedOnly.slice(14, 17), [null, 3, null]);
+  assert.deepEqual(totals.slice(14, 17), [10, 5, 20]);
+  assert.equal(totals[31], Math.round(300000 / 35));
+});
+
 test("페이지 크기를 넘는 전체 행과 마지막 행을 내보낸다", async () => {
   const state = fixture();
   state.sourceRows = [...state.sourceRows.slice(0, 2),

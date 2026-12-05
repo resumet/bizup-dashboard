@@ -1,7 +1,7 @@
 import { buildMeaningSheetHeaders } from "@/lib/admin/meaning-sheet-headers";
 import { formatMeaningSheetWon, parseMeaningSheetMetricNumber } from "@/lib/admin/meaning-sheet-metrics";
 import { adPerformanceSheetRow } from "./sheet-row";
-import { AD_PERFORMANCE_VISIBLE_SOURCE_COLUMN_COUNT } from "./sheet-workspace";
+import { AD_PERFORMANCE_VISIBLE_SOURCE_COLUMN_COUNT, googleDedicatedAdCount } from "./sheet-workspace";
 import type { AdPerformanceSheetState } from "./types";
 
 export type AdPerformanceTableCell = {
@@ -13,9 +13,16 @@ const cell = (value: number | null | undefined, format: AdPerformanceTableCell["
 const divide = (amount: number | null, count: number | null) => amount === null || count === null || count <= 0 ? null : amount / count;
 const sumPresent = (a: number | null, b: number | null) => a === null && b === null ? null : (a ?? 0) + (b ?? 0);
 
-export function buildAdPerformanceTableHeaders(rows: string[][]) {
+export function buildAdPerformanceTableHeaders(rows: string[][], includeGoogleDedicated = false) {
   const headers = buildMeaningSheetHeaders(rows);
   const index = headers.top.findIndex((item) => item.key === "columns-12-13");
+  if (includeGoogleDedicated) {
+    headers.top[index] = { ...headers.top[index], label: "광고접수 DB", columnSpan: 3 };
+    headers.bottom.splice(11, 2,
+      { key: "column-12", label: "구글광고", columnSpan: 1 },
+      { key: "google-dedicated", label: "구글전용", columnSpan: 1 },
+      { key: "column-13", label: "메타광고", columnSpan: 1 });
+  }
   headers.top.splice(index, 0, { key: "ad-db-unit-cost", label: "광고접수 DB당 단가", columnSpan: 2 });
   headers.bottom.splice(11, 0,
     { key: "google-ad-db-unit-cost", label: "구글광고", columnSpan: 1 },
@@ -23,7 +30,7 @@ export function buildAdPerformanceTableHeaders(rows: string[][]) {
   return headers;
 }
 
-export function adPerformanceTableRow(row: string[], startDate: string, state: AdPerformanceSheetState | null) {
+export function adPerformanceTableRow(row: string[], startDate: string, state: AdPerformanceSheetState | null, includeGoogleDedicated = false) {
   const detail = adPerformanceSheetRow(row, startDate, state);
   const { manualInput, importedValues, landingDb, hasLandingDb, importedTotals, chatEntries, unitCosts } = detail;
   const source = Array.from({ length: AD_PERFORMANCE_VISIBLE_SOURCE_COLUMN_COUNT }, (_, index): AdPerformanceTableCell => {
@@ -37,6 +44,8 @@ export function adPerformanceTableRow(row: string[], startDate: string, state: A
   });
   const googleCost = divide(parseMeaningSheetMetricNumber(row[10]), parseMeaningSheetMetricNumber(row[12]));
   const metaCost = divide(parseMeaningSheetMetricNumber(row[11]), parseMeaningSheetMetricNumber(row[13]));
+  const dedicated = includeGoogleDedicated ? googleDedicatedAdCount(state?.tracking, detail.metricDate) : null;
+  if (includeGoogleDedicated) source.splice(13, 0, cell(dedicated));
   source.splice(12, 0, cell(googleCost, "won"), cell(metaCost, "won"));
   return {
     metricDate: detail.metricDate,
@@ -55,7 +64,7 @@ export function adPerformanceTableRow(row: string[], startDate: string, state: A
       cell(chatEntries),
       cell(divide(
         sumPresent(parseMeaningSheetMetricNumber(row[10]), parseMeaningSheetMetricNumber(row[11])),
-        sumPresent(parseMeaningSheetMetricNumber(row[12]), parseMeaningSheetMetricNumber(row[13])),
+        sumPresent(sumPresent(parseMeaningSheetMetricNumber(row[12]), dedicated), parseMeaningSheetMetricNumber(row[13])),
       ), "won"),
       cell(unitCosts.landingReceptionDbUnitCost, "won"),
       cell(unitCosts.chatReceptionDbUnitCost, "won"),
@@ -65,11 +74,11 @@ export function adPerformanceTableRow(row: string[], startDate: string, state: A
 
 // Sum all dates, including rows outside the current page. Recalculate ratios from
 // their total numerators/denominators and take the latest entered cumulative values.
-export function adPerformanceTableTotals(rows: string[][], startDate: string, state: AdPerformanceSheetState | null): AdPerformanceTableCell[] {
-  const datedRows = rows.map((row) => adPerformanceTableRow(row, startDate, state))
+export function adPerformanceTableTotals(rows: string[][], startDate: string, state: AdPerformanceSheetState | null, includeGoogleDedicated = false): AdPerformanceTableCell[] {
+  const datedRows = rows.map((row) => adPerformanceTableRow(row, startDate, state, includeGoogleDedicated))
     .filter((row) => row.metricDate !== null)
     .sort((a, b) => a.metricDate!.localeCompare(b.metricDate!));
-  const template = adPerformanceTableRow([], startDate, state).cells;
+  const template = adPerformanceTableRow([], startDate, state, includeGoogleDedicated).cells;
   const totals = template.map((item, index) => {
     const values = datedRows.flatMap((row) => typeof row.cells[index].value === "number" ? [row.cells[index].value as number] : []);
     return { ...item, value: values.length ? values.reduce((sum, value) => sum + value, 0) : null };
@@ -80,12 +89,14 @@ export function adPerformanceTableTotals(rows: string[][], startDate: string, st
   setRatio(6, 4, 2);
   setRatio(7, 5, 3);
   setRatio(8, 14, 4);
-  setRatio(9, 15, 5);
+  const shift = includeGoogleDedicated ? 1 : 0;
+  const metaAd = 15 + shift;
+  setRatio(9, metaAd, 5);
   setRatio(12, 10, 14);
-  setRatio(13, 11, 15);
-  const offset = state?.tracking?.organicChannels.length ?? 0;
-  setRatio(21 + offset, 10, 16);
-  setRatio(22 + offset, 11, 17);
+  setRatio(13, 11, metaAd);
+  const offset = (state?.tracking?.organicChannels.length ?? 0) + shift;
+  setRatio(21 + offset, 10, 16 + shift);
+  setRatio(22 + offset, 11, 17 + shift);
   for (const [target, first, second] of [[23 + offset, 12, 21 + offset], [24 + offset, 13, 22 + offset]]) {
     const a = numeric(first), b = numeric(second);
     totals[target].value = a === null || b === null ? null : a - b;
@@ -93,8 +104,9 @@ export function adPerformanceTableTotals(rows: string[][], startDate: string, st
   for (const index of [25 + offset, 26 + offset]) {
     totals[index].value = datedRows.findLast((row) => row.cells[index].value !== null)?.cells[index].value ?? null;
   }
-  totals[28 + offset].value = divide(sumPresent(numeric(10), numeric(11)), sumPresent(numeric(14), numeric(15)));
-  setRatio(29 + offset, 1, 18);
+  const adLeads = sumPresent(sumPresent(numeric(14), includeGoogleDedicated ? numeric(15) : null), numeric(metaAd));
+  totals[28 + offset].value = divide(sumPresent(numeric(10), numeric(11)), adLeads);
+  setRatio(29 + offset, 1, 18 + shift);
   setRatio(30 + offset, 1, 27 + offset);
   return totals;
 }

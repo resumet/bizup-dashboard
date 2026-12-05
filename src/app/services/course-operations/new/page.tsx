@@ -29,6 +29,7 @@ const EMPTY_DRAFT: CourseOperationsDraft = {
   first50Event: "",
   courseDifferentiation: "",
   landingPageLink: "",
+  googleLandingPageLink: "",
   landingPageQrLink: "",
   basicPaymentPageLink: "",
   freeKakaoRoom1Link: "",

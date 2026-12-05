@@ -286,11 +286,12 @@ export function PersonalDashboard({
       results[course.id] = { status: "running", message: "무료 수강생 명단과 광고 성과를 업데이트하고 있습니다." };
       setDailyUpdateResults({ ...results });
       try {
-        const result = await readJson<{ freeStudents: { count: number }; adPerformance: { status: "updated" | "skipped"; metricCount?: number } }>(await fetch("/api/personal-dashboard/daily-update", {
+        const result = await readJson<{ freeStudents: { count: number | null }; adPerformance: { status: "updated" | "skipped"; metricCount?: number } }>(await fetch("/api/personal-dashboard/daily-update", {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ courseId: course.id }),
         }));
         const adMessage = result.adPerformance.status === "updated" ? `광고 성과 ${result.adPerformance.metricCount?.toLocaleString("ko-KR") ?? 0}건 반영` : "광고 성과 설정 없음";
-        results[course.id] = { status: "done", message: `무료 수강생 ${result.freeStudents.count.toLocaleString("ko-KR")}명 · ${adMessage}` };
+        const freeMessage = result.freeStudents.count === null ? "기본 랜딩페이지 미설정" : `무료 수강생 ${result.freeStudents.count.toLocaleString("ko-KR")}명`;
+        results[course.id] = { status: "done", message: `${freeMessage} · ${adMessage}` };
       } catch (error) {
         results[course.id] = { status: "failed", message: error instanceof Error ? error.message : "업데이트하지 못했습니다." };
       }

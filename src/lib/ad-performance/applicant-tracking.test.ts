@@ -56,3 +56,16 @@ test("빈 명단도 과거 DB를 0으로 갱신하되 톡방 인원과 시트 �
 test("잘못된 신청일은 일부 명단으로 집계하지 않고 중단한다", () => {
   assert.throws(() => trackingFromApplicants([applicant("bad-date", "", "")]), /신청일/);
 });
+
+test("구글전용 페이지 신청은 한국 날짜 기준 전날까지 구글 접수와 누적에만 더한다", () => {
+  const base = [applicant("2026-11-15T12:00Z", "그로스임팩트", "구글"), applicant("2026-11-15T13:00Z", "그로스임팩트", "메타")];
+  const google = [applicant("2026-11-15T14:59Z", "", ""), applicant("2026-11-15T12:00Z", "채널", "유튜브"), applicant("2026-11-15T15:00Z", "", "")];
+  const result = trackingFromApplicants(base, "2026-11-16", google);
+  assert.equal(result.dailyByDate["11-15"].googleLandingDb, 3);
+  assert.equal(result.dailyByDate["11-15"].metaLandingDb, 1);
+  assert.deepEqual(result.dailyByDate["11-15"].organicByChannel, {});
+  assert.deepEqual(result.applicationCountsByDate, { "2026-11-15": 4 });
+  assert.deepEqual(result.googleDedicatedCountsByDate, { "2026-11-15": 2 });
+  assert.equal(trackingFromApplicants([], "2026-11-16", google).bizupDbCumulativeCount, 2);
+  assert.throws(() => trackingFromApplicants(base, "2026-11-16", [applicant("invalid", "", "")]), /신청일/);
+});

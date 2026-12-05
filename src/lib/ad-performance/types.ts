@@ -37,6 +37,7 @@ export type AdPerformanceTrackingDailyValues = {
 };
 
 export type AdPerformanceTrackingImport = {
+  googleDedicatedCountsByDate?: Record<string, number>;
   dailyByDate: Record<string, AdPerformanceTrackingDailyValues>;
   organicChannels: string[];
   matchedRowCount: number;

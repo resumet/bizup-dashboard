@@ -166,6 +166,7 @@ export function parseCourseOperationsInput(
       false,
     ),
     landingPageLink: url(input.landingPageLink, "기본 랜딩페이지 링크", false),
+    googleLandingPageLink: url(input.googleLandingPageLink, "구글전용 랜딩페이지", false),
     landingPageQrLink: url(input.landingPageQrLink, "기본 랜딩 QR", false),
     freeKakaoRoom1Link,
     freeKakaoRoom1ShortLink: temporaryChat ? "" : url(input.freeKakaoRoom1ShortLink, "무료단톡방1 단축주소", false),

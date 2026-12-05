@@ -56,6 +56,7 @@ export type CourseOperationsDraft = {
   first50Event: string;
   courseDifferentiation: string;
   landingPageLink: string;
+  googleLandingPageLink: string;
   landingPageQrLink: string;
   freeKakaoRoom1Link: string;
   freeKakaoRoom1ShortLink: string;

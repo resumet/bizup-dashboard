@@ -1,5 +1,5 @@
 import { adPerformanceSheetRow } from "./sheet-row";
-import { resolveAdPerformanceSourceDate } from "./sheet-workspace";
+import { adPerformanceDataRows, googleDedicatedAdCount, resolveAdPerformanceSourceDate } from "./sheet-workspace";
 import { buildMeaningSheetHeaders } from "@/lib/admin/meaning-sheet-headers";
 import { formatMeaningSheetSourceCell } from "@/lib/admin/meaning-sheet-metrics";
 import type { AdPerformanceSheetState, AdPerformanceTrackingImport } from "./types";
@@ -18,7 +18,8 @@ export function applyTrackingToSheet(
   if (tracking.applicationCountsByDate) {
     // The application list is a complete snapshot: dates without applications become zero.
     next.tracking = { ...tracking, dailyByDate: { ...tracking.dailyByDate } };
-    for (const row of state.sourceRows.slice(2)) {
+    const dataRows = adPerformanceDataRows(state.sourceRows, startDate, tracking);
+    for (const row of dataRows) {
       const date = resolveAdPerformanceSourceDate(row[0], startDate);
       if (!date || date > through) continue;
       const monthDay = date.slice(5);
@@ -30,7 +31,7 @@ export function applyTrackingToSheet(
     }
     const counts = Object.entries(tracking.applicationCountsByDate).sort(([a], [b]) => a.localeCompare(b));
     const dates = new Set([...Object.keys(next.manualInputs), through]);
-    for (const row of state.sourceRows.slice(2)) {
+    for (const row of dataRows) {
       const date = resolveAdPerformanceSourceDate(row[0], startDate);
       if (date) dates.add(date);
     }
@@ -71,6 +72,7 @@ function reviewValues(state: AdPerformanceSheetState, startDate: string) {
       values[`${label} (${String.fromCharCode(65 + i)}열)`] = formatMeaningSheetSourceCell(row[i] ?? "", i) || null;
     }
     const view = adPerformanceSheetRow(row, startDate, state);
+    values["광고접수 DB · 구글전용"] = googleDedicatedAdCount(state.tracking, view.metricDate);
     values["랜딩접수 DB · 구글"] = view.hasLandingDb ? view.landingDb.googleLandingDb : null;
     values["랜딩접수 DB · 메타"] = view.hasLandingDb ? view.landingDb.metaLandingDb : null;
     values["랜딩접수총DB (광고)"] = view.importedTotals?.landing ?? null;

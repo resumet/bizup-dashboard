@@ -173,7 +173,7 @@ export type MeaningTrackingPaidLandingRules = {
   googleMedia: string;
 };
 
-const DEFAULT_PAID_LANDING_RULES: MeaningTrackingPaidLandingRules = {
+export const DEFAULT_PAID_LANDING_RULES: MeaningTrackingPaidLandingRules = {
   channel: "그로스임팩트",
   metaMedia: "메타",
   googleMedia: "구글",

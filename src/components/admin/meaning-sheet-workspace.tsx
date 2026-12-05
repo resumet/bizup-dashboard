@@ -60,6 +60,7 @@ import {
 } from "@/lib/ad-performance/sheet-table";
 import {
   AD_PERFORMANCE_VISIBLE_SOURCE_COLUMN_COUNT,
+  adPerformanceDataRows,
   canonicalGoogleSpreadsheetUrl,
   extractGoogleSpreadsheetId,
 } from "@/lib/ad-performance/sheet-workspace";
@@ -101,7 +102,8 @@ function formatInteger(value: number | null | undefined) {
     : value.toLocaleString("ko-KR");
 }
 
-function metricCellClass(column: number, channelCount: number) {
+function metricCellClass(displayColumn: number, channelCount: number, includeGoogleDedicated: boolean) {
+  const column = includeGoogleDedicated && displayColumn >= 15 ? displayColumn - 1 : displayColumn;
   if (column === 12 || column === 13) return "bg-violet-500/[0.03]";
   if (column < 16) return "";
   if (column < 18) return "bg-sky-500/[0.03]";
@@ -209,9 +211,9 @@ export function MeaningSheetWorkspace({
   const headerRows = sourceRows
     .slice(0, HEADER_ROW_COUNT)
     .map((row) => row.slice(0, AD_PERFORMANCE_VISIBLE_SOURCE_COLUMN_COUNT));
-  const headers = buildAdPerformanceTableHeaders(headerRows);
-  const dataRows = sourceRows.slice(HEADER_ROW_COUNT);
-  const totals = adPerformanceTableTotals(dataRows, dashboardStartDate, sheetState);
+  const headers = buildAdPerformanceTableHeaders(headerRows, unifiedUpdate);
+  const dataRows = adPerformanceDataRows(sourceRows, dashboardStartDate, unifiedUpdate ? sheetState?.tracking : null);
+  const totals = adPerformanceTableTotals(dataRows, dashboardStartDate, sheetState, unifiedUpdate);
   const pageCount = Math.max(1, Math.ceil(dataRows.length / PAGE_SIZE));
   const start = (page - 1) * PAGE_SIZE;
   const visibleRows = dataRows.slice(start, start + PAGE_SIZE);
@@ -453,7 +455,7 @@ export function MeaningSheetWorkspace({
     setNotice("");
     try {
       const { buildAdPerformanceXlsx, adPerformanceExportFileName } = await import("@/lib/ad-performance/export-xlsx");
-      const blob = await buildAdPerformanceXlsx(sheetState, dashboardStartDate, { cumulativeDbLabel });
+      const blob = await buildAdPerformanceXlsx(sheetState, dashboardStartDate, { cumulativeDbLabel, includeGoogleDedicated: unifiedUpdate });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -649,7 +651,7 @@ export function MeaningSheetWorkspace({
             </span>
             <div className="flex flex-wrap items-center justify-end gap-2">
               <span>
-                고정 추가 16열
+                고정 추가 {unifiedUpdate ? 17 : 16}열
                 {organicChannels.length
                   ? ` · 오가닉 채널 ${organicChannels.length.toLocaleString("ko-KR")}열`
                   : " · 오가닉 채널은 엑셀 추가 후 생성"}
@@ -810,7 +812,7 @@ export function MeaningSheetWorkspace({
                 <TableHead
                   rowSpan={HEADER_ROW_COUNT}
                   className="sticky top-0 z-20 min-w-20 whitespace-normal border-r border-b bg-indigo-100 text-center leading-tight font-semibold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200"
-                  title="(구글 광고비 + 메타 광고비) ÷ (구글 광고접수 DB + 메타 광고접수 DB)"
+                  title={unifiedUpdate ? "총 광고비 ÷ (구글광고 + 구글전용 + 메타광고 접수 DB)" : "총 광고비 ÷ (구글광고 + 메타광고 접수 DB)"}
                 >
                   광고접수
                   <br />
@@ -896,7 +898,7 @@ export function MeaningSheetWorkspace({
               </TableRow>
               {visibleRows.map((row, rowIndex) => {
                 const sourceRow = start + rowIndex + HEADER_ROW_COUNT + 1;
-                const { metricDate, cells } = adPerformanceTableRow(row, dashboardStartDate, sheetState);
+                const { metricDate, cells } = adPerformanceTableRow(row, dashboardStartDate, sheetState, unifiedUpdate);
                 return <TableRow key={sourceRow} style={{ height: tableTextSize.bodyRow }}>
                   {cells.map((item, columnIndex) => {
                     const displayCell = formatAdPerformanceTableCell(item);
@@ -908,7 +910,7 @@ export function MeaningSheetWorkspace({
                         <span className="whitespace-nowrap">{displayCell}</span><PencilLine className="size-3 opacity-60" />
                       </Button> : <span className="block px-0.5 py-0">{displayCell}</span>}
                     </TableCell> : <TableCell key={columnIndex}
-                      className={cn("whitespace-nowrap border-r text-right align-middle leading-tight", metricCellClass(columnIndex, organicChannels.length))}
+                      className={cn("whitespace-nowrap border-r text-right align-middle leading-tight", metricCellClass(columnIndex, organicChannels.length, unifiedUpdate))}
                       title={displayCell}>{displayCell}</TableCell>;
                   })}
                 </TableRow>;

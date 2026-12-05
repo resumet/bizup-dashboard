@@ -140,6 +140,14 @@ test("기본 랜딩 QR은 기본 랜딩페이지와 별도로 검증하고 저�
   assert.throws(() => parseCourseOperationsInput({ ...validInput, landingPageQrLink: "javascript:alert(1)" }), /기본 랜딩 QR/);
 });
 
+test("구글전용 랜딩페이지를 선택적으로 저장하고 지울 수 있다", () => {
+  const googleLandingPageLink = "https://www.bizupclass.com/free-courses/google";
+  assert.equal(parseCourseOperationsInput({ ...validInput, googleLandingPageLink }).googleLandingPageLink, googleLandingPageLink);
+  assert.equal(parseCourseOperationsInput(validInput).googleLandingPageLink, "");
+  assert.equal(parseCourseOperationsInput({ ...validInput, googleLandingPageLink: " " }).googleLandingPageLink, "");
+  assert.throws(() => parseCourseOperationsInput({ ...validInput, googleLandingPageLink: "javascript:alert(1)" }), /구글전용 랜딩페이지/);
+});
+
 test("기본 결제페이지와 결제페이지 QR은 별도 주소로 저장한다", () => {
   const parsed = parseCourseOperationsInput({ ...validInput, basicPaymentPageLink: " https://example.com/basic-payment " });
   assert.equal(parsed.basicPaymentPageLink, "https://example.com/basic-payment");

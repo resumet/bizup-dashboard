@@ -6,13 +6,14 @@ import type { AdPerformanceSheetState } from "./types";
 
 export type ManualPreviewScope = { dashboardId: string; workspaceId: string; actorId: string };
 type CachedPreview = {
-  fingerprint: string; source_digest: string; roster_version: string; next_state: AdPerformanceSheetState;
-  source_versions: { day: string; startDate: string; courseId: string; landingUrl: string; sheet?: SourceVersion; applicants: SourceVersion; applicantDigest: string };
+  fingerprint: string; source_digest: string; roster_version: string | null; next_state: AdPerformanceSheetState;
+  source_versions: { day: string; startDate: string; courseId: string; landingUrl: string; sheet?: SourceVersion; applicants?: SourceVersion; applicantDigest: string };
 };
 
 export function manualSourceDigest(input: {
   scope: ManualPreviewScope; courseId: string; startDate: string; day: string; version: number;
   spreadsheetId: string; sheetName: string; sheetRows: string[][]; landingUrl: string; applicantDigest: string;
+  googleLandingUrl: string; googleApplicantDigest: string;
 }) {
   return createHash("sha256").update(JSON.stringify(input)).digest("hex");
 }
@@ -23,7 +24,7 @@ export function reusableManualPreview(
 ) {
   return cached && cached.fingerprint === requested.fingerprint
     && cached.next_state.version === requested.version && cached.source_digest === sourceDigest
-    && rosterVersion !== null && cached.roster_version === rosterVersion
+    && (!cached.source_versions.landingUrl || rosterVersion !== null) && cached.roster_version === rosterVersion
     ? cached.next_state : null;
 }
 

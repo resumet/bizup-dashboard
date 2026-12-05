@@ -504,7 +504,7 @@ export async function persistAdPerformanceSheetState(input: {
   actorId: string;
   state: Omit<AdPerformanceSheetState, "version" | "updatedAt">;
   expectedVersion: number;
-  manualUpdate?: { courseId: string; landingUrl: string; rosterVersion: string; requireOngoing: boolean };
+  manualUpdate?: { courseId: string; landingUrl: string; googleLandingUrl: string; rosterVersion: string | null; requireOngoing: boolean };
 }) {
   const metricSnapshot = buildAdPerformanceMetricSnapshot({
     sourceRows: input.state.sourceRows,
@@ -529,6 +529,7 @@ export async function persistAdPerformanceSheetState(input: {
     ...(guard && {
       p_workspace_id: input.context.workspaceId, p_course_id: guard.courseId, p_start_date: input.context.startDate,
       p_landing_url: guard.landingUrl, p_roster_version: guard.rosterVersion, p_require_ongoing: guard.requireOngoing,
+      p_google_landing_url: guard.googleLandingUrl,
     }),
   });
   if (error?.message === "MANUAL_UPDATE_CHANGED") throw new Error("강의 연결 또는 신청자 명단이 변경되었습니다. 업데이트를 다시 눌러 주세요.");
