@@ -103,6 +103,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         href: "/services/tools",
         activeHrefs: ["/services/youtube-channels", "/services/contracts"],
       },
+      { label: "안내 페이지 만들기", href: "/services/guide-pages" },
     ],
   },
 ];

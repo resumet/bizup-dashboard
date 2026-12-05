@@ -18,8 +18,8 @@ import { toast } from "@/components/ui/toast";
 export type ShareState = { token: string; enabled: boolean; revision: number };
 type ShareAction = "open" | "close" | "stop";
 
-export function PublicInputShareDialog({ endpoint, publicPath, triggerLabel = "공개 입력 페이지", description, token, enabled, revision, defaultOpen = false }: ShareState & {
-  endpoint: string; publicPath: string; triggerLabel?: string; description: string; defaultOpen?: boolean;
+export function PublicInputShareDialog({ endpoint, publicPath, triggerLabel = "공개 입력 페이지", dialogTitle = "공개 입력 페이지", addressLabel = "공개 입력 주소", description, token, enabled, revision, defaultOpen = false }: ShareState & {
+  endpoint: string; publicPath: string; triggerLabel?: string; dialogTitle?: string; addressLabel?: string; description: string; defaultOpen?: boolean;
 }) {
   const urlId = useId();
   const router = useRouter();
@@ -77,7 +77,7 @@ export function PublicInputShareDialog({ endpoint, publicPath, triggerLabel = "�
     <DialogTrigger asChild><Button size="sm">{triggerLabel}</Button></DialogTrigger>
     <DialogContent className="sm:max-w-lg" aria-busy={busy}>
       <DialogHeader>
-        <DialogTitle>공개 입력 페이지</DialogTitle>
+        <DialogTitle>{dialogTitle}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
@@ -87,7 +87,7 @@ export function PublicInputShareDialog({ endpoint, publicPath, triggerLabel = "�
         </Button>
       </div>
       <div className="space-y-2">
-        <Label htmlFor={urlId}>공개 입력 주소</Label>
+        <Label htmlFor={urlId}>{addressLabel}</Label>
         <Input id={urlId} readOnly value={share.enabled ? url : ""} placeholder="활성화하면 주소가 표시됩니다." onFocus={event => event.target.select()} />
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" disabled={!share.enabled || busy || confirmStop} onClick={copy}>복사</Button>

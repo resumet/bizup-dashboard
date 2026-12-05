@@ -28,6 +28,7 @@ export const DASHBOARD_MENU_SEARCH_ITEMS: readonly DashboardMenuSearchItem[] = [
   { label: "강의 일정 플래너", href: "/services/course-schedule-planner", group: "근태관리/업무일지/비품신청" },
   { label: "수강생 및 메시지 관리", href: "/services/student-management", group: "명단 · 메시지", keywords: ["수강생 관리", "명단", "메시지"] },
   { label: "유용한 도구들", href: "/services/tools", group: "기타", keywords: ["도구", "업무 도구", "유틸리티"] },
+  { label: "안내 페이지 만들기", href: "/services/guide-pages", group: "기타", keywords: ["안내 문서", "공개 안내문"] },
   { label: "수강생 관리 및 정산", href: "/services/course-operations/students-settlements", group: "수강생 및 메시지 관리" },
   { label: "웨비나진행 결과관리", href: "/services/course-webinars", group: "강의 운영", keywords: ["라이브 웨비나", "웨비나 대시보드"] },
   { label: "유튜브 채널 관리", href: "/services/youtube-channels", group: "유용한 도구들" },

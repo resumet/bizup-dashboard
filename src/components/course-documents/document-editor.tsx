@@ -13,7 +13,7 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Plugin, TextSelection } from "@tiptap/pm/state";
 import { Fragment, Slice } from "@tiptap/pm/model";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Bold,
   Check,
@@ -89,10 +89,11 @@ import type {
 } from "@/lib/course-documents/types";
 import { cn } from "@/lib/utils";
 import { PdfImportDialog } from "./pdf-import-dialog";
-import { ToastNotice } from "@/components/ui/toast";
+import { toast, ToastNotice } from "@/components/ui/toast";
 
 type Props = {
-  mode: "admin" | "external" | "contract";
+  mode: "admin" | "external" | "contract" | "guide";
+  guide?: { id: string; title: string; save: (title: string, content: CourseDocumentBlock[]) => Promise<void> };
   courseId?: string;
   courseName: string;
   accessToken?: string;
@@ -283,6 +284,7 @@ function ToolbarButton({
 
 export function CourseDocumentEditor({
   mode,
+  guide,
   courseId,
   courseName,
   accessToken,
@@ -299,14 +301,16 @@ export function CourseDocumentEditor({
   onSavingChange,
 }: Props) {
   const initialDocument = useMemo(() => {
-    const original = mode === "contract" ? initialContent ?? [] : document?.content ?? [];
+    const original = initialContent ?? document?.content ?? [];
     const blocks = repairCourseDocumentCallouts(original);
     return { blocks, repaired: blocks !== original, content: blocksToRichTextDocument(blocks) as JSONContent };
-  }, [document?.content, initialContent, mode]);
+  }, [document?.content, initialContent]);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<Editor | null>(null);
   const dirtyRef = useRef(initialDocument.repaired);
-  const [title, setTitle] = useState(document?.title ?? "");
+  const [title, setTitle] = useState(guide?.title ?? document?.title ?? "");
+  const editSequence = useRef(0);
+  const guideId = guide?.id;
   const [blocks, setBlocks] = useState<CourseDocumentBlock[]>(initialDocument.blocks);
   const [status, setStatus] = useState<CourseDocumentStatus>(document?.status ?? "draft");
   const [leadGateAfterBlockId, setLeadGateAfterBlockId] = useState<string | null>(
@@ -342,6 +346,8 @@ export function CourseDocumentEditor({
         if (!courseId) throw new Error("강의 정보를 확인해 주세요.");
         endpoint = "/api/instagram-management/images";
         formData.set("courseId", courseId);
+      } else if (mode === "guide") {
+        endpoint = `/api/guide-pages/${guideId}/images`;
       } else if (mode === "contract") {
         endpoint = "/api/contracts/images";
       }
@@ -362,7 +368,7 @@ export function CourseDocumentEditor({
       setUploading(false);
       if (imageInputRef.current) imageInputRef.current.value = "";
     }
-  }, [accessToken, courseId, mode]);
+  }, [accessToken, courseId, guideId, mode]);
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -454,6 +460,7 @@ export function CourseDocumentEditor({
       editorRef.current = createdEditor;
     },
     onUpdate: ({ editor: updatedEditor }) => {
+      editSequence.current++;
       const nextBlocks = editorBlocks(updatedEditor);
       setBlocks(nextBlocks);
       setLeadGateAfterBlockId((current) => {
@@ -482,6 +489,7 @@ export function CourseDocumentEditor({
   }, [dirty]);
 
   function changeTitle(value: string) {
+    editSequence.current++;
     setTitle(value);
     dirtyRef.current = true;
     setDirty(true);
@@ -576,6 +584,16 @@ export function CourseDocumentEditor({
       if (mode !== "contract" && !title.trim()) throw new Error("문서 제목을 입력해 주세요.");
       const normalizedBlocks = editor ? editorBlocks(editor) : blocks;
       if (!normalizedBlocks.length) throw new Error(mode === "contract" ? "계약서 원문을 입력해 주세요." : "문서 본문을 입력해 주세요.");
+      if (mode === "guide" && guide) {
+        const sequence = editSequence.current;
+        await guide.save(title.trim(), normalizedBlocks);
+        if (sequence === editSequence.current) {
+          dirtyRef.current = false;
+          setDirty(false);
+        }
+        toast("저장했습니다.");
+        return;
+      }
       if (mode === "contract") {
         if (!onSaveContent) throw new Error("계약서 템플릿 저장 기능을 준비하지 못했습니다.");
         await onSaveContent(normalizedBlocks, { auto });
@@ -619,26 +637,32 @@ export function CourseDocumentEditor({
       setNotice("저장했습니다.");
       if (!document && body.id && mode === "external") window.location.replace(`/write/${accessToken}/${body.id}`);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "문서를 저장하지 못했습니다.");
+      const message = caught instanceof Error ? caught.message : "문서를 저장하지 못했습니다.";
+      if (mode === "guide") toast(message, { tone: "error" });
+      else setError(message);
     } finally {
       setSaving(false);
     }
   }
 
+  const requestedSave = useEffectEvent((auto = false) => { void save(auto); });
+
   useEffect(() => {
     if (!autoSaveIntervalMs || mode !== "contract") return;
     const timer = window.setInterval(() => {
-      if (dirtyRef.current) void save(true);
+      if (dirtyRef.current) requestedSave(true);
     }, autoSaveIntervalMs);
     return () => window.clearInterval(timer);
-  }, [autoSaveIntervalMs, mode, saving, uploading]);
+  }, [autoSaveIntervalMs, mode]);
 
   useEffect(() => {
     onSavingChange?.(saving);
   }, [onSavingChange, saving]);
 
   useEffect(() => {
-    if (saveRequest > 0) void save();
+    if (saveRequest <= 0) return;
+    const timer = window.setTimeout(() => requestedSave(), 0);
+    return () => window.clearTimeout(timer);
   }, [saveRequest]);
 
   const currentBlockStyle = editor?.isActive("heading", { level: 1 })
@@ -848,7 +872,7 @@ export function CourseDocumentEditor({
       {error ? <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert> : null}
       <ToastNotice message={notice} onDismiss={() => setNotice("")} />
 
-      <div className={cn("grid items-start gap-5", mode === "contract" ? "min-h-0 flex-1" : "xl:grid-cols-[minmax(0,1fr)_15rem]")}>
+      <div className={cn("grid items-start gap-5", mode === "contract" ? "min-h-0 flex-1" : mode !== "guide" && "xl:grid-cols-[minmax(0,1fr)_15rem]")}>
         <section className={cn("min-w-0 overflow-hidden rounded-xl border bg-background shadow-sm", mode === "contract" ? "flex h-full min-h-0 flex-col" : "min-h-[46rem]")}>
           <div className={cn(mode === "contract" && "min-h-0 flex-1 overflow-y-auto")}>
           {preview ? (
@@ -886,7 +910,7 @@ export function CourseDocumentEditor({
           </footer>
         </section>
 
-        {mode !== "contract" ? <aside className="space-y-5 rounded-xl border bg-background p-4 xl:sticky xl:top-28">
+        {mode !== "contract" && mode !== "guide" ? <aside className="space-y-5 rounded-xl border bg-background p-4 xl:sticky xl:top-28">
           <h2 className="font-semibold">문서 설정</h2>
           {mode === "admin" ? (
             <div className="space-y-2">
