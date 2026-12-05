@@ -17,9 +17,9 @@ function emailKey(value: unknown) {
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/u.test(email) ? email : "";
 }
 
-export function unpaidApplicants(rows: Applicant[], snapshot: RosterSnapshot, query: string) {
-  const phones = new Set<string>();
-  const emails = new Set<string>();
+export type PaidApplicantContacts = { phones: Set<string>; emails: Set<string> };
+
+export function addPaidApplicantContacts({ phones, emails }: PaidApplicantContacts, snapshot: RosterSnapshot) {
   function addContact(phone: unknown, email: unknown) {
     for (const number of String(phone ?? "").split(" / ").map(phoneKey)) if (number) phones.add(number);
     for (const address of String(email ?? "").split(" / ").map(emailKey)) if (address) emails.add(address);
@@ -50,5 +50,14 @@ export function unpaidApplicants(rows: Applicant[], snapshot: RosterSnapshot, qu
     addContact(row.normalized_phone || values.phone, values.email);
     if (values.hasDifferentStudent === true) addContact(values.studentPhone, null);
   }
-  return filterApplicants(rows, query).filter(row => !phones.has(phoneKey(row.phone)) && !emails.has(emailKey(row.email)));
+}
+
+export function isUnpaidApplicant(row: Applicant, { phones, emails }: PaidApplicantContacts) {
+  return !phones.has(phoneKey(row.phone)) && !emails.has(emailKey(row.email));
+}
+
+export function unpaidApplicants(rows: Applicant[], snapshot: RosterSnapshot, query: string) {
+  const contacts: PaidApplicantContacts = { phones: new Set(), emails: new Set() };
+  addPaidApplicantContacts(contacts, snapshot);
+  return filterApplicants(rows, query).filter(row => isUnpaidApplicant(row, contacts));
 }

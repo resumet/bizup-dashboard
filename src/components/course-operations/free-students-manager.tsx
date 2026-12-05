@@ -1,5 +1,7 @@
 "use client";
 import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
+import { downloadFreeStudentFile } from "./free-students-download";
+import { FreeStudentsRosterDialog } from "./free-students-roster-dialog";
 import { useMemo, useState } from "react";
 import { Loader2, Download, FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -53,14 +55,7 @@ export function FreeStudentsManager({ courseId, landingPageLink, initialSnapshot
         ...(unpaid && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query }) }),
       });
       if (!response.ok) throw new Error((await response.json()).message || "명단을 다운로드하지 못했습니다.");
-      const encodedFilename = response.headers.get("Content-Disposition")?.match(/filename\*=UTF-8''([^;]+)/iu)?.[1];
-      const filename = encodedFilename ? decodeURIComponent(encodedFilename) : unpaid ? "미결제자명단.xlsx" : "무료수강생명단.csv";
-      const url = URL.createObjectURL(await response.blob());
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = filename;
-      anchor.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      await downloadFreeStudentFile(response, unpaid ? "미결제자명단.xlsx" : "무료수강생명단.csv");
       toast(`${Number(response.headers.get("X-Contact-Count")).toLocaleString("ko-KR")}명의 ${unpaid ? "미결제자" : "전화세일즈"} 명단을 다운로드했습니다.`);
     } catch (reason) { toast(reason instanceof Error ? reason.message : "명단을 다운로드하지 못했습니다.", { tone: "error" }); }
     finally { setExporting(null); }
@@ -70,6 +65,7 @@ export function FreeStudentsManager({ courseId, landingPageLink, initialSnapshot
       <div className="w-full space-y-2 sm:max-w-sm"><Label htmlFor="free-student-search">명단 검색</Label><Input id="free-student-search" placeholder="이름, 연락처, 유입경로 등 모든 항목 검색" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} /></div>
       <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
         <CourseHeaderActions courseId={courseId} />
+        <FreeStudentsRosterDialog key={courseId} courseId={courseId} disabled={busy || !!exporting} />
         <Button variant="outline" disabled={busy || !!exporting} onClick={() => downloadList("phone-sales")}>{exporting === "phone-sales" ? <Loader2 className="animate-spin" /> : <FileSpreadsheet />}전화세일즈 목록 만들기</Button>
         <Button variant="outline" disabled={busy || !!exporting || !rows.length} onClick={() => downloadList("unpaid")}>{exporting === "unpaid" ? <Loader2 className="animate-spin" /> : <FileSpreadsheet />}미결제자 목록 만들기</Button>
         <Button disabled={busy || !!exporting || (!currentLandingPageLink && !snapshot)} onClick={() => currentLandingPageLink ? void importStudents() : setClearOpen(true)}>{busy ? <Loader2 className="animate-spin" /> : <Download />}{busy ? "처리 중" : "명단 업데이트"}</Button>
