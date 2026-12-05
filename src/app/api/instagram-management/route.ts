@@ -3,6 +3,8 @@ import { z } from "zod";
 import { sortByNearestWebinar } from "@/lib/course-operations/webinar-proximity";
 
 import { courseDocumentErrorResponse, createUniqueDocumentSlug, requireCourseDocumentMember, toDocumentSummary } from "@/lib/course-documents/server";
+import { scheduleEditorImageCleanup } from "@/lib/editor-images/cleanup";
+import { isDeletedEditorImageError } from "@/lib/editor-images/conflict";
 import {
   COURSE_DOCUMENT_MATERIAL_LIMIT,
   courseDocumentDmMaterialSchema,
@@ -539,7 +541,9 @@ export async function POST(request: Request) {
       if (document.status === "draft") values.published_at = null;
       if (document.status === "published" && existing.status !== "published") values.published_at = new Date().toISOString();
       const { error } = await admin.from("course_documents").update(values).eq("id", input.documentId).eq("workspace_id", membership.workspace_id);
+      if (isDeletedEditorImageError(error)) return Response.json({ message: error.message }, { status: 409 });
       if (error) throw new Error(`문서 저장 실패: ${error.code}`);
+      scheduleEditorImageCleanup();
       return Response.json({ success: true });
     }
 
@@ -575,6 +579,7 @@ export async function POST(request: Request) {
       }).eq("id", input.documentId).eq("workspace_id", membership.workspace_id).is("deleted_at", null).select("id").maybeSingle();
       if (error) throw new Error(`문서 삭제 실패: ${error.code}`);
       if (!data) throw new Error("NOT_FOUND");
+      scheduleEditorImageCleanup();
       return Response.json({ success: true });
     }
 

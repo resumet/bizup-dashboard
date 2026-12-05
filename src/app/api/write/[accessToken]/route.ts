@@ -3,6 +3,8 @@ import { z } from "zod";
 import { createUniqueDocumentSlug, courseDocumentErrorResponse, getExternalCourse, toDocumentDetail, toDocumentSummary } from "@/lib/course-documents/server";
 import { courseDocumentMaterialPositionSchema } from "@/lib/course-documents/materials";
 import { saveCourseDocumentSchema } from "@/lib/course-documents/validation";
+import { scheduleEditorImageCleanup } from "@/lib/editor-images/cleanup";
+import { isDeletedEditorImageError } from "@/lib/editor-images/conflict";
 
 export const runtime = "nodejs";
 
@@ -88,9 +90,11 @@ export async function PATCH(request: Request, { params }: Context) {
       p_token: accessToken, p_document_id: documentId, p_content: input.content,
     });
     if (error) {
+      if (isDeletedEditorImageError(error)) return Response.json({ message: error.message }, { status: 409 });
       if (error.message.includes("NOT_FOUND")) throw new Error("NOT_FOUND");
       throw new Error("문서를 저장하지 못했습니다. 다시 시도해 주세요.");
     }
+    scheduleEditorImageCleanup();
     return Response.json({ success: true });
   } catch (error) {
     return courseDocumentErrorResponse(error);

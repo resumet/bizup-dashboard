@@ -7,15 +7,20 @@ import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tip
 import { GuideImageEditor } from "@/components/replay-guide/image-editor";
 import { toast } from "@/components/ui/toast";
 
-type PhotoContext = { guideId: string; revisions: Record<string, number>; refresh: (path: string) => void };
+type PhotoContext = {
+  guideId: string;
+  revisions: Record<string, number>;
+  refresh: (path: string) => void;
+  stageImage: (file: File) => string;
+};
 const Photos = createContext<PhotoContext | null>(null);
 
-export function GuidePhotos({ guideId, children }: { guideId: string; children: ReactNode }) {
+export function GuidePhotos({ guideId, stageImage, children }: Pick<PhotoContext, "guideId" | "stageImage"> & { children: ReactNode }) {
   const [revisions, setRevisions] = useState<Record<string, number>>({});
   function refresh(path: string) {
     setRevisions(current => ({ ...current, [path]: (current[path] ?? 0) + 1 }));
   }
-  return <Photos.Provider value={{ guideId, revisions, refresh }}>{children}</Photos.Provider>;
+  return <Photos.Provider value={{ guideId, revisions, refresh, stageImage }}>{children}</Photos.Provider>;
 }
 
 function attachmentPath(src: string, guideId: string) {
@@ -26,13 +31,19 @@ function attachmentPath(src: string, guideId: string) {
   } catch { return null; }
 }
 
-function EditablePhoto({ node }: NodeViewProps) {
+function EditablePhoto({ node, updateAttributes }: NodeViewProps) {
   const photos = useContext(Photos);
   const { src, alt, title, width, height } = node.attrs;
   const path = photos && attachmentPath(src, photos.guideId);
+  const staged = typeof src === "string" && src.startsWith("blob:");
   const displaySrc = path ? `${path}?editor=${photos.revisions[path] ?? 0}` : src;
 
   async function replace(file: File) {
+    if (photos && staged) {
+      updateAttributes({ src: photos.stageImage(file) });
+      toast("수정본을 초안에 적용했습니다.", { tone: "info" });
+      return;
+    }
     if (!path || !photos) throw new Error("첨부된 사진을 찾을 수 없습니다.");
     const data = new FormData();
     data.set("file", file);
@@ -47,7 +58,7 @@ function EditablePhoto({ node }: NodeViewProps) {
 
   return <NodeViewWrapper contentEditable={false} className="relative">
     <Image src={displaySrc} alt={alt ?? ""} title={title ?? undefined} width={width || 1200} height={height || 675} unoptimized />
-    {path && <div className="absolute top-2 right-2">
+    {photos && (path || staged) && <div className="absolute top-2 right-2">
       <GuideImageEditor existingSrc={displaySrc} onSave={replace} />
     </div>}
   </NodeViewWrapper>;

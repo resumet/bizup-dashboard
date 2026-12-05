@@ -91,6 +91,7 @@ export function TripDocumentEditor({
   const cost = initial && showPreviousTotal ? initial.finalCost : receiptTotal(items);
   const [busy, setBusy] = useState("");
   const urls = useRef(new Set<string>());
+  const discardedReceiptImages = useRef(new Set<string>());
   useEffect(() => {
     const active = urls.current;
     return () => active.forEach((url) => URL.revokeObjectURL(url));
@@ -129,7 +130,8 @@ export function TripDocumentEditor({
     }
     changeItem(id, { amount });
   }
-  function releasePreview(item: Item) {
+  function discardItemImage(item: Item) {
+    if (item.file && item.image) discardedReceiptImages.current.add(item.image);
     if (item.preview) {
       URL.revokeObjectURL(item.preview);
       urls.current.delete(item.preview);
@@ -141,7 +143,7 @@ export function TripDocumentEditor({
       toast("JPG, PNG, WebP 이미지를 선택해 주세요.", { tone: "error" });
       return;
     }
-    releasePreview(item);
+    discardItemImage(item);
     const preview = URL.createObjectURL(file);
     urls.current.add(preview);
     changeItem(item.id, { file, preview, image: "" });
@@ -206,6 +208,7 @@ export function TripDocumentEditor({
             finalCost: cost,
             paymentCompleted: initial?.paymentCompleted ?? false,
             document,
+            ...(discardedReceiptImages.current.size > 0 && { discardedReceiptImages: [...discardedReceiptImages.current] }),
             ...(initial ? { version: initial.version } : { draftId: id }),
           }),
         },
@@ -403,7 +406,7 @@ export function TripDocumentEditor({
                     {(item.image || item.preview) && <Button size="icon-sm" type="button" variant="outline"
                       className="absolute top-1 right-1 rounded-full bg-background shadow-sm"
                       aria-label={`${i + 1}번 영수증 이미지 삭제`} onClick={() => {
-                        releasePreview(item);
+                        discardItemImage(item);
                         changeItem(item.id, { image: "", preview: undefined, file: undefined, showImageBox: false });
                       }}><X aria-hidden="true" /></Button>}
                   </div>
@@ -416,7 +419,7 @@ export function TripDocumentEditor({
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    releasePreview(item);
+                    discardItemImage(item);
                     setItems((prev) => prev.filter((r) => r.id !== item.id));
                   }}
                 >

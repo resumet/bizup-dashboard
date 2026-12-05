@@ -50,6 +50,14 @@ type SavedDocument = z.infer<typeof tripDocumentSchema>;
 // Reports saved before itemized costs only contain a report-level total.
 type Receipt = Omit<SavedDocument["receipts"][number], "amount"> & { amount?: number };
 export type TripDocument = Omit<SavedDocument, "receipts"> & { receipts: Receipt[] };
+export function unusedReceiptImages(actorId: string, previous: Receipt[], retained: Receipt[], discarded: string[]) {
+  const kept = new Set(retained.map(receipt => receipt.image));
+  const candidates = new Set(previous.map(receipt => receipt.image));
+  for (const image of discarded) {
+    if (image.startsWith(actorId + "/")) candidates.add(image);
+  }
+  return [...candidates].filter(image => validReceiptKey(image) && !kept.has(image));
+}
 export function receiptTotal(receipts: { amount?: number }[]) {
   return receipts.reduce((total, receipt) => total + (receipt.amount ?? 0), 0);
 }

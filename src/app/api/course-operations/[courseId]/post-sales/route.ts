@@ -1,3 +1,5 @@
+import { scheduleEditorImageCleanup } from "@/lib/editor-images/cleanup";
+import { isDeletedEditorImageError } from "@/lib/editor-images/conflict";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { courseOperationsApiError } from "@/lib/course-operations/server";
@@ -47,10 +49,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
     const { data, error } = await ctx.admin.rpc("save_course_post_sales_page", {
       p_course: courseId, p_workspace: ctx.workspaceId, p_revision: revision, p_draft: draft, p_snapshot: snapshot, p_origin: new URL(origin).origin,
     });
+    if (isDeletedEditorImageError(error)) return Response.json({ message: error.message }, { status: 409 });
     if (error?.message === "STALE_REVISION" || error?.message === "PAYMENT_CHANGED") {
       return Response.json({ message: "다른 화면에서 정보가 변경되었습니다. 새로고침 후 다시 저장해 주세요." }, { status: 409 });
     }
     if (error) throw new Error("사후 세일즈 페이지를 저장하지 못했습니다.");
+    scheduleEditorImageCleanup();
     if (publish) {
       expirePublicSalesPage(data.publicUrl);
       invalidateCourseOperationsList();

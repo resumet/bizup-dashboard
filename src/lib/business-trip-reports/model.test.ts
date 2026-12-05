@@ -7,7 +7,17 @@ import {
   saveBusinessTripReportSchema,
 } from "./model";
 import { BUSINESS_TRIP_REPORT_MAX_BYTES, validateBusinessTripFile } from "./file";
-import { overviewRows, receiptTotal, tripDocumentSchema } from "./document";
+import { overviewRows, receiptTotal, tripDocumentSchema, unusedReceiptImages } from "./document";
+
+test("보고서 재시도에서 사용하지 않는 본인 임시 영수증과 제거된 저장 영수증만 한 번씩 정리한다", () => {
+  const id = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
+  const actor = id(1), other = id(2);
+  const abandoned = `${actor}/${id(10)}`, kept = `${actor}/${id(11)}`;
+  const removed = `${other}/${id(12)}`, foreign = `${other}/${id(13)}`;
+  const receipt = (image: string) => ({ label: "영수증", image });
+  assert.deepEqual(unusedReceiptImages(actor, [receipt(removed), receipt(removed), receipt(kept)], [receipt(kept)],
+    [abandoned, abandoned, kept, foreign, `${actor}/../foreign`]), [removed, abandoned]);
+});
 
 test("출장개요에 항목별 원화 금액을 합산하고, 과거 보고서는 저장된 총액을 표시한다", () => {
   const receipt = { label: "교통비", image: "00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000002" };

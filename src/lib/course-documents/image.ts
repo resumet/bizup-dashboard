@@ -1,13 +1,10 @@
 import "server-only";
 
 import sharp from "sharp";
-
-const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+import { validateCourseDocumentImageFile } from "./image-file";
 
 export async function prepareCourseDocumentImage(file: File) {
-  if (!ALLOWED_IMAGE_TYPES.has(file.type)) throw new Error("JPG, PNG, WEBP 이미지만 업로드할 수 있습니다.");
-  if (file.size > MAX_IMAGE_BYTES) throw new Error("이미지는 10MB까지 업로드할 수 있습니다.");
+  validateCourseDocumentImageFile(file);
   try {
     const buffer = await sharp(Buffer.from(await file.arrayBuffer()), { limitInputPixels: 40_000_000 })
       .rotate()

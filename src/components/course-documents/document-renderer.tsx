@@ -75,7 +75,7 @@ function documentImage(src: string, alt: string, articleSlug?: string) {
   return <Image src={articleSlug ? publicArticleImageSrc(src, articleSlug) : src} alt={alt} width={1200} height={675} sizes="(max-width: 768px) 100vw, 768px" className="h-auto w-full object-contain" unoptimized />;
 }
 
-function renderRichTextNode(node: RichTextNode, key: string, variant: DocumentRendererVariant, articleSlug?: string): ReactNode {
+function renderRichTextNode(node: RichTextNode, key: string, variant: DocumentRendererVariant, articleSlug?: string, editorPreview = false): ReactNode {
   if (node.type === "text") return applyMarks(node.text ?? "", node.marks, key);
   if (node.type === "hardBreak") return <br key={key} />;
   if (node.type === "horizontalRule") return <hr key={key} className="my-10 border-black/10" />;
@@ -84,7 +84,8 @@ function renderRichTextNode(node: RichTextNode, key: string, variant: DocumentRe
     if (node.attrs?.leadGatePlaceholder === true && !node.attrs.src) {
       return <div key={key} aria-hidden="true" className="my-8 grid aspect-video place-items-center rounded-2xl border bg-muted/50 text-muted-foreground/60"><LockKeyhole className="size-8" /></div>;
     }
-    const src = safeExternalUrl(node.attrs?.src);
+    const value = node.attrs?.src;
+    const src = editorPreview && typeof value === "string" && value.startsWith("blob:") ? value : safeExternalUrl(value);
     if (!src) return null;
     const alt = typeof node.attrs?.alt === "string" ? node.attrs.alt : "";
     return <figure key={key} className="my-8 overflow-hidden rounded-2xl border bg-muted/20">{documentImage(src, alt, articleSlug)}</figure>;
@@ -97,7 +98,7 @@ function renderRichTextNode(node: RichTextNode, key: string, variant: DocumentRe
     return <p key={key} className="py-3 text-center"><a className="inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-6 font-semibold text-primary-foreground transition-opacity hover:opacity-90" href={href} target="_blank" rel="noopener noreferrer">{label}</a></p>;
   }
 
-  const children = node.content?.map((child, index) => renderRichTextNode(child, `${key}-${index}`, variant, articleSlug)) ?? null;
+  const children = node.content?.map((child, index) => renderRichTextNode(child, `${key}-${index}`, variant, articleSlug, editorPreview)) ?? null;
   if (node.type === "callout") return (
     <div key={key} className="course-document-callout" data-course-document-callout="" data-icon={typeof node.attrs?.icon === "string" ? node.attrs.icon : DEFAULT_CALLOUT_ICON}>
       <span className="course-document-callout-icon" aria-hidden="true">{typeof node.attrs?.icon === "string" ? node.attrs.icon : DEFAULT_CALLOUT_ICON}</span>
@@ -148,11 +149,11 @@ function renderRichTextNode(node: RichTextNode, key: string, variant: DocumentRe
   return null;
 }
 
-export function DocumentRenderer({ blocks, variant = "default", articleSlug }: { blocks: CourseDocumentBlock[]; variant?: DocumentRendererVariant; articleSlug?: string }) {
+export function DocumentRenderer({ blocks, variant = "default", articleSlug, editorPreview = false }: { blocks: CourseDocumentBlock[]; variant?: DocumentRendererVariant; articleSlug?: string; editorPreview?: boolean }) {
   return (
     <div className={variant === "contract" ? "space-y-0" : "space-y-6"}>
       {repairCourseDocumentCallouts(blocks).map((block) => {
-        if (block.type === "rich_text") return renderRichTextNode(block.content, block.id, variant, articleSlug);
+        if (block.type === "rich_text") return renderRichTextNode(block.content, block.id, variant, articleSlug, editorPreview);
         if (block.type === "heading1") return variant === "contract"
           ? <h1 key={block.id} className="whitespace-pre-wrap py-2 text-center text-2xl font-bold tracking-[-0.04em]">{block.content}</h1>
           : <h2 key={block.id} className="whitespace-pre-wrap pt-4 text-3xl font-bold tracking-tight text-balance sm:text-4xl">{block.content}</h2>;

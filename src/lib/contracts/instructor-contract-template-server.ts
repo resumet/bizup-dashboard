@@ -1,4 +1,6 @@
 import "server-only";
+import { scheduleEditorImageCleanup } from "@/lib/editor-images/cleanup";
+import { isDeletedEditorImageError } from "@/lib/editor-images/conflict";
 
 import { ZodError } from "zod";
 
@@ -121,6 +123,7 @@ export function assertCanManageInstructorContractTemplates(context: Pick<Contrac
 }
 
 function databaseError(error: { code?: string; message: string }) {
+  if (isDeletedEditorImageError(error)) throw new InstructorContractError(error.message, 409);
   const value = `${error.code ?? ""} ${error.message}`;
   if (/PGRST20[45]|42P01|42703/u.test(value)) {
     throw new InstructorContractError("계약서 데이터베이스 마이그레이션을 먼저 적용해 주세요.", 503);
@@ -220,6 +223,7 @@ export async function updateInstructorContractTemplate(
     databaseError(error);
   }
   if (!data) throw new InstructorContractError("계약서 템플릿을 찾을 수 없습니다.", 404);
+  scheduleEditorImageCleanup();
   return normalizeTemplate(data as TemplateRow);
 }
 
@@ -234,6 +238,7 @@ export async function deleteInstructorContractTemplate(context: ContractContext,
     .maybeSingle();
   if (error) databaseError(error);
   if (!data) throw new InstructorContractError("계약서 템플릿을 찾을 수 없습니다.", 404);
+  scheduleEditorImageCleanup();
 }
 
 function normalizeContractListItem(row: ContractListRow): InstructorContractListItem {
@@ -471,6 +476,7 @@ export async function deleteInstructorContract(context: ContractContext, contrac
     .eq("workspace_id", context.workspaceId)
     .eq("id", contractId);
   if (error) databaseError(error);
+  scheduleEditorImageCleanup();
 }
 
 export async function instructorContractShare(context: ContractContext, contractId: string, enabled?: boolean) {

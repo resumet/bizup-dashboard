@@ -12,6 +12,7 @@ import { FontSize, LineHeight, TextStyle } from "@tiptap/extension-text-style";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Plugin, TextSelection } from "@tiptap/pm/state";
+import { closeHistory } from "@tiptap/pm/history";
 import { Fragment, Slice } from "@tiptap/pm/model";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -82,6 +83,8 @@ import {
 } from "@/lib/course-documents/rich-text";
 import { normalizeNotionCalloutNodes, normalizeRichTextPasteHtml, notionCalloutPasteDocument, plainTextLines } from "@/lib/course-documents/rich-text-paste";
 import { indentSelectionWithThreeSpaces } from "@/lib/course-documents/tab-indent";
+import { documentImageUrls, uploadDraftImages } from "@/lib/course-documents/draft-images";
+import { validateCourseDocumentImageFile } from "@/lib/course-documents/image-file";
 import type {
   CourseDocumentBlock,
   CourseDocumentDetail,
@@ -308,6 +311,9 @@ export function CourseDocumentEditor({
   }, [document?.content, initialContent]);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<Editor | null>(null);
+  const draftImages = useRef(new Map<string, File>());
+  const lastSavedBlocks = useRef(initialDocument.blocks);
+  const saveInProgress = useRef(false);
   const dirtyRef = useRef(initialDocument.repaired);
   const [title, setTitle] = useState(guide?.title ?? document?.title ?? "");
   const editSequence = useRef(0);
@@ -320,7 +326,6 @@ export function CourseDocumentEditor({
   const [preview, setPreview] = useState(initialPreview);
   const [dirty, setDirty] = useState(initialDocument.repaired);
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [selectionRevision, setSelectionRevision] = useState(0);
@@ -335,41 +340,66 @@ export function CourseDocumentEditor({
   const leadGateEnabled = mode === "admin" && Boolean(leadGateAfterBlockId);
   const characterCount = useMemo(() => richTextCharacterCount(blocks), [blocks]);
 
-  const uploadImage = useCallback(async (file: File, insertAt?: number) => {
-    setUploading(true);
+  function markDirty() {
+    editSequence.current++;
+    dirtyRef.current = true;
+    setDirty(true);
+    setNotice("");
+  }
+
+  const stageImage = useCallback((file: File) => {
+    validateCourseDocumentImageFile(file);
+    const src = URL.createObjectURL(file);
+    draftImages.current.set(src, file);
+    return src;
+  }, []);
+
+  useEffect(() => {
+    const files = draftImages.current;
+    return () => {
+      for (const src of files.keys()) URL.revokeObjectURL(src);
+      files.clear();
+    };
+  }, [document?.id, guideId, mode]);
+
+  const insertImage = useCallback((file: File, insertAt?: number) => {
     setError("");
     setNotice("");
     try {
-      const formData = new FormData();
-      formData.set("file", file);
-      let endpoint = `/api/write/${accessToken}/images`;
-      if (mode === "admin") {
-        if (!courseId) throw new Error("강의 정보를 확인해 주세요.");
-        endpoint = "/api/instagram-management/images";
-        formData.set("courseId", courseId);
-      } else if (mode === "guide") {
-        endpoint = `/api/guide-pages/${guideId}/images`;
-      } else if (mode === "contract") {
-        endpoint = "/api/contracts/images";
-      }
-      const response = await fetch(endpoint, { method: "POST", body: formData });
-      const body = await response.json() as { url?: string; message?: string };
-      if (!response.ok || !body.url) throw new Error(body.message ?? "이미지를 업로드하지 못했습니다.");
       const activeEditor = editorRef.current;
       if (!activeEditor || activeEditor.isDestroyed) return;
       const chain = activeEditor.chain().focus();
       if (typeof insertAt === "number") chain.setTextSelection(insertAt);
-      chain.insertContent({
+      chain.command(({ tr }) => { closeHistory(tr); return true; }).insertContent({
         type: "image",
-        attrs: { src: body.url, alt: file.name.replace(/\.[^.]+$/u, ""), title: null, blockId: crypto.randomUUID() },
+        attrs: { src: stageImage(file), alt: file.name.replace(/\.[^.]+$/u, ""), title: null, blockId: crypto.randomUUID() },
       }).run();
+      activeEditor.view.dispatch(closeHistory(activeEditor.state.tr));
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "이미지를 업로드하지 못했습니다.");
+      setError(caught instanceof Error ? caught.message : "이미지를 첨부하지 못했습니다.");
     } finally {
-      setUploading(false);
       if (imageInputRef.current) imageInputRef.current.value = "";
     }
-  }, [accessToken, courseId, guideId, mode]);
+  }, [stageImage]);
+
+  async function uploadImage(file: File) {
+    const formData = new FormData();
+    formData.set("file", file);
+    let endpoint = `/api/write/${accessToken}/images`;
+    if (mode === "admin") {
+      if (!courseId) throw new Error("강의 정보를 확인해 주세요.");
+      endpoint = "/api/instagram-management/images";
+      formData.set("courseId", courseId);
+    } else if (mode === "guide") {
+      endpoint = `/api/guide-pages/${guideId}/images`;
+    } else if (mode === "contract") {
+      endpoint = "/api/contracts/images";
+    }
+    const response = await fetch(endpoint, { method: "POST", body: formData });
+    const body = await response.json() as { url?: string; message?: string };
+    if (!response.ok || !body.url) throw new Error(body.message ?? "이미지를 업로드하지 못했습니다.");
+    return body.url;
+  }
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -433,7 +463,7 @@ export function CourseDocumentEditor({
         const html = event.clipboardData?.getData("text/html").trim();
         if (!file || html) return false;
         event.preventDefault();
-        void uploadImage(file);
+        insertImage(file);
         return true;
       },
       handleDrop: (view, event) => {
@@ -441,7 +471,7 @@ export function CourseDocumentEditor({
         if (!file) return false;
         event.preventDefault();
         const position = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
-        void uploadImage(file, position);
+        insertImage(file, position);
         return true;
       },
       handleClick: (view, position, event) => {
@@ -461,7 +491,6 @@ export function CourseDocumentEditor({
       editorRef.current = createdEditor;
     },
     onUpdate: ({ editor: updatedEditor }) => {
-      editSequence.current++;
       const nextBlocks = editorBlocks(updatedEditor);
       setBlocks(nextBlocks);
       setLeadGateAfterBlockId((current) => {
@@ -469,15 +498,13 @@ export function CourseDocumentEditor({
         const index = nextBlocks.findIndex((block) => block.id === current);
         return index >= 0 && index < nextBlocks.length - 1 ? current : null;
       });
-      dirtyRef.current = true;
-      setDirty(true);
-      setNotice("");
+      markDirty();
     },
     onSelectionUpdate: () => setSelectionRevision((value) => value + 1),
     onDestroy: () => {
       editorRef.current = null;
     },
-  }, [document?.id, mode, uploadImage]);
+  }, [document?.id, guideId, mode, insertImage]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -490,11 +517,8 @@ export function CourseDocumentEditor({
   }, [dirty]);
 
   function changeTitle(value: string) {
-    editSequence.current++;
     setTitle(value);
-    dirtyRef.current = true;
-    setDirty(true);
-    setNotice("");
+    markDirty();
   }
 
   function openLinkDialog() {
@@ -577,32 +601,53 @@ export function CourseDocumentEditor({
   }
 
   async function save(auto = false, exitAfterSave = false) {
-    if (saving || uploading) return;
+    if (saveInProgress.current) return;
+    saveInProgress.current = true;
     setSaving(true);
     setError("");
     setNotice("");
     try {
       if (mode !== "contract" && !title.trim()) throw new Error("문서 제목을 입력해 주세요.");
-      const normalizedBlocks = editor ? editorBlocks(editor) : blocks;
-      if (!normalizedBlocks.length) throw new Error(mode === "contract" ? "계약서 원문을 입력해 주세요." : "문서 본문을 입력해 주세요.");
-      if (mode === "guide" && guide) {
-        const sequence = editSequence.current;
-        await guide.save(title.trim(), normalizedBlocks);
+      const sequence = editSequence.current;
+      let draft = editor ? editorBlocks(editor) : blocks;
+      if (!draft.length && documentImageUrls(lastSavedBlocks.current).size) {
+        draft = [{ id: crypto.randomUUID(), type: "paragraph", content: "" }];
+      }
+      if (!draft.length) throw new Error(mode === "contract" ? "계약서 원문을 입력해 주세요." : "문서 본문을 입력해 주세요.");
+      const { blocks: normalizedBlocks, uploads } = await uploadDraftImages(draft, draftImages.current, uploadImage);
+
+      function finishSave() {
+        lastSavedBlocks.current = normalizedBlocks;
+        if (editor && !editor.isDestroyed && uploads.size) {
+          const tr = editor.state.tr;
+          tr.doc.descendants((node, pos) => {
+            if (node.type.name !== "image") return;
+            const src = uploads.get(node.attrs.src);
+            if (src) tr.setNodeMarkup(pos, undefined, { ...node.attrs, src });
+          });
+          if (tr.docChanged) {
+            editor.view.dispatch(tr.setMeta("addToHistory", false).setMeta("preventUpdate", true));
+            setBlocks(editorBlocks(editor));
+          }
+        }
         if (sequence === editSequence.current) {
           dirtyRef.current = false;
           setDirty(false);
         }
+      }
+
+      if (mode === "guide" && guide) {
+        await guide.save(title.trim(), normalizedBlocks);
+        finishSave();
         toast("저장했습니다.");
         return;
       }
       if (mode === "contract") {
         if (!onSaveContent) throw new Error("계약서 템플릿 저장 기능을 준비하지 못했습니다.");
         await onSaveContent(normalizedBlocks, { auto });
-        setBlocks(normalizedBlocks);
-        dirtyRef.current = false;
-        setDirty(false);
+        finishSave();
         setNotice("저장했습니다.");
-        if (exitAfterSave) onExitAfterSave?.();
+        if (exitAfterSave && sequence === editSequence.current) onExitAfterSave?.();
         return;
       }
       const gateIndex = normalizedBlocks.findIndex((block) => block.id === leadGateAfterBlockId);
@@ -631,10 +676,8 @@ export function CourseDocumentEditor({
       });
       const body = await response.json() as { id?: string; message?: string };
       if (!response.ok) throw new Error(body.message ?? "문서를 저장하지 못했습니다.");
-      setBlocks(normalizedBlocks);
-      setLeadGateAfterBlockId(normalizedLeadGateAfterBlockId);
-      dirtyRef.current = false;
-      setDirty(false);
+      finishSave();
+      if (sequence === editSequence.current) setLeadGateAfterBlockId(normalizedLeadGateAfterBlockId);
       setNotice("저장했습니다.");
       if (!document && body.id && mode === "external") window.location.replace(`/write/${accessToken}/${body.id}`);
     } catch (caught) {
@@ -642,6 +685,7 @@ export function CourseDocumentEditor({
       if (mode === "guide") toast(message, { tone: "error" });
       else setError(message);
     } finally {
+      saveInProgress.current = false;
       setSaving(false);
     }
   }
@@ -724,7 +768,7 @@ export function CourseDocumentEditor({
               setNotice("PDF 내용을 본문 끝에 추가했습니다. 검토한 뒤 저장해 주세요.");
             }} /> : null}
             <Button type="button" size="sm" variant="ghost" onClick={() => setPreview((value) => !value)}><Eye />{preview ? "편집" : "미리보기"}</Button>
-            <Button type="button" size="sm" onClick={() => void save()} disabled={saving || uploading || (!allowSaveWhenClean && !dirty && (Boolean(document) || mode === "contract"))}>{saving ? <Loader2 className="animate-spin" /> : <Save />}{saving ? "저장 중" : "저장"}</Button>
+            <Button type="button" size="sm" onClick={() => void save()} disabled={saving || (!allowSaveWhenClean && !dirty && (Boolean(document) || mode === "contract"))}>{saving ? <Loader2 className="animate-spin" /> : <Save />}{saving ? "저장 중" : "저장"}</Button>
           </div>
         </div>
 
@@ -856,10 +900,10 @@ export function CourseDocumentEditor({
               accept="image/jpeg,image/png,image/webp"
               onChange={(event) => {
                 const file = event.target.files?.[0];
-                if (file) void uploadImage(file);
+                if (file) insertImage(file);
               }}
             />
-            <ToolbarButton label="이미지 넣기" disabled={uploading} onClick={() => imageInputRef.current?.click()}>{uploading ? <Loader2 className="animate-spin" /> : <ImagePlus />}</ToolbarButton>
+            <ToolbarButton label="이미지 넣기" onClick={() => imageInputRef.current?.click()}><ImagePlus /></ToolbarButton>
             <ToolbarButton label="버튼 넣기" active={Boolean(editor?.isActive("buttonLink"))} onClick={openButtonDialog}><Megaphone /></ToolbarButton>
             <span className="mx-1 h-5 w-px shrink-0 bg-border" />
             <ToolbarButton label="실행 취소" disabled={!editor?.can().undo()} onClick={() => editor?.chain().focus().undo().run()}><Undo2 /></ToolbarButton>
@@ -879,7 +923,7 @@ export function CourseDocumentEditor({
           {preview ? (
             <div className="mx-auto w-full max-w-3xl px-6 py-12 sm:px-12">
               {mode !== "contract" ? <h1 className="mb-10 whitespace-pre-wrap break-words text-4xl font-bold tracking-tight text-balance sm:text-5xl">{displayTitle || "제목 없음"}</h1> : null}
-              <DocumentRenderer blocks={blocks} variant={mode === "contract" ? "contract" : "default"} />
+              <DocumentRenderer blocks={blocks} variant={mode === "contract" ? "contract" : "default"} editorPreview />
             </div>
           ) : (
             <div className={cn("mx-auto w-full", mode === "contract" ? "max-w-3xl px-6 py-12 sm:px-12" : "max-w-none px-6 py-10 sm:px-12 lg:px-16 lg:py-14")}>
@@ -902,7 +946,7 @@ export function CourseDocumentEditor({
                 />
               )}
               {mode === "guide" && guideId
-                ? <GuidePhotos guideId={guideId}><EditorContent editor={editor} className="mt-8" /></GuidePhotos>
+                ? <GuidePhotos guideId={guideId} stageImage={stageImage}><EditorContent editor={editor} className="mt-8" /></GuidePhotos>
                 : <EditorContent editor={editor} className={mode === "contract" ? "" : "mt-8"} />}
             </div>
           )}
@@ -918,7 +962,7 @@ export function CourseDocumentEditor({
           {mode === "admin" ? (
             <div className="space-y-2">
               <Label>공개 상태</Label>
-              <Select value={status} onValueChange={(value) => { setStatus(value as CourseDocumentStatus); dirtyRef.current = true; setDirty(true); setNotice(""); }}>
+              <Select value={status} onValueChange={(value) => { setStatus(value as CourseDocumentStatus); markDirty(); }}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="draft">비공개</SelectItem><SelectItem value="published">공개</SelectItem></SelectContent>
               </Select>
@@ -981,9 +1025,7 @@ export function CourseDocumentEditor({
                     )}
                     onClick={() => {
                       setLeadGateAfterBlockId(block.id);
-                      dirtyRef.current = true;
-                      setDirty(true);
-                      setNotice("");
+                      markDirty();
                     }}
                   >
                     <span className="h-px flex-1 bg-current/30" />
@@ -996,7 +1038,7 @@ export function CourseDocumentEditor({
             ))}
           </div>
           <DialogFooter className="shrink-0">
-            {leadGateAfterBlockId ? <Button type="button" variant="ghost" onClick={() => { setLeadGateAfterBlockId(null); dirtyRef.current = true; setDirty(true); setNotice(""); }}>리드게이트 해제</Button> : null}
+            {leadGateAfterBlockId ? <Button type="button" variant="ghost" onClick={() => { setLeadGateAfterBlockId(null); markDirty(); }}>리드게이트 해제</Button> : null}
             <DialogClose asChild><Button>완료</Button></DialogClose>
           </DialogFooter>
         </DialogContent>

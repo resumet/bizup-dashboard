@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { ZodError } from "zod";
 import { prepareCourseDocumentImage } from "@/lib/course-documents/image";
-import { receiptTotal, validReceiptKey, type TripDocument } from "./document";
+import { receiptTotal, unusedReceiptImages, validReceiptKey, type TripDocument } from "./document";
 
 import { isSuperAdminEmail } from "@/lib/admin/access";
 import { requireCourseOperationsMembership, requireCourseOperationsUser } from "@/lib/course-operations/server";
@@ -229,18 +229,18 @@ export function tripReceiptBlob(context: ReportContext, report: BusinessTripRepo
   return context.admin.storage.from(BUSINESS_TRIP_REPORT_BUCKET).download(receiptPath(context, report.id, image));
 }
 
-async function removeReceipts(context: ReportContext, reportId: string, old?: TripDocument | null, next?: TripDocument) {
-  const kept = new Set(next?.receipts.map(r => r.image));
-  const paths = old?.receipts.filter(r => r.image && !kept.has(r.image)).map(r => receiptPath(context, reportId, r.image)) ?? [];
-  if (paths.length) {
-    const removed = await context.admin.storage.from(BUSINESS_TRIP_REPORT_BUCKET).remove(paths);
+async function removeReceipts(context: ReportContext, reportId: string, old?: TripDocument | null, next?: TripDocument, discarded: string[] = []) {
+  const unused = unusedReceiptImages(context.user.id, old?.receipts ?? [], next?.receipts ?? [], discarded);
+  const paths = unused.map(image => receiptPath(context, reportId, image));
+  for (let start = 0; start < paths.length; start += 1000) {
+    const removed = await context.admin.storage.from(BUSINESS_TRIP_REPORT_BUCKET).remove(paths.slice(start, start + 1000));
     if (removed.error) console.error("trip_receipt_cleanup_failed", removed.error.message);
   }
 }
 
 export async function createBusinessTripReport(
   context: ReportContext,
-  input: { title: string; finalCost: number; paymentCompleted: boolean; document?: TripDocument; draftId?: string },
+  input: { title: string; finalCost: number; paymentCompleted: boolean; document?: TripDocument; draftId?: string; discardedReceiptImages?: string[] },
 ) {
   assertCanSetPaymentStatus(context, false, input.paymentCompleted);
   const id = input.draftId ?? randomUUID();
@@ -267,18 +267,20 @@ export async function createBusinessTripReport(
     const existing = await reportRow(context, id);
     if (existing.author_id === context.user.id && isDeepStrictEqual(existing.document, input.document)
       && existing.title === input.title && Number(existing.final_cost) === input.finalCost && existing.payment_completed === input.paymentCompleted) {
+      if (input.document) await removeReceipts(context, id, null, input.document, input.discardedReceiptImages);
       return normalizeReport(context, existing);
     }
     throw new BusinessTripReportError("이미 저장된 보고서입니다. 목록에서 열어 수정해 주세요.", 409);
   }
   if (error) databaseError(error);
+  if (input.document) await removeReceipts(context, id, null, input.document, input.discardedReceiptImages);
   return normalizeReport(context, data as ReportRow);
 }
 
 export async function updateBusinessTripReport(
   context: ReportContext,
   reportId: string,
-  input: { title: string; finalCost: number; paymentCompleted: boolean; version: number; document?: TripDocument },
+  input: { title: string; finalCost: number; paymentCompleted: boolean; version: number; document?: TripDocument; discardedReceiptImages?: string[] },
 ) {
   const current = await reportRow(context, reportId);
   assertCanManage(context, current);
@@ -315,7 +317,7 @@ export async function updateBusinessTripReport(
     .maybeSingle();
   if (error) databaseError(error);
   if (!data) throw new BusinessTripReportError("다른 변경이 먼저 저장되었습니다. 새로고침 후 다시 시도해 주세요.", 409);
-  if (input.document) await removeReceipts(context, reportId, current.document, input.document);
+  if (input.document) await removeReceipts(context, reportId, current.document, input.document, input.discardedReceiptImages);
   return normalizeReport(context, data as ReportRow);
 }
 

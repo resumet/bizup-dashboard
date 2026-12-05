@@ -1,3 +1,5 @@
+import { scheduleEditorImageCleanup } from "@/lib/editor-images/cleanup";
+import { isDeletedEditorImageError } from "@/lib/editor-images/conflict";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { courseOperationsApiError } from "@/lib/course-operations/server";
@@ -52,10 +54,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
       if (input.action === "access") update = update.eq("has_publication", true);
       result = await update.select(statusColumns).maybeSingle();
     }
+    if (isDeletedEditorImageError(result.error)) return Response.json({ message: result.error.message }, { status: 409 });
     if (result.error?.code === "23505" || (!result.error && !result.data)) {
       return Response.json({ message: "다른 화면에서 안내문이 변경되었습니다. 새로고침 후 다시 시도해 주세요." }, { status: 409 });
     }
     if (result.error) throw new Error(input.action === "remove" ? "안내문을 삭제하지 못했습니다." : "안내문을 저장하지 못했습니다.");
+    if (input.action !== "access") scheduleEditorImageCleanup();
     revalidatePath(`/services/course-operations/${courseId}`);
     if (input.action === "remove") revalidatePath(`/services/course-operations/${courseId}/replay-guide`);
     const state = guideState(result.data, course.replay_guide_short_link);

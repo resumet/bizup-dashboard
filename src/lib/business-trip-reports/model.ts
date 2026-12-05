@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { tripByline, tripDocumentSchema } from "./document";
+import { tripByline, tripDocumentSchema, validReceiptKey } from "./document";
 import { toKoreaDate } from "@/lib/course-operations/schedule";
 import type { BusinessTripReport } from "./types";
 import { BUSINESS_TRIP_REPORT_MAX_BYTES } from "./file";
@@ -17,6 +17,7 @@ export const saveBusinessTripReportSchema = z.object({
   version: z.number().int().positive().optional(),
   document: tripDocumentSchema.optional(),
   draftId: z.uuid().optional(),
+  discardedReceiptImages: z.array(z.string().refine(validReceiptKey)).optional(),
 }).strict();
 
 export const prepareBusinessTripFileSchema = z.object({
