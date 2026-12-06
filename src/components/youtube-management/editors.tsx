@@ -1,7 +1,8 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Copy, ExternalLink, Hourglass, Save, Trash2, Link2 } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Copy, ExternalLink, Hourglass, Plus, Save, Trash2, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -33,17 +34,11 @@ function UrlDialog({value,onChange,title,disabled,notify,icon=false}:{value:stri
   </Dialog>;
 }
 
-export function AppearanceEditor({initial,publicMode=false,suggestions=[],landingUtms=[],addRequest=0,onSave,onDelete,onSaved,onDeleted,renderHeader}:{initial:Appearance[];publicMode?:boolean;suggestions?:Array<{channelName:string;channelUrl:string;alias?:string|null}>;landingUtms?:LandingUtm[];addRequest?:number;onSave:(row:Appearance)=>Promise<Appearance>;onDelete?:(row:Appearance)=>Promise<void>;onSaved?:(row:Appearance)=>void;onDeleted?:(id:string)=>void;renderHeader?:(saveButton:ReactNode,busy:boolean)=>ReactNode}){
+export function AppearanceEditor({initial,publicMode=false,suggestions=[],landingUtms=[],addDisabled=false,onSave,onDelete,onSaved,onDeleted,renderHeader}:{initial:Appearance[];publicMode?:boolean;suggestions?:Array<{channelName:string;channelUrl:string;alias?:string|null}>;landingUtms?:LandingUtm[];addDisabled?:boolean;onSave:(row:Appearance)=>Promise<Appearance>;onDelete?:(row:Appearance)=>Promise<void>;onSaved?:(row:Appearance)=>void;onDeleted?:(id:string)=>void;renderHeader?:(saveButton:ReactNode,busy:boolean)=>ReactNode}){
   const [rows,setRows]=useState(initial);
   const [savedRows,setSavedRows]=useState(initial);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
-  const lastAddRequest=useRef(addRequest);
-  useEffect(()=>{
-    if(publicMode||addRequest===lastAddRequest.current)return;
-    lastAddRequest.current=addRequest;
-    setRows(current=>[...current,emptyAppearance()]);
-  },[addRequest,publicMode]);
   function update(index:number,patch:Partial<Appearance>){setRows(current=>current.map((row,i)=>i===index?{...row,...patch}:row));}
   function persist(row:Appearance,index:number) {
     return onSave(row).then((saved) => {
@@ -70,20 +65,14 @@ export function AppearanceEditor({initial,publicMode=false,suggestions=[],landin
     finally{setBusy(false);}
   }
   const hasChanges=rows.some((row,index)=>JSON.stringify(row)!==JSON.stringify(savedRows[index]));
-  const saveButton = <Button type="button" size={publicMode ? "sm" : "default"} disabled={busy || !hasChanges} onClick={() => void saveAll()}>
+  const saveButton = <Button type="button" size="sm" disabled={busy || !hasChanges} onClick={() => void saveAll()}>
     {busy ? <Hourglass className="animate-spin" /> : <Save className={publicMode ? "hidden sm:block" : undefined} />}{busy ? "저장 중" : "저장"}
   </Button>;
   const selectClass="h-9 w-full rounded-md border bg-background px-2 text-sm disabled:cursor-not-allowed disabled:opacity-50";
-  return <div className="min-w-0 space-y-3">
-    <datalist id="appearance-channel-suggestions">{suggestions.flatMap((item,index)=>[
-      <option key={`${index}-name`} value={item.channelName}>{item.channelUrl}</option>,
-      ...(item.alias ? [<option key={`${index}-alias`} value={item.alias}>{item.channelName}</option>] : []),
-    ])}</datalist>
-    {renderHeader ? renderHeader(saveButton, busy) : <div className="flex justify-end">{saveButton}</div>}
-    <div className="overflow-hidden rounded-lg border">
+  const table = (
       <Table className={publicMode?"min-w-[1040px]":"min-w-[1300px]"}>
         <TableHeader><TableRow><TableHead>채널이름</TableHead>{!publicMode&&<TableHead className="w-24 text-center">자체 진행</TableHead>}<TableHead>출연여부</TableHead><TableHead>촬영확정</TableHead><TableHead>촬영일정</TableHead><TableHead>업로드 일정</TableHead><TableHead>UTM</TableHead><TableHead>게시된 영상</TableHead>{!publicMode&&<TableHead className="text-right">작업</TableHead>}</TableRow></TableHeader>
-        <TableBody>
+        <TableBody className={publicMode ? undefined : "[&>tr]:border-b-0"}>
           {rows.map((row,index)=>{
             const formId=`appearance-${publicMode?"public":"admin"}-${index}`;
             const canSchedule=row.request_status==="confirmed";
@@ -116,7 +105,24 @@ export function AppearanceEditor({initial,publicMode=false,suggestions=[],landin
           {!rows.length&&<TableRow><TableCell colSpan={publicMode?7:9} className="py-8 text-center text-muted-foreground">등록된 출연 요청이 없습니다.</TableCell></TableRow>}
         </TableBody>
       </Table>
-    </div>
+  );
+  return <div className="min-w-0 space-y-3">
+    <datalist id="appearance-channel-suggestions">{suggestions.flatMap((item,index)=>[
+      <option key={`${index}-name`} value={item.channelName}>{item.channelUrl}</option>,
+      ...(item.alias ? [<option key={`${index}-alias`} value={item.alias}>{item.channelName}</option>] : []),
+    ])}</datalist>
+    {publicMode ? <>
+      {renderHeader?.(saveButton, busy)}
+      <div className="overflow-hidden rounded-lg border">{table}</div>
+    </> : <Card>
+      <CardHeader className="flex flex-wrap items-center gap-2">
+        <CardTitle className="mr-auto">출연 유튜브 채널</CardTitle>
+        <Button type="button" size="sm" variant="outline" disabled={busy || addDisabled}
+          onClick={() => setRows(current => [...current, emptyAppearance()])}><Plus />출연추가</Button>
+        {saveButton}
+      </CardHeader>
+      <CardContent>{table}</CardContent>
+    </Card>}
     <MediaNotice message={message} onClose={()=>setMessage("")} />
   </div>;
 }

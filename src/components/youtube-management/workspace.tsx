@@ -2,7 +2,7 @@
 import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import { useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Plus } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -17,7 +17,7 @@ import type { Appearance, MediaData } from "@/lib/youtube-management/model";
 import { formatYoutubeFilmingDeadline, getYoutubeFilmingAlert } from "@/lib/youtube-management/filming-alert";
 import { youtubeShortPath } from "@/lib/youtube-management/short-link";
 export function YoutubeWorkspace({initial,embedded=false,todayKoreaDate}:{initial:MediaData;embedded?:boolean;todayKoreaDate:string}){
-  const [settings,setSettings]=useState(initial.settings);const [busy,setBusy]=useState(false);const [appearanceAddRequest,setAppearanceAddRequest]=useState(0);
+  const [settings,setSettings]=useState(initial.settings);const [busy,setBusy]=useState(false);
   const [savedAppearances,setSavedAppearances]=useState(initial.appearances);
   const filmingAlert=settings.appearance_not_required ? null : getYoutubeFilmingAlert(initial.course.free_webinar_at,savedAppearances,todayKoreaDate,initial.filmingAlertWeeks);
   const endpoint=`/api/youtube-management/${initial.course.id}`;
@@ -64,7 +64,6 @@ export function YoutubeWorkspace({initial,embedded=false,todayKoreaDate}:{initia
         {appearanceActionsDisabled
           ? <Button size="sm" variant="outline" disabled>강사정보 받기</Button>
           : <Button asChild size="sm" variant="outline"><Link href={`/services/instructor-intakes?courseId=${course.id}`}>강사정보 받기</Link></Button>}
-        <Button size="sm" disabled={appearanceActionsDisabled} onClick={()=>setAppearanceAddRequest(current=>current+1)}><Plus className="hidden sm:block" />출연 추가</Button>
         <PublicEditingPageDialog title="유튜브 출연 관리 공개페이지" subject="유튜브 출연 일정" triggerLabel="공개하기" compact
           path={publicPath} enabled={enabled} busy={busy} disabled={settings.appearance_not_required} onChangeAccess={access} />
         <ChannelShareDialog courseId={course.id} />
@@ -76,9 +75,7 @@ export function YoutubeWorkspace({initial,embedded=false,todayKoreaDate}:{initia
       </div>
     </header>
     {filmingAlert&&filmingAlert.alertCount>0?<Alert variant="destructive" className="border-destructive/40 bg-destructive/5 px-4 py-3"><AlertTriangle /><AlertTitle>촬영 일정 미확정 {filmingAlert.alertCount}건</AlertTitle><AlertDescription>무료강의 {initial.filmingAlertWeeks}주 전인 <time dateTime={filmingAlert.deadlineDate??undefined}>{formatYoutubeFilmingDeadline(filmingAlert.deadlineDate)}</time>까지 촬영 일정이 확정되지 않은 출연이 있습니다.</AlertDescription></Alert>:null}
-    <div>
-      <AppearanceEditor initial={initial.appearances} suggestions={initial.suggestions} landingUtms={initial.landingUtms} addRequest={appearanceAddRequest} onSave={async(row)=>mediaRequest(endpoint,{action:"appearance",id:row.id||undefined,revision:row.revision,appearance:row}) as Promise<Appearance>} onDelete={async(row)=>{await mediaRequest(endpoint,{action:"delete",id:row.id,revision:row.revision});}} onSaved={(saved)=>setSavedAppearances(current=>current.some(row=>row.id===saved.id)?current.map(row=>row.id===saved.id?saved:row):[...current,saved])} onDeleted={(id)=>setSavedAppearances(current=>current.filter(row=>row.id!==id))} />
-    </div>
+    <AppearanceEditor initial={initial.appearances} suggestions={initial.suggestions} landingUtms={initial.landingUtms} addDisabled={appearanceActionsDisabled} onSave={async(row)=>mediaRequest(endpoint,{action:"appearance",id:row.id||undefined,revision:row.revision,appearance:row}) as Promise<Appearance>} onDelete={async(row)=>{await mediaRequest(endpoint,{action:"delete",id:row.id,revision:row.revision});}} onSaved={(saved)=>setSavedAppearances(current=>current.some(row=>row.id===saved.id)?current.map(row=>row.id===saved.id?saved:row):[...current,saved])} onDeleted={(id)=>setSavedAppearances(current=>current.filter(row=>row.id!==id))} />
     <LiveVideoLinks key={course.id} courseId={course.id} initial={initial.liveVideos} />
   </div>;
 }

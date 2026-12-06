@@ -47,7 +47,7 @@ export function LiveVideoLinks({ courseId, initial }: { courseId: string; initia
           <TableHead scope="col" className="w-20 text-center">바로가기</TableHead>
           <TableHead scope="col" className="w-14 text-center">삭제</TableHead>
         </TableRow></TableHeader>
-        <TableBody>
+        <TableBody className="[&>tr]:border-b-0">
           {!rows.length && <TableRow><TableCell colSpan={5} className="py-5 text-center text-muted-foreground">등록된 라이브 영상 링크가 없습니다.</TableCell></TableRow>}
           {rows.map((row, index) => {
             const url = openableQuickLink(row.videoUrl);
