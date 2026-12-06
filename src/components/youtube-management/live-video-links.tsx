@@ -5,6 +5,7 @@ import { ExternalLink, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/components/ui/toast";
 import { openableQuickLink } from "@/lib/course-operations/quick-links";
 import type { LiveVideo } from "@/lib/youtube-management/model";
@@ -37,22 +38,33 @@ export function LiveVideoLinks({ courseId, initial }: { courseId: string; initia
         onClick={() => setRows(current => [...current, { id: crypto.randomUUID(), name: "", videoUrl: "", note: "" }])}><Plus />영상 추가</Button>
       <Button type="submit" size="sm" form="live-video-links" disabled={saving || rows === saved}>{saving ? "저장 중…" : "영상 링크 저장"}</Button>
     </CardHeader>
-    <CardContent><form id="live-video-links" className="space-y-3" onSubmit={event => { event.preventDefault(); void save(); }}>
-      {!rows.length && <p className="text-sm text-muted-foreground">등록된 라이브 영상 링크가 없습니다.</p>}
-      {rows.map((row, index) => {
-        const url = openableQuickLink(row.videoUrl);
-        return <fieldset key={row.id} disabled={saving} className="grid gap-2 rounded-md border p-3 sm:grid-cols-[1fr_2fr_1fr_auto_auto] sm:items-end">
-          <legend className="sr-only">{index + 1}번 라이브 영상</legend>
-          <label className="grid gap-1">이름<Input required maxLength={200} value={row.name} onChange={event => edit(row.id, "name", event.target.value)} /></label>
-          <label className="grid gap-1">주소<Input required type="url" maxLength={2000} value={row.videoUrl} onChange={event => edit(row.id, "videoUrl", event.target.value)} /></label>
-          <label className="grid gap-1">비고<Input maxLength={500} value={row.note} onChange={event => edit(row.id, "note", event.target.value)} /></label>
-          <Button type="button" size="icon" variant="outline" asChild={Boolean(url)} disabled={!url} aria-label={`${index + 1}번 영상 열기`}>
-            {url ? <a href={url} target="_blank" rel="noopener noreferrer"><ExternalLink /></a> : <ExternalLink />}
-          </Button>
-          <Button type="button" size="icon" variant="ghost" className="text-destructive" aria-label={`${index + 1}번 영상 삭제`}
-            onClick={() => setRows(current => current.filter(item => item.id !== row.id))}><Trash2 /></Button>
-        </fieldset>;
-      })}
+    <CardContent><form id="live-video-links" onSubmit={event => { event.preventDefault(); void save(); }}>
+      <Table aria-label="기존 라이브 영상 링크" className="min-w-[640px] table-fixed">
+        <TableHeader><TableRow>
+          <TableHead scope="col" className="w-1/4">이름</TableHead>
+          <TableHead scope="col">주소</TableHead>
+          <TableHead scope="col" className="w-1/4">비고</TableHead>
+          <TableHead scope="col" className="w-20 text-center">바로가기</TableHead>
+          <TableHead scope="col" className="w-14 text-center">삭제</TableHead>
+        </TableRow></TableHeader>
+        <TableBody>
+          {!rows.length && <TableRow><TableCell colSpan={5} className="py-5 text-center text-muted-foreground">등록된 라이브 영상 링크가 없습니다.</TableCell></TableRow>}
+          {rows.map((row, index) => {
+            const url = openableQuickLink(row.videoUrl);
+            const label = `${index + 1}번 영상`;
+            return <TableRow key={row.id}>
+              <TableCell><Input aria-label={label + " 이름"} required disabled={saving} maxLength={200} value={row.name} onChange={event => edit(row.id, "name", event.target.value)} /></TableCell>
+              <TableCell><Input aria-label={label + " 주소"} required disabled={saving} type="url" maxLength={2000} value={row.videoUrl} onChange={event => edit(row.id, "videoUrl", event.target.value)} /></TableCell>
+              <TableCell><Input aria-label={label + " 비고"} disabled={saving} maxLength={500} value={row.note} onChange={event => edit(row.id, "note", event.target.value)} /></TableCell>
+              <TableCell className="text-center"><Button type="button" size="icon-sm" variant="outline" asChild={Boolean(url)} disabled={!url} aria-label={label + " 열기"}>
+                {url ? <a href={url} target="_blank" rel="noopener noreferrer"><ExternalLink /></a> : <ExternalLink />}
+              </Button></TableCell>
+              <TableCell className="text-center"><Button type="button" size="icon-sm" variant="ghost" disabled={saving} className="text-destructive" aria-label={label + " 삭제"}
+                onClick={() => setRows(current => current.filter(item => item.id !== row.id))}><Trash2 /></Button></TableCell>
+            </TableRow>;
+          })}
+        </TableBody>
+      </Table>
     </form></CardContent>
   </Card>;
 }
