@@ -23,6 +23,7 @@ import { CourseShareDialog } from "@/components/course-operations/course-share-d
 import { CourseExtraMenu } from "@/components/course-operations/course-extra-menu";
 import { LinkCopyDialog } from "@/components/course-operations/link-copy-dialog";
 import { CourseLinkTable, CourseLinkTableRow, type CourseLinkAddress } from "./course-link-table";
+import { CourseLinkFunctions } from "./course-link-functions";
 import { CoursePaymentGuideLink, type PaymentGuideLink } from "@/components/post-sales/course-payment-guide-link";
 import { isTemporaryFreeChatUrl, TEMPORARY_FREE_CHAT_URL } from "@/lib/course-operations/course-page-links";
 import {
@@ -638,6 +639,15 @@ export function CourseOperationsEditor({
         label={base.label}
         basic={linkAddress(base, issuing)}
         short={short && linkAddress(short, issuing)}
+        functions={base.field === "freeKakaoRoom1Link" && (
+          <CourseLinkFunctions label={base.label}>
+            <Button asChild variant="outline" className="justify-start">
+              <a href="https://developers.kakao.com/tool/debugger/sharing" target="_blank" rel="noopener noreferrer">
+                <ExternalLink aria-hidden="true" />캐시 삭제<span className="sr-only"> (새 탭에서 열기)</span>
+              </a>
+            </Button>
+          </CourseLinkFunctions>
+        )}
         issue={canIssue ? {
           onClick: () => void issueQr(target),
           disabled: !courseId || saving || issuingQrField !== null || isLinkDisabled(target)
@@ -1299,17 +1309,8 @@ export function CourseOperationsEditor({
               {COURSE_LINK_TABLE_GROUPS.map((group) => (
                 <TableBody key={group.title} aria-label={group.title}>
                   <TableRow className="bg-muted/30">
-                    <th scope="rowgroup" colSpan={8} className="px-2 py-2 text-left">
-                      <div className="flex items-center gap-3">
-                        <h3 className="font-semibold">{group.title}</h3>
-                        {courseId && group.title === "소통링크" && (
-                          <Button asChild variant="outline" size="sm">
-                            <a href="https://developers.kakao.com/tool/debugger/sharing" target="_blank" rel="noopener noreferrer">
-                              <ExternalLink aria-hidden="true" />캐시 삭제<span className="sr-only"> (새 탭에서 열기)</span>
-                            </a>
-                          </Button>
-                        )}
-                      </div>
+                    <th scope="rowgroup" colSpan={9} className="px-2 py-2 text-left">
+                      <h3 className="font-semibold">{group.title}</h3>
                     </th>
                   </TableRow>
                   {group.rows.map(renderLinkRow)}
@@ -1317,7 +1318,7 @@ export function CourseOperationsEditor({
               ))}
               <TableBody aria-label="추가 링크">
                 <TableRow className="bg-muted/30">
-                  <th scope="rowgroup" colSpan={8} className="px-2 py-2 text-left">
+                  <th scope="rowgroup" colSpan={9} className="px-2 py-2 text-left">
                     <div className="flex items-center gap-3">
                       <h3 className="font-semibold">추가 링크</h3>
                       <Button type="button" variant="outline" size="sm" disabled={draft.customLinks.length >= 30} onClick={addCustomLink}>
@@ -1353,7 +1354,7 @@ export function CourseOperationsEditor({
                   );
                 })}
                 {!draft.customLinks.length && (
-                  <TableRow><TableCell colSpan={8} className="text-muted-foreground">등록된 추가 링크가 없습니다.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={9} className="text-muted-foreground">등록된 추가 링크가 없습니다.</TableCell></TableRow>
                 )}
               </TableBody>
             </CourseLinkTable>

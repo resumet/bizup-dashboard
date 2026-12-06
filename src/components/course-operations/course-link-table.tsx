@@ -15,13 +15,13 @@ export type CourseLinkAddress = {
 
 export function CourseLinkTable({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <Table aria-label={label} className="min-w-[50rem] table-fixed [&_[data-slot=table-row]]:border-b-0">
+    <Table aria-label={label} className="min-w-[55rem] table-fixed [&_[data-slot=table-row]]:border-b-0">
       <colgroup>
-        <col className="w-40" />
+        <col className="w-48" />
         <col />
         <col span={2} className="w-12" />
         <col />
-        <col span={3} className="w-12" />
+        <col span={4} className="w-12" />
       </colgroup>
       <TableHeader className="bg-muted/50">
         <TableRow>
@@ -33,6 +33,7 @@ export function CourseLinkTable({ label, children }: { label: string; children: 
           <TableHead scope="col" className="text-center">복사</TableHead>
           <TableHead scope="col" className="text-center">열기</TableHead>
           <TableHead scope="col" className="text-center">발급</TableHead>
+          <TableHead scope="col" className="text-center">기능</TableHead>
         </TableRow>
       </TableHeader>
       {children}
@@ -77,14 +78,15 @@ type CourseLinkTableRowProps = {
   basic: CourseLinkAddress;
   short?: CourseLinkAddress;
   issue?: { onClick: () => void; disabled?: boolean; pending?: boolean };
+  functions?: ReactNode;
 };
 
-export function CourseLinkTableRow({ label, nameContent, nameAction, basic, short, issue }: CourseLinkTableRowProps) {
+export function CourseLinkTableRow({ label, nameContent, nameAction, basic, short, issue, functions }: CourseLinkTableRowProps) {
   const issueLabel = `${label} 짧은 주소 ${issue?.pending ? "발급 중" : "발급"}`;
   return (
     <TableRow>
       <th scope="row" className="px-2 py-2 text-left align-middle font-medium">
-        <div className="grid min-w-0 gap-1.5">
+        <div className={nameAction ? "flex items-center gap-2 whitespace-nowrap" : "min-w-0"}>
           {nameContent ?? (
             <label htmlFor={basic.id} className="break-keep">
               {label}
@@ -112,6 +114,7 @@ export function CourseLinkTableRow({ label, nameContent, nameAction, basic, shor
           </Button>
         )}
       </TableCell>
+      <TableCell className="px-1 text-center">{functions}</TableCell>
     </TableRow>
   );
 }

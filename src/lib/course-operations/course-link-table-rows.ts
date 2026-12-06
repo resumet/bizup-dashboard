@@ -40,6 +40,7 @@ export const COURSE_LINK_TABLE_GROUPS: ReadonlyArray<{ title: string; rows: read
     title: "소통링크",
     rows: [
       issuableRow("freeKakaoRoom1ShortLink", true),
+      { base: { field: "courseViewingLink", label: "유튜브 라이브 링크" } },
       issuableRow("freeKakaoRoom2ShortLink"),
       { base: { field: "communicationRoomLink", label: "소통방" } },
       { base: { field: "inquiryLink", label: "문의하기 QR", required: true } },
@@ -48,7 +49,6 @@ export const COURSE_LINK_TABLE_GROUPS: ReadonlyArray<{ title: string; rows: read
   {
     title: "기타링크",
     rows: [
-      { base: { field: "courseViewingLink", label: "유튜브 라이브 링크" } },
       { base: { field: "courseMaterialsLink", label: "강사자료 드라이브" } },
       { base: { field: "freeGiftFolderLink", label: "무료선물 폴더" } },
       { base: { field: "courseCanvaLink", label: "교안 (캔바)" } },
