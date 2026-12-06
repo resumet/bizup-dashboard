@@ -1,7 +1,7 @@
 import { ISSUABLE_COURSE_LINKS, type IssuableCourseLinkField } from "@/lib/short-links/types";
 import type { CourseOperationsDraft } from "./types";
 
-export type CourseLinkTableFieldKey = Extract<keyof CourseOperationsDraft, `${string}Link`>;
+export type CourseLinkTableFieldKey = Extract<keyof CourseOperationsDraft, `${string}Link` | "preBlogLink1" | "preBlogLink2">;
 
 export type CourseLinkTableField = {
   field: CourseLinkTableFieldKey;
@@ -36,10 +36,13 @@ export const COURSE_LINK_TABLE_ROWS: readonly CourseLinkTableRow[] = [
   issuableRow("landingPageQrLink", true),
   issuableRow("googleLandingPageQrLink"),
   issuableRow("paymentLink", true),
-  issuableRow("freeKakaoRoom1ShortLink", true),
   { base: { field: "courseViewingLink", label: "유튜브 라이브 링크" } },
   issuableRow("freeGiftShortLink"),
   issuableRow("paymentGuideShortLink"),
+];
+
+export const CHAT_LINK_TABLE_ROWS: readonly CourseLinkTableRow[] = [
+  issuableRow("freeKakaoRoom1ShortLink", true),
   issuableRow("freeKakaoRoom2ShortLink"),
   issuableRow("communicationRoomShortLink"),
 ];
@@ -47,6 +50,8 @@ export const COURSE_LINK_TABLE_ROWS: readonly CourseLinkTableRow[] = [
 export const OTHER_LINKS_GROUP: CourseLinkTableGroup = {
   title: "기타링크",
   rows: [
+    { base: { field: "preBlogLink1", label: "사전 블로그 링크 1" } },
+    { base: { field: "preBlogLink2", label: "사전 블로그 링크 2" } },
     { base: { field: "inquiryLink", label: "플친문의링크", required: true } },
     { base: { field: "courseMaterialsLink", label: "강사자료 드라이브" } },
     { base: { field: "freeGiftFolderLink", label: "무료선물 폴더" } },

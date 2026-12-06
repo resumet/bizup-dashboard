@@ -27,7 +27,7 @@ import { CourseLinkFunctions } from "./course-link-functions";
 import { paymentGuideAddress, type PaymentGuideLink } from "@/components/post-sales/course-payment-guide-link";
 import { isTemporaryFreeChatUrl, TEMPORARY_FREE_CHAT_URL } from "@/lib/course-operations/course-page-links";
 import {
-  COURSE_LINK_TABLE_ROWS, OTHER_LINKS_GROUP, type CourseLinkTableField,
+  CHAT_LINK_TABLE_ROWS, COURSE_LINK_TABLE_ROWS, OTHER_LINKS_GROUP, type CourseLinkTableField,
   type CourseLinkTableRow as LinkRowDefinition,
 } from "@/lib/course-operations/course-link-table-rows";
 import { openableQuickLink as getOpenableLink } from "@/lib/course-operations/quick-links";
@@ -113,18 +113,11 @@ type CourseLinkFieldKey =
   | "paidKakaoRoomLink"
   | "paidChatQuestionFormLink"
   | "paidChatQuestionResponsesLink"
-  | "preBlogLink1"
-  | "preBlogLink2"
   | "replayGuideShortLink";
 
-const requiredLinkFields = [...COURSE_LINK_TABLE_ROWS, ...OTHER_LINKS_GROUP.rows]
+const requiredLinkFields = [...COURSE_LINK_TABLE_ROWS, ...CHAT_LINK_TABLE_ROWS, ...OTHER_LINKS_GROUP.rows]
   .flatMap(({ base, short }) => short ? [base, short] : [base])
   .filter((field): field is CourseLinkTableField => field.required === true);
-
-const PROMOTION_CONTENT_LINKS: Array<{ field: CourseLinkFieldKey; label: string }> = [
-  { field: "preBlogLink1", label: "사전 블로그 링크 1" },
-  { field: "preBlogLink2", label: "사전 블로그 링크 2" },
-];
 
 function CourseLinkInput({
   field,
@@ -328,6 +321,7 @@ export function CourseOperationsEditor({
   >({});
   const loadingSectionsRef = useRef(new Set<DeferredCourseEditorTab>());
   const bannerInputRef = useRef<HTMLInputElement>(null);
+  const chatLinksRef = useRef<HTMLDetailsElement>(null);
   const previousFreeChatUrl = useRef("");
   const temporaryFreeChat = isTemporaryFreeChatUrl(draft.freeKakaoRoom1Link);
   function isLinkDisabled(field: CourseLinkTableField["field"]) {
@@ -730,7 +724,10 @@ export function CourseOperationsEditor({
     if (!courseId && !draft.freeKakaoRoom1Link?.trim()) {
       changeTab("information");
       toast("무료단톡방1 주소를 입력하거나 임시를 체크해 주세요.", { tone: "error" });
-      requestAnimationFrame(() => document.getElementById("course-link-freeKakaoRoom1Link")?.focus());
+      requestAnimationFrame(() => {
+        if (chatLinksRef.current) chatLinksRef.current.open = true;
+        document.getElementById("course-link-freeKakaoRoom1Link")?.focus();
+      });
       return;
     }
     setSaving(true);
@@ -996,20 +993,20 @@ export function CourseOperationsEditor({
         </TabsList>}
 
         <TabsContent value="information" className="@container mt-0 space-y-6">
-          <div className="grid items-start gap-6 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,7fr)]">
+          <div className="grid items-start gap-6 @3xl:grid-cols-[minmax(calc(400px+2rem),3fr)_minmax(0,7fr)]">
             <Card>
               <CardHeader>
                 <CardTitle>배너 설정</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
-                <div className="relative aspect-video w-full max-w-[450px] overflow-hidden rounded-md bg-muted">
+                <div className="relative aspect-video w-full max-w-[400px] overflow-hidden rounded-md bg-muted">
                   {bannerPreviewUrl ? (
                     <Image
                       src={bannerPreviewUrl}
                       alt={`${draft.name || "강의"} 배너 미리보기`}
                       fill
                       unoptimized
-                      sizes="(max-width: 450px) 100vw, 450px"
+                      sizes="(max-width: 400px) 100vw, 400px"
                       className="object-cover"
                     />
                   ) : (
@@ -1265,25 +1262,6 @@ export function CourseOperationsEditor({
 
         <Card>
           <CardHeader className="border-b">
-            <CardTitle>홍보콘텐츠</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
-              {PROMOTION_CONTENT_LINKS.map((item) => (
-                <CourseLinkInput
-                  key={item.field}
-                  field={item.field}
-                  label={item.label}
-                  value={draft[item.field]}
-                  onChange={updateField}
-                />
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="border-b">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <CardTitle>링크 관리</CardTitle>
               <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -1318,25 +1296,37 @@ export function CourseOperationsEditor({
                 {COURSE_LINK_TABLE_ROWS.map(renderLinkRow)}
               </TableBody>
             </CourseLinkTable>
+            <details ref={chatLinksRef} className="group/chat-links">
+              <summary className="flex cursor-pointer list-none items-center gap-2 font-medium [&::-webkit-details-marker]:hidden">
+                더보기
+                <ChevronDown aria-hidden="true" className="size-4 transition-transform group-open/chat-links:rotate-180" />
+              </summary>
+              <div className="mt-3">
+                <CourseLinkTable label="무료단톡방 및 소통방">
+                  <TableBody className="[&>tr:nth-child(even_of_[data-link-row])]:bg-muted">
+                    {CHAT_LINK_TABLE_ROWS.map(renderLinkRow)}
+                  </TableBody>
+                </CourseLinkTable>
+              </div>
+            </details>
           </CardContent>
         </Card>
 
         <Card role="region" aria-labelledby="other-links-title">
-          <CardHeader className="border-b">
+          <CardHeader className="flex items-center justify-between gap-2 border-b">
             <CardTitle id="other-links-title" role="heading" aria-level={2}>{OTHER_LINKS_GROUP.title}</CardTitle>
+            <Button type="button" variant="outline" size="icon-sm" aria-label="링크 추가" title="링크 추가"
+              disabled={draft.customLinks.length >= 30} onClick={addCustomLink}>
+              <Plus aria-hidden="true" />
+            </Button>
           </CardHeader>
           <CardContent>
             <CourseLinkTable label={OTHER_LINKS_GROUP.title}>
-              <TableBody>{OTHER_LINKS_GROUP.rows.map(renderLinkRow)}</TableBody>
-              <TableBody aria-label="추가 링크">
+              <TableBody className="[&>tr:nth-child(even_of_[data-link-row])]:bg-muted">
+                {OTHER_LINKS_GROUP.rows.map(renderLinkRow)}
                 <TableRow className="bg-muted/30">
                   <TableCell colSpan={9}>
-                    <div className="flex items-center gap-3">
-                      <h3 className="font-semibold">추가 링크</h3>
-                      <Button type="button" variant="outline" size="sm" disabled={draft.customLinks.length >= 30} onClick={addCustomLink}>
-                        <Plus aria-hidden="true" />링크 추가
-                      </Button>
-                    </div>
+                    <h3 className="font-semibold">추가 링크</h3>
                   </TableCell>
                 </TableRow>
                 {draft.customLinks.map((link, index) => {
