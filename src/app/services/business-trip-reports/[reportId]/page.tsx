@@ -8,6 +8,7 @@ import { TripDocumentView } from "@/components/business-trip-reports/trip-docume
 import { receiptUrl, tripReportTitle } from "@/lib/business-trip-reports/document";
 import { savedTripByline } from "@/lib/business-trip-reports/model";
 import { BusinessTripPaymentStatusBadge } from "@/components/business-trip-reports/payment-status-badge";
+import { BackLink } from "@/components/layout/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -35,14 +36,19 @@ export default async function BusinessTripReportDetailPage({ params }: { params:
 
   return (
     <main className="min-h-screen">
-      <div className="mx-auto w-full max-w-[1200px] space-y-6 p-5 sm:p-7 lg:p-9">
+      <div className="w-full space-y-6 p-5 sm:p-7 lg:p-9">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-3">
-            {!report.document && <div className="space-y-1">
-              <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{tripReportTitle}</h1>
-              <p className="text-sm text-muted-foreground">{savedTripByline(report)}</p>
-            </div>}
-            <BusinessTripPaymentStatusBadge completed={report.paymentCompleted} />
+          <div className="flex items-center gap-3">
+            <Button variant="outline" size="icon" asChild>
+              <BackLink href="/services/business-trip-reports" aria-label="출장보고서 목록으로 돌아가기" />
+            </Button>
+            <div className="space-y-3">
+              {!report.document && <div className="space-y-1">
+                <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{tripReportTitle}</h1>
+                <p className="text-sm text-muted-foreground">{savedTripByline(report)}</p>
+              </div>}
+              <BusinessTripPaymentStatusBadge completed={report.paymentCompleted} />
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
             {report.document && <TripPdfDownload title={`${tripReportTitle}_${report.document.name}_${report.document.writtenOn}`} />}
@@ -55,7 +61,7 @@ export default async function BusinessTripReportDetailPage({ params }: { params:
           </div>
         </div>
 
-        {report.document && <div id="trip-report-paper" className="mx-auto w-full max-w-[186mm]">
+        {report.document && <div id="trip-report-paper" className="w-full print:max-w-[186mm]">
           <TripDocumentView document={report.document} finalCost={report.finalCost} headingLevel={1} imageUrl={key=>receiptUrl(report.id,key)} />
         </div>}
         {(!report.document || report.fileName) && <Card>
