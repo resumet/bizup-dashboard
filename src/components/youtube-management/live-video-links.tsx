@@ -48,14 +48,14 @@ export function LiveVideoLinks({ courseId, initial }: { courseId: string; initia
           <TableHead scope="col" className="w-14 text-center">삭제</TableHead>
         </TableRow></TableHeader>
         <TableBody className="[&>tr]:border-b-0">
-          {!rows.length && <TableRow><TableCell colSpan={5} className="py-5 text-center text-muted-foreground">등록된 라이브 영상 링크가 없습니다.</TableCell></TableRow>}
+          {!rows.length && <TableRow><TableCell colSpan={5} className="py-8 text-center text-muted-foreground">등록된 라이브 영상 링크가 없습니다.</TableCell></TableRow>}
           {rows.map((row, index) => {
             const url = openableQuickLink(row.videoUrl);
             const label = `${index + 1}번 영상`;
             return <TableRow key={row.id}>
-              <TableCell><Input aria-label={label + " 이름"} required disabled={saving} maxLength={200} value={row.name} onChange={event => edit(row.id, "name", event.target.value)} /></TableCell>
-              <TableCell><Input aria-label={label + " 주소"} required disabled={saving} type="url" maxLength={2000} value={row.videoUrl} onChange={event => edit(row.id, "videoUrl", event.target.value)} /></TableCell>
-              <TableCell><Input aria-label={label + " 비고"} disabled={saving} maxLength={500} value={row.note} onChange={event => edit(row.id, "note", event.target.value)} /></TableCell>
+              <TableCell><Input className="h-9" aria-label={label + " 이름"} required disabled={saving} maxLength={200} value={row.name} onChange={event => edit(row.id, "name", event.target.value)} /></TableCell>
+              <TableCell><Input className="h-9" aria-label={label + " 주소"} required disabled={saving} type="url" maxLength={2000} value={row.videoUrl} onChange={event => edit(row.id, "videoUrl", event.target.value)} /></TableCell>
+              <TableCell><Input className="h-9" aria-label={label + " 비고"} disabled={saving} maxLength={500} value={row.note} onChange={event => edit(row.id, "note", event.target.value)} /></TableCell>
               <TableCell className="text-center"><Button type="button" size="icon-sm" variant="outline" asChild={Boolean(url)} disabled={!url} aria-label={label + " 열기"}>
                 {url ? <a href={url} target="_blank" rel="noopener noreferrer"><ExternalLink /></a> : <ExternalLink />}
               </Button></TableCell>
