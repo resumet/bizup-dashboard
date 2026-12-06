@@ -30,7 +30,9 @@ function issuableRow(shortField: keyof typeof issuableLinks, required = false): 
   };
 }
 
-export const COURSE_LINK_TABLE_GROUPS: ReadonlyArray<{ title: string; rows: readonly CourseLinkTableRow[] }> = [
+type CourseLinkTableGroup = { title: string; rows: readonly CourseLinkTableRow[] };
+
+export const COURSE_LINK_TABLE_GROUPS: readonly CourseLinkTableGroup[] = [
   {
     title: "강의 페이지",
     rows: [
@@ -57,17 +59,18 @@ export const COURSE_LINK_TABLE_GROUPS: ReadonlyArray<{ title: string; rows: read
       },
       issuableRow("freeKakaoRoom2ShortLink"),
       { base: { field: "communicationRoomLink", label: "소통방" } },
-      { base: { field: "inquiryLink", label: "문의하기 QR", required: true } },
-    ],
-  },
-  {
-    title: "기타링크",
-    rows: [
-      { base: { field: "courseMaterialsLink", label: "강사자료 드라이브" } },
-      { base: { field: "freeGiftFolderLink", label: "무료선물 폴더" } },
-      { base: { field: "courseCanvaLink", label: "교안 (캔바)" } },
-      { base: { field: "preQuestionFormLink", label: "사전질문지 폼주소" } },
-      { base: { field: "preQuestionResponsesLink", label: "사전질문지 응답지 주소" } },
     ],
   },
 ];
+
+export const OTHER_LINKS_GROUP: CourseLinkTableGroup = {
+  title: "기타링크",
+  rows: [
+    { base: { field: "inquiryLink", label: "플친문의링크", required: true } },
+    { base: { field: "courseMaterialsLink", label: "강사자료 드라이브" } },
+    { base: { field: "freeGiftFolderLink", label: "무료선물 폴더" } },
+    { base: { field: "courseCanvaLink", label: "교안 (캔바)" } },
+    { base: { field: "preQuestionFormLink", label: "사전질문지 폼주소" } },
+    { base: { field: "preQuestionResponsesLink", label: "사전질문지 응답지 주소" } },
+  ],
+};

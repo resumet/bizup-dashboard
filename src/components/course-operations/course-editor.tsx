@@ -27,7 +27,7 @@ import { CourseLinkFunctions } from "./course-link-functions";
 import { paymentGuideAddress, type PaymentGuideLink } from "@/components/post-sales/course-payment-guide-link";
 import { isTemporaryFreeChatUrl, TEMPORARY_FREE_CHAT_URL } from "@/lib/course-operations/course-page-links";
 import {
-  COURSE_LINK_TABLE_GROUPS, type CourseLinkTableField,
+  COURSE_LINK_TABLE_GROUPS, OTHER_LINKS_GROUP, type CourseLinkTableField,
   type CourseLinkTableRow as LinkRowDefinition,
 } from "@/lib/course-operations/course-link-table-rows";
 import { openableQuickLink as getOpenableLink } from "@/lib/course-operations/quick-links";
@@ -114,7 +114,7 @@ type CourseLinkFieldKey =
   | "preBlogLink2"
   | "replayGuideShortLink";
 
-const requiredLinkFields = COURSE_LINK_TABLE_GROUPS.flatMap(group =>
+const requiredLinkFields = [...COURSE_LINK_TABLE_GROUPS, OTHER_LINKS_GROUP].flatMap(group =>
   group.rows.flatMap(({ base, short }) => short ? [base, short] : [base]),
 ).filter((field): field is CourseLinkTableField => field.required === true);
 
@@ -1364,6 +1364,17 @@ export function CourseOperationsEditor({
                   <TableRow><TableCell colSpan={9} className="text-muted-foreground">등록된 추가 링크가 없습니다.</TableCell></TableRow>
                 )}
               </TableBody>
+            </CourseLinkTable>
+          </CardContent>
+        </Card>
+
+        <Card role="region" aria-labelledby="other-links-title">
+          <CardHeader className="border-b">
+            <CardTitle id="other-links-title" role="heading" aria-level={2}>{OTHER_LINKS_GROUP.title}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <CourseLinkTable label={OTHER_LINKS_GROUP.title}>
+              <TableBody>{OTHER_LINKS_GROUP.rows.map(renderLinkRow)}</TableBody>
             </CourseLinkTable>
           </CardContent>
         </Card>
