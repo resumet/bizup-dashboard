@@ -1315,6 +1315,19 @@ export function CourseOperationsEditor({
             <CourseLinkTable label="링크 관리">
               <TableBody className="[&>tr:nth-child(even_of_[data-link-row])]:bg-muted">
                 {COURSE_LINK_TABLE_ROWS.map(renderLinkRow)}
+              </TableBody>
+            </CourseLinkTable>
+          </CardContent>
+        </Card>
+
+        <Card role="region" aria-labelledby="other-links-title">
+          <CardHeader className="border-b">
+            <CardTitle id="other-links-title" role="heading" aria-level={2}>{OTHER_LINKS_GROUP.title}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <CourseLinkTable label={OTHER_LINKS_GROUP.title}>
+              <TableBody>{OTHER_LINKS_GROUP.rows.map(renderLinkRow)}</TableBody>
+              <TableBody aria-label="추가 링크">
                 <TableRow className="bg-muted/30">
                   <TableCell colSpan={9}>
                     <div className="flex items-center gap-3">
@@ -1355,17 +1368,6 @@ export function CourseOperationsEditor({
                   <TableRow><TableCell colSpan={9} className="text-muted-foreground">등록된 추가 링크가 없습니다.</TableCell></TableRow>
                 )}
               </TableBody>
-            </CourseLinkTable>
-          </CardContent>
-        </Card>
-
-        <Card role="region" aria-labelledby="other-links-title">
-          <CardHeader className="border-b">
-            <CardTitle id="other-links-title" role="heading" aria-level={2}>{OTHER_LINKS_GROUP.title}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <CourseLinkTable label={OTHER_LINKS_GROUP.title}>
-              <TableBody>{OTHER_LINKS_GROUP.rows.map(renderLinkRow)}</TableBody>
             </CourseLinkTable>
           </CardContent>
         </Card>
