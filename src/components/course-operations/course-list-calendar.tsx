@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -22,6 +21,10 @@ import {
   TASK_DEADLINE_WEEKS,
 } from "@/lib/course-operations/task-deadlines";
 import { cn } from "@/lib/utils";
+import type { CalendarCourseDetails } from "@/lib/course-operations/quick-links";
+import { getWebinarDayDifference } from "@/lib/course-operations/webinar-proximity";
+import { CourseExtraMenu } from "./course-extra-menu";
+import { LinkActions } from "./link-actions";
 
 const WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"];
 const EVENT_TYPES = ["웨비나", "개강일", "교안"] as const;
@@ -165,6 +168,46 @@ function getInitialMonth(events: CourseCalendarEvent[]) {
   return latestPast ?? today;
 }
 
+function CalendarCourseInformation({ courseId }: { courseId: string }) {
+  const [details, setDetails] = useState<CalendarCourseDetails | null>(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch(`/api/course-operations/${encodeURIComponent(courseId)}/calendar-details`, {
+          cache: "no-store", signal: controller.signal,
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || "강의 일정 정보를 불러오지 못했습니다.");
+        if (!controller.signal.aborted) setDetails(result);
+      } catch (cause) {
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "강의 일정 정보를 불러오지 못했습니다.");
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [courseId, attempt]);
+
+  if (error) return <div className="flex items-center justify-between gap-2 text-sm">
+    <span role="alert">{error}</span>
+    <Button type="button" variant="outline" size="sm" onClick={() => { setError(""); setAttempt(n => n + 1); }}>다시 불러오기</Button>
+  </div>;
+  if (!details) return <p role="status" className="text-sm text-muted-foreground">신청자 수와 링크를 불러오는 중입니다.</p>;
+  return <dl className="min-w-0 space-y-3">
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-sm font-medium">무료강의 신청자</dt>
+      <dd className="font-semibold tabular-nums">{details.applicantCount === null ? "명단 미수집" : `${details.applicantCount.toLocaleString("ko-KR")}명`}</dd>
+    </div>
+    {details.links.map(({ label, url }) => <div key={label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-t pt-3">
+      <dt className="text-sm font-medium">{label}</dt>
+      <dd className="col-start-1 row-start-2 break-all text-sm text-muted-foreground">{url || "미등록"}</dd>
+      <dd className="col-start-2 row-span-2 row-start-1 flex gap-1"><LinkActions value={url} label={label} /></dd>
+    </div>)}
+  </dl>;
+}
+
 export function CourseListCalendar({ courses }: { courses: CourseListItem[] }) {
   const router = useRouter();
   const events = buildEvents(courses);
@@ -174,7 +217,8 @@ export function CourseListCalendar({ courses }: { courses: CourseListItem[] }) {
   const [selectedEvent, setSelectedEvent] =
     useState<CourseCalendarEvent | null>(null);
   const days = buildMonthDays(month);
-  const today = dateKey(new Date());
+  const today = toKoreaDate(new Date().toISOString());
+  const daysUntilEvent = selectedEvent && getWebinarDayDifference(selectedEvent.date, today);
 
   function moveMonth(offset: number) {
     setMonth(
@@ -317,7 +361,7 @@ export function CourseListCalendar({ courses }: { courses: CourseListItem[] }) {
         if (!open) setSelectedEvent(null);
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{selectedEvent?.eventName}</DialogTitle>
           <DialogDescription>
@@ -329,6 +373,9 @@ export function CourseListCalendar({ courses }: { courses: CourseListItem[] }) {
             <dt className="text-muted-foreground">일정</dt>
             <dd className="font-medium tabular-nums">
               {formatDeadlineDate(selectedEvent?.date ?? "")}
+              {daysUntilEvent !== null && <span className="ml-2 text-sm text-muted-foreground">
+                {daysUntilEvent === 0 ? "오늘" : daysUntilEvent > 0 ? `${daysUntilEvent}일 남음` : `${-daysUntilEvent}일 지남`}
+              </span>}
             </dd>
           </div>
           <div className="grid grid-cols-[70px_1fr] gap-3">
@@ -336,14 +383,9 @@ export function CourseListCalendar({ courses }: { courses: CourseListItem[] }) {
             <dd className="font-medium">{selectedEvent?.detail}</dd>
           </div>
         </dl>
+        {selectedEvent && <CalendarCourseInformation key={selectedEvent.courseId} courseId={selectedEvent.courseId} />}
         <DialogFooter>
-          {selectedEvent ? (
-            <Button asChild>
-              <Link href={`/services/course-operations/${selectedEvent.courseId}`}>
-                강의 상세보기
-              </Link>
-            </Button>
-          ) : null}
+          {selectedEvent && <CourseExtraMenu courseId={selectedEvent.courseId} />}
         </DialogFooter>
       </DialogContent>
     </Dialog>

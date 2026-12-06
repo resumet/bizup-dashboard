@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { Check, Copy, ExternalLink, Save } from "lucide-react";
+import { Check, Copy, Save } from "lucide-react";
 
+import { LinkActions } from "@/components/course-operations/link-actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
@@ -40,31 +41,6 @@ type Props = {
 };
 
 const NO_OPENING_VIDEO = "__none__";
-
-function LinkActions({ value, label }: { value: string; label: string }) {
-  const text = value.trim();
-  let href = "";
-  try {
-    const url = new URL(text);
-    if (["http:", "https:"].includes(url.protocol)) href = url.href;
-  } catch { /* Keep opening disabled until the URL is valid. */ }
-
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast(`${label} 복사했습니다.`);
-    } catch {
-      toast("링크를 복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요.", { tone: "error" });
-    }
-  }
-
-  return <>
-    <Button type="button" variant="outline" size="icon" className="shrink-0" aria-label={`${label} 복사`} title={`${label} 복사`} disabled={!text} onClick={() => void copyLink()}><Copy /></Button>
-    <Button type="button" variant="outline" size="icon" className="shrink-0" aria-label={`${label} 열기`} title={`${label} 열기`} disabled={!href} asChild={Boolean(href)}>
-      {href ? <a href={href} target="_blank" rel="noopener noreferrer"><ExternalLink /></a> : <span><ExternalLink /></span>}
-    </Button>
-  </>;
-}
 
 export function WebinarInformationEditor({
   courseId,

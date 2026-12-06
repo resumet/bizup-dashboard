@@ -1,12 +1,11 @@
 "use client";
 
-import { ChevronUp, ExternalLink, Link2, TextQuote } from "lucide-react";
-import Link from "next/link";
+import { ChevronUp, ExternalLink, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useMenuData } from "./menu-data";
 
-export function CommonLinksDrawer({ onNavigate }: { onNavigate: () => void }) {
+export function CommonLinksDrawer() {
   const { links } = useMenuData();
 
   return (
@@ -18,7 +17,6 @@ export function CommonLinksDrawer({ onNavigate }: { onNavigate: () => void }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="w-72">
         <DropdownMenuLabel>공통 링크</DropdownMenuLabel>
-        <DropdownMenuItem asChild><Link href="/services/tools/links/phrases" onClick={onNavigate}><TextQuote />공통문구 제작</Link></DropdownMenuItem>
         {links.status === "loading" && <p role="status" className="px-2 py-1.5 text-sm text-muted-foreground">링크를 불러오는 중입니다.</p>}
         {links.status === "error" && <>
           <p role="alert" className="px-2 py-1.5 text-sm">공통 링크를 불러오지 못했습니다.</p>

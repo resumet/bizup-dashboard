@@ -51,6 +51,7 @@ type NavigationItem = {
   href: string;
   exact?: boolean;
   activeHrefs?: readonly string[];
+  excludeHrefs?: readonly string[];
 };
 
 type NavigationGroup = {
@@ -102,8 +103,10 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         label: "유용한 도구들",
         href: "/services/tools",
         activeHrefs: ["/services/youtube-channels", "/services/contracts"],
+        excludeHrefs: ["/services/tools/links/phrases"],
       },
       { label: "안내 페이지 만들기", href: "/services/guide-pages" },
+      { label: "공통문구 제작", href: "/services/tools/links/phrases" },
     ],
   },
 ];
@@ -115,6 +118,7 @@ function isPrivateRoute(pathname: string) {
 }
 
 function isActive(pathname: string, item: NavigationItem) {
+  if (item.excludeHrefs?.some(href => pathname === href || pathname.startsWith(`${href}/`))) return false;
   if (item.exact) return pathname === item.href;
   const activeHrefs = [item.href, ...(item.activeHrefs ?? [])];
   return activeHrefs.some((href) => pathname === href || pathname.startsWith(`${href}/`));
@@ -226,7 +230,7 @@ function SidebarContent({
         </div>
       </nav>
       <div className="shrink-0 border-t border-white/10 p-3 [&_button]:text-slate-200 [&_button:hover]:bg-white/10 [&_button:hover]:text-white">
-        <CommonLinksDrawer onNavigate={onNavigate} />
+        <CommonLinksDrawer />
         <UserAccountMenu email={email} name={userName} isSuperAdmin={isSuperAdmin} showDetailLabel />
       </div>
     </div>

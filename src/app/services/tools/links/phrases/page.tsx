@@ -1,7 +1,8 @@
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CoursePhraseActions } from "@/components/tools/course-phrase-editor";
+import { BackLink } from "@/components/layout/back-link";
 import { Button } from "@/components/ui/button";
 import { requireCourseOperationsMembership } from "@/lib/course-operations/server";
 import { createClient } from "@/lib/supabase/server";
@@ -18,7 +19,7 @@ export default async function CoursePhrasesPage() {
   if (templates.error) throw new Error("공통문구를 불러오지 못했습니다.");
   return <main className="w-full min-w-0 space-y-6 px-4 py-6 lg:px-8">
     <header className="flex items-center gap-3">
-      <Button asChild size="icon" variant="ghost"><Link href="/services/tools/links" aria-label="링크 모음으로"><ArrowLeft /></Link></Button>
+      <Button asChild size="icon" variant="ghost"><BackLink href="/work" aria-label="업무 화면으로" /></Button>
       <h1 className="text-2xl font-semibold">공통문구 제작</h1>
       <div className="ml-auto"><CoursePhraseActions /></div>
     </header>
