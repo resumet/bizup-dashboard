@@ -34,7 +34,6 @@ type CourseLinkTableGroup = { title: string; rows: readonly CourseLinkTableRow[]
 
 export const COURSE_LINK_TABLE_ROWS: readonly CourseLinkTableRow[] = [
   issuableRow("freeKakaoRoom1ShortLink", true),
-  issuableRow("freeKakaoRoom2ShortLink"),
   issuableRow("landingPageQrLink", true),
   issuableRow("googleLandingPageQrLink"),
   issuableRow("paymentLink", true),
@@ -53,6 +52,7 @@ export const OTHER_LINKS_GROUP: CourseLinkTableGroup = {
     { base: { field: "preBlogLink1", label: "사전 블로그 링크 1" } },
     { base: { field: "preBlogLink2", label: "사전 블로그 링크 2" } },
     { base: { field: "inquiryLink", label: "플친문의링크", required: true } },
+    issuableRow("freeKakaoRoom2ShortLink"),
     { base: { field: "courseMaterialsLink", label: "강사자료 드라이브" } },
     { base: { field: "freeGiftFolderLink", label: "무료선물 폴더" } },
     { base: { field: "courseCanvaLink", label: "교안 (캔바)" } },
