@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import type { LinkedCourseNote } from "@/lib/notes/model";
 import {
   ExternalLink,
+  ChevronDown,
   Loader2,
   Pencil,
   Save,
@@ -72,7 +73,50 @@ function NoteContent({ content }: { content: string }) {
   );
 }
 
-export function CourseNotesCard({
+type NotesProps = { courseId: string; currentUserId: string; currentUserEmail: string };
+type NotesData = { notes: CourseNote[]; linkedNotes: LinkedCourseNote[]; loadError: string };
+
+export function CourseNotesCard(props: NotesProps) {
+  const [hasOpened, setHasOpened] = useState(false);
+  return <Card className="py-0">
+    <details className="group/notes" onToggle={event => { if (event.currentTarget.open) setHasOpened(true); }}>
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-4 font-medium focus-visible:outline-offset-[-3px] [&::-webkit-details-marker]:hidden">
+        <StickyNote className="size-4" />강의 메모
+        <ChevronDown aria-hidden="true" className="ml-auto size-4 transition-transform group-open/notes:rotate-180" />
+      </summary>
+      {hasOpened && <LoadCourseNotes key={props.courseId} {...props} />}
+    </details>
+  </Card>;
+}
+
+function LoadCourseNotes(props: NotesProps) {
+  const [data, setData] = useState<NotesData | null>(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch(`/api/course-operations/${props.courseId}/notes`, { cache: "no-store", signal: controller.signal });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || "메모를 불러오지 못했습니다.");
+        if (!controller.signal.aborted) { setData(result); setError(result.loadError); }
+      } catch (reason) {
+        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "메모를 불러오지 못했습니다.");
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [props.courseId, attempt]);
+  return <>
+    {error && <div className="flex items-center justify-between gap-2 px-4 pb-4"><span role="alert">{error}</span>
+      <Button type="button" size="sm" variant="outline" onClick={() => { setData(null); setError(""); setAttempt(n => n + 1); }}>다시 불러오기</Button></div>}
+    {data ? <CourseNotesContent {...props} initialNotes={data.notes} linkedNotes={data.linkedNotes} loadError={data.loadError} />
+      : !error && <p className="px-4 pb-4 text-muted-foreground" role="status">메모를 불러오는 중…</p>}
+  </>;
+}
+
+function CourseNotesContent({
   courseId,
   currentUserId,
   currentUserEmail,
@@ -194,13 +238,11 @@ export function CourseNotesCard({
   }
 
   return (
-    <Card>
+    <>
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <CardTitle className="flex items-center gap-2">
-              <StickyNote className="size-4" />
-              강의 메모
               <Badge variant="secondary">{history.length}건</Badge>
             </CardTitle>
           </div>
@@ -209,12 +251,7 @@ export function CourseNotesCard({
           </span>
         </div>
       </CardHeader>
-      <CardContent className="space-y-4">
-        {loadError ? (
-          <Alert variant="destructive">
-            <AlertDescription>{loadError}</AlertDescription>
-          </Alert>
-        ) : null}
+      <CardContent className="space-y-4 py-4">
         {error ? (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>
@@ -394,6 +431,6 @@ export function CourseNotesCard({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Card>
+    </>
   );
 }

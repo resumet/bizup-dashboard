@@ -103,6 +103,21 @@ export function parseCourseOptions(value: unknown) {
   });
 }
 
+export function parseLiveVideos(liveVideos: unknown) {
+  if (!Array.isArray(liveVideos)) throw new Error("영상 목록 형식을 확인해 주세요.");
+  if (liveVideos.length > 50) {
+    throw new Error("기존 라이브 영상 링크는 최대 50개입니다.");
+  }
+  return liveVideos.map((item, index) => {
+    const video = typeof item === "object" && item !== null ? item as Record<string, unknown> : {};
+    return {
+      name: text(video.name, `${index + 1}번 라이브 영상 이름`, 200),
+      videoUrl: url(video.videoUrl, `${index + 1}번 라이브 영상 주소`, true),
+      note: text(video.note, `${index + 1}번 라이브 영상 비고`, 500, false),
+    };
+  });
+}
+
 export function parseCourseOperationsInput(
   value: unknown,
   parseOptions: { ignoreYoutubeAppearances?: boolean; requireFreeChatUrl?: boolean } = {},
@@ -119,10 +134,6 @@ export function parseCourseOperationsInput(
       ? input.youtubeAppearances
       : [];
   if (appearances.length > 50) throw new Error("유튜브 출연 정보는 최대 50개입니다.");
-  const liveVideos = Array.isArray(input.liveVideos) ? input.liveVideos : [];
-  if (liveVideos.length > 50) {
-    throw new Error("기존 라이브 영상 링크는 최대 50개입니다.");
-  }
   const customLinks = Array.isArray(input.customLinks) ? input.customLinks : [];
   if (customLinks.length > 30) {
     throw new Error("커스텀 링크는 최대 30개입니다.");
@@ -231,26 +242,7 @@ export function parseCourseOperationsInput(
         ),
       };
     }),
-    liveVideos: liveVideos.map((item, index) => {
-      const liveVideo =
-        typeof item === "object" && item !== null
-          ? (item as Record<string, unknown>)
-          : {};
-      return {
-        name: text(liveVideo.name, `${index + 1}번 라이브 영상 이름`, 200),
-        videoUrl: url(
-          liveVideo.videoUrl,
-          `${index + 1}번 라이브 영상 주소`,
-          true,
-        ),
-        note: text(
-          liveVideo.note,
-          `${index + 1}번 라이브 영상 비고`,
-          500,
-          false,
-        ),
-      };
-    }),
+    liveVideos: parseLiveVideos(input.liveVideos ?? []),
     rosterJobIds,
     messageProjectIds: ids(input.messageProjectIds),
     freeAddressBookId: optionalId(

@@ -76,8 +76,6 @@ import type {
   LinkableRosterJob,
   YoutubeChannelSuggestion,
 } from "@/lib/course-operations/types";
-import type { CourseNote } from "@/lib/course-operations/notes";
-import type { LinkedCourseNote } from "@/lib/notes/model";
 import {
   courseBannerUrl,
   validateCourseBannerFile,
@@ -373,9 +371,6 @@ export function CourseOperationsEditor({
   freeStudentPreview = [],
   currentUserId = "",
   currentUserEmail = "",
-  initialNotes = [],
-  linkedNotes = [],
-  notesLoadError,
   loadError,
   deferDetailSections = false,
   replayGuideLink,
@@ -395,9 +390,6 @@ export function CourseOperationsEditor({
   freeStudentPreview?: FreeStudentPreview[];
   currentUserId?: string;
   currentUserEmail?: string;
-  initialNotes?: CourseNote[];
-  linkedNotes?: LinkedCourseNote[];
-  notesLoadError?: string;
   loadError?: string;
   deferDetailSections?: boolean;
   replayGuideLink?: React.ReactNode;
@@ -563,9 +555,7 @@ export function CourseOperationsEditor({
   function changeTab(value: string) {
     const nextTab = value as CourseEditorTab;
     setActiveTab(nextTab);
-    if (nextTab === "information") {
-      void loadDetailSection("videos");
-    } else {
+    if (nextTab !== "information") {
       void loadDetailSection(nextTab);
     }
   }
@@ -573,7 +563,6 @@ export function CourseOperationsEditor({
   useEffect(() => {
     if (activeTab === "information") {
       if (courseId) void loadDetailSection("sales");
-      void loadDetailSection("videos");
     } else if (activeTab === "students") {
       void loadDetailSection("students");
     }
@@ -794,18 +783,6 @@ export function CourseOperationsEditor({
     }));
   }
 
-  function updateLiveVideo(
-    index: number,
-    patch: Partial<CourseOperationsDraft["liveVideos"][number]>,
-  ) {
-    setDraft((current) => ({
-      ...current,
-      liveVideos: current.liveVideos.map((item, itemIndex) =>
-        itemIndex === index ? { ...item, ...patch } : item,
-      ),
-    }));
-  }
-
   async function saveCourse() {
     if (issuingQrRef.current) return;
     if (!courseId && !draft.freeKakaoRoom1Link?.trim()) {
@@ -821,6 +798,7 @@ export function CourseOperationsEditor({
       const payload = {
         ...draft,
         freeGiftLink: undefined,
+        liveVideos: undefined,
         ...(sourceScheduleDraftId ? { sourceScheduleDraftId } : {}),
         freeWebinarAt: koreaDateTimeToIso(
           draft.freeWebinarAt,
@@ -834,7 +812,7 @@ export function CourseOperationsEditor({
         })),
         loadedDetailSections: {
           sales: sectionStatuses.sales === "loaded",
-          videos: sectionStatuses.videos === "loaded",
+          videos: false,
         },
       };
       const hasBannerMutation = Boolean(bannerSelection || bannerRemoved);
@@ -1531,158 +1509,15 @@ export function CourseOperationsEditor({
 
         {courseId ? (
           <CourseNotesCard
+            key={courseId}
             courseId={courseId}
             currentUserId={currentUserId}
             currentUserEmail={currentUserEmail}
-            initialNotes={initialNotes}
-            linkedNotes={linkedNotes}
-            loadError={notesLoadError}
           />
         ) : null}
         </TabsContent>
 
         {!courseId && <TabsContent value="sales" className="mt-0">{salesSections}</TabsContent>}
-
-        <TabsContent value="information" className="mt-0">
-          {sectionStatuses.videos !== "loaded" ? (
-            <DeferredSectionState
-              status={sectionStatuses.videos}
-              error={sectionErrors.videos}
-              onRetry={() => retrySection("videos")}
-            />
-          ) : (
-          <div className="space-y-6">
-        <Card className="min-w-0 overflow-hidden [&_[data-slot=card-description]]:hidden">
-          <CardHeader>
-            <div className="flex flex-wrap items-center gap-2">
-              <CardTitle>기존 라이브 영상 링크</CardTitle>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  setDraft((current) => ({
-                    ...current,
-                    liveVideos: [
-                      ...current.liveVideos,
-                      { name: "", videoUrl: "", note: "" },
-                    ],
-                  }))
-                }
-              >
-                <Plus />
-                영상 추가
-              </Button>
-            </div>
-            <CardDescription>
-              이전 라이브 영상의 이름, 주소와 비고를 기록합니다.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {draft.liveVideos.length === 0 ? (
-              <div className="rounded-xl border border-dashed py-10 text-center text-sm text-muted-foreground">
-                아직 등록된 라이브 영상 링크가 없습니다.
-              </div>
-            ) : (
-              <div className="min-w-0 overflow-hidden pb-1">
-                <div className="min-w-0 space-y-2">
-                  <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_72px_44px] items-center gap-2 px-1 text-xs font-medium text-muted-foreground">
-                    <span>이름</span>
-                    <span>주소</span>
-                    <span>비고</span>
-                    <span className="sr-only">링크 열기</span>
-                    <span className="sr-only">삭제</span>
-                  </div>
-                  {draft.liveVideos.map((liveVideo, index) => {
-                    const openableUrl = getOpenableLink(liveVideo.videoUrl);
-                    return (
-                      <div
-                        key={`live-video-${index}`}
-                        className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_72px_44px] items-center gap-2 [&>*]:min-w-0"
-                      >
-                        <Input
-                          id={`live-video-name-${index}`}
-                          className="h-10"
-                          aria-label={`${index + 1}번 라이브 영상 이름`}
-                          placeholder="영상 이름"
-                          maxLength={200}
-                          value={liveVideo.name}
-                          onChange={(event) =>
-                            updateLiveVideo(index, { name: event.target.value })
-                          }
-                        />
-                        <Input
-                          id={`live-video-url-${index}`}
-                          className="h-10"
-                          aria-label={`${index + 1}번 라이브 영상 주소`}
-                          type="url"
-                          inputMode="url"
-                          placeholder="https://"
-                          maxLength={2_000}
-                          value={liveVideo.videoUrl}
-                          onChange={(event) =>
-                            updateLiveVideo(index, { videoUrl: event.target.value })
-                          }
-                        />
-                        <Input
-                          id={`live-video-note-${index}`}
-                          className="h-10"
-                          aria-label={`${index + 1}번 라이브 영상 비고`}
-                          placeholder="비고"
-                          maxLength={500}
-                          value={liveVideo.note}
-                          onChange={(event) =>
-                            updateLiveVideo(index, { note: event.target.value })
-                          }
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={!openableUrl}
-                          asChild={Boolean(openableUrl)}
-                        >
-                          {openableUrl ? (
-                            <a
-                              href={openableUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              <ExternalLink />
-                              열기
-                            </a>
-                          ) : (
-                            <span>열기</span>
-                          )}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="text-destructive hover:text-destructive"
-                          aria-label={`${index + 1}번 라이브 영상 삭제`}
-                          onClick={() =>
-                            setDraft((current) => ({
-                              ...current,
-                              liveVideos: current.liveVideos.filter(
-                                (_, itemIndex) => itemIndex !== index,
-                              ),
-                            }))
-                          }
-                        >
-                          <Trash2 />
-                        </Button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-          </div>
-          )}
-        </TabsContent>
 
         <TabsContent value="students" className="mt-0">
           {sectionStatuses.students !== "loaded" ? (

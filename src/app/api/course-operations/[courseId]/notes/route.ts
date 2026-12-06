@@ -4,8 +4,33 @@ import {
 } from "@/lib/course-operations/notes";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
+import { linkedCourseNotes } from "@/lib/notes/server";
+import { courseOperationsApiError, requireCourseOperationsMembership, requireCourseOperationsUser } from "@/lib/course-operations/server";
 
 type Context = { params: Promise<{ courseId: string }> };
+
+export async function GET(_request: Request, { params }: Context) {
+  try {
+    const db = await createClient();
+    const user = await requireCourseOperationsUser(db);
+    const membership = await requireCourseOperationsMembership(user.id);
+    const { courseId } = await params;
+    const { data: course, error } = await db.from("courses").select("id")
+      .eq("id", courseId).eq("workspace_id", membership.workspace_id).maybeSingle();
+    if (error) throw new Error("강의를 조회하지 못했습니다.");
+    if (!course) throw new Error("NOT_FOUND");
+    const [notes, linked] = await Promise.all([
+      db.from("course_notes").select("id,content,created_by,author_email,created_at,updated_at")
+        .eq("course_id", courseId).order("created_at", { ascending: false }),
+      linkedCourseNotes(membership.workspace_id, courseId).then(items => ({ items, error: "" }))
+        .catch(() => ({ items: [], error: "연결된 메모를 불러오지 못했습니다." })),
+    ]);
+    return Response.json({
+      notes: (notes.data ?? []).map(toCourseNote), linkedNotes: linked.items,
+      loadError: [notes.error && "강의 메모를 불러오지 못했습니다.", linked.error].filter(Boolean).join(" "),
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) { return courseOperationsApiError(error); }
+}
 
 export async function POST(request: Request, { params }: Context) {
   const { courseId } = await params;

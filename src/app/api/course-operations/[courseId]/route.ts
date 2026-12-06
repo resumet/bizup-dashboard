@@ -3,7 +3,6 @@ import { streamImagePath } from "@/lib/webinar-information/stream-image";
 import {
   assertLinkableItems,
   courseOperationsApiError,
-  replaceCourseChildren,
   replaceCourseLinks,
   requireCourseOperationsMembership,
   requireCourseOperationsUser,
@@ -153,11 +152,6 @@ export async function PATCH(
       typeof body === "object" && body !== null
         ? (body as Record<string, unknown>).loadedDetailSections
         : undefined;
-    const replaceVideos = !(
-      typeof loadedDetailSections === "object" &&
-      loadedDetailSections !== null &&
-      (loadedDetailSections as Record<string, unknown>).videos === false
-    );
     const replaceSales = !(
       typeof loadedDetailSections === "object" &&
       loadedDetailSections !== null &&
@@ -185,12 +179,6 @@ export async function PATCH(
       (banner.remove ? "" : course.banner_image_path ?? "");
 
     await assertLinkableItems(membership.workspace_id, input, courseId);
-    await replaceCourseChildren(courseId, input, {
-      replaceOptions: false,
-      replaceVideos,
-      replaceAppearances: false,
-    });
-
     const { error } = await admin
       .from("courses")
       .update({

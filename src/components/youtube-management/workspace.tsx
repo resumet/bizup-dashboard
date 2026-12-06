@@ -12,6 +12,7 @@ import { formatDashboardCohort } from "@/lib/dashboard/course-metadata";
 import { AppearanceEditor, mediaRequest } from "./editors";
 import { PublicEditingPageDialog } from "@/components/ui/public-editing-page-dialog";
 import { ChannelShareDialog } from "./channel-share-dialog";
+import { LiveVideoLinks } from "./live-video-links";
 import type { Appearance, MediaData } from "@/lib/youtube-management/model";
 import { formatYoutubeFilmingDeadline, getYoutubeFilmingAlert } from "@/lib/youtube-management/filming-alert";
 import { youtubeShortPath } from "@/lib/youtube-management/short-link";
@@ -78,5 +79,6 @@ export function YoutubeWorkspace({initial,embedded=false,todayKoreaDate}:{initia
     <div>
       <AppearanceEditor initial={initial.appearances} suggestions={initial.suggestions} landingUtms={initial.landingUtms} addRequest={appearanceAddRequest} onSave={async(row)=>mediaRequest(endpoint,{action:"appearance",id:row.id||undefined,revision:row.revision,appearance:row}) as Promise<Appearance>} onDelete={async(row)=>{await mediaRequest(endpoint,{action:"delete",id:row.id,revision:row.revision});}} onSaved={(saved)=>setSavedAppearances(current=>current.some(row=>row.id===saved.id)?current.map(row=>row.id===saved.id?saved:row):[...current,saved])} onDeleted={(id)=>setSavedAppearances(current=>current.filter(row=>row.id!==id))} />
     </div>
+    <LiveVideoLinks key={course.id} courseId={course.id} initial={initial.liveVideos} />
   </div>;
 }

@@ -11,11 +11,9 @@ import { PendingLinkLabel } from "@/components/navigation/pending-link-label";
 import { Button } from "@/components/ui/button";
 import { courseBannerUrl } from "@/lib/course-operations/banner";
 import { formatCourseDetailSubtitle } from "@/lib/course-operations/course-detail-heading";
-import { toCourseNote, type CourseNote } from "@/lib/course-operations/notes";
 import type { CourseOperationsDraft } from "@/lib/course-operations/types";
 import { normalizeRequiredTasks } from "@/lib/course-operations/required-tasks";
 import { requireCourseOperationsMembership } from "@/lib/course-operations/server";
-import { linkedCourseNotes } from "@/lib/notes/server";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -64,8 +62,6 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
     chatAudience,
     linkedJobsResult,
     linkedProjectsResult,
-    notesResult,
-    linkedNotes,
     paymentGuideLink,
   ] =
     await Promise.all([
@@ -80,25 +76,12 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
         .select("id")
         .eq("course_id", courseId)
         .limit(1),
-      supabase
-        .from("course_notes")
-        .select("id,content,created_by,author_email,created_at,updated_at")
-        .eq("course_id", courseId)
-        .order("created_at", { ascending: false }),
-      linkedCourseNotes(membership.workspace_id, courseId).then((items) => ({ items, error: "" }))
-        .catch(() => ({ items: [], error: "연결된 메모를 불러오지 못했습니다." })),
       loadPaymentGuideLink(courseId, membership.workspace_id),
     ]);
 
   const loadError =
     linkedJobsResult.error?.message ||
     linkedProjectsResult.error?.message;
-  const notes: CourseNote[] = (notesResult.data ?? []).map(toCourseNote);
-  const notesLoadError = notesResult.error
-    ? notesResult.error.code === "PGRST205" || notesResult.error.code === "42P01"
-      ? "강의 메모 DB 마이그레이션을 먼저 적용해 주세요."
-      : notesResult.error.message
-    : undefined;
   const draft: CourseOperationsDraft = {
     name: course.name,
     instructorName: course.instructor_name,
@@ -211,9 +194,6 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
           deferDetailSections
           currentUserId={user.id}
           currentUserEmail={user.email ?? "이메일 정보 없음"}
-          initialNotes={notes}
-          linkedNotes={linkedNotes.items}
-          notesLoadError={[notesLoadError, linkedNotes.error].filter(Boolean).join(" ")}
           loadError={loadError}
         />
     </main>
