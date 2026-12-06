@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,6 +24,8 @@ import {
 import { cn } from "@/lib/utils";
 
 const WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"];
+const EVENT_TYPES = ["웨비나", "개강일", "교안"] as const;
+type EventType = (typeof EVENT_TYPES)[number];
 const COURSE_COLORS = [
   {
     event: "bg-blue-100 text-blue-900 hover:bg-blue-200 dark:bg-blue-950 dark:text-blue-100",
@@ -66,7 +68,7 @@ type CourseCalendarEvent = {
   instructorName: string;
   date: string;
   label: string;
-  eventName: string;
+  eventName: EventType;
   detail: string;
   colorIndex: number;
   completed?: boolean;
@@ -109,7 +111,7 @@ function buildEvents(courses: CourseListItem[]) {
         instructorName: course.instructor_name,
         date: webinarDate,
         label: `${course.name} | 무료 웨비나 ${toKoreaTime(course.free_webinar_at)}`,
-        eventName: "무료 웨비나",
+        eventName: "웨비나",
         detail: `${toKoreaTime(course.free_webinar_at)} 시작`,
         colorIndex,
       },
@@ -125,7 +127,7 @@ function buildEvents(courses: CourseListItem[]) {
         colorIndex,
       },
       ...course.required_tasks
-        .filter((task) => task.dueDate)
+        .filter((task) => task.key === "course-materials" && task.dueDate)
         .map((task) => ({
           id: `${course.id}-${task.key}`,
           courseId: course.id,
@@ -133,7 +135,7 @@ function buildEvents(courses: CourseListItem[]) {
           instructorName: course.instructor_name,
           date: task.dueDate,
           label: `${course.name} | ${task.title}`,
-          eventName: task.title,
+          eventName: "교안" as const,
           detail: `무료 웨비나 ${TASK_DEADLINE_WEEKS[task.key]}주 전 | ${task.completed ? "작업 완료" : "진행 중"}`,
           colorIndex,
           completed: task.completed,
@@ -166,6 +168,8 @@ function getInitialMonth(events: CourseCalendarEvent[]) {
 export function CourseListCalendar({ courses }: { courses: CourseListItem[] }) {
   const router = useRouter();
   const events = buildEvents(courses);
+  const [selectedTypes, setSelectedTypes] = useState<readonly EventType[]>(EVENT_TYPES);
+  const visibleEvents = events.filter(event => selectedTypes.includes(event.eventName));
   const [month, setMonth] = useState(() => getInitialMonth(events));
   const [selectedEvent, setSelectedEvent] =
     useState<CourseCalendarEvent | null>(null);
@@ -209,6 +213,20 @@ export function CourseListCalendar({ courses }: { courses: CourseListItem[] }) {
             </Button>
           </div>
         </div>
+        <div role="group" aria-label="표시할 일정" className="flex flex-wrap gap-2">
+          {EVENT_TYPES.map(type => {
+            const selected = selectedTypes.includes(type);
+            return (
+              <Button key={type} type="button" size="sm" className="rounded-full"
+                variant={selected ? "default" : "outline"} aria-pressed={selected}
+                onClick={() => setSelectedTypes(current => current.includes(type)
+                  ? current.filter(item => item !== type) : [...current, type])}>
+                {selected && <Check aria-hidden="true" />}
+                {type}
+              </Button>
+            );
+          })}
+        </div>
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
           {courses.map((course, index) => (
             <span key={course.id} className="flex items-center gap-1.5 text-xs">
@@ -240,7 +258,7 @@ export function CourseListCalendar({ courses }: { courses: CourseListItem[] }) {
             ))}
             {days.map((date) => {
               const key = dateKey(date);
-              const dayEvents = events.filter((event) => event.date === key);
+              const dayEvents = visibleEvents.filter((event) => event.date === key);
               const inMonth = date.getMonth() === month.getMonth();
               return (
                 <div
