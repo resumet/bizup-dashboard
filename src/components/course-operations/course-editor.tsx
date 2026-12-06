@@ -373,6 +373,7 @@ export function CourseOperationsEditor({
   currentUserEmail = "",
   loadError,
   deferDetailSections = false,
+  initialLoadedSections = [],
   replayGuideLink,
   paymentGuideLink,
   detailLayout,
@@ -392,6 +393,8 @@ export function CourseOperationsEditor({
   currentUserEmail?: string;
   loadError?: string;
   deferDetailSections?: boolean;
+  /** Deferred sections whose data the server already placed in initialDraft. */
+  initialLoadedSections?: DeferredCourseEditorTab[];
   replayGuideLink?: React.ReactNode;
   paymentGuideLink?: PaymentGuideLink;
   detailLayout?: { heading: React.ReactNode; notice: React.ReactNode };
@@ -440,12 +443,16 @@ export function CourseOperationsEditor({
     useState(freeStudentPreview);
   const [sectionStatuses, setSectionStatuses] = useState<
     Record<DeferredCourseEditorTab, SectionLoadStatus>
-  >(() => ({
-    sales: deferDetailSections ? "idle" : "loaded",
-    students: deferDetailSections ? "idle" : "loaded",
-    messages: deferDetailSections ? "idle" : "loaded",
-    videos: deferDetailSections ? "idle" : "loaded",
-  }));
+  >(() => {
+    const status = (section: DeferredCourseEditorTab): SectionLoadStatus =>
+      !deferDetailSections || initialLoadedSections.includes(section) ? "loaded" : "idle";
+    return {
+      sales: status("sales"),
+      students: status("students"),
+      messages: status("messages"),
+      videos: status("videos"),
+    };
+  });
   const [sectionErrors, setSectionErrors] = useState<
     Partial<Record<DeferredCourseEditorTab, string>>
   >({});

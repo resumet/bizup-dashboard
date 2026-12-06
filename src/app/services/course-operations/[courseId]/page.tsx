@@ -3,7 +3,7 @@ import { ArrowLeft } from "lucide-react";
 
 import { BackLink } from "@/components/layout/back-link";
 import { CourseOperationsEditor } from "@/components/course-operations/course-editor";
-import { CourseReplayLink } from "@/components/replay-guide/course-link";
+import { CourseReplayLink, loadCourseReplayGuide } from "@/components/replay-guide/course-link";
 import { loadPaymentGuideLink } from "@/lib/post-sales/server";
 import { loadCourseChatAudience } from "@/lib/ad-performance/chat-alert-server";
 import { ChatAudienceNotice } from "@/components/ad-performance/chat-audience-notice";
@@ -13,9 +13,40 @@ import { courseBannerUrl } from "@/lib/course-operations/banner";
 import { formatCourseDetailSubtitle } from "@/lib/course-operations/course-detail-heading";
 import type { CourseOperationsDraft } from "@/lib/course-operations/types";
 import { normalizeRequiredTasks } from "@/lib/course-operations/required-tasks";
+import { loadSalesSection } from "@/lib/course-operations/detail-sections";
 import { requireCourseOperationsMembership } from "@/lib/course-operations/server";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
+
+type ServerSupabaseClient = Awaited<ReturnType<typeof createClient>>;
+
+const COURSE_DETAIL_COLUMNS =
+  "id,name,instructor_name,instructor_nickname,cohort,banner_image_path,free_webinar_at,starts_at,landing_page_link,google_landing_page_link,google_landing_page_qr_link,landing_page_qr_link,basic_payment_page_link,free_kakao_room_1_link,free_kakao_room_1_short_link,free_kakao_room_2_link,free_kakao_room_2_short_link,paid_kakao_room_link,paid_kakao_room_entry_code,paid_chat_question_form_link,paid_chat_question_responses_link,communication_room_link,payment_link,inquiry_link,curriculum_link,pre_blog_link_1,pre_blog_link_2,free_gift_link,free_gift_short_link,payment_guide_short_link,replay_guide_link,replay_guide_short_link,course_viewing_link,course_materials_link,free_gift_folder_link,course_canva_link,pre_question_form_link,pre_question_responses_link,custom_links,free_address_book_id,required_tasks,updated_at";
+
+// RLS-scoped reads for the detail screen. Sales data is optional: if it
+// fails here, the editor still fetches that section on demand.
+async function loadCourseData(supabase: ServerSupabaseClient, courseId: string) {
+  const [courseResult, linkedJobsResult, linkedProjectsResult, sales] =
+    await Promise.all([
+      supabase
+        .from("courses")
+        .select(COURSE_DETAIL_COLUMNS)
+        .eq("id", courseId)
+        .maybeSingle(),
+      supabase
+        .from("course_jobs")
+        .select("id")
+        .eq("is_order_roster", false)
+        .eq("course_id", courseId),
+      supabase
+        .from("message_studio_projects")
+        .select("id")
+        .eq("course_id", courseId)
+        .limit(1),
+      loadSalesSection(supabase, courseId).catch(() => null),
+    ]);
+  return { courseResult, linkedJobsResult, linkedProjectsResult, sales };
+}
 
 type Props = {
   params: Promise<{ courseId: string }>;
@@ -41,15 +72,32 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
   const supabase = await createClient();
   const user = await getAuthenticatedUser(supabase);
   if (!user) redirect("/login");
-  const membership = await requireCourseOperationsMembership(user.id);
 
-  const { data: course, error: courseError } = await supabase
-    .from("courses")
-    .select(
-      "id,name,instructor_name,instructor_nickname,cohort,banner_image_path,free_webinar_at,starts_at,landing_page_link,google_landing_page_link,google_landing_page_qr_link,landing_page_qr_link,basic_payment_page_link,free_kakao_room_1_link,free_kakao_room_1_short_link,free_kakao_room_2_link,free_kakao_room_2_short_link,paid_kakao_room_link,paid_kakao_room_entry_code,paid_chat_question_form_link,paid_chat_question_responses_link,communication_room_link,payment_link,inquiry_link,curriculum_link,pre_blog_link_1,pre_blog_link_2,free_gift_link,free_gift_short_link,payment_guide_short_link,replay_guide_link,replay_guide_short_link,course_viewing_link,course_materials_link,free_gift_folder_link,course_canva_link,pre_question_form_link,pre_question_responses_link,custom_links,free_address_book_id,required_tasks,updated_at",
-    )
-    .eq("id", courseId)
-    .maybeSingle();
+  // Run every initial query in one round: RLS-scoped course data does not
+  // need the membership row, and workspace-scoped admin reads start as soon
+  // as membership resolves. Nothing renders unless membership succeeds.
+  const membershipPromise = requireCourseOperationsMembership(user.id);
+  const workspaceDataPromise = membershipPromise.then((membership) =>
+    Promise.all([
+      loadCourseChatAudience(membership.workspace_id, courseId),
+      loadPaymentGuideLink(courseId, membership.workspace_id),
+      loadCourseReplayGuide(courseId, membership.workspace_id),
+    ]),
+  );
+  const [, workspaceData, initialCourseData] = await Promise.all([
+    membershipPromise,
+    workspaceDataPromise,
+    loadCourseData(supabase, courseId),
+  ]);
+  const [chatAudience, paymentGuideLink, replayGuide] = workspaceData;
+  // A first visit can auto-create the membership concurrently, so RLS may
+  // not have matched yet; retry once now that membership exists.
+  const { courseResult, linkedJobsResult, linkedProjectsResult, sales } =
+    initialCourseData.courseResult.data || initialCourseData.courseResult.error
+      ? initialCourseData
+      : await loadCourseData(supabase, courseId);
+
+  const { data: course, error: courseError } = courseResult;
   if (courseError) {
     throw new Error(
       courseError.code === "PGRST204"
@@ -58,26 +106,6 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
     );
   }
   if (!course) notFound();
-  const [
-    chatAudience,
-    linkedJobsResult,
-    linkedProjectsResult,
-    paymentGuideLink,
-  ] =
-    await Promise.all([
-      loadCourseChatAudience(membership.workspace_id, courseId),
-      supabase
-        .from("course_jobs")
-        .select("id")
-        .eq("is_order_roster", false)
-        .eq("course_id", courseId),
-      supabase
-        .from("message_studio_projects")
-        .select("id")
-        .eq("course_id", courseId)
-        .limit(1),
-      loadPaymentGuideLink(courseId, membership.workspace_id),
-    ]);
 
   const loadError =
     linkedJobsResult.error?.message ||
@@ -89,9 +117,9 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
     cohort: course.cohort ?? "",
     freeWebinarAt: course.free_webinar_at,
     startsAt: course.starts_at,
-    earlyBirdEvent: "",
-    first50Event: "",
-    courseDifferentiation: "",
+    earlyBirdEvent: sales?.earlyBirdEvent ?? "",
+    first50Event: sales?.first50Event ?? "",
+    courseDifferentiation: sales?.courseDifferentiation ?? "",
     landingPageLink: course.landing_page_link,
     googleLandingPageLink: course.google_landing_page_link,
     googleLandingPageQrLink: course.google_landing_page_qr_link,
@@ -130,7 +158,7 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
             : [];
         })
       : [],
-    options: [],
+    options: sales?.options ?? [],
     youtubeAppearances: [],
     liveVideos: [],
     rosterJobIds: (linkedJobsResult.data ?? []).map((job) => job.id),
@@ -147,7 +175,8 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
       courseId,
       // eslint-disable-next-line react-hooks/purity -- Server request timing only; does not affect rendered content.
       durationMs: Math.round(performance.now() - renderStartedAt),
-      initialQueries: 5,
+      initialQueries: 9,
+      initialRounds: 2,
     }),
   );
 
@@ -185,13 +214,14 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
           }}
           initialDraft={draft}
           paymentGuideLink={paymentGuideLink}
-          replayGuideLink={<CourseReplayLink courseId={courseId} workspaceId={membership.workspace_id} original={course.replay_guide_link} />}
+          replayGuideLink={<CourseReplayLink courseId={courseId} original={course.replay_guide_link} guide={replayGuide} />}
           initialBannerUrl={
             course.banner_image_path
               ? courseBannerUrl(courseId, course.updated_at)
               : ""
           }
           deferDetailSections
+          initialLoadedSections={sales ? ["sales"] : []}
           currentUserId={user.id}
           currentUserEmail={user.email ?? "이메일 정보 없음"}
           loadError={loadError}

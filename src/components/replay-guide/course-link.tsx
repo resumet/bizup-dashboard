@@ -5,11 +5,21 @@ import { Label } from "@/components/ui/label";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RemoveGuideButton } from "./remove-guide-button";
 
-export async function CourseReplayLink({ courseId, workspaceId, original }: { courseId: string; workspaceId: string; original: string }) {
+export async function loadCourseReplayGuide(courseId: string, workspaceId: string) {
   const { data, error } = await createAdminClient().from("course_replay_guides")
     .select("public_enabled,has_publication,revision,removed:draft->removed,courses!inner(workspace_id)")
     .eq("course_id", courseId).eq("courses.workspace_id", workspaceId).maybeSingle();
-  const hasGuide = data && data.removed !== true;
+  return {
+    data: data ? { public_enabled: Boolean(data.public_enabled), has_publication: Boolean(data.has_publication), revision: Number(data.revision), removed: data.removed === true } : null,
+    error: Boolean(error),
+  };
+}
+
+export type CourseReplayGuideState = Awaited<ReturnType<typeof loadCourseReplayGuide>>;
+
+export function CourseReplayLink({ courseId, original, guide }: { courseId: string; original: string; guide: CourseReplayGuideState }) {
+  const { data, error } = guide;
+  const hasGuide = data && !data.removed;
   return <div className="grid min-w-0 gap-2">
     <Label htmlFor="replay-guide-original-url">강의 다시보기 안내문</Label>
     <div className="flex min-w-0 items-center gap-2">
