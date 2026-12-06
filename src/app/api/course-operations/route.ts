@@ -74,6 +74,7 @@ export async function POST(request: Request) {
         course_differentiation: input.courseDifferentiation,
         landing_page_link: input.landingPageLink,
         google_landing_page_link: input.googleLandingPageLink,
+        google_landing_page_qr_link: input.googleLandingPageQrLink,
         landing_page_qr_link: input.landingPageQrLink,
         basic_payment_page_link: input.basicPaymentPageLink,
         free_kakao_room_1_link: input.freeKakaoRoom1Link,

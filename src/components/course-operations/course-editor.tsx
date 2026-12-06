@@ -104,6 +104,7 @@ import { toast, ToastNotice } from "@/components/ui/toast";
 type CourseLinkFieldKey =
   | "landingPageLink"
   | "googleLandingPageLink"
+  | "googleLandingPageQrLink"
   | "landingPageQrLink"
   | "freeKakaoRoom1Link"
   | ChatShortLinkField
@@ -132,7 +133,12 @@ type CourseLinkFieldKey =
 const COURSE_LINK_GROUPS: Array<{ title: string; items: ReadonlyArray<{ field: CourseLinkFieldKey; label: string; required?: boolean }> }> = [
   { title: "강의 페이지", items: COURSE_PAGE_LINKS.flatMap(link => {
     const item = { ...link, required: true };
-    return link.field === "landingPageLink" ? [item, { field: "googleLandingPageLink" as const, label: "구글전용 랜딩페이지" }] : [item];
+    if (link.field !== "landingPageQrLink") return [item];
+    return [
+      item,
+      { field: "googleLandingPageLink" as const, label: "구글 전용 랜딩" },
+      { field: "googleLandingPageQrLink" as const, label: "구글 전용 랜딩 QR" },
+    ];
   }) },
   { title: "소통링크", items: [
     { field: "freeKakaoRoom1Link", label: "무료단톡방1", required: true },

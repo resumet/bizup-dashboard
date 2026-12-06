@@ -30,6 +30,7 @@ const EMPTY_DRAFT: CourseOperationsDraft = {
   courseDifferentiation: "",
   landingPageLink: "",
   googleLandingPageLink: "",
+  googleLandingPageQrLink: "",
   landingPageQrLink: "",
   basicPaymentPageLink: "",
   freeKakaoRoom1Link: "",

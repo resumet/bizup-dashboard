@@ -145,7 +145,13 @@ test("구글전용 랜딩페이지를 선택적으로 저장하고 지울 수 �
   assert.equal(parseCourseOperationsInput({ ...validInput, googleLandingPageLink }).googleLandingPageLink, googleLandingPageLink);
   assert.equal(parseCourseOperationsInput(validInput).googleLandingPageLink, "");
   assert.equal(parseCourseOperationsInput({ ...validInput, googleLandingPageLink: " " }).googleLandingPageLink, "");
-  assert.throws(() => parseCourseOperationsInput({ ...validInput, googleLandingPageLink: "javascript:alert(1)" }), /구글전용 랜딩페이지/);
+  assert.throws(() => parseCourseOperationsInput({ ...validInput, googleLandingPageLink: "javascript:alert(1)" }), /구글 전용 랜딩/);
+  const googleLandingPageQrLink = "https://example.com/google-qr";
+  const parsed = parseCourseOperationsInput({ ...validInput, googleLandingPageLink, googleLandingPageQrLink });
+  assert.equal(parsed.googleLandingPageLink, googleLandingPageLink);
+  assert.equal(parsed.googleLandingPageQrLink, googleLandingPageQrLink);
+  assert.equal(parseCourseOperationsInput(validInput).googleLandingPageQrLink, "");
+  assert.throws(() => parseCourseOperationsInput({ ...validInput, googleLandingPageQrLink: "javascript:alert(1)" }), /구글 전용 랜딩 QR/);
 });
 
 test("기본 결제페이지와 결제페이지 QR은 별도 주소로 저장한다", () => {
