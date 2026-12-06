@@ -641,7 +641,7 @@ export function CourseOperationsEditor({
   async function issueQr(field: string) {
     if (!isShortLinkField(field) && !isChatShortLinkField(field)) return;
     if (temporaryFreeChat && isChatShortLinkField(field)) return;
-    if (issuingQrRef.current) return;
+    if (issuingQrRef.current || draft[field].trim()) return;
     if (!courseId) { toast("강의를 먼저 저장해 주세요.", { tone: "info" }); return; }
     const config = isChatShortLinkField(field) ? CHAT_SHORT_LINKS[field] : SHORT_LINK_TYPES[field];
     const destinationUrl = getOpenableLink(draft[config.sourceField].trim());
@@ -1442,7 +1442,7 @@ export function CourseOperationsEditor({
                     value={draft[item.field]}
                     onChange={updateField}
                     required={item.required}
-                    disabled={isLinkDisabled(item.field)}
+                    disabled={isLinkDisabled(item.field) || issuingQrField === item.field}
                     action={item.field === "freeKakaoRoom1Link" ? (
                       <label className="inline-flex shrink-0 items-center gap-2 text-sm">
                         <Checkbox checked={temporaryFreeChat} disabled={issuingQrField !== null} onCheckedChange={(checked) => {
@@ -1453,7 +1453,7 @@ export function CourseOperationsEditor({
                       </label>
                     ) : isShortLinkField(item.field) || isChatShortLinkField(item.field) ? (
                       <Button type="button" variant="outline" className="h-10 shrink-0"
-                        disabled={saving || issuingQrField !== null || (isChatShortLinkField(item.field) &&
+                        disabled={Boolean(draft[item.field].trim()) || saving || issuingQrField !== null || (isChatShortLinkField(item.field) &&
                           (temporaryFreeChat || !courseId || !getOpenableLink(draft[CHAT_SHORT_LINKS[item.field].sourceField])))}
                         onClick={() => void issueQr(item.field)}>
                         {issuingQrField === item.field ? "발급 중…" : "발급"}
