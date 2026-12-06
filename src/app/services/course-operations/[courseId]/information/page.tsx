@@ -33,7 +33,7 @@ export default async function CourseInformationPage({ params }: { params: Promis
         <CourseHeaderActions courseId={courseId} />
       </div>
     </header>
-    <CourseInformationEditor key={courseId} saveEndpoint={endpoint} folderCheckEndpoint={`/api/course-operations/${courseId}/post-sales`} startDate={toKoreaDate(course.starts_at)} initialRevision={course.course_info_revision}
+    <CourseInformationEditor key={courseId} courseName={course.name} saveEndpoint={endpoint} folderCheckEndpoint={`/api/course-operations/${courseId}/post-sales`} startDate={toKoreaDate(course.starts_at)} initialRevision={course.course_info_revision}
       initialSessions={course.paid_course_sessions} initialGifts={course.paid_course_gifts}
       initialGiftFolder={course.paid_course_gift_folder_link}
       initialOptions={course.course_options.map(row => ({ id: row.id, name: row.name, listPrice: String(row.list_price),

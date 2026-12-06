@@ -21,7 +21,7 @@ export default async function PublicCourseInformationPage({ params }: { params: 
   const endpoint = `/api/public/course-information/${token}`;
   return <main className="mx-auto max-w-7xl space-y-6 px-5 py-8">
     <h1 className="text-2xl font-semibold">{data.name} · 강의 정보 입력</h1>
-    <CourseInformationEditor key={token} saveEndpoint={endpoint} folderCheckEndpoint={endpoint}
+    <CourseInformationEditor key={token} courseName={data.name} saveEndpoint={endpoint} folderCheckEndpoint={endpoint}
       startDate={toKoreaDate(data.starts_at)} initialRevision={data.course_info_revision}
       initialSessions={data.paid_course_sessions} initialGifts={data.paid_course_gifts} initialGiftFolder={data.paid_course_gift_folder_link} />
   </main>;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState, type ReactNode } from "react";
-import { Plus, RotateCcw, Trash2 } from "lucide-react";
+import { CalendarDays, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,8 +14,11 @@ import type { CourseOptionDraft } from "@/lib/course-operations/types";
 import { CourseOptionsEditor } from "./course-options-editor";
 import { GiftFolderField } from "./gift-folder-field";
 import { useCourseInformationSave } from "./use-course-information-save";
+import { curriculumCalendarUrl } from "./curriculum-calendar";
+import { toast } from "@/components/ui/toast";
 
 type Props = {
+  courseName: string;
   saveEndpoint: string;
   folderCheckEndpoint: string;
   startDate: string;
@@ -51,13 +54,13 @@ function ResetSection({ title, description, saving, onReset }: {
   </Dialog>;
 }
 
-function Section({ title, addLabel, onAdd, feedback, resetButton, children }: {
-  title: string; addLabel: string; onAdd: () => void; feedback: ReactNode; resetButton: ReactNode; children: ReactNode;
+function Section({ title, addLabel, onAdd, feedback, resetButton, action, children }: {
+  title: string; addLabel: string; onAdd: () => void; feedback: ReactNode; resetButton: ReactNode; action?: ReactNode; children: ReactNode;
 }) {
   return <Card>
     <CardHeader className="flex flex-row flex-wrap items-center gap-2">
       <CardTitle className="mr-auto">{title}</CardTitle>
-      {feedback}{resetButton}<Button size="sm" variant="outline" onClick={onAdd}><Plus />{addLabel}</Button>
+      {feedback}{action}{resetButton}<Button size="sm" variant="outline" onClick={onAdd}><Plus />{addLabel}</Button>
     </CardHeader>
     <CardContent>{children}</CardContent>
   </Card>;
@@ -97,7 +100,7 @@ function GiftValueInput({ label, value, onChange }: { label: string; value: numb
     }} />;
 }
 
-export function CourseInformationEditor({ saveEndpoint, folderCheckEndpoint, startDate, initialRevision, initialSessions, initialGifts, initialGiftFolder, initialOptions }: Props) {
+export function CourseInformationEditor({ courseName, saveEndpoint, folderCheckEndpoint, startDate, initialRevision, initialSessions, initialGifts, initialGiftFolder, initialOptions }: Props) {
   const [sessions, setSessions] = useState(initialSessions);
   const [gifts, setGifts] = useState(initialGifts);
   const [giftResets, setGiftResets] = useState(0);
@@ -135,8 +138,21 @@ export function CourseInformationEditor({ saveEndpoint, folderCheckEndpoint, sta
     changeGifts(gifts.map(row => row.id === id ? { ...row, ...patch } : row));
   }
 
+  function openCalendar() {
+    const url = curriculumCalendarUrl(sessions, courseName);
+    if (!url) {
+      toast("회차의 진행일을 입력해 주세요.", { tone: "info" });
+      return;
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
   return <>
     <Section title="유료 강의 커리큘럼" addLabel="회차 추가" feedback={feedback("sessions")}
+      action={<Button type="button" size="sm" variant="outline" onClick={openCalendar}>
+        <CalendarDays />달력으로 표시하기<span className="sr-only"> (새 창)</span>
+      </Button>}
       resetButton={<ResetSection title="유료 강의 커리큘럼" saving={saving} onReset={() => reset("sessions", setSessions)}
         description="입력한 회차를 모두 지우고 개강일부터 매주 온라인 20:00에 진행하는 기본 8회차로 복원합니다." />}
       onAdd={() => changeSessions([...sessions, nextPaidSession(sessions, startDate)], true)}>
