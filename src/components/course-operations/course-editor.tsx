@@ -1057,87 +1057,49 @@ export function CourseOperationsEditor({
           <div className="grid items-start gap-6 xl:grid-cols-2">
           <>
             <Card>
-            <CardHeader>
-              <CardTitle>배너 설정</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-5 md:grid-cols-2">
-              <div className="grid gap-2 md:col-span-2">
-                <Label htmlFor="course-banner">강의 배너 이미지</Label>
-                <div className="grid gap-4 rounded-lg border bg-muted/20 p-4 lg:grid-cols-[minmax(0,32rem)_1fr] lg:items-center">
-                  <div className="relative aspect-video overflow-hidden rounded-md border bg-muted">
-                    {bannerPreviewUrl ? (
-                      <Image
-                        src={bannerPreviewUrl}
-                        alt={`${draft.name || "강의"} 배너 미리보기`}
-                        fill
-                        unoptimized
-                        sizes="(min-width: 1024px) 32rem, 100vw"
-                        className="object-cover"
-                      />
-                    ) : (
-                      <div className="flex size-full flex-col items-center justify-center gap-2 text-muted-foreground">
-                        <ImagePlus className="size-8" />
-                        <span className="text-sm">등록된 배너가 없습니다</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="space-y-4">
-                    <div className="border-l-2 border-primary/50 pl-4">
-                      <div className="flex items-center gap-2 text-sm font-semibold">
-                        <ImagePlus className="size-4 text-muted-foreground" />
-                        임시 배너 제작
-                      </div>
-                      <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                        현재 강의명, 강사명, 웨비나 날짜로 짙은 파란색 배경의
-                        16:9 배너를 만듭니다.
-                      </p>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="mt-3"
-                        disabled={creatingTemporaryBanner}
-                        onClick={createTemporaryBanner}
-                      >
-                        {creatingTemporaryBanner ? (
-                          <Loader2 className="animate-spin" />
-                        ) : (
-                          <ImagePlus />
-                        )}
-                        {creatingTemporaryBanner ? "제작 중..." : "임시 배너 제작"}
-                      </Button>
-                    </div>
-                    <Input
-                      ref={bannerInputRef}
-                      id="course-banner"
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      className="sr-only"
-                      onChange={(event) => selectBanner(event.currentTarget.files?.[0])}
+              <CardHeader>
+                <CardTitle>배너 설정</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="relative aspect-video w-full max-w-[450px] overflow-hidden rounded-md bg-muted">
+                  {bannerPreviewUrl ? (
+                    <Image
+                      src={bannerPreviewUrl}
+                      alt={`${draft.name || "강의"} 배너 미리보기`}
+                      fill
+                      unoptimized
+                      sizes="(max-width: 450px) 100vw, 450px"
+                      className="object-cover"
                     />
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => bannerInputRef.current?.click()}
-                      >
-                        <ImagePlus />
-                        {bannerPreviewUrl ? "배너 교체" : "배너 선택"}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="text-destructive hover:text-destructive"
-                        disabled={!bannerPreviewUrl}
-                        onClick={removeBanner}
-                      >
-                        <Trash2 /> 배너 삭제
-                      </Button>
+                  ) : (
+                    <div className="flex size-full flex-col items-center justify-center gap-2 text-muted-foreground">
+                      <ImagePlus className="size-8" />
+                      <span className="text-sm">등록된 배너가 없습니다</span>
                     </div>
-                  </div>
+                  )}
                 </div>
-              </div>
-            </CardContent>
-          </Card>
+                <input
+                  ref={bannerInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  aria-label="강의 배너 파일 선택"
+                  hidden
+                  onChange={(event) => selectBanner(event.currentTarget.files?.[0])}
+                />
+                <div role="group" aria-label="배너 작업" className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" variant="outline" disabled={creatingTemporaryBanner} onClick={createTemporaryBanner}>
+                    {creatingTemporaryBanner ? <Loader2 className="animate-spin" /> : <ImagePlus />}
+                    임시
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" disabled={creatingTemporaryBanner} onClick={() => bannerInputRef.current?.click()}>
+                    <ImagePlus /> 교체
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" className="text-destructive hover:text-destructive" disabled={!bannerPreviewUrl || creatingTemporaryBanner} onClick={removeBanner}>
+                    <Trash2 /> 삭제
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
 
           {courseId && <div className="min-w-0 xl:col-span-2">{salesSections}</div>}
 
