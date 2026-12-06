@@ -2,7 +2,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -22,8 +22,14 @@ import { CourseLandingUtms } from "@/components/course-operations/course-landing
 import { CourseShareDialog } from "@/components/course-operations/course-share-dialog";
 import { CourseExtraMenu } from "@/components/course-operations/course-extra-menu";
 import { LinkCopyDialog } from "@/components/course-operations/link-copy-dialog";
+import { CourseLinkTable, CourseLinkTableRow, type CourseLinkAddress } from "./course-link-table";
 import { CoursePaymentGuideLink, type PaymentGuideLink } from "@/components/post-sales/course-payment-guide-link";
-import { COURSE_PAGE_LINKS, isTemporaryFreeChatUrl, TEMPORARY_FREE_CHAT_URL } from "@/lib/course-operations/course-page-links";
+import { isTemporaryFreeChatUrl, TEMPORARY_FREE_CHAT_URL } from "@/lib/course-operations/course-page-links";
+import {
+  COURSE_LINK_TABLE_GROUPS, GOOGLE_LANDING_ROW, type CourseLinkTableField,
+  type CourseLinkTableRow as LinkRowDefinition,
+} from "@/lib/course-operations/course-link-table-rows";
+import { openableQuickLink as getOpenableLink } from "@/lib/course-operations/quick-links";
 import { CHAT_SHORT_LINKS, SHORT_LINK_TYPES, isChatShortLinkField, isShortLinkField, type ChatShortLinkField, type ShortLinkField } from "@/lib/short-links/types";
 import { issueCourseShortLink } from "@/lib/short-links/browser";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -100,70 +106,25 @@ import {
 import { toast, ToastNotice } from "@/components/ui/toast";
 
 type CourseLinkFieldKey =
-  | "landingPageLink"
-  | "googleLandingPageLink"
-  | "googleLandingPageQrLink"
-  | "landingPageQrLink"
-  | "freeKakaoRoom1Link"
-  | ChatShortLinkField
-  | "freeKakaoRoom2Link"
   | "paidKakaoRoomLink"
   | "paidChatQuestionFormLink"
   | "paidChatQuestionResponsesLink"
-  | "communicationRoomLink"
-  | "paymentLink"
-  | "basicPaymentPageLink"
-  | "inquiryLink"
-  | "curriculumLink"
   | "preBlogLink1"
   | "preBlogLink2"
   | "freeGiftLink"
   | "freeGiftShortLink"
   | "paymentGuideShortLink"
-  | "replayGuideShortLink"
-  | "courseViewingLink"
-  | "courseMaterialsLink"
-  | "freeGiftFolderLink"
-  | "courseCanvaLink"
-  | "preQuestionFormLink"
-  | "preQuestionResponsesLink";
+  | "replayGuideShortLink";
 
-const GOOGLE_LANDING_FIELDS = [
-  { field: "googleLandingPageLink", label: "구글 전용 랜딩" },
-  { field: "googleLandingPageQrLink", label: "구글 전용 랜딩 QR" },
-] as const;
-type GoogleLandingLinks = Pick<CourseOperationsDraft, (typeof GOOGLE_LANDING_FIELDS)[number]["field"]>;
+type GoogleLandingLinks = Pick<CourseOperationsDraft, "googleLandingPageLink" | "googleLandingPageQrLink">;
 type GoogleLandingState =
   | { status: "idle" | "loading" }
   | { status: "error"; message: string }
   | { status: "loaded"; saved: GoogleLandingLinks };
 
-const COURSE_LINK_GROUPS: Array<{ title: string; items: ReadonlyArray<{ field: CourseLinkFieldKey; label: string; required?: boolean; googleLanding?: boolean }> }> = [
-  { title: "강의 페이지", items: COURSE_PAGE_LINKS.flatMap(link => {
-    const item = { ...link, required: true };
-    if (link.field !== "landingPageQrLink") return [item];
-    return [
-      item,
-      ...GOOGLE_LANDING_FIELDS.map(field => ({ ...field, googleLanding: true })),
-    ];
-  }) },
-  { title: "소통링크", items: [
-    { field: "freeKakaoRoom1Link", label: "무료단톡방1", required: true },
-    { field: "freeKakaoRoom1ShortLink", label: CHAT_SHORT_LINKS.freeKakaoRoom1ShortLink.label, required: true },
-    { field: "freeKakaoRoom2Link", label: "무료단톡방2" },
-    { field: "freeKakaoRoom2ShortLink", label: CHAT_SHORT_LINKS.freeKakaoRoom2ShortLink.label },
-    { field: "communicationRoomLink", label: "소통방" },
-    { field: "inquiryLink", label: "문의하기 QR", required: true },
-  ] },
-  { title: "기타링크", items: [
-    { field: "courseViewingLink", label: "유튜브 라이브 링크" },
-    { field: "courseMaterialsLink", label: "강사자료 드라이브" },
-    { field: "freeGiftFolderLink", label: "무료선물 폴더" },
-    { field: "courseCanvaLink", label: "교안 (캔바)" },
-    { field: "preQuestionFormLink", label: "사전질문지 폼주소" },
-    { field: "preQuestionResponsesLink", label: "사전질문지 응답지 주소" },
-  ] },
-];
+const requiredLinkFields = COURSE_LINK_TABLE_GROUPS.flatMap(group =>
+  group.rows.flatMap(({ base, short }) => short ? [base, short] : [base]),
+).filter(field => field.required);
 
 const PROMOTION_CONTENT_LINKS: Array<{ field: CourseLinkFieldKey; label: string }> = [
   { field: "preBlogLink1", label: "사전 블로그 링크 1" },
@@ -172,50 +133,30 @@ const PROMOTION_CONTENT_LINKS: Array<{ field: CourseLinkFieldKey; label: string 
   { field: "freeGiftShortLink", label: "사후 세일즈 짧은 주소" },
 ];
 
-function getOpenableLink(value: string) {
-  try {
-    const parsed = new URL(value);
-    return ["http:", "https:"].includes(parsed.protocol)
-      ? parsed.toString()
-      : "";
-  } catch {
-    return "";
-  }
-}
-
 function CourseLinkInput({
   field,
   label,
   value,
   onChange,
   action,
-  required = false,
-  disabled = false,
 }: {
   field: CourseLinkFieldKey;
   label: string;
   value: string;
   onChange: (field: CourseLinkFieldKey, value: string) => void;
   action?: React.ReactNode;
-  required?: boolean;
-  disabled?: boolean;
 }) {
-  const openableLink = disabled ? "" : getOpenableLink(value);
+  const openableLink = getOpenableLink(value);
   const inputId = `course-link-${field}`;
   return (
     <div className="grid min-w-0 gap-2">
-      <Label htmlFor={inputId}>
-        {label}
-        {required && <span className="text-destructive" aria-hidden="true">(*)</span>}
-      </Label>
+      <Label htmlFor={inputId}>{label}</Label>
       <div className="flex min-w-0 gap-2">
         <Input
           id={inputId}
           className="h-10 min-w-0 flex-1 read-only:bg-slate-100 dark:read-only:bg-slate-800"
           readOnly={field === "freeGiftLink"}
           type="url"
-          required={required}
-          disabled={disabled}
           inputMode="url"
           placeholder="https://"
           maxLength={2_000}
@@ -293,80 +234,6 @@ function DeferredSectionState({
   );
 }
 
-function CourseCustomLinkInput({
-  index,
-  name,
-  url,
-  onChange,
-  onDelete,
-}: {
-  index: number;
-  name: string;
-  url: string;
-  onChange: (index: number, patch: { name?: string; url?: string }) => void;
-  onDelete: (index: number) => void;
-}) {
-  const openableLink = getOpenableLink(url);
-  return (
-    <div className="grid gap-3 border-t py-4 first:border-t-0 md:grid-cols-[12rem_minmax(0,1fr)_auto] md:items-end">
-      <div className="grid gap-2">
-        <Label htmlFor={`custom-link-name-${index}`}>이름</Label>
-        <Input
-          id={`custom-link-name-${index}`}
-          className="h-10"
-          placeholder="링크 이름"
-          maxLength={100}
-          value={name}
-          onChange={(event) => onChange(index, { name: event.target.value })}
-        />
-      </div>
-      <div className="grid min-w-0 gap-2">
-        <Label htmlFor={`custom-link-url-${index}`}>주소</Label>
-        <Input
-          id={`custom-link-url-${index}`}
-          className="h-10 min-w-0"
-          type="url"
-          inputMode="url"
-          placeholder="https://"
-          maxLength={2_000}
-          value={url}
-          onChange={(event) => onChange(index, { url: event.target.value })}
-        />
-      </div>
-      <div className="flex gap-2 md:justify-end">
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="size-10"
-          aria-label={`${name || `${index + 1}번 커스텀 링크`} 열기`}
-          disabled={!openableLink}
-          asChild={Boolean(openableLink)}
-        >
-          {openableLink ? (
-            <a href={openableLink} target="_blank" rel="noopener noreferrer">
-              <ExternalLink />
-            </a>
-          ) : (
-            <span>
-              <ExternalLink />
-            </span>
-          )}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="size-10 text-destructive hover:text-destructive"
-          aria-label={`${name || `${index + 1}번 커스텀 링크`} 삭제`}
-          onClick={() => onDelete(index)}
-        >
-          <Trash2 />
-        </Button>
-      </div>
-    </div>
-  );
-}
 
 export function CourseOperationsEditor({
   courseId,
@@ -472,12 +339,10 @@ export function CourseOperationsEditor({
   const bannerInputRef = useRef<HTMLInputElement>(null);
   const previousFreeChatUrl = useRef("");
   const temporaryFreeChat = isTemporaryFreeChatUrl(draft.freeKakaoRoom1Link);
-  function isLinkDisabled(field: CourseLinkFieldKey) {
+  function isLinkDisabled(field: CourseLinkTableField["field"]) {
     return temporaryFreeChat && (field === "freeKakaoRoom2Link" || isChatShortLinkField(field));
   }
-  const missingLinks = COURSE_LINK_GROUPS.flatMap(({ items }) =>
-    items.filter(({ required, field }) => required && !isLinkDisabled(field) && !draft[field]?.trim()),
-  );
+  const missingLinks = requiredLinkFields.filter(({ field }) => !isLinkDisabled(field) && !draft[field]?.trim());
 
   useEffect(() => {
     const previewUrl = bannerSelection?.previewUrl;
@@ -777,6 +642,45 @@ export function CourseOperationsEditor({
     } finally {
       setCreatingTemporaryBanner(false);
     }
+  }
+
+  function linkAddress({ field, required }: CourseLinkTableField, issuing: boolean): CourseLinkAddress {
+    return {
+      id: `course-link-${field}`,
+      value: draft[field],
+      required,
+      disabled: isLinkDisabled(field) || issuing,
+      onChange: (value) => updateField(field, value),
+    };
+  }
+
+  function renderLinkRow({ base, short }: LinkRowDefinition) {
+    const target = short?.field;
+    const canIssue = target && (isShortLinkField(target) || isChatShortLinkField(target));
+    const issuing = issuingQrField === target;
+    return (
+      <CourseLinkTableRow
+        key={base.field}
+        label={base.label}
+        basic={linkAddress(base, issuing)}
+        short={short && linkAddress(short, issuing)}
+        issue={canIssue ? {
+          onClick: () => void issueQr(target),
+          disabled: !courseId || saving || issuingQrField !== null || isLinkDisabled(target)
+            || Boolean(draft[target].trim()) || !getOpenableLink(draft[base.field]),
+          pending: issuing,
+        } : undefined}
+        nameAction={base.field === "freeKakaoRoom1Link" && (
+          <label className="inline-flex w-fit items-center gap-2 text-sm font-normal">
+            <Checkbox checked={temporaryFreeChat} disabled={issuingQrField !== null} onCheckedChange={(checked) => {
+              if (checked === true) previousFreeChatUrl.current = draft.freeKakaoRoom1Link || "";
+              updateField("freeKakaoRoom1Link", checked === true ? TEMPORARY_FREE_CHAT_URL : previousFreeChatUrl.current);
+            }} />
+            임시
+          </label>
+        )}
+      />
+    );
   }
 
   function addCustomLink() {
@@ -1419,118 +1323,103 @@ export function CourseOperationsEditor({
                 </AlertDescription>
               </Alert>
             )}
-            {COURSE_LINK_GROUPS.map((group, index) => <section key={group.title} aria-labelledby={`course-links-heading-${index}`} className={index ? "border-t pt-6" : undefined}>
-              <div className="mb-5 flex items-center gap-3">
-                <h3 id={`course-links-heading-${index}`} className="font-semibold">{group.title}</h3>
-                {courseId && group.title === "소통링크" && <Button asChild variant="outline" size="sm">
-                  <a href="https://developers.kakao.com/tool/debugger/sharing" target="_blank" rel="noopener noreferrer">
-                    <ExternalLink aria-hidden="true" />캐시 삭제<span className="sr-only"> (새 탭에서 열기)</span>
-                  </a>
-                </Button>}
-              </div>
-              <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
-                {group.items.filter((item) => !courseId || !item.googleLanding).map((item) => (
-                  <CourseLinkInput
-                    key={item.field}
-                    field={item.field}
-                    label={item.label}
-                    value={draft[item.field]}
-                    onChange={updateField}
-                    required={item.required}
-                    disabled={isLinkDisabled(item.field) || issuingQrField === item.field}
-                    action={item.field === "freeKakaoRoom1Link" ? (
-                      <label className="inline-flex shrink-0 items-center gap-2 text-sm">
-                        <Checkbox checked={temporaryFreeChat} disabled={issuingQrField !== null} onCheckedChange={(checked) => {
-                          if (checked === true) previousFreeChatUrl.current = draft.freeKakaoRoom1Link || "";
-                          updateField("freeKakaoRoom1Link", checked === true ? TEMPORARY_FREE_CHAT_URL : previousFreeChatUrl.current);
-                        }} />
-                        임시
-                      </label>
-                    ) : isShortLinkField(item.field) || isChatShortLinkField(item.field) ? (
-                      <Button type="button" variant="outline" className="h-10 shrink-0"
-                        disabled={Boolean(draft[item.field].trim()) || saving || issuingQrField !== null || (isChatShortLinkField(item.field) &&
-                          (temporaryFreeChat || !courseId || !getOpenableLink(draft[CHAT_SHORT_LINKS[item.field].sourceField])))}
-                        onClick={() => void issueQr(item.field)}>
-                        {issuingQrField === item.field ? "발급 중…" : "발급"}
+            <CourseLinkTable label="링크 관리">
+              {COURSE_LINK_TABLE_GROUPS.map((group) => (
+                <Fragment key={group.title}>
+                  <TableBody aria-label={group.title}>
+                    <TableRow className="bg-muted/30">
+                      <th scope="rowgroup" colSpan={8} className="px-2 py-2 text-left">
+                        <div className="flex items-center gap-3">
+                          <h3 className="font-semibold">{group.title}</h3>
+                          {courseId && group.title === "소통링크" && (
+                            <Button asChild variant="outline" size="sm">
+                              <a href="https://developers.kakao.com/tool/debugger/sharing" target="_blank" rel="noopener noreferrer">
+                                <ExternalLink aria-hidden="true" />캐시 삭제<span className="sr-only"> (새 탭에서 열기)</span>
+                              </a>
+                            </Button>
+                          )}
+                        </div>
+                      </th>
+                    </TableRow>
+                    {group.rows.map(renderLinkRow)}
+                    {group.title === "강의 페이지" && (courseId ? (
+                      <TableRow>
+                        <TableCell colSpan={8}>
+                          <Button
+                            type="button" variant="ghost" size="sm"
+                            aria-expanded={googleLandingOpen} aria-controls="google-landing-fields"
+                            onClick={() => {
+                              setGoogleLandingOpen(!googleLandingOpen);
+                              if (!googleLandingOpen) void loadGoogleLanding();
+                            }}
+                          >
+                            <ChevronDown aria-hidden="true" className={googleLandingOpen ? "rotate-180" : undefined} />
+                            구글 전용 랜딩
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ) : renderLinkRow(GOOGLE_LANDING_ROW))}
+                  </TableBody>
+                  {courseId && group.title === "강의 페이지" && (
+                    <TableBody id="google-landing-fields" aria-label="구글 전용 랜딩" hidden={!googleLandingOpen}>
+                      {googleLandingOpen && googleLanding.status === "loading" && (
+                        <TableRow><TableCell colSpan={8} role="status">구글 전용 랜딩을 불러오는 중입니다.</TableCell></TableRow>
+                      )}
+                      {googleLandingOpen && googleLanding.status === "error" && (
+                        <TableRow><TableCell colSpan={8}>
+                          <div className="flex flex-wrap items-center gap-3">
+                            <p role="alert" className="text-destructive">{googleLanding.message}</p>
+                            <Button type="button" size="sm" variant="outline" onClick={() => void loadGoogleLanding()}>다시 시도</Button>
+                          </div>
+                        </TableCell></TableRow>
+                      )}
+                      {googleLandingOpen && googleLanding.status === "loaded" && renderLinkRow(GOOGLE_LANDING_ROW)}
+                    </TableBody>
+                  )}
+                </Fragment>
+              ))}
+              <TableBody aria-label="추가 링크">
+                <TableRow className="bg-muted/30">
+                  <th scope="rowgroup" colSpan={8} className="px-2 py-2 text-left">
+                    <div className="flex items-center gap-3">
+                      <h3 className="font-semibold">추가 링크</h3>
+                      <Button type="button" variant="outline" size="sm" disabled={draft.customLinks.length >= 30} onClick={addCustomLink}>
+                        <Plus aria-hidden="true" />링크 추가
                       </Button>
-                    ) : undefined}
-                  />
-                ))}
-              </div>
-
-            {courseId && group.title === "강의 페이지" && (
-              <div className="mt-5 border-t pt-3">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-expanded={googleLandingOpen}
-                  aria-controls="google-landing-fields"
-                  onClick={() => {
-                    setGoogleLandingOpen(!googleLandingOpen);
-                    if (!googleLandingOpen) void loadGoogleLanding();
-                  }}
-                >
-                  <ChevronDown aria-hidden="true" className={googleLandingOpen ? "rotate-180" : undefined} />
-                  구글 전용 랜딩
-                </Button>
-                <div id="google-landing-fields" hidden={!googleLandingOpen}>
-                  {googleLandingOpen && googleLanding.status === "loading" && (
-                    <p role="status" className="mt-3 text-sm text-muted-foreground">구글 전용 랜딩을 불러오는 중입니다.</p>
-                  )}
-                  {googleLandingOpen && googleLanding.status === "error" && (
-                    <div className="mt-3 flex flex-wrap items-center gap-3">
-                      <p role="alert" className="text-sm text-destructive">{googleLanding.message}</p>
-                      <Button type="button" size="sm" variant="outline" onClick={() => void loadGoogleLanding()}>다시 시도</Button>
                     </div>
-                  )}
-                  {googleLandingOpen && googleLanding.status === "loaded" && (
-                    <div className="mt-3 grid gap-x-8 gap-y-5 lg:grid-cols-2">
-                      {GOOGLE_LANDING_FIELDS.map(({ field, label }) => (
-                        <CourseLinkInput key={field} field={field} label={label} value={draft[field]} onChange={updateField} />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {index === 2 && <div className="mt-6 border-t pt-6" aria-labelledby="custom-course-links-heading">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-                <h3 id="custom-course-links-heading" className="font-semibold">
-                  추가 링크
-                </h3>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-10 shrink-0"
-                  disabled={draft.customLinks.length >= 30}
-                  onClick={addCustomLink}
-                >
-                  <Plus />
-                  링크 추가
-                </Button>
-              </div>
-              {draft.customLinks.length ? (
-                <div>
-                  {draft.customLinks.map((link, index) => (
-                    <CourseCustomLinkInput
+                  </th>
+                </TableRow>
+                {draft.customLinks.map((link, index) => {
+                  const label = link.name || `추가 링크 ${index + 1}`;
+                  return (
+                    <CourseLinkTableRow
                       key={index}
-                      index={index}
-                      name={link.name}
-                      url={link.url}
-                      onChange={updateCustomLink}
-                      onDelete={deleteCustomLink}
+                      label={label}
+                      nameContent={(
+                        <div className="flex items-center gap-1">
+                          <Input
+                            id={`custom-link-name-${index}`} aria-label={`추가 링크 ${index + 1} 이름`}
+                            placeholder="링크 이름" maxLength={100} value={link.name}
+                            onChange={(event) => updateCustomLink(index, { name: event.target.value })}
+                          />
+                          <Button type="button" variant="ghost" size="icon" className="shrink-0 text-destructive"
+                            aria-label={`${label} 삭제`} title={`${label} 삭제`} onClick={() => deleteCustomLink(index)}>
+                            <Trash2 aria-hidden="true" />
+                          </Button>
+                        </div>
+                      )}
+                      basic={{
+                        id: `custom-link-url-${index}`, value: link.url,
+                        onChange: (url) => updateCustomLink(index, { url }),
+                      }}
                     />
-                  ))}
-                </div>
-              ) : (
-                <p className="py-5 text-sm text-muted-foreground">
-                  필요한 경우 강의별 추가 링크를 등록할 수 있습니다.
-                </p>
-              )}
-            </div>}
-            </section>)}
+                  );
+                })}
+                {!draft.customLinks.length && (
+                  <TableRow><TableCell colSpan={8} className="text-muted-foreground">등록된 추가 링크가 없습니다.</TableCell></TableRow>
+                )}
+              </TableBody>
+            </CourseLinkTable>
           </CardContent>
         </Card>
 

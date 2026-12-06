@@ -15,14 +15,14 @@ export function LinkCopyDialog({ paymentQr, inquiryQr, freeGiftLink, freeGiftSho
     `✅ 무료선물받기\n${freeGiftShortLink.trim() || freeGiftLink.trim()}`,
     `✅ 결제 및 할부 안내\n${paymentGuideShortLink.trim() || paymentGuideLink.trim()}`,
   ].join("\n\n");
-  return <Dialog><DialogTrigger asChild><Button type="button" variant="outline"><Copy />복사</Button></DialogTrigger>
+  return <Dialog><DialogTrigger asChild><Button type="button" variant="outline" size="icon" aria-label="링크 문구 복사" title="링크 문구 복사"><Copy /></Button></DialogTrigger>
     <DialogContent aria-describedby={undefined}>
       <DialogHeader><DialogTitle>링크 문구 복사</DialogTitle></DialogHeader>
       <Textarea aria-label="복사할 링크 문구" readOnly value={message} rows={14} onFocus={event => event.target.select()} />
-      <Button type="button" onClick={async () => {
+      <Button type="button" size="icon" className="justify-self-end" aria-label="클립보드로 복사" title="클립보드로 복사" onClick={async () => {
         try { await navigator.clipboard.writeText(message); toast("문구를 복사했습니다."); }
         catch { toast("클립보드에 접근하지 못했습니다. 문구를 선택해 직접 복사해 주세요.", { tone: "error" }); }
-      }}><Copy />클립보드로 복사</Button>
+      }}><Copy /></Button>
     </DialogContent>
   </Dialog>;
 }

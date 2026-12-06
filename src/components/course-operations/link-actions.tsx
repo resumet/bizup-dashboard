@@ -5,14 +5,14 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { openableQuickLink } from "@/lib/course-operations/quick-links";
 
-type LinkActionsProps = { label: string } & (
+type LinkActionsProps = { label: string; action?: "copy" | "open" } & (
   | { value: string; localPath?: never }
   | { localPath: `/${string}` | null; value?: never }
 );
 
-export function LinkActions({ value, localPath, label }: LinkActionsProps) {
+export function LinkActions({ value, localPath, label, action }: LinkActionsProps) {
   const text = value?.trim() ?? "";
-  const href = localPath ?? openableQuickLink(text);
+  const href = action === "copy" ? "" : localPath ?? (text && openableQuickLink(text));
 
   async function copyLink() {
     try {
@@ -24,9 +24,9 @@ export function LinkActions({ value, localPath, label }: LinkActionsProps) {
   }
 
   return <>
-    <Button type="button" variant="outline" size="icon" className="shrink-0" aria-label={`${label} 복사`} title={`${label} 복사`} disabled={!text && !localPath} onClick={() => void copyLink()}><Copy /></Button>
-    <Button type="button" variant="outline" size="icon" className="shrink-0" aria-label={`${label} 열기`} title={`${label} 열기`} disabled={!href} asChild={Boolean(href)}>
+    {action !== "open" && <Button type="button" variant="outline" size="icon" className="shrink-0" aria-label={`${label} 복사`} title={`${label} 복사`} disabled={!text && !localPath} onClick={() => void copyLink()}><Copy /></Button>}
+    {action !== "copy" && <Button type="button" variant="outline" size="icon" className="shrink-0" aria-label={`${label} 열기`} title={`${label} 열기`} disabled={!href} asChild={Boolean(href)}>
       {href ? <a href={href} target="_blank" rel="noopener noreferrer"><ExternalLink /></a> : <span><ExternalLink /></span>}
-    </Button>
+    </Button>}
   </>;
 }
