@@ -24,16 +24,15 @@ function issuableRow(shortField: keyof typeof issuableLinks, required = false): 
   };
 }
 
-export const GOOGLE_LANDING_ROW = {
-  base: { field: "googleLandingPageLink", label: "구글 전용 랜딩" },
-  short: { field: "googleLandingPageQrLink", label: "구글 전용 랜딩 QR" },
-} as const satisfies CourseLinkTableRow;
-
 export const COURSE_LINK_TABLE_GROUPS: ReadonlyArray<{ title: string; rows: readonly CourseLinkTableRow[] }> = [
   {
     title: "강의 페이지",
     rows: [
       issuableRow("landingPageQrLink", true),
+      {
+        base: { field: "googleLandingPageLink", label: "구글 전용 랜딩" },
+        short: { field: "googleLandingPageQrLink", label: "구글 전용 랜딩 QR" },
+      },
       issuableRow("paymentLink", true),
     ],
   },

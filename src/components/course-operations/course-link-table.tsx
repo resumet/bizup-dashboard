@@ -15,7 +15,7 @@ export type CourseLinkAddress = {
 
 export function CourseLinkTable({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <Table aria-label={label} className="min-w-[50rem] table-fixed">
+    <Table aria-label={label} className="min-w-[50rem] table-fixed [&_[data-slot=table-row]]:border-b-0">
       <colgroup>
         <col className="w-40" />
         <col />

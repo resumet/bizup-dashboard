@@ -2,7 +2,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -26,7 +26,7 @@ import { CourseLinkTable, CourseLinkTableRow, type CourseLinkAddress } from "./c
 import { CoursePaymentGuideLink, type PaymentGuideLink } from "@/components/post-sales/course-payment-guide-link";
 import { isTemporaryFreeChatUrl, TEMPORARY_FREE_CHAT_URL } from "@/lib/course-operations/course-page-links";
 import {
-  COURSE_LINK_TABLE_GROUPS, GOOGLE_LANDING_ROW, type CourseLinkTableField,
+  COURSE_LINK_TABLE_GROUPS, type CourseLinkTableField,
   type CourseLinkTableRow as LinkRowDefinition,
 } from "@/lib/course-operations/course-link-table-rows";
 import { openableQuickLink as getOpenableLink } from "@/lib/course-operations/quick-links";
@@ -115,12 +115,6 @@ type CourseLinkFieldKey =
   | "freeGiftShortLink"
   | "paymentGuideShortLink"
   | "replayGuideShortLink";
-
-type GoogleLandingLinks = Pick<CourseOperationsDraft, "googleLandingPageLink" | "googleLandingPageQrLink">;
-type GoogleLandingState =
-  | { status: "idle" | "loading" }
-  | { status: "error"; message: string }
-  | { status: "loaded"; saved: GoogleLandingLinks };
 
 const requiredLinkFields = COURSE_LINK_TABLE_GROUPS.flatMap(group =>
   group.rows.flatMap(({ base, short }) => short ? [base, short] : [base]),
@@ -292,8 +286,10 @@ export function CourseOperationsEditor({
     };
   });
   const [saving, setSaving] = useState(false);
-  const [googleLandingOpen, setGoogleLandingOpen] = useState(false);
-  const [googleLanding, setGoogleLanding] = useState<GoogleLandingState>({ status: "idle" });
+  const savedGoogleLanding = useRef({
+    googleLandingPageLink: initialDraft.googleLandingPageLink,
+    googleLandingPageQrLink: initialDraft.googleLandingPageQrLink,
+  });
   const [issuingQrField, setIssuingQrField] = useState<ShortLinkField | ChatShortLinkField | null>(null);
   const issuingQrRef = useRef(false);
   const [savedBannerUrl, setSavedBannerUrl] = useState(initialBannerUrl);
@@ -350,28 +346,6 @@ export function CourseOperationsEditor({
       if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
   }, [bannerSelection]);
-
-  async function loadGoogleLanding() {
-    if (!courseId || googleLanding.status === "loaded" || googleLanding.status === "loading") return;
-    setGoogleLanding({ status: "loading" });
-    try {
-      const response = await fetch(`/api/course-operations/${courseId}/google-landing`, { cache: "no-store" });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.message || "구글 전용 랜딩을 불러오지 못했습니다.");
-      const { googleLandingPageLink, googleLandingPageQrLink } = body;
-      if (typeof googleLandingPageLink !== "string" || typeof googleLandingPageQrLink !== "string") {
-        throw new Error("구글 전용 랜딩을 불러오지 못했습니다.");
-      }
-      const saved = { googleLandingPageLink, googleLandingPageQrLink };
-      setDraft(current => ({ ...current, ...saved }));
-      setGoogleLanding({ status: "loaded", saved });
-    } catch (reason) {
-      setGoogleLanding({
-        status: "error",
-        message: reason instanceof Error ? reason.message : "구글 전용 랜딩을 불러오지 못했습니다.",
-      });
-    }
-  }
 
   async function loadDetailSection(section: DeferredCourseEditorTab) {
     if (
@@ -741,12 +715,12 @@ export function CourseOperationsEditor({
     setNotice("");
     try {
       const { googleLandingPageLink, googleLandingPageQrLink } = draft;
-      const saved = googleLanding.status === "loaded" ? googleLanding.saved : null;
+      const saved = savedGoogleLanding.current;
       const payload = {
         ...draft,
-        googleLandingPageLink: !courseId || (saved && saved.googleLandingPageLink !== googleLandingPageLink)
+        googleLandingPageLink: !courseId || saved.googleLandingPageLink !== googleLandingPageLink
           ? googleLandingPageLink : undefined,
-        googleLandingPageQrLink: !courseId || (saved && saved.googleLandingPageQrLink !== googleLandingPageQrLink)
+        googleLandingPageQrLink: !courseId || saved.googleLandingPageQrLink !== googleLandingPageQrLink
           ? googleLandingPageQrLink : undefined,
         freeGiftLink: undefined,
         liveVideos: undefined,
@@ -792,9 +766,7 @@ export function CourseOperationsEditor({
         router.push(`/services/course-operations/${body.id}`);
         return;
       }
-      if (saved) {
-        setGoogleLanding({ status: "loaded", saved: { googleLandingPageLink, googleLandingPageQrLink } });
-      }
+      savedGoogleLanding.current = { googleLandingPageLink, googleLandingPageQrLink };
       if (bannerSelection) {
         setSavedBannerUrl(courseBannerUrl(courseId, new Date().toISOString()));
       } else if (bannerRemoved) {
@@ -1325,58 +1297,23 @@ export function CourseOperationsEditor({
             )}
             <CourseLinkTable label="링크 관리">
               {COURSE_LINK_TABLE_GROUPS.map((group) => (
-                <Fragment key={group.title}>
-                  <TableBody aria-label={group.title}>
-                    <TableRow className="bg-muted/30">
-                      <th scope="rowgroup" colSpan={8} className="px-2 py-2 text-left">
-                        <div className="flex items-center gap-3">
-                          <h3 className="font-semibold">{group.title}</h3>
-                          {courseId && group.title === "소통링크" && (
-                            <Button asChild variant="outline" size="sm">
-                              <a href="https://developers.kakao.com/tool/debugger/sharing" target="_blank" rel="noopener noreferrer">
-                                <ExternalLink aria-hidden="true" />캐시 삭제<span className="sr-only"> (새 탭에서 열기)</span>
-                              </a>
-                            </Button>
-                          )}
-                        </div>
-                      </th>
-                    </TableRow>
-                    {group.rows.map(renderLinkRow)}
-                    {group.title === "강의 페이지" && (courseId ? (
-                      <TableRow>
-                        <TableCell colSpan={8}>
-                          <Button
-                            type="button" variant="ghost" size="sm"
-                            aria-expanded={googleLandingOpen} aria-controls="google-landing-fields"
-                            onClick={() => {
-                              setGoogleLandingOpen(!googleLandingOpen);
-                              if (!googleLandingOpen) void loadGoogleLanding();
-                            }}
-                          >
-                            <ChevronDown aria-hidden="true" className={googleLandingOpen ? "rotate-180" : undefined} />
-                            구글 전용 랜딩
+                <TableBody key={group.title} aria-label={group.title}>
+                  <TableRow className="bg-muted/30">
+                    <th scope="rowgroup" colSpan={8} className="px-2 py-2 text-left">
+                      <div className="flex items-center gap-3">
+                        <h3 className="font-semibold">{group.title}</h3>
+                        {courseId && group.title === "소통링크" && (
+                          <Button asChild variant="outline" size="sm">
+                            <a href="https://developers.kakao.com/tool/debugger/sharing" target="_blank" rel="noopener noreferrer">
+                              <ExternalLink aria-hidden="true" />캐시 삭제<span className="sr-only"> (새 탭에서 열기)</span>
+                            </a>
                           </Button>
-                        </TableCell>
-                      </TableRow>
-                    ) : renderLinkRow(GOOGLE_LANDING_ROW))}
-                  </TableBody>
-                  {courseId && group.title === "강의 페이지" && (
-                    <TableBody id="google-landing-fields" aria-label="구글 전용 랜딩" hidden={!googleLandingOpen}>
-                      {googleLandingOpen && googleLanding.status === "loading" && (
-                        <TableRow><TableCell colSpan={8} role="status">구글 전용 랜딩을 불러오는 중입니다.</TableCell></TableRow>
-                      )}
-                      {googleLandingOpen && googleLanding.status === "error" && (
-                        <TableRow><TableCell colSpan={8}>
-                          <div className="flex flex-wrap items-center gap-3">
-                            <p role="alert" className="text-destructive">{googleLanding.message}</p>
-                            <Button type="button" size="sm" variant="outline" onClick={() => void loadGoogleLanding()}>다시 시도</Button>
-                          </div>
-                        </TableCell></TableRow>
-                      )}
-                      {googleLandingOpen && googleLanding.status === "loaded" && renderLinkRow(GOOGLE_LANDING_ROW)}
-                    </TableBody>
-                  )}
-                </Fragment>
+                        )}
+                      </div>
+                    </th>
+                  </TableRow>
+                  {group.rows.map(renderLinkRow)}
+                </TableBody>
               ))}
               <TableBody aria-label="추가 링크">
                 <TableRow className="bg-muted/30">
