@@ -1,7 +1,7 @@
 import "server-only";
 import { loadShortUrlApiKey } from "@/lib/admin/short-url-key";
 import { shortLinkInputSchema, shortLinkTypesSchema, shortLinkResultSchema, type ShortLinkInput } from "./model";
-import { CHAT_SHORT_LINKS, FREE_CHAT_TYPE_KEY, findShortLinkType, type ChatShortLinkField } from "./types";
+import { CHAT_SHORT_LINKS, FIELD_SHORT_LINKS, FREE_CHAT_TYPE_KEY, findShortLinkType, type CourseShortLinkRequestField } from "./types";
 
 export class ShortLinkError extends Error {
   constructor(message: string, public status = 502) { super(message); }
@@ -61,8 +61,8 @@ export async function listShortLinkTypes(dependencies = defaultDependencies) {
   return readTypes(await readKey(dependencies), dependencies);
 }
 
-type ChatLinkInput = Omit<ShortLinkInput, "type_key"> & { field: ChatShortLinkField; type_key?: never; idempotencyKey?: string };
-export async function createShortLink(input: ShortLinkInput | ChatLinkInput, dependencies = defaultDependencies) {
+type CourseFieldLinkInput = Omit<ShortLinkInput, "type_key"> & { field: CourseShortLinkRequestField; type_key?: never; idempotencyKey?: string };
+export async function createShortLink(input: ShortLinkInput | CourseFieldLinkInput, dependencies = defaultDependencies) {
   const payload = "field" in input ? shortLinkInputSchema.omit({ type_key: true }).safeParse({
     course_id: input.course_id, name: input.name, destination_url: input.destination_url,
   }) : shortLinkInputSchema.safeParse(input);
@@ -77,9 +77,11 @@ export async function createShortLink(input: ShortLinkInput | ChatLinkInput, dep
     if (!type.slots?.some(slot => slot.key === "chat")) throw new ShortLinkError("BZUP Link의 free_chat 전환형 유형에 chat 슬롯이 없습니다. 관리자에게 문의해 주세요.", 422);
     typeKey = type.key;
   } else if ("field" in input) {
-    const { label } = CHAT_SHORT_LINKS[input.field];
-    const matches = types.filter(item => item.active && item.label === label && item.key !== FREE_CHAT_TYPE_KEY && !findShortLinkType(item.key));
-    if (matches.length !== 1) throw new ShortLinkError(`BZUP Link 운영자에게 ‘${label}’ 전용 유형 등록 또는 활성화를 요청해 주세요.`, 422);
+    const { label } = FIELD_SHORT_LINKS[input.field];
+    const matches = types.filter(item => item.label === label);
+    if (matches.length !== 1 || !matches[0].active || matches[0].slots?.length || findShortLinkType(matches[0].key)) {
+      throw new ShortLinkError(`BZUP Link 운영자에게 ‘${label}’ 전용 유형을 단일 주소 유형으로 하나만 등록하고 활성화해 달라고 요청해 주세요.`, 422);
+    }
     typeKey = matches[0].key;
   } else {
     const type = types.find(item => item.key === input.type_key);
@@ -87,6 +89,10 @@ export async function createShortLink(input: ShortLinkInput | ChatLinkInput, dep
     if (type.key === FREE_CHAT_TYPE_KEY || Object.values(CHAT_SHORT_LINKS).some(chat => chat.label === type.label)) {
       throw new ShortLinkError("무료단톡방의 단축주소 발급 버튼을 사용해 주세요.", 400);
     }
+    if (!findShortLinkType(type.key) && Object.values(FIELD_SHORT_LINKS).some(field => field.label === type.label)) {
+      throw new ShortLinkError("해당 링크 행의 단축주소 발급 버튼을 사용해 주세요.", 400);
+    }
+    if (type.slots?.length) throw new ShortLinkError("전환형 유형은 단일 주소로 발급할 수 없습니다.", 422);
     typeKey = type.key;
   }
   // Inactive types may have an existing link: the provider decides between 409 and 422.

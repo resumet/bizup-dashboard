@@ -68,6 +68,7 @@ export type CourseOperationsDraft = {
   paidChatQuestionFormLink: string;
   paidChatQuestionResponsesLink: string;
   communicationRoomLink: string;
+  communicationRoomShortLink: string;
   paymentLink: string;
   basicPaymentPageLink: string;
   inquiryLink: string;

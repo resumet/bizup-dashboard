@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FIELD_SHORT_LINKS, type CourseShortLinkRequestField } from "./types";
 
 export const typeKeySchema = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/);
 export const shortLinkInputSchema = z.object({
@@ -25,8 +26,8 @@ export const shortLinkResultSchema = z.object({
 });
 export type ShortLinkInput = z.input<typeof shortLinkInputSchema>;
 
-export const chatLinkRequest = shortLinkInputSchema.pick({ course_id: true, destination_url: true }).extend({
-  field: z.enum(["freeKakaoRoom1ShortLink", "freeKakaoRoom2ShortLink"]),
+export const courseFieldLinkRequest = shortLinkInputSchema.pick({ course_id: true, destination_url: true }).extend({
+  field: z.enum(Object.keys(FIELD_SHORT_LINKS) as CourseShortLinkRequestField[]),
   idempotencyKey: z.string().uuid().optional(),
 });
-export type ChatLinkRequest = z.input<typeof chatLinkRequest>;
+export type CourseFieldLinkRequest = z.input<typeof courseFieldLinkRequest>;

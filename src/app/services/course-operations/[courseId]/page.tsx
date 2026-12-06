@@ -24,7 +24,7 @@ import { createClient } from "@/lib/supabase/server";
 type ServerSupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
 const COURSE_DETAIL_COLUMNS =
-  "id,name,instructor_name,instructor_nickname,cohort,banner_image_path,free_webinar_at,starts_at,landing_page_link,landing_page_qr_link,google_landing_page_link,google_landing_page_qr_link,basic_payment_page_link,free_kakao_room_1_link,free_kakao_room_1_short_link,free_kakao_room_2_link,free_kakao_room_2_short_link,paid_kakao_room_link,paid_kakao_room_entry_code,paid_chat_question_form_link,paid_chat_question_responses_link,communication_room_link,payment_link,inquiry_link,curriculum_link,pre_blog_link_1,pre_blog_link_2,free_gift_link,free_gift_short_link,payment_guide_short_link,replay_guide_link,replay_guide_short_link,course_viewing_link,course_materials_link,free_gift_folder_link,course_canva_link,pre_question_form_link,pre_question_responses_link,custom_links,free_address_book_id,required_tasks,updated_at";
+  "id,name,instructor_name,instructor_nickname,cohort,banner_image_path,free_webinar_at,starts_at,landing_page_link,landing_page_qr_link,google_landing_page_link,google_landing_page_qr_link,basic_payment_page_link,free_kakao_room_1_link,free_kakao_room_1_short_link,free_kakao_room_2_link,free_kakao_room_2_short_link,paid_kakao_room_link,paid_kakao_room_entry_code,paid_chat_question_form_link,paid_chat_question_responses_link,communication_room_link,communication_room_short_link,payment_link,inquiry_link,curriculum_link,pre_blog_link_1,pre_blog_link_2,free_gift_link,free_gift_short_link,payment_guide_short_link,replay_guide_link,replay_guide_short_link,course_viewing_link,course_materials_link,free_gift_folder_link,course_canva_link,pre_question_form_link,pre_question_responses_link,custom_links,free_address_book_id,required_tasks,updated_at";
 
 // RLS-scoped reads for the detail screen. Sales data is optional: if it
 // fails here, the editor still fetches that section on demand.
@@ -150,6 +150,7 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
     paidChatQuestionFormLink: course.paid_chat_question_form_link,
     paidChatQuestionResponsesLink: course.paid_chat_question_responses_link,
     communicationRoomLink: course.communication_room_link,
+    communicationRoomShortLink: course.communication_room_short_link ?? "",
     paymentLink: course.payment_link,
     inquiryLink: course.inquiry_link,
     curriculumLink: course.curriculum_link,

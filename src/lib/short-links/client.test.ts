@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createShortLink } from "./client";
 import { shortLinkInputSchema } from "./model";
-import { CHAT_SHORT_LINKS, type ChatShortLinkField } from "./types";
+import { CHAT_SHORT_LINKS, FIELD_SHORT_LINKS } from "./types";
 
 const input = { course_id: "e226ccce-8d6c-47bf-92b8-0a8fe9c40cf3", type_key: "landing", destination_url: "https://example.com/landing", name: "Landing" };
 const loadKey = async () => "test-private-key";
@@ -70,21 +70,28 @@ test("new server types need no local enum and old type-only bodies are rejected"
   assert.equal(shortLinkInputSchema.safeParse({ ...old, type: "0000" }).success, false);
 });
 
-test("room 2 issues only its own active registered type", async () => {
-  for (const field of ["freeKakaoRoom2ShortLink"] as ChatShortLinkField[]) {
-    const label = CHAT_SHORT_LINKS[field].label;
-    const registered = { key: "operator_assigned", label, active: true };
-    const chat = { field, course_id: input.course_id, destination_url: input.destination_url, name: label };
+test("each label-backed row uses only its own uniquely registered single-URL type", async () => {
+  const fields = ["freeKakaoRoom2ShortLink", "googleLandingPageQrLink", "paymentGuideShortLink", "communicationRoomShortLink"] as const;
+  const registry = fields.map((field, i) => ({ label: FIELD_SHORT_LINKS[field].label, key: `operator_assigned_${i}`, active: true }));
+  for (const [i, field] of fields.entries()) {
+    const registered = registry[i];
+    const payload = { field, course_id: input.course_id, destination_url: input.destination_url, name: registered.label };
     const issue: typeof fetch = async (_url, options) => {
       const body = JSON.parse(String(options?.body));
       assert.equal(body.type_key, registered.key);
-      assert.equal(body.destination_url, chat.destination_url);
+      assert.equal(body.destination_url, payload.destination_url);
       assert.equal(body.field, undefined);
       return Response.json({ short_url: "https://bizup.im/room" }, { status: 201 });
     };
-    assert.equal((await createShortLink(chat, { request: withTypes(issue, [registered]), loadKey })).short_url, "https://bizup.im/room");
-    for (const registry of [types, [{ ...registered, active: false }], [{ ...registered, key: "landing" }], [registered, { ...registered, key: "duplicate" }]]) {
-      await assert.rejects(createShortLink(chat, { request: withTypes(issue, registry), loadKey }), /전용 유형/);
+    assert.equal((await createShortLink(payload, { request: withTypes(issue, registry), loadKey })).short_url, "https://bizup.im/room");
+    const unsafeRegistries = [
+      types, [{ ...registered, active: false }], [{ ...registered, key: "landing" }], [{ ...registered, key: "aftersales" }],
+      [{ ...registered, key: "free_chat" }], [{ ...registered, slots: [{ key: "chat", label: "채팅" }] }],
+      [registered, { ...registered, key: "duplicate" }], [registered, { ...registered, key: "former", active: false }],
+    ];
+    for (const unsafe of unsafeRegistries) {
+      const neverIssue = withTypes(async () => { assert.fail("unexpected issue request"); }, unsafe);
+      await assert.rejects(createShortLink(payload, { request: neverIssue, loadKey }), /전용 유형/);
     }
     await assert.rejects(createShortLink({ ...input, type_key: registered.key }, { request: withTypes(issue, [registered]), loadKey }), /단축주소 발급 버튼/);
   }

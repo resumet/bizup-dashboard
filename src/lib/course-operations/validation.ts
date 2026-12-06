@@ -189,6 +189,7 @@ export function parseCourseOperationsInput(
     paidChatQuestionFormLink: url(input.paidChatQuestionFormLink, "유료수강생 단톡방 질문폼 주소", false),
     paidChatQuestionResponsesLink: url(input.paidChatQuestionResponsesLink, "유료수강생 단톡방 응답지 주소", false),
     communicationRoomLink: url(input.communicationRoomLink, "소통방 링크", false),
+    communicationRoomShortLink: url(input.communicationRoomShortLink, "소통방 짧은 주소", false),
     paymentLink: url(input.paymentLink, "결제링크", false),
     basicPaymentPageLink: url(input.basicPaymentPageLink, "기본 결제페이지", false),
     inquiryLink: url(input.inquiryLink, "플친문의링크", false),

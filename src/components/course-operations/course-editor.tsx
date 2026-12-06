@@ -31,7 +31,10 @@ import {
   type CourseLinkTableRow as LinkRowDefinition,
 } from "@/lib/course-operations/course-link-table-rows";
 import { openableQuickLink as getOpenableLink } from "@/lib/course-operations/quick-links";
-import { CHAT_SHORT_LINKS, SHORT_LINK_TYPES, isChatShortLinkField, isShortLinkField, type ChatShortLinkField, type ShortLinkField } from "@/lib/short-links/types";
+import {
+  ISSUABLE_COURSE_LINKS, SHORT_LINK_TYPES, isChatShortLinkField, isIssuableCourseLinkField,
+  isShortLinkField, type IssuableCourseLinkField,
+} from "@/lib/short-links/types";
 import { issueCourseShortLink } from "@/lib/short-links/browser";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -282,7 +285,7 @@ export function CourseOperationsEditor({
     googleLandingPageLink: initialDraft.googleLandingPageLink,
     googleLandingPageQrLink: initialDraft.googleLandingPageQrLink,
   });
-  const [issuingQrField, setIssuingQrField] = useState<ShortLinkField | ChatShortLinkField | null>(null);
+  const [issuingQrField, setIssuingQrField] = useState<IssuableCourseLinkField | null>(null);
   const issuingQrRef = useRef(false);
   const [savedBannerUrl, setSavedBannerUrl] = useState(initialBannerUrl);
   const [bannerSelection, setBannerSelection] = useState<{
@@ -499,22 +502,20 @@ export function CourseOperationsEditor({
     void loadDetailSection(section);
   }
 
-  async function issueQr(field: string) {
-    if (!isShortLinkField(field) && !isChatShortLinkField(field)) return;
+  async function issueQr(field: IssuableCourseLinkField, destinationUrl: string) {
     if (temporaryFreeChat && isChatShortLinkField(field)) return;
     if (issuingQrRef.current || draft[field].trim()) return;
     if (!courseId) { toast("강의를 먼저 저장해 주세요.", { tone: "info" }); return; }
-    const config = isChatShortLinkField(field) ? CHAT_SHORT_LINKS[field] : SHORT_LINK_TYPES[field];
-    const destinationUrl = getOpenableLink(draft[config.sourceField].trim());
+    const config = ISSUABLE_COURSE_LINKS[field];
     if (!destinationUrl) { toast(`${config.sourceLabel}에 올바른 http/https 주소를 입력해 주세요.`, { tone: "error" }); return; }
     issuingQrRef.current = true;
     setIssuingQrField(field);
     try {
-      const result = await issueCourseShortLink(isChatShortLinkField(field) ? {
-        course_id: courseId, field, destination_url: destinationUrl, idempotencyKey: crypto.randomUUID(),
-      } : {
+      const result = await issueCourseShortLink(isShortLinkField(field) ? {
         course_id: courseId, type_key: SHORT_LINK_TYPES[field].typeKey,
         destination_url: destinationUrl, name: `${draft.name || "강의"} ${config.label}`.slice(0, 120),
+      } : {
+        course_id: courseId, field, destination_url: destinationUrl, idempotencyKey: crypto.randomUUID(),
       });
       setDraft(current => ({ ...current, [field]: result.short_url }));
       if (field === "freeKakaoRoom1ShortLink") {
@@ -624,7 +625,6 @@ export function CourseOperationsEditor({
 
   function renderLinkRow({ base, short }: LinkRowDefinition) {
     const target = short?.field;
-    const canIssue = target && (isShortLinkField(target) || isChatShortLinkField(target));
     const issuing = issuingQrField === target;
     let basic: CourseLinkAddress;
     if (base.field === "paymentGuideLink") {
@@ -633,6 +633,7 @@ export function CourseOperationsEditor({
     } else {
       basic = linkAddress(base, issuing);
     }
+    const destination = basic.openDisabled ? "" : getOpenableLink(basic.value);
 
     let rowAction: React.ReactNode;
     if (base.field === "freeKakaoRoom1Link") {
@@ -660,10 +661,10 @@ export function CourseOperationsEditor({
             <Button asChild variant="outline" className="justify-start">{rowAction}</Button>
           </CourseLinkFunctions>
         )}
-        issue={canIssue ? {
-          onClick: () => void issueQr(target),
+        issue={target && isIssuableCourseLinkField(target) ? {
+          onClick: () => void issueQr(target, destination),
           disabled: !courseId || saving || issuingQrField !== null || isLinkDisabled(target)
-            || Boolean(draft[target].trim()) || !getOpenableLink(basic.value),
+            || Boolean(draft[target].trim()) || !destination,
           pending: issuing,
         } : undefined}
         nameAction={base.field === "freeKakaoRoom1Link" && (

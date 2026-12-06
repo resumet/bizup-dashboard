@@ -75,6 +75,16 @@ test("무료단톡방 단축주소는 따로 저장하고 임시일 때 비활�
   assert.deepEqual([temporary.freeKakaoRoom1ShortLink, temporary.freeKakaoRoom2Link, temporary.freeKakaoRoom2ShortLink], ["", "", ""]);
 });
 
+test("소통방 짧은 주소를 기본 주소와 별도로 검증하고 지울 수 있다", () => {
+  const shortLink = "https://bizup.im/community";
+  const parsed = parseCourseOperationsInput({ ...validInput, communicationRoomShortLink: ` ${shortLink} ` });
+  assert.equal(parsed.communicationRoomLink, validInput.communicationRoomLink);
+  assert.equal(parsed.communicationRoomShortLink, shortLink);
+  assert.equal(parseCourseOperationsInput(validInput).communicationRoomShortLink, "");
+  assert.equal(parseCourseOperationsInput({ ...validInput, communicationRoomShortLink: "" }).communicationRoomShortLink, "");
+  assert.throws(() => parseCourseOperationsInput({ ...validInput, communicationRoomShortLink: "file:///tmp/example" }), /소통방 짧은 주소/);
+});
+
 test("유료수강생 단톡방 입장코드는 선택값이고 판매 옵션 코드와 따로 저장한다", () => {
   for (const code of ["0012", "a12345", "", undefined]) {
     const parsed = parseCourseOperationsInput({ ...validInput, paidKakaoRoomEntryCode: code });

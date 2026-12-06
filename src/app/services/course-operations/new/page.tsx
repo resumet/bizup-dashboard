@@ -42,6 +42,7 @@ const EMPTY_DRAFT: CourseOperationsDraft = {
   paidChatQuestionFormLink: "",
   paidChatQuestionResponsesLink: "",
   communicationRoomLink: "",
+  communicationRoomShortLink: "",
   paymentLink: "",
   inquiryLink: "https://m.site.naver.com/281dJ",
   curriculumLink: "",

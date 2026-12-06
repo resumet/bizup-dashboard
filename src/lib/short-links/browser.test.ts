@@ -14,8 +14,8 @@ test("chat gateway preserves the supplied idempotency key across retries", async
   await issueCourseShortLink(input, request);
 });
 
-test("shared browser gateway posts to the authenticated local endpoint for both QR types", async () => {
-  for (const typeKey of ["landing", "payment"]) {
+test("shared browser gateway posts to the authenticated local endpoint for every bound key", async () => {
+  for (const typeKey of ["landing", "payment", "aftersales"]) {
     const input = { course_id: "e226ccce-8d6c-47bf-92b8-0a8fe9c40cf3", type_key: typeKey, destination_url: `https://example.com/${typeKey}`, name: typeKey };
     const request: typeof fetch = async (url, options) => {
       assert.equal(url, `/api/course-operations/${input.course_id}/short-links`);
@@ -24,6 +24,16 @@ test("shared browser gateway posts to the authenticated local endpoint for both 
       return Response.json({ short_url: "https://bizup.im/result", existing: true });
     };
     assert.equal((await issueCourseShortLink(input, request)).existing, true);
+  }
+});
+
+test("registry-label fields reach the server without supplying a provider key", async () => {
+  for (const field of ["googleLandingPageQrLink", "paymentGuideShortLink", "communicationRoomShortLink"] as const) {
+    const input = { course_id: "e226ccce-8d6c-47bf-92b8-0a8fe9c40cf3", field, destination_url: "https://example.com/base" };
+    await issueCourseShortLink(input, async (_url, options) => {
+      assert.deepEqual(JSON.parse(String(options?.body)), { field, destination_url: input.destination_url });
+      return Response.json({ short_url: "https://bizup.im/result", existing: false });
+    });
   }
 });
 

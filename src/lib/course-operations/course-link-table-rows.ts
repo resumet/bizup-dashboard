@@ -1,4 +1,4 @@
-import { CHAT_SHORT_LINKS, SHORT_LINK_TYPES } from "@/lib/short-links/types";
+import { ISSUABLE_COURSE_LINKS, type IssuableCourseLinkField } from "@/lib/short-links/types";
 import type { CourseOperationsDraft } from "./types";
 
 export type CourseLinkTableFieldKey = Extract<keyof CourseOperationsDraft, `${string}Link`>;
@@ -20,12 +20,12 @@ export type CourseLinkTableRow = {
   short?: CourseLinkTableField;
 };
 
-const issuableLinks = { ...SHORT_LINK_TYPES, ...CHAT_SHORT_LINKS };
-
-function issuableRow(shortField: keyof typeof issuableLinks, required = false): CourseLinkTableRow {
-  const { sourceField, sourceLabel, label } = issuableLinks[shortField];
+function issuableRow(shortField: IssuableCourseLinkField, required = false): CourseLinkTableRow {
+  const { sourceField, sourceLabel, label } = ISSUABLE_COURSE_LINKS[shortField];
   return {
-    base: { field: sourceField, label: sourceLabel, required },
+    base: sourceField === "paymentGuideLink"
+      ? { field: sourceField, label: sourceLabel }
+      : { field: sourceField, label: sourceLabel, required },
     short: { field: shortField, label, required },
   };
 }
@@ -34,23 +34,14 @@ type CourseLinkTableGroup = { title: string; rows: readonly CourseLinkTableRow[]
 
 export const COURSE_LINK_TABLE_ROWS: readonly CourseLinkTableRow[] = [
   issuableRow("landingPageQrLink", true),
-  {
-    base: { field: "googleLandingPageLink", label: "구글 전용 랜딩" },
-    short: { field: "googleLandingPageQrLink", label: "구글 전용 랜딩 QR" },
-  },
+  issuableRow("googleLandingPageQrLink"),
   issuableRow("paymentLink", true),
   issuableRow("freeKakaoRoom1ShortLink", true),
   { base: { field: "courseViewingLink", label: "유튜브 라이브 링크" } },
-  {
-    base: { field: "freeGiftLink", label: "사후 세일즈 링크" },
-    short: { field: "freeGiftShortLink", label: "사후 세일즈 짧은 주소" },
-  },
-  {
-    base: { field: "paymentGuideLink", label: "결제 안내 링크" },
-    short: { field: "paymentGuideShortLink", label: "결제 안내 짧은 주소" },
-  },
+  issuableRow("freeGiftShortLink"),
+  issuableRow("paymentGuideShortLink"),
   issuableRow("freeKakaoRoom2ShortLink"),
-  { base: { field: "communicationRoomLink", label: "소통방" } },
+  issuableRow("communicationRoomShortLink"),
 ];
 
 export const OTHER_LINKS_GROUP: CourseLinkTableGroup = {

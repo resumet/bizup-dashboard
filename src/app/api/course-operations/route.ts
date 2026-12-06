@@ -86,6 +86,7 @@ export async function POST(request: Request) {
         paid_chat_question_form_link: input.paidChatQuestionFormLink,
         paid_chat_question_responses_link: input.paidChatQuestionResponsesLink,
         communication_room_link: input.communicationRoomLink,
+        communication_room_short_link: input.communicationRoomShortLink,
         payment_link: input.paymentLink,
         inquiry_link: input.inquiryLink,
         curriculum_link: input.curriculumLink,
