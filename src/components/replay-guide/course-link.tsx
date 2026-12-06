@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ExternalLink, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,18 +21,37 @@ export type CourseReplayGuideState = Awaited<ReturnType<typeof loadCourseReplayG
 export function CourseReplayLink({ courseId, original, guide }: { courseId: string; original: string; guide: CourseReplayGuideState }) {
   const { data, error } = guide;
   const hasGuide = data && !data.removed;
+  const publicUrl = data?.public_enabled ? original : "";
+  const paused = !publicUrl && data?.has_publication;
+  const editLabel = hasGuide ? "안내문 편집" : "안내문 작성";
   return <div className="grid min-w-0 gap-2">
-    <Label htmlFor="replay-guide-original-url">강의 다시보기 안내문</Label>
+    <div className="flex items-center gap-2">
+      <Label htmlFor="replay-guide-original-url">강의 다시보기 안내문</Label>
+      {paused && <span className="text-xs text-muted-foreground">공개 중지</span>}
+    </div>
     <div className="flex min-w-0 items-center gap-2">
       <Input id="replay-guide-original-url" readOnly value={original} placeholder="안내문을 공개하면 생성됩니다."
         className="min-w-0 flex-1 bg-slate-100 dark:bg-slate-800" />
-      {original && data?.public_enabled ? <Button asChild variant="outline"><a href={original} target="_blank" rel="noopener noreferrer">바로가기</a></Button>
-        : <Button type="button" variant="outline" disabled>{data?.has_publication ? "공개 중지" : "바로가기"}</Button>}
+      {publicUrl ? (
+        <Button asChild variant="outline" size="icon" className="size-10">
+          <a href={publicUrl} target="_blank" rel="noopener noreferrer" aria-label="안내문 바로가기 (새 탭)" title="안내문 바로가기 (새 탭)">
+            <ExternalLink aria-hidden="true" />
+          </a>
+        </Button>
+      ) : (
+        <Button type="button" variant="outline" size="icon" className="size-10" disabled aria-label="안내문 바로가기" title="안내문 바로가기">
+          <ExternalLink aria-hidden="true" />
+        </Button>
+      )}
+      <Button asChild variant="outline" size="icon" className="size-10">
+        <Link href={`/services/course-operations/${courseId}/replay-guide`} aria-label={editLabel} title={editLabel}>
+          <Pencil aria-hidden="true" />
+        </Link>
+      </Button>
     </div>
-    <div className="flex flex-wrap items-center gap-2">
+    {(error || hasGuide) && <div className="flex flex-wrap items-center gap-2">
       {error && <span className="text-sm text-destructive">안내 링크를 불러오지 못했습니다.</span>}
-      <Button asChild variant="outline"><Link href={`/services/course-operations/${courseId}/replay-guide`}>{hasGuide ? "안내문 편집" : "안내문 작성"}</Link></Button>
       {hasGuide && <RemoveGuideButton courseId={courseId} revision={data.revision} />}
-    </div>
+    </div>}
   </div>;
 }
