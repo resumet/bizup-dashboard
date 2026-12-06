@@ -1,15 +1,14 @@
 "use client";
 import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
-import { downloadFreeStudentFile } from "./free-students-download";
 import { FreeStudentsRosterDialog } from "./free-students-roster-dialog";
 import { useMemo, useState } from "react";
-import { Loader2, Download, FileSpreadsheet } from "lucide-react";
+import { Loader2, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableHeader, TableHead, TableBody, TableRow, TableCell } from "@/components/ui/table";
 import { applicantColumns, applicantValue, filterApplicants, type FreeStudentsSnapshot } from "@/lib/free-students/model";
-import { toast, ToastNotice } from "@/components/ui/toast";
+import { ToastNotice } from "@/components/ui/toast";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 export function FreeStudentsManager({ courseId, landingPageLink, initialSnapshot }: { courseId: string; landingPageLink: string; initialSnapshot: FreeStudentsSnapshot | null }) {
@@ -17,7 +16,6 @@ export function FreeStudentsManager({ courseId, landingPageLink, initialSnapshot
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [exporting, setExporting] = useState<"phone-sales" | "unpaid" | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [clearOpen, setClearOpen] = useState(false);
@@ -45,30 +43,13 @@ export function FreeStudentsManager({ courseId, landingPageLink, initialSnapshot
     } catch (reason) { setError(reason instanceof Error ? reason.message : "명단을 삭제하지 못했습니다."); }
     finally { setBusy(false); }
   }
-  async function downloadList(kind: "phone-sales" | "unpaid") {
-    if (busy || exporting) return;
-    setExporting(kind);
-    const unpaid = kind === "unpaid";
-    try {
-      const response = await fetch(`/api/course-operations/${courseId}/free-students/${kind}`, {
-        cache: "no-store",
-        ...(unpaid && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query }) }),
-      });
-      if (!response.ok) throw new Error((await response.json()).message || "명단을 다운로드하지 못했습니다.");
-      await downloadFreeStudentFile(response, unpaid ? "미결제자명단.xlsx" : "무료수강생명단.csv");
-      toast(`${Number(response.headers.get("X-Contact-Count")).toLocaleString("ko-KR")}명의 ${unpaid ? "미결제자" : "전화세일즈"} 명단을 다운로드했습니다.`);
-    } catch (reason) { toast(reason instanceof Error ? reason.message : "명단을 다운로드하지 못했습니다.", { tone: "error" }); }
-    finally { setExporting(null); }
-  }
   return <section className="space-y-4">
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="w-full space-y-2 sm:max-w-sm"><Label htmlFor="free-student-search">명단 검색</Label><Input id="free-student-search" placeholder="이름, 연락처, 유입경로 등 모든 항목 검색" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} /></div>
       <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
         <CourseHeaderActions courseId={courseId} />
-        <FreeStudentsRosterDialog key={courseId} courseId={courseId} disabled={busy || !!exporting} />
-        <Button variant="outline" disabled={busy || !!exporting} onClick={() => downloadList("phone-sales")}>{exporting === "phone-sales" ? <Loader2 className="animate-spin" /> : <FileSpreadsheet />}전화세일즈 목록 만들기</Button>
-        <Button variant="outline" disabled={busy || !!exporting || !rows.length} onClick={() => downloadList("unpaid")}>{exporting === "unpaid" ? <Loader2 className="animate-spin" /> : <FileSpreadsheet />}미결제자 목록 만들기</Button>
-        <Button disabled={busy || !!exporting || (!currentLandingPageLink && !snapshot)} onClick={() => currentLandingPageLink ? void importStudents() : setClearOpen(true)}>{busy ? <Loader2 className="animate-spin" /> : <Download />}{busy ? "처리 중" : "명단 업데이트"}</Button>
+        <FreeStudentsRosterDialog key={courseId} courseId={courseId} disabled={busy} />
+        <Button disabled={busy || (!currentLandingPageLink && !snapshot)} onClick={() => currentLandingPageLink ? void importStudents() : setClearOpen(true)}>{busy ? <Loader2 className="animate-spin" /> : <Download />}{busy ? "처리 중" : "명단 업데이트"}</Button>
       </div>
     </div>
     {!currentLandingPageLink && !snapshot ? <p className="text-sm text-muted-foreground">강의 상세에서 무료 랜딩페이지 링크를 저장해 주세요.</p> : null}

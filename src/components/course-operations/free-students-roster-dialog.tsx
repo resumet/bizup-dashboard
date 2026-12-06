@@ -12,6 +12,7 @@ import { downloadFreeStudentFile } from "./free-students-download";
 type RosterCourse = { id: string; name: string; cohort: string | null; count: number };
 type RosterOptions = { instructorName: string; courses: RosterCourse[] };
 type PaidSelection = "includePaid" | "excludePaid";
+const CALL_SALES_COST_PER_PERSON = 850;
 
 function courseLabel(course: RosterCourse) {
   const cohort = course.cohort && formatDashboardCohort(course.cohort);
@@ -25,10 +26,41 @@ export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: str
   const [format, setFormat] = useState<"simple" | "original">("simple");
   const [loadError, setLoadError] = useState("");
   const [creating, setCreating] = useState(false);
+  const [estimate, setEstimate] = useState<{ key: string; count: number } | { key: string; error: string } | null>(null);
+  const [retry, setRetry] = useState(0);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
   const endpoint = `/api/course-operations/${courseId}/free-students/rosters`;
   const selectedCourses = options?.courses.filter(course => selection[course.id]) ?? [];
+  const rosterSelection = {
+    courseIds: selectedCourses.map(course => course.id),
+    excludePaidCourseIds: selectedCourses.filter(course => selection[course.id] === "excludePaid").map(course => course.id),
+  };
+  // Both workbook formats contain the same people.
+  const estimateKey = selectedCourses.length ? JSON.stringify({ ...rosterSelection, format: "simple", estimate: true }) : "";
+  const currentEstimate = estimate?.key === estimateKey ? estimate : null;
+  const count = !estimateKey ? 0 : currentEstimate && "count" in currentEstimate ? currentEstimate.count : null;
+
+  useEffect(() => {
+    if (!open || !estimateKey) return;
+    const request = new AbortController();
+    async function loadEstimate() {
+      try {
+        const response = await fetch(endpoint, {
+          method: "POST", signal: request.signal, headers: { "Content-Type": "application/json" }, body: estimateKey,
+        });
+        const result = await response.json();
+        if (!response.ok || !Number.isSafeInteger(result.count) || result.count < 0) {
+          throw new Error(result.message || "예상 비용을 계산하지 못했습니다.");
+        }
+        if (!request.signal.aborted) setEstimate({ key: estimateKey, count: result.count });
+      } catch (reason) {
+        if (!request.signal.aborted) setEstimate({ key: estimateKey, error: reason instanceof Error ? reason.message : "예상 비용을 계산하지 못했습니다." });
+      }
+    }
+    const timer = window.setTimeout(() => void loadEstimate(), 200);
+    return () => { window.clearTimeout(timer); request.abort(); };
+  }, [open, endpoint, estimateKey, retry]);
 
   async function loadCourses() {
     controller.current?.abort();
@@ -37,6 +69,7 @@ export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: str
     setOptions(null);
     setLoadError("");
     setSelection({});
+    setEstimate(null);
     try {
       const response = await fetch(endpoint, { cache: "no-store", signal: request.signal });
       const result = await response.json();
@@ -79,11 +112,7 @@ export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: str
     try {
       const response = await fetch(endpoint, {
         method: "POST", signal: request.signal, headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          courseIds: selectedCourses.map(course => course.id),
-          excludePaidCourseIds: selectedCourses.filter(course => selection[course.id] === "excludePaid").map(course => course.id),
-          format,
-        }),
+        body: JSON.stringify({ ...rosterSelection, format }),
       });
       if (!response.ok) {
         const error = await response.json().catch(() => null);
@@ -145,6 +174,17 @@ export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: str
           </div>
           <p className="text-muted-foreground">두 형식 모두 같은 전화번호는 한 번만 포함합니다.</p>
         </fieldset>
+        <div className="rounded-lg border bg-muted/40 px-4 py-3 text-sm" aria-live="polite">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <span className="font-medium">예상 콜세일즈 비용</span>
+            {count !== null && <strong className="text-lg tabular-nums">{(count * CALL_SALES_COST_PER_PERSON).toLocaleString("ko-KR")}원</strong>}
+          </div>
+          {count !== null ? <p className="text-muted-foreground">최종 명단 {count.toLocaleString("ko-KR")}명 × 1인당 {CALL_SALES_COST_PER_PERSON}원</p>
+            : currentEstimate && "error" in currentEstimate ? <div className="flex items-center justify-between gap-2">
+              <span className="text-destructive">{currentEstimate.error}</span>
+              <Button type="button" variant="outline" size="sm" onClick={() => { setEstimate(null); setRetry(value => value + 1); }}>다시 계산</Button>
+            </div> : <p className="text-muted-foreground">최종 인원을 계산 중입니다.</p>}
+        </div>
       </>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={() => changeOpen(false)}>닫기</Button>
