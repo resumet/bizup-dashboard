@@ -32,35 +32,25 @@ function issuableRow(shortField: keyof typeof issuableLinks, required = false): 
 
 type CourseLinkTableGroup = { title: string; rows: readonly CourseLinkTableRow[] };
 
-export const COURSE_LINK_TABLE_GROUPS: readonly CourseLinkTableGroup[] = [
+export const COURSE_LINK_TABLE_ROWS: readonly CourseLinkTableRow[] = [
+  issuableRow("landingPageQrLink", true),
   {
-    title: "강의 페이지",
-    rows: [
-      issuableRow("landingPageQrLink", true),
-      {
-        base: { field: "googleLandingPageLink", label: "구글 전용 랜딩" },
-        short: { field: "googleLandingPageQrLink", label: "구글 전용 랜딩 QR" },
-      },
-      issuableRow("paymentLink", true),
-    ],
+    base: { field: "googleLandingPageLink", label: "구글 전용 랜딩" },
+    short: { field: "googleLandingPageQrLink", label: "구글 전용 랜딩 QR" },
+  },
+  issuableRow("paymentLink", true),
+  issuableRow("freeKakaoRoom1ShortLink", true),
+  { base: { field: "courseViewingLink", label: "유튜브 라이브 링크" } },
+  {
+    base: { field: "freeGiftLink", label: "사후 세일즈 링크" },
+    short: { field: "freeGiftShortLink", label: "사후 세일즈 짧은 주소" },
   },
   {
-    title: "소통링크",
-    rows: [
-      issuableRow("freeKakaoRoom1ShortLink", true),
-      { base: { field: "courseViewingLink", label: "유튜브 라이브 링크" } },
-      {
-        base: { field: "freeGiftLink", label: "사후 세일즈 링크" },
-        short: { field: "freeGiftShortLink", label: "사후 세일즈 짧은 주소" },
-      },
-      {
-        base: { field: "paymentGuideLink", label: "결제 안내 링크" },
-        short: { field: "paymentGuideShortLink", label: "결제 안내 짧은 주소" },
-      },
-      issuableRow("freeKakaoRoom2ShortLink"),
-      { base: { field: "communicationRoomLink", label: "소통방" } },
-    ],
+    base: { field: "paymentGuideLink", label: "결제 안내 링크" },
+    short: { field: "paymentGuideShortLink", label: "결제 안내 짧은 주소" },
   },
+  issuableRow("freeKakaoRoom2ShortLink"),
+  { base: { field: "communicationRoomLink", label: "소통방" } },
 ];
 
 export const OTHER_LINKS_GROUP: CourseLinkTableGroup = {

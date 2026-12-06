@@ -27,7 +27,7 @@ import { CourseLinkFunctions } from "./course-link-functions";
 import { paymentGuideAddress, type PaymentGuideLink } from "@/components/post-sales/course-payment-guide-link";
 import { isTemporaryFreeChatUrl, TEMPORARY_FREE_CHAT_URL } from "@/lib/course-operations/course-page-links";
 import {
-  COURSE_LINK_TABLE_GROUPS, OTHER_LINKS_GROUP, type CourseLinkTableField,
+  COURSE_LINK_TABLE_ROWS, OTHER_LINKS_GROUP, type CourseLinkTableField,
   type CourseLinkTableRow as LinkRowDefinition,
 } from "@/lib/course-operations/course-link-table-rows";
 import { openableQuickLink as getOpenableLink } from "@/lib/course-operations/quick-links";
@@ -114,9 +114,9 @@ type CourseLinkFieldKey =
   | "preBlogLink2"
   | "replayGuideShortLink";
 
-const requiredLinkFields = [...COURSE_LINK_TABLE_GROUPS, OTHER_LINKS_GROUP].flatMap(group =>
-  group.rows.flatMap(({ base, short }) => short ? [base, short] : [base]),
-).filter((field): field is CourseLinkTableField => field.required === true);
+const requiredLinkFields = [...COURSE_LINK_TABLE_ROWS, ...OTHER_LINKS_GROUP.rows]
+  .flatMap(({ base, short }) => short ? [base, short] : [base])
+  .filter((field): field is CourseLinkTableField => field.required === true);
 
 const PROMOTION_CONTENT_LINKS: Array<{ field: CourseLinkFieldKey; label: string }> = [
   { field: "preBlogLink1", label: "사전 블로그 링크 1" },
@@ -1313,26 +1313,17 @@ export function CourseOperationsEditor({
               </Alert>
             )}
             <CourseLinkTable label="링크 관리">
-              {COURSE_LINK_TABLE_GROUPS.map((group) => (
-                <TableBody key={group.title} aria-label={group.title}>
-                  <TableRow className="bg-muted/30">
-                    <th scope="rowgroup" colSpan={9} className="px-2 py-2 text-left">
-                      <h3 className="font-semibold">{group.title}</h3>
-                    </th>
-                  </TableRow>
-                  {group.rows.map(renderLinkRow)}
-                </TableBody>
-              ))}
-              <TableBody aria-label="추가 링크">
+              <TableBody className="[&>tr:nth-child(even_of_[data-link-row])]:bg-muted">
+                {COURSE_LINK_TABLE_ROWS.map(renderLinkRow)}
                 <TableRow className="bg-muted/30">
-                  <th scope="rowgroup" colSpan={9} className="px-2 py-2 text-left">
+                  <TableCell colSpan={9}>
                     <div className="flex items-center gap-3">
                       <h3 className="font-semibold">추가 링크</h3>
                       <Button type="button" variant="outline" size="sm" disabled={draft.customLinks.length >= 30} onClick={addCustomLink}>
                         <Plus aria-hidden="true" />링크 추가
                       </Button>
                     </div>
-                  </th>
+                  </TableCell>
                 </TableRow>
                 {draft.customLinks.map((link, index) => {
                   const label = link.name || `추가 링크 ${index + 1}`;

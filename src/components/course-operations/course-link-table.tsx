@@ -96,7 +96,7 @@ type CourseLinkTableRowProps = {
 export function CourseLinkTableRow({ label, nameContent, nameAction, basic, short, issue, functions }: CourseLinkTableRowProps) {
   const issueLabel = `${label} 짧은 주소 ${issue?.pending ? "발급 중" : "발급"}`;
   return (
-    <TableRow>
+    <TableRow data-link-row="">
       <th scope="row" className="px-2 py-2 text-left align-middle font-medium">
         <div className={nameAction ? "flex items-center gap-2 whitespace-nowrap" : "min-w-0"}>
           {nameContent ?? (
