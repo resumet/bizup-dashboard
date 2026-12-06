@@ -24,7 +24,7 @@ import { CourseExtraMenu } from "@/components/course-operations/course-extra-men
 import { LinkCopyDialog } from "@/components/course-operations/link-copy-dialog";
 import { CourseLinkTable, CourseLinkTableRow, type CourseLinkAddress } from "./course-link-table";
 import { CourseLinkFunctions } from "./course-link-functions";
-import { CoursePaymentGuideLink, type PaymentGuideLink } from "@/components/post-sales/course-payment-guide-link";
+import { paymentGuideAddress, type PaymentGuideLink } from "@/components/post-sales/course-payment-guide-link";
 import { isTemporaryFreeChatUrl, TEMPORARY_FREE_CHAT_URL } from "@/lib/course-operations/course-page-links";
 import {
   COURSE_LINK_TABLE_GROUPS, type CourseLinkTableField,
@@ -112,20 +112,15 @@ type CourseLinkFieldKey =
   | "paidChatQuestionResponsesLink"
   | "preBlogLink1"
   | "preBlogLink2"
-  | "freeGiftLink"
-  | "freeGiftShortLink"
-  | "paymentGuideShortLink"
   | "replayGuideShortLink";
 
 const requiredLinkFields = COURSE_LINK_TABLE_GROUPS.flatMap(group =>
   group.rows.flatMap(({ base, short }) => short ? [base, short] : [base]),
-).filter(field => field.required);
+).filter((field): field is CourseLinkTableField => field.required === true);
 
 const PROMOTION_CONTENT_LINKS: Array<{ field: CourseLinkFieldKey; label: string }> = [
   { field: "preBlogLink1", label: "사전 블로그 링크 1" },
   { field: "preBlogLink2", label: "사전 블로그 링크 2" },
-  { field: "freeGiftLink", label: "사후 세일즈 링크" },
-  { field: "freeGiftShortLink", label: "사후 세일즈 짧은 주소" },
 ];
 
 function CourseLinkInput({
@@ -133,13 +128,11 @@ function CourseLinkInput({
   label,
   value,
   onChange,
-  action,
 }: {
   field: CourseLinkFieldKey;
   label: string;
   value: string;
   onChange: (field: CourseLinkFieldKey, value: string) => void;
-  action?: React.ReactNode;
 }) {
   const openableLink = getOpenableLink(value);
   const inputId = `course-link-${field}`;
@@ -149,8 +142,7 @@ function CourseLinkInput({
       <div className="flex min-w-0 gap-2">
         <Input
           id={inputId}
-          className="h-10 min-w-0 flex-1 read-only:bg-slate-100 dark:read-only:bg-slate-800"
-          readOnly={field === "freeGiftLink"}
+          className="h-10 min-w-0 flex-1"
           type="url"
           inputMode="url"
           placeholder="https://"
@@ -175,7 +167,6 @@ function CourseLinkInput({
             <span><ExternalLink /></span>
           )}
         </Button>
-        {action}
       </div>
     </div>
   );
@@ -620,8 +611,10 @@ export function CourseOperationsEditor({
   }
 
   function linkAddress({ field, required }: CourseLinkTableField, issuing: boolean): CourseLinkAddress {
+    const id = `course-link-${field}`;
+    if (field === "freeGiftLink") return { id, value: draft.freeGiftLink };
     return {
-      id: `course-link-${field}`,
+      id,
       value: draft[field],
       required,
       disabled: isLinkDisabled(field) || issuing,
@@ -633,25 +626,44 @@ export function CourseOperationsEditor({
     const target = short?.field;
     const canIssue = target && (isShortLinkField(target) || isChatShortLinkField(target));
     const issuing = issuingQrField === target;
+    let basic: CourseLinkAddress;
+    if (base.field === "paymentGuideLink") {
+      if (!paymentGuideLink) return null;
+      basic = paymentGuideAddress(paymentGuideLink);
+    } else {
+      basic = linkAddress(base, issuing);
+    }
+
+    let rowAction: React.ReactNode;
+    if (base.field === "freeKakaoRoom1Link") {
+      rowAction = (
+        <a href="https://developers.kakao.com/tool/debugger/sharing" target="_blank" rel="noopener noreferrer">
+          <ExternalLink aria-hidden="true" />캐시 삭제<span className="sr-only"> (새 탭에서 열기)</span>
+        </a>
+      );
+    } else if (base.field === "freeGiftLink" && courseId) {
+      rowAction = (
+        <Link href={`/services/course-operations/${courseId}/post-sales`}>
+          <Plus aria-hidden="true" />세일즈 페이지 만들기
+        </Link>
+      );
+    }
+
     return (
       <CourseLinkTableRow
         key={base.field}
         label={base.label}
-        basic={linkAddress(base, issuing)}
+        basic={basic}
         short={short && linkAddress(short, issuing)}
-        functions={base.field === "freeKakaoRoom1Link" && (
+        functions={rowAction && (
           <CourseLinkFunctions label={base.label}>
-            <Button asChild variant="outline" className="justify-start">
-              <a href="https://developers.kakao.com/tool/debugger/sharing" target="_blank" rel="noopener noreferrer">
-                <ExternalLink aria-hidden="true" />캐시 삭제<span className="sr-only"> (새 탭에서 열기)</span>
-              </a>
-            </Button>
+            <Button asChild variant="outline" className="justify-start">{rowAction}</Button>
           </CourseLinkFunctions>
         )}
         issue={canIssue ? {
           onClick: () => void issueQr(target),
           disabled: !courseId || saving || issuingQrField !== null || isLinkDisabled(target)
-            || Boolean(draft[target].trim()) || !getOpenableLink(draft[base.field]),
+            || Boolean(draft[target].trim()) || !getOpenableLink(basic.value),
           pending: issuing,
         } : undefined}
         nameAction={base.field === "freeKakaoRoom1Link" && (
@@ -1263,13 +1275,8 @@ export function CourseOperationsEditor({
                   label={item.label}
                   value={draft[item.field]}
                   onChange={updateField}
-                  action={item.field === "freeGiftLink" && courseId ? <Button asChild variant="outline">
-                    <Link href={`/services/course-operations/${courseId}/post-sales`}>세일즈 페이지 만들기</Link>
-                  </Button> : undefined}
                 />
               ))}
-              {paymentGuideLink && <CoursePaymentGuideLink {...paymentGuideLink} />}
-              {paymentGuideLink && <CourseLinkInput field="paymentGuideShortLink" label="결제 안내 짧은 주소" value={draft.paymentGuideShortLink} onChange={updateField} />}
             </div>
           </CardContent>
         </Card>

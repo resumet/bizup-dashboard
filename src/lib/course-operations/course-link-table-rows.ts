@@ -9,8 +9,14 @@ export type CourseLinkTableField = {
   required?: boolean;
 };
 
+export type CourseLinkTableBase = CourseLinkTableField | {
+  field: "paymentGuideLink";
+  label: string;
+  required?: false;
+};
+
 export type CourseLinkTableRow = {
-  base: CourseLinkTableField;
+  base: CourseLinkTableBase;
   short?: CourseLinkTableField;
 };
 
@@ -41,6 +47,14 @@ export const COURSE_LINK_TABLE_GROUPS: ReadonlyArray<{ title: string; rows: read
     rows: [
       issuableRow("freeKakaoRoom1ShortLink", true),
       { base: { field: "courseViewingLink", label: "유튜브 라이브 링크" } },
+      {
+        base: { field: "freeGiftLink", label: "사후 세일즈 링크" },
+        short: { field: "freeGiftShortLink", label: "사후 세일즈 짧은 주소" },
+      },
+      {
+        base: { field: "paymentGuideLink", label: "결제 안내 링크" },
+        short: { field: "paymentGuideShortLink", label: "결제 안내 짧은 주소" },
+      },
       issuableRow("freeKakaoRoom2ShortLink"),
       { base: { field: "communicationRoomLink", label: "소통방" } },
       { base: { field: "inquiryLink", label: "문의하기 QR", required: true } },

@@ -8,9 +8,12 @@ import { Table, TableCell, TableHead, TableHeader, TableRow } from "@/components
 export type CourseLinkAddress = {
   id: string;
   value: string;
-  onChange: (value: string) => void;
+  onChange?: (value: string) => void;
   required?: boolean;
   disabled?: boolean;
+  openDisabled?: boolean;
+  placeholder?: string;
+  status?: string;
 };
 
 export function CourseLinkTable({ label, children }: { label: string; children: ReactNode }) {
@@ -43,29 +46,38 @@ export function CourseLinkTable({ label, children }: { label: string; children: 
 
 function AddressCells({ address, label }: { address?: CourseLinkAddress; label: string }) {
   const value = address?.disabled ? "" : address?.value ?? "";
+  const onChange = address?.onChange;
   return (
     <>
       <TableCell>
         {address ? (
-          <Input
-            id={address.id}
-            aria-label={label}
-            type="url"
-            inputMode="url"
-            placeholder="https://"
-            maxLength={2_000}
-            required={address.required}
-            disabled={address.disabled}
-            value={address.value}
-            onChange={(event) => address.onChange(event.target.value)}
-          />
+          <>
+            <Input
+              id={address.id}
+              aria-label={label}
+              aria-describedby={address.status ? `${address.id}-status` : undefined}
+              className="read-only:bg-muted"
+              type="url"
+              inputMode="url"
+              placeholder={address.placeholder ?? "https://"}
+              maxLength={2_000}
+              required={address.required}
+              disabled={address.disabled}
+              readOnly={!onChange}
+              value={address.value}
+              onChange={onChange && ((event) => onChange(event.target.value))}
+            />
+            {address.status && (
+              <p id={`${address.id}-status`} className="mt-1 text-xs text-muted-foreground">{address.status}</p>
+            )}
+          </>
         ) : <span aria-hidden="true" className="text-muted-foreground">—</span>}
       </TableCell>
       <TableCell className="px-1 text-center">
         {address && <LinkActions action="copy" label={label} value={value} />}
       </TableCell>
       <TableCell className="px-1 text-center">
-        {address && <LinkActions action="open" label={label} value={value} />}
+        {address && <LinkActions action="open" label={label} value={address.openDisabled ? "" : value} />}
       </TableCell>
     </>
   );
