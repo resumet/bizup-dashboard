@@ -1,9 +1,9 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Copy, ExternalLink, RefreshCw, Share2, Trash2, Upload } from "lucide-react";
+import { ChevronDown, Copy, ExternalLink, RefreshCw, Share2, Trash2, Upload } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { LandingUtm, UtmImportResult } from "@/lib/course-landing-utms/model";
@@ -45,7 +45,22 @@ function UtmUrlButton({ item, notify }: { item: LandingUtm; notify: Notify }) {
   </Dialog>;
 }
 
-export function CourseLandingUtms({ courseId, instructorName }: { courseId: string; instructorName: string }) {
+type CourseLandingUtmProps = { courseId: string; instructorName: string };
+
+export function CourseLandingUtms(props: CourseLandingUtmProps) {
+  const [hasOpened, setHasOpened] = useState(false);
+  return <Card className="py-0">
+    <details className="group/utms" onToggle={event => { if (event.currentTarget.open) setHasOpened(true); }}>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-4 font-medium focus-visible:outline-offset-[-3px] [&::-webkit-details-marker]:hidden">
+        랜딩페이지 UTM
+        <ChevronDown aria-hidden="true" className="size-4 shrink-0 transition-transform group-open/utms:rotate-180" />
+      </summary>
+      {hasOpened && <LandingUtmList {...props} />}
+    </details>
+  </Card>;
+}
+
+function LandingUtmList({ courseId, instructorName }: CourseLandingUtmProps) {
   const [items, setItems] = useState<LandingUtm[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<"admin" | "excel" | null>(null);
@@ -129,17 +144,14 @@ export function CourseLandingUtms({ courseId, instructorName }: { courseId: stri
   }
 
   const busy = loading || saving !== null || deleting;
-  return <><Card>
-    <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-      <CardTitle>랜딩페이지 UTM</CardTitle>
-      <div className="flex flex-wrap items-center gap-2">
+  return <>
+    <CardContent className="space-y-4 pb-4">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <Button type="button" variant="outline" disabled={busy} onClick={() => void update()}><RefreshCw className={saving === "admin" ? "animate-spin" : undefined} />{saving === "admin" ? "가져오는 중…" : "업데이트"}</Button>
         <Button type="button" variant="outline" disabled={busy} onClick={() => input.current?.click()}><Upload />{saving === "excel" ? "업데이트 중…" : "엑셀 업데이트"}</Button>
         <UtmShareButton notify={notify} items={items} instructorName={instructorName} disabled={busy} />
         <Button type="button" variant="outline" disabled={busy || !selected.size} onClick={() => setDeleteItems(items.filter(item => selected.has(item.id)))}><Trash2 />일괄 삭제{selected.size ? ` (${selected.size})` : ""}</Button>
       </div>
-    </CardHeader>
-    <CardContent className="space-y-4">
       <input ref={input} type="file" className="hidden" aria-label="UTM 엑셀 파일" accept=".xlsx" disabled={busy} onChange={event => { const file = event.target.files?.[0]; if (file) void update(file); }} />
       {loadFailed && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setRetry(value => value + 1)}>목록 다시 불러오기</Button>}
       {loading ? <p role="status" className="py-4 text-sm text-muted-foreground">UTM을 불러오는 중…</p> : loadFailed ? null : !items.length ? <p className="py-4 text-sm text-muted-foreground">등록된 UTM이 없습니다. 업데이트를 눌러 비즈업 어드민에서 가져오거나 엑셀 파일을 선택해 주세요.</p> : <Table>
@@ -168,7 +180,6 @@ export function CourseLandingUtms({ courseId, instructorName }: { courseId: stri
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  </Card>
     {toast ? <ToastNotice message={toast.message} eventKey={toast.id} tone={toast.error ? "error" : "success"} onDismiss={() => setToast(null)} /> : null}
   </>;
 }
