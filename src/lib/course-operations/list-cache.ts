@@ -37,7 +37,7 @@ const loadCourseGroupRows = unstable_cache(async (workspaceId: string, status: C
   const courses = [];
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await admin.from("courses")
-      .select("id,status,name,instructor_name,banner_image_path,free_webinar_at,starts_at,updated_at,cohort,required_tasks,landing_page_link,landing_page_qr_link,basic_payment_page_link,inquiry_link,payment_link")
+      .select("id,status,name,instructor_name,banner_image_path,free_webinar_at,starts_at,updated_at,cohort,required_tasks,landing_page_link,landing_page_qr_link,basic_payment_page_link,payment_link")
       .eq("workspace_id", workspaceId).eq("status", status)
       .order("updated_at", { ascending: false }).order("id").range(offset, offset + pageSize - 1);
     if (error) throw new Error(`강의 목록 조회 실패 (${error.code}): ${error.message}`);

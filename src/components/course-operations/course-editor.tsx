@@ -153,6 +153,7 @@ const COURSE_LINK_GROUPS: Array<{ title: string; items: ReadonlyArray<{ field: C
     { field: "freeKakaoRoom2Link", label: "무료단톡방2" },
     { field: "freeKakaoRoom2ShortLink", label: CHAT_SHORT_LINKS.freeKakaoRoom2ShortLink.label },
     { field: "communicationRoomLink", label: "소통방" },
+    { field: "inquiryLink", label: "문의하기 QR", required: true },
   ] },
   { title: "기타링크", items: [
     { field: "courseViewingLink", label: "유튜브 라이브 링크" },
@@ -1095,9 +1096,8 @@ export function CourseOperationsEditor({
           </TabsTrigger>
         </TabsList>}
 
-        <TabsContent value="information" className="mt-0 space-y-6">
-          <div className="grid items-start gap-6 xl:grid-cols-2">
-          <>
+        <TabsContent value="information" className="@container mt-0 space-y-6">
+          <div className="grid items-start gap-6 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,7fr)]">
             <Card>
               <CardHeader>
                 <CardTitle>배너 설정</CardTitle>
@@ -1143,14 +1143,12 @@ export function CourseOperationsEditor({
               </CardContent>
             </Card>
 
-          {courseId && <div className="min-w-0 xl:col-span-2">{salesSections}</div>}
-
-          <Card className={courseId ? "xl:col-start-2 xl:row-start-1" : undefined}>
+          <Card className="@container min-w-0">
             <CardHeader>
               <CardTitle>강의 기본 정보</CardTitle>
             </CardHeader>
-            <CardContent className="grid gap-5 md:grid-cols-2">
-              <div className="grid gap-2 md:col-span-2">
+            <CardContent className="grid gap-5 @lg:grid-cols-3">
+              <div className="col-span-full grid gap-2">
                 <Label htmlFor="course-name">강의명</Label>
                 <Input
                   id="course-name"
@@ -1362,8 +1360,9 @@ export function CourseOperationsEditor({
                 </Table>
               </CardContent>
             </Card>
-          </>
         </div>
+
+        {courseId && salesSections}
 
         <Card>
           <CardHeader className="border-b">
