@@ -12,8 +12,8 @@ const guideItem = z.object({
 export type ReplayQuestion = z.infer<typeof guideItem>;
 export const MAX_FAQ_QUESTIONS = 50;
 const defaultQuestion: ReplayQuestion = {
-  id: "faq-1", heading: "강의목차와 자료 탭이 보이지 않아요.",
-  body: "화면을 아래로 스크롤하거나 브라우저의 화면 배율을 줄여 주세요.", images: [], link: "",
+  id: "faq-1", heading: "🙄 강의목차와 자료 탭이 보이지 않아요.",
+  body: "🎈 화면을 아래로 스크롤하거나 브라우저의 화면 배율을 줄여 주세요.", images: [], link: "",
 };
 const sectionSchema = guideItem.extend({
   note: z.string().trim().max(3000),

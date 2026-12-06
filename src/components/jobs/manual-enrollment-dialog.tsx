@@ -167,7 +167,21 @@ export function ManualEnrollmentDialog({
               <PaymentMethodField id={`${fieldPrefix}-payment-method`} value={form.paymentMethod} onChange={(value) => setField("paymentMethod", value)} />
               <FormField id={`${fieldPrefix}-rs`} label="RS" value={form.rs} onChange={(value) => setField("rs", value)} />
               <FormField id={`${fieldPrefix}-payment-id`} label="결제ID" value={form.paymentId} onChange={(value) => setField("paymentId", value)} />
-              <FormField id={`${fieldPrefix}-payment-amount`} label="결제금액" inputMode="decimal" placeholder="원 단위" value={form.paymentAmount} onChange={(value) => setField("paymentAmount", value)} onBlur={() => setField("paymentAmount", formatPaymentAmount(form.paymentAmount))} />
+              <div className="space-y-2">
+                <Label htmlFor={`${fieldPrefix}-payment-amount`}>결제금액</Label>
+                <Input
+                  id={`${fieldPrefix}-payment-amount`}
+                  inputMode="decimal"
+                  placeholder="원 단위"
+                  value={form.paymentAmount}
+                  onChange={(event) => {
+                    const input = event.currentTarget;
+                    groupPaymentAmount(input, (event.nativeEvent as InputEvent).inputType);
+                    setField("paymentAmount", input.value);
+                  }}
+                  onBlur={() => setField("paymentAmount", formatPaymentAmount(form.paymentAmount))}
+                />
+              </div>
             </> : <><FormField
               id={`${fieldPrefix}-referrer`}
               label="추천인"
@@ -208,12 +222,32 @@ export function ManualEnrollmentDialog({
   );
 }
 
+function groupPaymentAmount(input: HTMLInputElement, inputType: string) {
+  const raw = input.value;
+  const cleaned = raw.replace(/[,\s₩원]/gu, "");
+  const match = /^(\d{1,13})(\.\d{0,2})?$/u.exec(cleaned);
+  if (!match) return;
+
+  const grouped = match[1].replace(/\B(?=(\d{3})+(?!\d))/gu, ",") + (match[2] ?? "");
+  if (raw === grouped) return;
+
+  // Keep the caret beside the same digit when separators move around an edit.
+  let remaining = raw.slice(0, input.selectionStart ?? raw.length).replace(/[,\s₩원]/gu, "").length;
+  let caret = 0;
+  while (remaining > 0 && caret < grouped.length) {
+    if (grouped[caret] !== ",") remaining--;
+    caret++;
+  }
+  if (inputType === "deleteContentForward" && grouped[caret] === ",") caret++;
+  input.value = grouped;
+  input.setSelectionRange(caret, caret);
+}
+
 function FormField({
   id,
   label,
   value,
   onChange,
-  onBlur,
   required = false,
   type = "text",
   inputMode,
@@ -223,10 +257,9 @@ function FormField({
   label: string;
   value: string;
   onChange: (value: string) => void;
-  onBlur?: () => void;
   required?: boolean;
   type?: "text" | "email";
-  inputMode?: "tel" | "decimal";
+  inputMode?: "tel";
   placeholder?: string;
 }) {
   return (
@@ -240,7 +273,6 @@ function FormField({
         placeholder={placeholder}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        onBlur={onBlur}
       />
     </div>
   );
