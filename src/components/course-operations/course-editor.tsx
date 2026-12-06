@@ -128,14 +128,23 @@ type CourseLinkFieldKey =
   | "preQuestionFormLink"
   | "preQuestionResponsesLink";
 
-const COURSE_LINK_GROUPS: Array<{ title: string; items: ReadonlyArray<{ field: CourseLinkFieldKey; label: string; required?: boolean }> }> = [
+const GOOGLE_LANDING_FIELDS = [
+  { field: "googleLandingPageLink", label: "구글 전용 랜딩" },
+  { field: "googleLandingPageQrLink", label: "구글 전용 랜딩 QR" },
+] as const;
+type GoogleLandingLinks = Pick<CourseOperationsDraft, (typeof GOOGLE_LANDING_FIELDS)[number]["field"]>;
+type GoogleLandingState =
+  | { status: "idle" | "loading" }
+  | { status: "error"; message: string }
+  | { status: "loaded"; saved: GoogleLandingLinks };
+
+const COURSE_LINK_GROUPS: Array<{ title: string; items: ReadonlyArray<{ field: CourseLinkFieldKey; label: string; required?: boolean; googleLanding?: boolean }> }> = [
   { title: "강의 페이지", items: COURSE_PAGE_LINKS.flatMap(link => {
     const item = { ...link, required: true };
     if (link.field !== "landingPageQrLink") return [item];
     return [
       item,
-      { field: "googleLandingPageLink" as const, label: "구글 전용 랜딩" },
-      { field: "googleLandingPageQrLink" as const, label: "구글 전용 랜딩 QR" },
+      ...GOOGLE_LANDING_FIELDS.map(field => ({ ...field, googleLanding: true })),
     ];
   }) },
   { title: "소통링크", items: [
@@ -415,6 +424,8 @@ export function CourseOperationsEditor({
     };
   });
   const [saving, setSaving] = useState(false);
+  const [googleLandingOpen, setGoogleLandingOpen] = useState(false);
+  const [googleLanding, setGoogleLanding] = useState<GoogleLandingState>({ status: "idle" });
   const [issuingQrField, setIssuingQrField] = useState<ShortLinkField | ChatShortLinkField | null>(null);
   const issuingQrRef = useRef(false);
   const [savedBannerUrl, setSavedBannerUrl] = useState(initialBannerUrl);
@@ -473,6 +484,28 @@ export function CourseOperationsEditor({
       if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
   }, [bannerSelection]);
+
+  async function loadGoogleLanding() {
+    if (!courseId || googleLanding.status === "loaded" || googleLanding.status === "loading") return;
+    setGoogleLanding({ status: "loading" });
+    try {
+      const response = await fetch(`/api/course-operations/${courseId}/google-landing`, { cache: "no-store" });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.message || "구글 전용 랜딩을 불러오지 못했습니다.");
+      const { googleLandingPageLink, googleLandingPageQrLink } = body;
+      if (typeof googleLandingPageLink !== "string" || typeof googleLandingPageQrLink !== "string") {
+        throw new Error("구글 전용 랜딩을 불러오지 못했습니다.");
+      }
+      const saved = { googleLandingPageLink, googleLandingPageQrLink };
+      setDraft(current => ({ ...current, ...saved }));
+      setGoogleLanding({ status: "loaded", saved });
+    } catch (reason) {
+      setGoogleLanding({
+        status: "error",
+        message: reason instanceof Error ? reason.message : "구글 전용 랜딩을 불러오지 못했습니다.",
+      });
+    }
+  }
 
   async function loadDetailSection(section: DeferredCourseEditorTab) {
     if (
@@ -802,8 +835,14 @@ export function CourseOperationsEditor({
     setError("");
     setNotice("");
     try {
+      const { googleLandingPageLink, googleLandingPageQrLink } = draft;
+      const saved = googleLanding.status === "loaded" ? googleLanding.saved : null;
       const payload = {
         ...draft,
+        googleLandingPageLink: !courseId || (saved && saved.googleLandingPageLink !== googleLandingPageLink)
+          ? googleLandingPageLink : undefined,
+        googleLandingPageQrLink: !courseId || (saved && saved.googleLandingPageQrLink !== googleLandingPageQrLink)
+          ? googleLandingPageQrLink : undefined,
         freeGiftLink: undefined,
         liveVideos: undefined,
         ...(sourceScheduleDraftId ? { sourceScheduleDraftId } : {}),
@@ -847,6 +886,9 @@ export function CourseOperationsEditor({
         toast("강의를 만들었습니다.");
         router.push(`/services/course-operations/${body.id}`);
         return;
+      }
+      if (saved) {
+        setGoogleLanding({ status: "loaded", saved: { googleLandingPageLink, googleLandingPageQrLink } });
       }
       if (bannerSelection) {
         setSavedBannerUrl(courseBannerUrl(courseId, new Date().toISOString()));
@@ -1388,7 +1430,7 @@ export function CourseOperationsEditor({
                 </Button>}
               </div>
               <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
-                {group.items.map((item) => (
+                {group.items.filter((item) => !courseId || !item.googleLanding).map((item) => (
                   <CourseLinkInput
                     key={item.field}
                     field={item.field}
@@ -1416,6 +1458,43 @@ export function CourseOperationsEditor({
                   />
                 ))}
               </div>
+
+            {courseId && group.title === "강의 페이지" && (
+              <div className="mt-5 border-t pt-3">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={googleLandingOpen}
+                  aria-controls="google-landing-fields"
+                  onClick={() => {
+                    setGoogleLandingOpen(!googleLandingOpen);
+                    if (!googleLandingOpen) void loadGoogleLanding();
+                  }}
+                >
+                  <ChevronDown aria-hidden="true" className={googleLandingOpen ? "rotate-180" : undefined} />
+                  구글 전용 랜딩
+                </Button>
+                <div id="google-landing-fields" hidden={!googleLandingOpen}>
+                  {googleLandingOpen && googleLanding.status === "loading" && (
+                    <p role="status" className="mt-3 text-sm text-muted-foreground">구글 전용 랜딩을 불러오는 중입니다.</p>
+                  )}
+                  {googleLandingOpen && googleLanding.status === "error" && (
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <p role="alert" className="text-sm text-destructive">{googleLanding.message}</p>
+                      <Button type="button" size="sm" variant="outline" onClick={() => void loadGoogleLanding()}>다시 시도</Button>
+                    </div>
+                  )}
+                  {googleLandingOpen && googleLanding.status === "loaded" && (
+                    <div className="mt-3 grid gap-x-8 gap-y-5 lg:grid-cols-2">
+                      {GOOGLE_LANDING_FIELDS.map(({ field, label }) => (
+                        <CourseLinkInput key={field} field={field} label={label} value={draft[field]} onChange={updateField} />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
 
             {index === 2 && <div className="mt-6 border-t pt-6" aria-labelledby="custom-course-links-heading">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
