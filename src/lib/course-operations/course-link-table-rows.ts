@@ -33,6 +33,8 @@ function issuableRow(shortField: IssuableCourseLinkField, required = false): Cou
 type CourseLinkTableGroup = { title: string; rows: readonly CourseLinkTableRow[] };
 
 export const COURSE_LINK_TABLE_ROWS: readonly CourseLinkTableRow[] = [
+  issuableRow("freeKakaoRoom1ShortLink", true),
+  issuableRow("freeKakaoRoom2ShortLink"),
   issuableRow("landingPageQrLink", true),
   issuableRow("googleLandingPageQrLink"),
   issuableRow("paymentLink", true),
@@ -42,8 +44,6 @@ export const COURSE_LINK_TABLE_ROWS: readonly CourseLinkTableRow[] = [
 ];
 
 export const CHAT_LINK_TABLE_ROWS: readonly CourseLinkTableRow[] = [
-  issuableRow("freeKakaoRoom1ShortLink", true),
-  issuableRow("freeKakaoRoom2ShortLink"),
   issuableRow("communicationRoomShortLink"),
 ];
 

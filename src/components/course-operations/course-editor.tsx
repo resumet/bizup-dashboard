@@ -321,7 +321,6 @@ export function CourseOperationsEditor({
   >({});
   const loadingSectionsRef = useRef(new Set<DeferredCourseEditorTab>());
   const bannerInputRef = useRef<HTMLInputElement>(null);
-  const chatLinksRef = useRef<HTMLDetailsElement>(null);
   const previousFreeChatUrl = useRef("");
   const temporaryFreeChat = isTemporaryFreeChatUrl(draft.freeKakaoRoom1Link);
   function isLinkDisabled(field: CourseLinkTableField["field"]) {
@@ -724,10 +723,7 @@ export function CourseOperationsEditor({
     if (!courseId && !draft.freeKakaoRoom1Link?.trim()) {
       changeTab("information");
       toast("무료단톡방1 주소를 입력하거나 임시를 체크해 주세요.", { tone: "error" });
-      requestAnimationFrame(() => {
-        if (chatLinksRef.current) chatLinksRef.current.open = true;
-        document.getElementById("course-link-freeKakaoRoom1Link")?.focus();
-      });
+      requestAnimationFrame(() => document.getElementById("course-link-freeKakaoRoom1Link")?.focus());
       return;
     }
     setSaving(true);
@@ -1296,13 +1292,13 @@ export function CourseOperationsEditor({
                 {COURSE_LINK_TABLE_ROWS.map(renderLinkRow)}
               </TableBody>
             </CourseLinkTable>
-            <details ref={chatLinksRef} className="group/chat-links">
+            <details className="group/chat-links">
               <summary className="flex cursor-pointer list-none items-center gap-2 font-medium [&::-webkit-details-marker]:hidden">
                 더보기
                 <ChevronDown aria-hidden="true" className="size-4 transition-transform group-open/chat-links:rotate-180" />
               </summary>
               <div className="mt-3">
-                <CourseLinkTable label="무료단톡방 및 소통방">
+                <CourseLinkTable label="소통방">
                   <TableBody className="[&>tr:nth-child(even_of_[data-link-row])]:bg-muted">
                     {CHAT_LINK_TABLE_ROWS.map(renderLinkRow)}
                   </TableBody>
