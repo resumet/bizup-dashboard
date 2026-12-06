@@ -1417,7 +1417,14 @@ export function CourseOperationsEditor({
               </Alert>
             )}
             {COURSE_LINK_GROUPS.map((group, index) => <section key={group.title} aria-labelledby={`course-links-heading-${index}`} className={index ? "border-t pt-6" : undefined}>
-              <h3 id={`course-links-heading-${index}`} className="mb-5 font-semibold">{group.title}</h3>
+              <div className="mb-5 flex items-center gap-3">
+                <h3 id={`course-links-heading-${index}`} className="font-semibold">{group.title}</h3>
+                {courseId && group.title === "소통링크" && <Button asChild variant="outline" size="sm">
+                  <a href="https://developers.kakao.com/tool/debugger/sharing" target="_blank" rel="noopener noreferrer">
+                    <ExternalLink aria-hidden="true" />캐시 삭제<span className="sr-only"> (새 탭에서 열기)</span>
+                  </a>
+                </Button>}
+              </div>
               <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
                 {group.items.map((item) => (
                   <CourseLinkInput
