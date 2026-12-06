@@ -9,11 +9,18 @@ import {
   type AuthenticatedUser,
 } from "@/lib/supabase/auth";
 
+/** The shared workspace every course-operations member joins, when configured. */
+export function configuredCourseOperationsWorkspaceId() {
+  return (
+    process.env.PRIMARY_WORKSPACE_ID?.trim() ||
+    process.env.COURSE_INTAKE_WORKSPACE_ID?.trim() ||
+    ""
+  );
+}
+
 export async function requireCourseOperationsMembership(userId: string) {
   const admin = createAdminClient();
-  const configuredWorkspaceId =
-    process.env.PRIMARY_WORKSPACE_ID?.trim() ||
-    process.env.COURSE_INTAKE_WORKSPACE_ID?.trim();
+  const configuredWorkspaceId = configuredCourseOperationsWorkspaceId();
 
   if (configuredWorkspaceId) {
     const { data: membership, error: membershipError } = await admin

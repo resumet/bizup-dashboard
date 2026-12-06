@@ -14,8 +14,11 @@ import { formatCourseDetailSubtitle } from "@/lib/course-operations/course-detai
 import type { CourseOperationsDraft } from "@/lib/course-operations/types";
 import { normalizeRequiredTasks } from "@/lib/course-operations/required-tasks";
 import { loadSalesSection } from "@/lib/course-operations/detail-sections";
-import { requireCourseOperationsMembership } from "@/lib/course-operations/server";
-import { getAuthenticatedUser } from "@/lib/supabase/auth";
+import {
+  configuredCourseOperationsWorkspaceId,
+  requireCourseOperationsMembership,
+} from "@/lib/course-operations/server";
+import { getCurrentUser } from "@/lib/supabase/current-user";
 import { createClient } from "@/lib/supabase/server";
 
 type ServerSupabaseClient = Awaited<ReturnType<typeof createClient>>;
@@ -69,21 +72,34 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
       `/services/course-operations/students-settlements/${courseId}?tab=${tab}`,
     );
   }
-  const supabase = await createClient();
-  const user = await getAuthenticatedUser(supabase);
+  // getCurrentUser is shared with the services layout (one Auth round trip).
+  const [supabase, user] = await Promise.all([createClient(), getCurrentUser()]);
   if (!user) redirect("/login");
 
   // Run every initial query in one round: RLS-scoped course data does not
-  // need the membership row, and workspace-scoped admin reads start as soon
-  // as membership resolves. Nothing renders unless membership succeeds.
-  const membershipPromise = requireCourseOperationsMembership(user.id);
-  const workspaceDataPromise = membershipPromise.then((membership) =>
+  // need the membership row, and workspace-scoped admin reads start right
+  // away with the configured shared workspace. Their results are used only
+  // after membership succeeds; the Promise.all below rejects otherwise.
+  const loadWorkspaceData = (workspaceId: string) =>
     Promise.all([
-      loadCourseChatAudience(membership.workspace_id, courseId),
-      loadPaymentGuideLink(courseId, membership.workspace_id),
-      loadCourseReplayGuide(courseId, membership.workspace_id),
-    ]),
-  );
+      loadCourseChatAudience(workspaceId, courseId),
+      loadPaymentGuideLink(courseId, workspaceId),
+      loadCourseReplayGuide(courseId, workspaceId),
+    ]);
+  const configuredWorkspaceId = configuredCourseOperationsWorkspaceId();
+  const membershipPromise = requireCourseOperationsMembership(user.id);
+  const workspaceDataPromise = configuredWorkspaceId
+    ? Promise.all([
+        membershipPromise,
+        loadWorkspaceData(configuredWorkspaceId),
+      ]).then(([membership, data]) =>
+        membership.workspace_id === configuredWorkspaceId
+          ? data
+          : loadWorkspaceData(membership.workspace_id),
+      )
+    : membershipPromise.then((membership) =>
+        loadWorkspaceData(membership.workspace_id),
+      );
   const [, workspaceData, initialCourseData] = await Promise.all([
     membershipPromise,
     workspaceDataPromise,

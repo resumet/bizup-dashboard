@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Script from "next/script";
 import { AppShell } from "@/components/layout/app-shell";
-import { getAuthenticatedUser } from "@/lib/supabase/auth";
+import { getCurrentUserClaims } from "@/lib/supabase/current-user";
 import { inviteRedirectScript } from "@/lib/supabase/invite-redirect-script";
 import { createClient } from "@/lib/supabase/server";
 import "./globals.css";
@@ -24,13 +24,15 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const supabase = await createClient();
-  const user = await getAuthenticatedUser(supabase);
+  // Display-only identity: verified locally from the session JWT so the app
+  // shell can stream without waiting on Supabase Auth. Pages and the services
+  // layout still enforce access with getCurrentUser().
+  const user = await getCurrentUserClaims();
   const email = user?.email ?? null;
   const userName = user?.displayName ?? "사용자";
 
   const { data: superAdminMembership } = user
-    ? await supabase
+    ? await (await createClient())
         .from("workspace_members")
         .select("role")
         .eq("user_id", user.id)
