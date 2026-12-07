@@ -13,13 +13,12 @@ export function isPublicAddress(address: string) {
   return ip.range() === "unicast" && (ip.kind() === "ipv4" || ip.match(ipaddr.IPv6.parse("2000::"), 3));
 }
 
-export function parsePreviewMetadata(html: string) {
+export function parsePreviewMetadata(html: string, pageUrl: URL) {
   const meta = new Map<string, string>();
   let title = "";
   let inTitle = false;
   const parser = new Parser({
     onopentag(name, attrs) {
-      if (name === "body") parser.pause();
       if (name === "title") inTitle = true;
       if (name !== "meta" || !attrs.content) return;
       const key = (attrs.property || attrs.name || "").toLowerCase();
@@ -28,14 +27,21 @@ export function parsePreviewMetadata(html: string) {
     ontext(text) { if (inTitle) title += text; },
     onclosetag(name) {
       if (name === "title") inTitle = false;
-      if (name === "head") parser.pause();
     },
   });
   parser.end(html);
   const clean = (value: string, limit: number) => value.replace(/\s+/gu, " ").trim().slice(0, limit);
+  let imageUrl = "";
+  for (const key of ["og:image:secure_url", "og:image", "og:image:url", "twitter:image", "twitter:image:src"]) {
+    const value = meta.get(key)?.trim();
+    if (!value || !URL.canParse(value, pageUrl)) continue;
+    const image = previewUrl(new URL(value, pageUrl).href);
+    if (image) { imageUrl = image.href; break; }
+  }
   return {
     title: clean(meta.get("og:title") || meta.get("twitter:title") || title, 300),
     description: clean(meta.get("og:description") || meta.get("description") || meta.get("twitter:description") || "", 500),
+    imageUrl,
   };
 }
 
@@ -47,7 +53,7 @@ export async function fetchPreviewMetadata(input: URL, signal = AbortSignal.time
     const get = url.protocol === "https:" ? httpsGet : httpGet;
     const res = await new Promise<import("node:http").IncomingMessage>((resolve, reject) => {
       get(url, {
-        agent: false, signal, headers: { Accept: "text/html" },
+        agent: false, signal, headers: { Accept: "text/html", "User-Agent": "BizUp-LinkPreview/1.0" },
         // Validate the address used by this socket, including on each redirect.
         lookup(hostname, options, callback) {
           lookup(hostname, { all: true, verbatim: false }, (err, addresses) => {
@@ -74,9 +80,10 @@ export async function fetchPreviewMetadata(input: URL, signal = AbortSignal.time
         const part = (chunk as Buffer).subarray(0, 131072 - length);
         chunks.push(part);
         length += part.length;
-        if (length >= 131072 || /<\/head\s*>/iu.test(part.toString())) break;
+        // Streamed pages can place their Open Graph tags after the document head.
+        if (length >= 131072) break;
       }
-      return parsePreviewMetadata(Buffer.concat(chunks).toString("utf8"));
+      return parsePreviewMetadata(Buffer.concat(chunks).toString("utf8"), url);
     } finally {
       res.destroy();
     }

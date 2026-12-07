@@ -52,7 +52,7 @@ import {
 } from "lucide-react";
 import { DocumentRenderer } from "@/components/course-documents/document-renderer";
 import { EditableGuideImage, GuidePhotos } from "@/components/guide-pages/editable-photo";
-import { GuideLinkPreview, pasteGuideLink } from "@/components/guide-pages/link-preview-extension";
+import { GuideLinkPreview, pasteGuideLink, refreshSavedGuidePreviews } from "@/components/guide-pages/link-preview-extension";
 import { Callout } from "@/components/course-documents/callout-extension";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -495,6 +495,7 @@ export function CourseDocumentEditor({
     },
     onCreate: ({ editor: createdEditor }) => {
       editorRef.current = createdEditor;
+      if (mode === "guide") refreshSavedGuidePreviews(createdEditor.view, pendingLinkPreviews.current);
     },
     onUpdate: ({ editor: updatedEditor, transaction }) => {
       const nextBlocks = editorBlocks(updatedEditor);

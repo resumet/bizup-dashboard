@@ -17,6 +17,7 @@ export function previewDetails(attrs: Record<string, unknown> | undefined) {
     url: url.href,
     host: url.host,
     title: typeof attrs?.title === "string" && attrs.title.trim() ? attrs.title.trim() : url.host,
-    description: typeof attrs?.description === "string" && attrs.description.trim() ? attrs.description.trim() : url.href,
+    description: typeof attrs?.description === "string" && attrs.description.trim() ? attrs.description.trim() : attrs?.title ? "" : url.href,
+    imageUrl: previewUrl(attrs?.imageUrl)?.href ?? "",
   };
 }

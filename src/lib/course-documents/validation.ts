@@ -103,6 +103,9 @@ const richTextNodeSchema: z.ZodType<RichTextNode> = z.lazy(() => z.object({
   if (node.type === "linkPreview" && !previewUrl(node.attrs?.url)) {
     context.addIssue({ code: "custom", path: ["attrs", "url"], message: "미리보기 링크 주소를 확인해 주세요." });
   }
+  if (node.type === "linkPreview" && node.attrs?.imageUrl && !previewUrl(node.attrs.imageUrl)) {
+    context.addIssue({ code: "custom", path: ["attrs", "imageUrl"], message: "미리보기 이미지 주소를 확인해 주세요." });
+  }
   if (node.type === "image") urls.push(node.attrs?.src);
   if (node.type === "buttonLink") urls.push(node.attrs?.url);
   for (const mark of node.marks ?? []) if (mark.type === "link") urls.push(mark.attrs?.href);

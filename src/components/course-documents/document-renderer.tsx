@@ -95,7 +95,10 @@ function renderRichTextNode(node: RichTextNode, key: string, variant: DocumentRe
   if (node.type === "linkPreview") {
     const card = previewDetails(node.attrs);
     return card && <a key={key} className="guide-link-preview" href={card.url} target="_blank" rel="noopener noreferrer">
-      <small>{card.host}</small><strong>{card.title}</strong><span>{card.description}</span>
+      {card.imageUrl && <Image src={card.imageUrl} alt="" width={1200} height={630} unoptimized referrerPolicy="no-referrer" />}
+      <strong>{card.title}</strong>
+      {card.description && <span>{card.description}</span>}
+      <small>{card.host}</small>
     </a>;
   }
   if (node.type === "buttonLink") {
