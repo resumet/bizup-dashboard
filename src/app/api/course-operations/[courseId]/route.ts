@@ -179,7 +179,8 @@ export async function PATCH(
       (banner.remove ? "" : course.banner_image_path ?? "");
 
     await assertLinkableItems(membership.workspace_id, input, courseId);
-    const { error } = await admin
+    const writesLiveLink = typeof body === "object" && body !== null && "courseViewingLink" in body;
+    const { data: savedCourse, error } = await admin
       .from("courses")
       .update({
         name: input.name,
@@ -233,7 +234,7 @@ export async function PATCH(
           ...("freeGiftShortLink" in body ? { free_gift_short_link: input.freeGiftShortLink } : {}),
           ...("paymentGuideShortLink" in body ? { payment_guide_short_link: input.paymentGuideShortLink } : {}),
         } : {}),
-        course_viewing_link: input.courseViewingLink,
+        ...(writesLiveLink ? { course_viewing_link: input.courseViewingLink } : {}),
         course_materials_link: input.courseMaterialsLink,
         ...(typeof body === "object" && body !== null && "freeGiftFolderLink" in body
           ? { free_gift_folder_link: input.freeGiftFolderLink } : {}),
@@ -249,8 +250,10 @@ export async function PATCH(
         updated_at: new Date().toISOString(),
       })
       .eq("id", courseId)
-      .eq("workspace_id", membership.workspace_id);
+      .eq("workspace_id", membership.workspace_id)
+      .select("course_viewing_link,free_gift_link").single();
     if (error) throw new Error(`강의 저장 실패: ${error.code}`);
+    if (writesLiveLink) expirePublicSalesPage(savedCourse.free_gift_link);
 
     const previousBannerPath = course.banner_image_path ?? "";
     if (previousBannerPath && previousBannerPath !== nextBannerPath) {
@@ -268,7 +271,7 @@ export async function PATCH(
       metadata: { name: input.name },
     });
     invalidateCourseOperationsList();
-    return Response.json({ id: courseId });
+    return Response.json({ id: courseId, courseViewingLink: savedCourse.course_viewing_link });
   } catch (error) {
     if (uncommittedBannerPath) {
       await removeCourseBanner(createAdminClient(), uncommittedBannerPath);

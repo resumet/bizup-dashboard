@@ -101,7 +101,7 @@ export const draftSchema = z.object({
   chatUrl: urlField.refine(v => !v || !!webLink(v), "무료 단톡방 주소를 확인해 주세요."),
   videoId: z.union([z.uuid(), z.literal("")]),
   giftUrl: urlField.refine(v => !v || !!driveResource(v), "Google 드라이브 파일 또는 폴더의 공유 링크를 입력해 주세요."),
-  replayUrl: urlField.refine(v => !v || !!youtubeId(v), "다시보기는 유튜브 영상 또는 라이브 주소를 입력해 주세요."),
+  replayUrl: urlField.refine(v => !v || !!webLink(v), "강의 상세페이지에서 유튜브 링크를 확인해 주세요."),
   cardText: z.string().max(20000).default(""),
   cardNotice: z.string().max(20000).default(""),
   cards: z.array(z.object({ issuer: z.string().trim().min(1).max(100), interestFree: months })).max(60),
@@ -111,7 +111,7 @@ export type VideoOption = { id: string; label: string; url: string };
 export type SalesPage = Omit<SalesDraft, "videoId"> & { instructor: string; courseName: string; paymentUrl: string; videoUrl: string };
 
 export function newDraft(courseName: string, chatUrl: string, replayUrl: string): SalesDraft {
-  return { title: courseName, background: "white", ...defaultSalesColors, videoImageUrl: "", recapImageUrl: "", concernImageUrl: "", intro: "", recap: "", gifts: "", invitation: "", chatUrl, giftUrl: "", replayUrl: youtubeId(replayUrl) ? replayUrl : "", videoId: "",
+  return { title: courseName, background: "white", ...defaultSalesColors, videoImageUrl: "", recapImageUrl: "", concernImageUrl: "", intro: "", recap: "", gifts: "", invitation: "", chatUrl, giftUrl: "", replayUrl: webLink(replayUrl), videoId: "",
     concernQuestions: [...defaultConcernQuestions], concernExplanation: "",
     cardText: "", cardNotice: "", giftImageUrl: "", invitationImageUrl: "", cardImageUrl: "",
     cards: cardIssuers.map(issuer => ({ issuer, interestFree: issuer === "전북" ? 3 : shortTerm.has(issuer) ? 5 : 12 })) };

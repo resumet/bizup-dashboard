@@ -274,6 +274,7 @@ export function CourseOperationsEditor({
     };
   });
   const [saving, setSaving] = useState(false);
+  const savedLiveUrl = useRef(initialDraft.courseViewingLink);
   const savedGoogleLanding = useRef({
     googleLandingPageLink: initialDraft.googleLandingPageLink,
     googleLandingPageQrLink: initialDraft.googleLandingPageQrLink,
@@ -734,6 +735,7 @@ export function CourseOperationsEditor({
       const saved = savedGoogleLanding.current;
       const payload = {
         ...draft,
+        courseViewingLink: !courseId || draft.courseViewingLink !== savedLiveUrl.current ? draft.courseViewingLink : undefined,
         googleLandingPageLink: !courseId || saved.googleLandingPageLink !== googleLandingPageLink
           ? googleLandingPageLink : undefined,
         googleLandingPageQrLink: !courseId || saved.googleLandingPageQrLink !== googleLandingPageQrLink
@@ -783,6 +785,9 @@ export function CourseOperationsEditor({
         return;
       }
       savedGoogleLanding.current = { googleLandingPageLink, googleLandingPageQrLink };
+      savedLiveUrl.current = body.courseViewingLink;
+      setDraft(current => current.courseViewingLink === draft.courseViewingLink
+        ? { ...current, courseViewingLink: body.courseViewingLink } : current);
       if (bannerSelection) {
         setSavedBannerUrl(courseBannerUrl(courseId, new Date().toISOString()));
       } else if (bannerRemoved) {

@@ -7,6 +7,7 @@ import {
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { parseWebinarInformation } from "@/lib/webinar-information/model";
+import { expirePublicSalesPage } from "@/lib/post-sales/public-cache";
 
 export const runtime = "nodejs";
 
@@ -33,7 +34,8 @@ export async function PATCH(
     if (courseError) throw new Error(`강의 조회 실패: ${courseError.code}`);
     if (!course) throw new Error("NOT_FOUND");
 
-    const { error } = await admin
+    const writesLiveLink = typeof body === "object" && body !== null && "youtubeLiveUrl" in body;
+    const { data: savedCourse, error } = await admin
       .from("courses")
       .update({
         course_canva_link: information.courseMaterialsLink,
@@ -42,12 +44,14 @@ export async function PATCH(
         webinar_youtube_description: information.youtubeDescription,
         webinar_command_deck_url: information.commandDeckUrl,
         webinar_banner_storage_url: information.bannerStorageUrl,
-        webinar_youtube_live_url: information.youtubeLiveUrl,
+        ...(writesLiveLink ? { webinar_youtube_live_url: information.youtubeLiveUrl } : {}),
         updated_at: new Date().toISOString(),
       })
       .eq("id", courseId)
-      .eq("workspace_id", membership.workspace_id);
+      .eq("workspace_id", membership.workspace_id)
+      .select("webinar_youtube_live_url,free_gift_link").single();
     if (error) throw new Error(`웨비나 정보 저장 실패: ${error.code}`);
+    if (writesLiveLink) expirePublicSalesPage(savedCourse.free_gift_link);
 
     await admin.from("audit_logs").insert({
       workspace_id: membership.workspace_id,
@@ -58,7 +62,7 @@ export async function PATCH(
       metadata: { name: course.name },
     });
     invalidateCourseOperationsList();
-    return Response.json({ information });
+    return Response.json({ information: { ...information, youtubeLiveUrl: savedCourse.webinar_youtube_live_url } });
   } catch (error) {
     return courseOperationsApiError(error);
   }

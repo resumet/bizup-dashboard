@@ -36,12 +36,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
       revalidatePath(`/services/course-operations/${courseId}`);
       return Response.json(data);
     }
-    const { draft, revision } = body;
+    const { revision } = body;
+    const draft = { ...body.draft, replayUrl: webLink(ctx.course.webinar_youtube_live_url) };
     const publish = body.action === "publish";
     const snapshot = publish ? salesSnapshot(draft, ctx.course, await salesVideos(ctx)) : null;
     if (snapshot) {
       if (!draft.title || !draft.recap.trim()) throw new Error("공개할 페이지 제목과 강의 핵심 내용을 입력해 주세요.");
-      if (!draft.chatUrl || !draft.giftUrl || !draft.replayUrl) throw new Error("무료 단톡방, 무료 선물, 다시보기 링크를 입력해 주세요.");
+      if (!draft.replayUrl) throw new Error("강의 상세페이지에서 유튜브 링크를 넣어주세요.");
+      if (!draft.chatUrl || !draft.giftUrl) throw new Error("무료 단톡방, 무료 선물 링크를 입력해 주세요.");
       if (!webLink(snapshot.paymentUrl)) throw new Error("강의 상세페이지에 정규과정 결제링크를 먼저 저장해 주세요.");
       if (draft.videoId && !snapshot.videoUrl) throw new Error("선택한 출연영상이 변경되었습니다. 새로고침 후 다시 선택해 주세요.");
     }
@@ -60,6 +62,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
       invalidateCourseOperationsList();
       revalidatePath(`/services/course-operations/${courseId}`);
     }
-    return Response.json(data);
+    return Response.json({ ...data, replayUrl: draft.replayUrl });
   } catch (error) { return courseOperationsApiError(error); }
 }

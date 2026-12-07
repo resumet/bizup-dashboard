@@ -5,6 +5,27 @@ import { PGlite } from "@electric-sql/pglite";
 import { draftSchema, driveResource, isDriveFolderLink, newDraft, salesSnapshot } from "./model";
 import { checkDriveAccess } from "./drive";
 
+test("기존 다시보기 링크 보존과 강의·웨비나 링크의 양방향 수정 및 삭제", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      create table courses(id int primary key, course_viewing_link text not null default '', webinar_youtube_live_url text not null default '');
+      create table course_post_sales_pages(course_id int primary key, draft jsonb, published jsonb);
+      insert into courses values (1, '', ''), (2, 'detail', ''), (3, '', 'live');
+      insert into course_post_sales_pages values (1, '{"replayUrl":"draft"}', '{"replayUrl":"published"}');
+    `);
+    await db.exec(await readFile("supabase/migrations/20261207012840_sync_course_live_links.sql", "utf8"));
+    const links = async () => (await db.query<{ link: string; synced: boolean }>(
+      "select course_viewing_link as link, course_viewing_link = webinar_youtube_live_url as synced from courses order by id"
+    )).rows.map(row => { assert.equal(row.synced, true); return row.link; });
+    assert.deepEqual(await links(), ["published", "detail", "live"]);
+    await db.exec("update courses set webinar_youtube_live_url = 'new' where id = 1; update courses set course_viewing_link = '' where id = 2; insert into courses(id, course_viewing_link) values (4, 'created')");
+    assert.deepEqual(await links(), ["new", "", "live", "created"]);
+    await db.exec("update courses set course_viewing_link = 'changed' where id = 2; update courses set webinar_youtube_live_url = '' where id = 3");
+    assert.deepEqual(await links(), ["new", "changed", "", "created"]);
+  } finally { await db.close(); }
+});
+
 test("섹션 이미지는 기존 초안과 호환되고 공개 스냅샷에 보존된다", () => {
   const draft = newDraft("강의", "", "");
   assert.equal(draftSchema.parse({ ...draft, videoImageUrl: undefined }).videoImageUrl, "");

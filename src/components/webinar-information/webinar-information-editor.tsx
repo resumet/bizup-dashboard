@@ -94,7 +94,7 @@ export function WebinarInformationEditor({
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(draft),
+          body: JSON.stringify({ ...draft, youtubeLiveUrl: draft.youtubeLiveUrl !== savedLiveUrl ? draft.youtubeLiveUrl : undefined }),
         },
       );
       const result = await response.json().catch(() => ({})) as {

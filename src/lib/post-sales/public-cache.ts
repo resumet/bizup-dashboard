@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { cleanSalesCopy, type SalesPage } from "./model";
+import { cleanSalesCopy, webLink, type SalesPage } from "./model";
 
 const publicPagesTag = "published-post-sales";
 const cacheSeconds = 300;
@@ -13,10 +13,12 @@ const pageTag = (token: string) => `${publicPagesTag}:${token}`;
 
 async function readPublishedPage(token: string): Promise<SalesPage> {
   const { data, error } = await createAdminClient().from("course_post_sales_pages")
-    .select("published").eq("token", token).eq("public_enabled", true).not("published", "is", null).maybeSingle();
+    .select("published,courses!inner(webinar_youtube_live_url)").eq("token", token).eq("public_enabled", true)
+    .not("published", "is", null).maybeSingle()
+    .overrideTypes<{ published: SalesPage; courses: { webinar_youtube_live_url: string } } | null, { merge: false }>();
   if (error) throw new Error("공개 페이지를 불러오지 못했습니다.");
   if (!data?.published) notFound();
-  return cleanSalesCopy(data.published as SalesPage);
+  return cleanSalesCopy({ ...data.published, replayUrl: webLink(data.courses.webinar_youtube_live_url) });
 }
 
 export const getPublicSalesPage = cache(async (rawToken: string) => {

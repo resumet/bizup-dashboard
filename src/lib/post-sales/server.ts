@@ -45,5 +45,6 @@ export async function loadSalesEditor(courseId: string) {
   const { course } = ctx;
   return { course, videos, revision: Number(result.data?.revision ?? 0), publicUrl: String(result.data?.public_url ?? ""),
     enabled: Boolean(result.data?.public_url && result.data.public_enabled),
-    draft: result.data ? draftSchema.parse(result.data.draft) : newDraft(course.name, course.free_kakao_room_1_link || course.free_kakao_room_2_link || "", course.webinar_youtube_live_url || "") };
+    draft: result.data ? draftSchema.parse({ ...result.data.draft, replayUrl: webLink(course.webinar_youtube_live_url) })
+      : newDraft(course.name, course.free_kakao_room_1_link || course.free_kakao_room_2_link || "", course.webinar_youtube_live_url) };
 }

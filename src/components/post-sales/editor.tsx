@@ -73,7 +73,7 @@ export function SalesEditor({ course, videos, ...initial }: Props) {
       const response = await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "save", draft: next, revision }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || "이미지를 저장하지 못했습니다.");
-      setDraft(next); setRevision(result.revision); setPublicUrl(result.publicUrl || "");
+      setDraft({ ...next, replayUrl: result.replayUrl }); setRevision(result.revision); setPublicUrl(result.publicUrl || "");
       toast(file ? "이미지를 초안에 저장했습니다." : "이미지를 초안에서 삭제했습니다.");
       return true;
     } catch (error) { toast(error instanceof Error ? error.message : "이미지를 저장하지 못했습니다.", { tone: "error" }); return false; }
@@ -92,6 +92,7 @@ export function SalesEditor({ course, videos, ...initial }: Props) {
       if (action === "check-drive") setDriveMessage(result.message);
       else {
         setRevision(result.revision);
+        if (action === "save" || action === "publish") edit("replayUrl", result.replayUrl);
         setPublicUrl(result.publicUrl || "");
         if (action === "set-access") {
           setEnabled(result.enabled);
@@ -201,7 +202,7 @@ export function SalesEditor({ course, videos, ...initial }: Props) {
           <SalesImageEditor label="주의 안내 이미지" url={draft.invitationImageUrl} busy={!!busy} onSave={file => saveImage("invitationImageUrl", file)} onDelete={() => saveImage("invitationImageUrl")} />
         </EditorSection>
         <EditorSection title="7. 무료강의 다시보기">
-          <label className={field}>무료강의 다시보기 링크<Input type="url" value={draft.replayUrl} onChange={e => edit("replayUrl", e.target.value)} /></label>
+          <label className={field}>무료강의 다시보기 링크<Input type="url" readOnly className="bg-muted" value={draft.replayUrl} placeholder="강의 상세페이지에서 유튜브 링크를 넣어주세요." /></label>
         </EditorSection>
         <EditorSection title="8. 정규강의 일정 및 커리큘럼 안내">
           <label className={field}>정규과정 결제링크<Input readOnly value={course.payment_link || ""} placeholder="강의 상세에서 결제링크를 저장해 주세요." /></label>
