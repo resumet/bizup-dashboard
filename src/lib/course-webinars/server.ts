@@ -4,6 +4,50 @@ import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { emptyWebinarMetrics, type WebinarCourse, type WebinarRecord } from "./metrics";
 import { loadWebinarPayments } from "./paid-roster";
+import { toKoreaDate } from "@/lib/course-operations/schedule";
+import { viewerStartAt } from "@/lib/webinar-information/viewers";
+import type { WebinarMetrics } from "./metrics";
+
+export async function loadWebinarSourceMetrics(client: Awaited<ReturnType<typeof webinarClient>>, courseId: string) {
+  const [course, dashboard] = await Promise.all([
+    client.from("courses").select("free_webinar_at").eq("id", courseId).single(),
+    client.from("ad_performance_dashboards").select("id,total_budget").eq("course_id", courseId).eq("service_scope", "bizup").maybeSingle(),
+  ]);
+  checkWebinarError(course.error);
+  checkWebinarError(dashboard.error);
+  const webinarAt = course.data?.free_webinar_at;
+  const day = webinarAt && toKoreaDate(webinarAt);
+  const [chat, recording] = await Promise.all([
+    dashboard.data && client.from("ad_performance_dashboard_metrics").select("chat_room_members")
+      .eq("dashboard_id", dashboard.data.id).not("chat_room_members", "is", null).order("metric_date", { ascending: false }).limit(1).maybeSingle(),
+    day ? client.from("webinar_viewer_recordings").select("scheduled_start_at,peak_viewers,peak_measured_at,live_ended_at")
+      .eq("course_id", courseId).eq("webinar_day", day).maybeSingle() : null,
+  ]);
+  checkWebinarError(chat?.error ?? null);
+  checkWebinarError(recording?.error ?? null);
+  const values: Partial<WebinarMetrics> = {};
+  if (chat?.data) values.group_chat_count = Number(chat.data.chat_room_members);
+  if (dashboard.data?.total_budget != null) values.ad_spend = Number(dashboard.data.total_budget);
+  const run = recording?.data;
+  if (!run) return values;
+  const start = run.scheduled_start_at ?? viewerStartAt(day, webinarAt, "course");
+  const measured = () => client.from("webinar_viewer_samples").select("viewers").eq("course_id", courseId)
+    .eq("webinar_day", day).eq("status", "measured").not("viewers", "is", null);
+  const [first, last] = await Promise.all([
+    measured().eq("scheduled_at", start).maybeSingle(),
+    run.live_ended_at ? measured().lte("measured_at", run.live_ended_at).order("measured_at", { ascending: false }).limit(1).maybeSingle() : null,
+  ]);
+  checkWebinarError(first.error);
+  checkWebinarError(last?.error ?? null);
+  if (first.data) values.live_start_count = Number(first.data.viewers);
+  if (last?.data) values.live_end_count = Number(last.data.viewers);
+  if (run.peak_viewers != null) values.live_peak_count = Number(run.peak_viewers);
+  if (run.peak_measured_at) {
+    const minutes = Math.max(0, Math.round((Date.parse(run.peak_measured_at) - Date.parse(start)) / 60000));
+    values.hours_to_peak = Math.round(minutes / 60 * 100) / 100;
+  }
+  return values;
+}
 
 export class WebinarError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }

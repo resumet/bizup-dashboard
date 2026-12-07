@@ -44,10 +44,10 @@ function fixture() {
   return { client, rows, calls, saved };
 }
 
-test("웨비나 결제는 유료수강생과 동일하게 환불을 제외하고 결제자를 중복 제거하며 현금·대리수강 결제금액을 포함한다", async () => {
+test("웨비나 결제는 환불을 제외하고 같은 결제자의 별도 결제와 현금·대리수강 결제금액을 포함한다", async () => {
   const { client, calls } = fixture();
   const payments = await loadWebinarPayments(client, ["a", "b"]);
-  assert.deepEqual(payments.get("a"), { payment_count: 3, revenue: 350035.5 });
+  assert.deepEqual(payments.get("a"), { payment_count: 5, revenue: 350035.5 });
   assert.deepEqual(payments.get("b"), { payment_count: 0, revenue: 0 });
   assert.deepEqual(calls.find((item) => item.table === "course_jobs")?.filters, { course_id: ["a", "b"], is_order_roster: true });
   assert.deepEqual(calls.filter((item) => item.table === "job_enrollments").map((item) => item.filters), [{ job_id: "job-a", version: 24 }, { job_id: "job-b", version: 1 }]);
@@ -58,12 +58,12 @@ test("웨비나 상세·목록 모두 과거 수기 결제값 대신 최신 명�
   const record = await loadWebinarRecord(client, "a");
   assert.equal(record.version, 5);
   assert.equal(record.group_chat_count, 100);
-  assert.equal(record.payment_count, 3);
+  assert.equal(record.payment_count, 5);
   assert.equal(record.revenue, 350035.5);
   const courses = await listWebinarCourses(client);
   const byCourse = new Map(courses.map((item) => [item.id, item.metrics]));
   assert.equal(byCourse.size, 2);
-  assert.equal(byCourse.get("a")?.payment_count, 3);
+  assert.equal(byCourse.get("a")?.payment_count, 5);
   assert.equal(byCourse.get("b")?.version, 0);
   assert.equal(byCourse.get("b")?.payment_count, 0);
   assert.equal(summarizeWebinars(courses).entered, 1);

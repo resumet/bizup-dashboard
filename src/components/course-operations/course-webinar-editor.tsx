@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { emptyWebinarMetrics, formatMetric, isAutomaticWebinarField, parseEditableWebinarMetrics, ratio, ratioDefinitions, webinarFields, type WebinarField, type WebinarRecord } from "@/lib/course-webinars/metrics";
-import { ToastNotice } from "@/components/ui/toast";
+import { toast, ToastNotice } from "@/components/ui/toast";
 
 type Draft = Record<WebinarField, string>;
 const toDraft = (record: ReturnType<typeof emptyWebinarMetrics>): Draft => Object.fromEntries(webinarFields.map(({ key }) => [key, record[key]?.toString() ?? ""])) as Draft;
@@ -23,14 +23,17 @@ export function CourseWebinarEditor({ courseId }: { courseId: string }) {
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`/api/course-operations/${courseId}/webinar`, { cache: "no-store", signal: controller.signal })
+    fetch(`/api/course-operations/${courseId}/webinar${reload ? "?update=1" : ""}`, { cache: "no-store", signal: controller.signal })
       .then(async response => {
         const body = await response.json();
         if (!response.ok) throw new Error(body.error || "웨비나 정보를 불러오지 못했습니다.");
         const record = body.metrics as WebinarRecord | null;
         const next = toDraft(record ?? emptyWebinarMetrics());
-        setDraft(next); setSaved(next); setVersion(record?.version ?? 0); setLoaded(true); setError("");
-      }).catch(error => { if (!controller.signal.aborted) setError(error.message); })
+        if (controller.signal.aborted) return;
+        setDraft(body.sources ? toDraft({ ...record, ...body.sources }) : next);
+        setSaved(next); setVersion(record?.version ?? 0); setLoaded(true); setError("");
+        if (reload) toast("최신 자료를 불러왔습니다. 변경된 실적은 저장 버튼으로 반영해 주세요.");
+      }).catch(error => { if (!controller.signal.aborted) { setError(error.message); if (reload) toast(error.message, { tone: "error" }); } })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [courseId, reload]);
@@ -64,27 +67,34 @@ export function CourseWebinarEditor({ courseId }: { courseId: string }) {
   }
   return <div className="space-y-6">
     <Card>
-      <CardHeader><CardTitle>라이브 웨비나 실적</CardTitle></CardHeader>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+        <CardTitle>라이브 웨비나 실적</CardTitle>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {dirty && <span className="text-xs text-muted-foreground">저장하지 않은 변경사항</span>}
+          <Button type="button" variant="outline" disabled={loading || saving} onClick={() => {
+            if (dirty && !window.confirm("저장하지 않은 입력을 버리고 최신 자료로 업데이트할까요?")) return;
+            setLoading(true); setNotice(""); setReload(value => value + 1);
+          }}>{loading && reload > 0 ? "업데이트 중…" : "업데이트"}</Button>
+          <Button type="submit" form="webinar-metrics" disabled={!loaded || loading || saving || Boolean(validation)}>{saving ? "저장 중…" : "웨비나 정보 저장"}</Button>
+        </div>
+      </CardHeader>
       <CardContent>
         {error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
         <ToastNotice message={notice} onDismiss={() => setNotice("")} />
         {loading && <p role="status" className="mb-4 text-sm text-muted-foreground">웨비나 정보를 불러오는 중입니다.</p>}
-        <form onSubmit={save}>
+        <form id="webinar-metrics" onSubmit={save}>
           <fieldset disabled={!loaded || loading || saving} className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
             {webinarFields.map(field => <div key={field.key} className="space-y-2">
               <Label htmlFor={`webinar-${field.key}`}>{field.label} ({field.unit})</Label>
               <Input id={`webinar-${field.key}`} type={isAutomaticWebinarField(field.key) ? "text" : "number"} readOnly={isAutomaticWebinarField(field.key)} min={0} max={field.max} step={field.key === "hours_to_peak" ? "0.01" : "1"} inputMode={field.key === "hours_to_peak" ? "decimal" : "numeric"} value={isAutomaticWebinarField(field.key) && draft[field.key] !== "" ? Number(draft[field.key]).toLocaleString("ko-KR", { maximumFractionDigits: 2 }) : draft[field.key]} placeholder="미입력" onChange={event => { if (isAutomaticWebinarField(field.key)) return; setDraft(current => ({ ...current, [field.key]: event.target.value })); setNotice(""); }} />
-              {isAutomaticWebinarField(field.key) && <p className="text-xs text-muted-foreground">유료수강생 페이지의 {field.key === "payment_count" ? "전체 결제자 수" : "전체 결제금액"}에서 자동으로 집계합니다.</p>}
-              {field.key === "hours_to_peak" && <p className="text-xs text-muted-foreground">라이브 시작부터 경과 시간 · 예: 1시간 30분 = 1.5</p>}
+              {isAutomaticWebinarField(field.key) && <p className="text-xs text-muted-foreground">유료수강생 명단의 {field.key === "payment_count" ? "결제 건수" : "전체 결제금액"}를 자동으로 집계합니다.</p>}
+              {field.key === "hours_to_peak" && <p className="text-xs text-muted-foreground">{draft.hours_to_peak !== "" && Number.isFinite(Number(draft.hours_to_peak))
+                ? `시작 후 ${Math.floor(Math.round(Number(draft.hours_to_peak) * 60) / 60)}시간 ${Math.round(Number(draft.hours_to_peak) * 60) % 60}분`
+                : "라이브 시작부터 경과 시간 · 예: 1시간 15분 = 1.25"}</p>}
               {field.key === "group_chat_count" && <p className="text-xs text-muted-foreground">무료 단톡방이 여러 개라면 합산 인원을 입력합니다.</p>}
             </div>)}
           </fieldset>
           {validation && <p className="mt-4 text-sm text-destructive">{validation}</p>}
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <Button type="submit" disabled={!loaded || loading || saving || Boolean(validation)}>{saving ? "저장 중…" : "웨비나 정보 저장"}</Button>
-            <Button type="button" variant="outline" disabled={loading || saving} onClick={() => { if (dirty && !window.confirm("저장하지 않은 입력을 버리고 다시 불러올까요?")) return; setLoading(true); setNotice(""); setReload(value => value + 1); }}>새로 불러오기</Button>
-            {dirty && <span className="text-xs text-muted-foreground">저장하지 않은 변경사항</span>}
-          </div>
         </form>
       </CardContent>
     </Card>

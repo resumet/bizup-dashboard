@@ -5,8 +5,7 @@ import { summarizePaidRoster } from "@/lib/jobs/paid-roster-summary";
 
 export type WebinarPayments = { payment_count: number; revenue: number };
 
-// Use the very same latest, non-refunded roster and payer calculation as the paid
-// student page. Do not substitute order counts, or persist a stale financial snapshot.
+// Revenue follows the paid roster. Count separate payments by the same payer separately.
 export async function loadWebinarPayments(client: SupabaseClient, courseIds: string[]) {
   const payments = new Map<string, WebinarPayments>(courseIds.map((id) => [id, { payment_count: 0, revenue: 0 }]));
   const jobs: { id: string; course_id: string; latest_version: number }[] = [];
@@ -30,7 +29,9 @@ export async function loadWebinarPayments(client: SupabaseClient, courseIds: str
   }
   for (const [courseId, rows] of rowsByCourse) {
     const summary = summarizePaidRoster(rows);
-    payments.set(courseId, { payment_count: summary.payerCount, revenue: summary.paymentAmount });
+    const paymentKeys = new Set(rows.filter(row => !row.isExtraParticipant && Number(row.values.paymentAmount) > 0)
+      .map(row => row.values.orderRecordKey || row.id));
+    payments.set(courseId, { payment_count: paymentKeys.size, revenue: summary.paymentAmount });
   }
   return payments;
 }

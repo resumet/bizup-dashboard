@@ -1,12 +1,14 @@
 import { parseEditableWebinarMetrics } from "@/lib/course-webinars/metrics";
-import { authorizedWebinarCourse, checkWebinarError, loadWebinarRecord, WebinarError, webinarErrorResponse } from "@/lib/course-webinars/server";
+import { authorizedWebinarCourse, checkWebinarError, loadWebinarRecord, loadWebinarSourceMetrics, WebinarError, webinarErrorResponse } from "@/lib/course-webinars/server";
 import { loadWebinarPayments } from "@/lib/course-webinars/paid-roster";
 type Context = { params: Promise<{ courseId: string }> };
-export async function GET(_: Request, { params }: Context) {
+export async function GET(request: Request, { params }: Context) {
   try {
     const { courseId } = await params;
     const client = await authorizedWebinarCourse(courseId);
-    return Response.json({ metrics: await loadWebinarRecord(client, courseId) }, { headers: { "Cache-Control": "no-store" } });
+    const [metrics, sources] = await Promise.all([loadWebinarRecord(client, courseId),
+      new URL(request.url).searchParams.get("update") === "1" ? loadWebinarSourceMetrics(client, courseId) : null]);
+    return Response.json({ metrics, sources }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return webinarErrorResponse(error); }
 }
 export async function PUT(request: Request, { params }: Context) {
