@@ -107,7 +107,7 @@ function LandingUtmList({ courseId, instructorName }: CourseLandingUtmProps) {
       if (!response.ok) throw new Error(result.message || "UTM을 저장하지 못했습니다.");
       notify(!file && !result.added && !result.updated && !result.unchanged
         ? "비즈업 어드민에 등록된 트래킹 링크가 없습니다."
-        : `추가 ${result.added}건 · 업데이트 ${result.updated}건 · 변경 없음 ${result.unchanged}건을 반영했습니다.`);
+        : `추가 ${result.added.toLocaleString("ko-KR")}건 · 업데이트 ${result.updated.toLocaleString("ko-KR")}건 · 변경 없음 ${result.unchanged.toLocaleString("ko-KR")}건을 반영했습니다.`);
       setRetry(value => value + 1);
     } catch (reason) { notify(reason instanceof Error ? reason.message : "UTM을 저장하지 못했습니다.", true); }
     finally { setSaving(null); if (input.current) input.current.value = ""; }
@@ -135,11 +135,11 @@ function LandingUtmList({ courseId, instructorName }: CourseLandingUtmProps) {
         setSelected(current => new Set([...current].filter(id => !completed.has(id))));
         setDeleteItems(current => current.filter(item => !completed.has(item.id)));
       }
-      notify(deletedCount ? `UTM ${deletedCount}건을 삭제했습니다.` : "이미 삭제된 항목입니다. 목록을 갱신했습니다.");
+      notify(deletedCount ? `UTM ${deletedCount.toLocaleString("ko-KR")}건을 삭제했습니다.` : "이미 삭제된 항목입니다. 목록을 갱신했습니다.");
       setDeleteItems([]);
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : "UTM을 삭제하지 못했습니다.";
-      notify(deletedCount ? `${deletedCount}건 삭제 완료. ${message} 남은 항목을 다시 시도해 주세요.` : message, true);
+      notify(deletedCount ? `${deletedCount.toLocaleString("ko-KR")}건 삭제 완료. ${message} 남은 항목을 다시 시도해 주세요.` : message, true);
     } finally { setDeleting(false); }
   }
 
@@ -173,7 +173,7 @@ function LandingUtmList({ courseId, instructorName }: CourseLandingUtmProps) {
     <Dialog open={deleteItems.length > 0 || deleting} onOpenChange={open => { if (!open && !deleting) setDeleteItems([]); }}>
       <DialogContent showCloseButton={!deleting} aria-describedby={undefined}>
         <DialogHeader><DialogTitle>UTM 삭제</DialogTitle></DialogHeader>
-        <p className="break-words">{deleteItems.length === 1 ? `${deleteItems[0].channel} · ${deleteItems[0].referral_code || "추천 코드 없음"} · ${deleteItems[0].medium} 항목` : `선택한 UTM ${deleteItems.length}건`}을 삭제하시겠습니까?</p>
+        <p className="break-words">{deleteItems.length === 1 ? `${deleteItems[0].channel} · ${deleteItems[0].referral_code || "추천 코드 없음"} · ${deleteItems[0].medium} 항목` : `선택한 UTM ${deleteItems.length.toLocaleString("ko-KR")}건`}을 삭제하시겠습니까?</p>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={deleting} onClick={() => setDeleteItems([])}>취소</Button>
           <Button type="button" variant="destructive" disabled={deleting} onClick={() => void remove()}>{deleting ? "삭제 중…" : "삭제"}</Button>

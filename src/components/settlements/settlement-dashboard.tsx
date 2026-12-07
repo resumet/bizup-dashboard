@@ -900,7 +900,7 @@ export function SettlementDashboard({
                   </TableCell>
                   <TableCell>{person.email || "이메일 없음"}</TableCell>
                   <TableCell className="text-right">
-                    {person.purchaseCount}회
+                    {person.purchaseCount.toLocaleString("ko-KR")}회
                   </TableCell>
                   <TableCell className="text-right">
                     {currency(person.salesAmount)}

@@ -1,10 +1,10 @@
 "use client";
 
+import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { ChatMemberPreview } from "./chat-member-preview";
@@ -60,7 +60,7 @@ export function OngoingUpdateButton({ disabled }: { disabled: boolean }) {
     }
     pending.current = false;
     setSaving(false);
-    toast(failed ? `저장 완료 ${targets.length - failed}개 · 실패 ${failed}개. 실패한 강의는 다시 저장해 주세요.` : "톡방 누적인원을 저장했습니다.", { tone: failed ? "error" : "success" });
+    toast(failed ? `저장 완료 ${(targets.length - failed).toLocaleString("ko-KR")}개 · 실패 ${failed.toLocaleString("ko-KR")}개. 실패한 강의는 다시 저장해 주세요.` : "톡방 누적인원을 저장했습니다.", { tone: failed ? "error" : "success" });
     router.refresh();
     if (!failed) setOpen(false);
   }
@@ -113,7 +113,7 @@ export function OngoingUpdateButton({ disabled }: { disabled: boolean }) {
       }
       const skipped = progress.length - targets.length;
       const message = progress.length
-        ? `강의 업데이트 결과 · 완료 ${targets.length - failed}개 · 실패 ${failed}개 · 건너뜀 ${skipped}개`
+        ? `강의 업데이트 결과 · 완료 ${(targets.length - failed).toLocaleString("ko-KR")}개 · 실패 ${failed.toLocaleString("ko-KR")}개 · 건너뜀 ${skipped.toLocaleString("ko-KR")}개`
         : "업데이트할 진행 중인 강의가 없습니다.";
       setSummary(message);
       toast(message, { tone: failed || plan.creativeError ? "error" : !targets.length ? "info" : "success" });
@@ -145,7 +145,7 @@ export function OngoingUpdateButton({ disabled }: { disabled: boolean }) {
             </div>
             {!running && <div className="flex shrink-0 items-center gap-2">
               <Button size="sm" variant="outline" onClick={() => openKakao(row.kakaoUrl)}>카톡열기</Button>
-              <Input type="number" min="0" step="1" inputMode="numeric" className="w-28" placeholder="누적인원" aria-label={`${row.name} ${row.chatBaseline?.metricDate ?? ""} 누적인원`} disabled={saving || row.status !== "updated" || !row.chatBaseline} value={counts[row.courseId] ?? ""} onChange={event => setCounts(current => ({ ...current, [row.courseId]: event.target.value }))} />
+              <GroupedNumberInput min="0" step="1" className="w-28" placeholder="누적인원" aria-label={`${row.name} ${row.chatBaseline?.metricDate ?? ""} 누적인원`} disabled={saving || row.status !== "updated" || !row.chatBaseline} value={counts[row.courseId] ?? ""} onValueChange={raw => setCounts(current => ({ ...current, [row.courseId]: raw }))} />
             </div>}
             {!running && row.status === "updated" && <div className="w-full">
               {row.chatBaseline ? <ChatMemberPreview baseline={row.chatBaseline} value={counts[row.courseId] ?? ""} /> : <p className="text-xs text-muted-foreground">입력할 날짜가 없습니다. 원본 시트를 확인해 주세요.</p>}

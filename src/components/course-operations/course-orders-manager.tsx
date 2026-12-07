@@ -1,4 +1,5 @@
 "use client";
+import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, RefreshCw, Upload, Users } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -128,10 +129,10 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
     }));
     const otherRemovals = result.removedCount - result.refundedCount;
     const changes = [
-      result.addedCount && `신규 ${result.addedCount}건`,
-      result.updatedCount && `결제정보 갱신 ${result.updatedCount}건`,
-      result.refundedCount && `환불자 명단 반영 ${result.refundedCount}건`,
-      otherRemovals && `제외 ${otherRemovals}건`,
+      result.addedCount && `신규 ${result.addedCount.toLocaleString("ko-KR")}건`,
+      result.updatedCount && `결제정보 갱신 ${result.updatedCount.toLocaleString("ko-KR")}건`,
+      result.refundedCount && `환불자 명단 반영 ${result.refundedCount.toLocaleString("ko-KR")}건`,
+      otherRemovals && `제외 ${otherRemovals.toLocaleString("ko-KR")}건`,
     ].filter(Boolean);
     toast(`유료수강생 명단을 갱신했습니다. ${changes.join(" · ")}`);
     if (result.inviteError) toast(result.inviteError, { tone: "error" });
@@ -204,7 +205,7 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
     <div className="space-y-5">
       {rosterPreview && <PaidRosterChangesDialog preview={rosterPreview} onClose={() => setRosterPreview(null)} onApply={applyRoster} />}
       {newStudentInvite && <Card><CardContent className="flex flex-wrap items-center gap-3 pt-6">
-        <p className="text-sm">이번에 신규 추가된 수강생 {newStudentInvite.addedRows.length}명에게 카톡방 참여 안내를 보낼 수 있습니다.</p>
+        <p className="text-sm">이번에 신규 추가된 수강생 {newStudentInvite.addedRows.length.toLocaleString("ko-KR")}명에게 카톡방 참여 안내를 보낼 수 있습니다.</p>
         <MessageDialog key={newStudentInvite.addedRows.map(row => row.id).join(",")} jobId={newStudentInvite.jobId} jobName={courseName}
           defaultCourseName={courseName} rows={newStudentInvite.addedRows} filteredRows={newStudentInvite.addedRows}
           selectedRows={newStudentInvite.addedRows} filters={EMPTY_ROSTER_FILTERS} mode="groupChatInvite" selectedOnly />
@@ -342,8 +343,8 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
                     ["paymentMin", "paymentMax", "결제금액"], ["refundMin", "refundMax", "환불금액"], ["currentMin", "currentMax", "현 결제금액"],
                   ] as const).map(([min, max, label]) => (
                     <fieldset key={min} className="space-y-2"><legend className="text-sm">{label} (원)</legend>
-                      <Input type="number" step="0.01" aria-label={`${label} 최소`} placeholder="최소" value={filters[min]} onChange={(event) => changeFilters({ ...filters, [min]: event.target.value })} />
-                      <Input type="number" step="0.01" aria-label={`${label} 최대`} placeholder="최대" value={filters[max]} onChange={(event) => changeFilters({ ...filters, [max]: event.target.value })} />
+                      <GroupedNumberInput step="0.01" aria-label={`${label} 최소`} placeholder="최소" value={filters[min]} onValueChange={raw => changeFilters({ ...filters, [min]: raw })} />
+                      <GroupedNumberInput step="0.01" aria-label={`${label} 최대`} placeholder="최대" value={filters[max]} onValueChange={raw => changeFilters({ ...filters, [max]: raw })} />
                     </fieldset>
                   ))}
                   <fieldset className="space-y-2"><legend className="text-sm">환불일</legend>
@@ -383,7 +384,7 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
             </div>
             {!filtered.length ? <p className="p-10 text-center text-sm text-muted-foreground">{scopedOrders.length ? "조건에 맞는 주문이 없습니다." : orderView.empty}</p> : null}
             <div className="flex items-center justify-between gap-3 border-t p-4 text-sm">
-              <span>{currentPage} / {pageCount}페이지 · 페이지당 {PAGE_SIZE}건</span>
+              <span>{currentPage} / {pageCount.toLocaleString("ko-KR")}페이지 · 페이지당 {PAGE_SIZE.toLocaleString("ko-KR")}건</span>
               <div className="flex gap-2"><Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>이전</Button><Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>다음</Button></div>
             </div>
           </Card>

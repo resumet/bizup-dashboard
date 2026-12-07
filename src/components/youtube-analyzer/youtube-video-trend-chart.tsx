@@ -47,8 +47,8 @@ export function YoutubeVideoTrendChart({ videos, compact = false, channelId }: Y
   const selected = recent.find(video=>video.id===selectedId) ?? null;
 
   return <div className={compact ? "min-w-40" : "rounded-xl border bg-muted/20 p-4"}>
-    {!compact ? <div className="mb-4 flex items-baseline justify-between gap-3"><div><p className="font-semibold">최근 영상 조회수 변화</p><p className="mt-1 text-xs text-muted-foreground">게시일 순서 · 최고 {number(maximum)}회 · {recent.length}개 표시</p></div><span className="text-sm font-medium tabular-nums">최대 40개</span></div> : null}
-    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`최근 영상 ${recent.length}개의 조회수 변화 그래프`} className="block h-auto w-full overflow-visible">
+    {!compact ? <div className="mb-4 flex items-baseline justify-between gap-3"><div><p className="font-semibold">최근 영상 조회수 변화</p><p className="mt-1 text-xs text-muted-foreground">게시일 순서 · 최고 {number(maximum)}회 · {recent.length.toLocaleString("ko-KR")}개 표시</p></div><span className="text-sm font-medium tabular-nums">최대 40개</span></div> : null}
+    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`최근 영상 ${recent.length.toLocaleString("ko-KR")}개의 조회수 변화 그래프`} className="block h-auto w-full overflow-visible">
       {!compact ? <><line x1={padding} x2={width - padding} y1={padding} y2={padding} className="stroke-border" strokeDasharray="3 4" /><line x1={padding} x2={width - padding} y1={height - padding} y2={height - padding} className="stroke-border" /></> : null}
       <polyline points={points} fill="none" className="stroke-primary" strokeWidth={compact ? 2.5 : 3} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       {!compact ? recent.map((video, index) => {

@@ -135,7 +135,7 @@ export function NovaSettlementValidator() {
             {analysis.allMatched ? <CheckCircle2 /> : <AlertTriangle />}
             <AlertTitle>{analysis.allMatched ? "정산서의 전체 숫자가 모두 일치합니다" : "정산서에서 일치하지 않는 숫자를 찾았습니다"}</AlertTitle>
             <AlertDescription>
-              {analysis.fileName} · {analysis.periodLabel} · 전체 요약 8개 중 {analysis.comparisons.filter((item) => item.matches).length}개 일치
+              {analysis.fileName} · {analysis.periodLabel} · 전체 요약 8개 중 {analysis.comparisons.filter((item) => item.matches).length.toLocaleString("ko-KR")}개 일치
               {!analysis.hasCashSheet ? " · 무통장 시트가 없어 현금 매출은 0원으로 계산했습니다." : ""}
             </AlertDescription>
           </Alert>

@@ -42,7 +42,7 @@ function RosterPieChart({ id, title, description, items }: { id: string; title: 
           className="relative mx-auto aspect-square w-full max-w-[220px] rounded-full"
           style={{ backgroundImage: background }}
           role="img"
-          aria-label={`${title} 분포: ${items.map((item) => `${item.label} ${item.people}명`).join(", ") || "데이터 없음"}`}
+          aria-label={`${title} 분포: ${items.map((item) => `${item.label} ${item.people.toLocaleString("ko-KR")}명`).join(", ") || "데이터 없음"}`}
         >
           <div className="absolute inset-[27%] flex flex-col items-center justify-center rounded-full bg-card shadow-sm">
             <span className="text-2xl font-semibold tabular-nums">{total.toLocaleString("ko-KR")}</span>

@@ -153,7 +153,7 @@ export function CourseRosterSections({
           <div className="flex flex-wrap items-center gap-2.5">
             <CardTitle className="mr-1 text-2xl">유료강의 수강생 명단</CardTitle>
             <Badge variant="secondary">
-              {selectedRosterCount.toLocaleString()}명 · 명단 {selectedRosters.length}개
+              {selectedRosterCount.toLocaleString()}명 · 명단 {selectedRosters.length.toLocaleString("ko-KR")}개
             </Badge>
             {visiblePaidRosterAnalysis ? (
               <Badge variant="outline">

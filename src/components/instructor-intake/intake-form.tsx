@@ -1,4 +1,5 @@
 "use client";
+import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -198,7 +199,7 @@ function DescriptionLink({ fieldIndex }: { fieldIndex: number }) {
 }
 
 function NumericField({ name, label, value, min = 0, help }: { name: string; label: string; value: number | null; min?: number; help?: string }) {
-  return <div className="space-y-2"><Label htmlFor={name}>{label}</Label><Input id={name} name={name} type="number" inputMode={min < 0 ? "text" : "numeric"} min={min} max={name === "availableStudents" || name === "studentSuccessRate" ? 100 : 1_000_000_000_000} step="1" defaultValue={value ?? ""} />{help ? <p className="text-sm text-muted-foreground">{help}</p> : null}</div>;
+  return <div className="space-y-2"><Label htmlFor={name}>{label}</Label><GroupedNumberInput id={name} name={name} min={min} max={name === "availableStudents" || name === "studentSuccessRate" ? 100 : 1_000_000_000_000} step="1" defaultValue={value ?? ""} />{help ? <p className="text-sm text-muted-foreground">{help}</p> : null}</div>;
 }
 
 function MoneyField({ name, label, value, min = 0, help }: { name: string; label: string; value: number | null; min?: number; help?: string }) {

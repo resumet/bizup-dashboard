@@ -331,7 +331,7 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
     setDrafts(updated);
     setDirtyKeys((current) => new Set([...current, ...keysToMark]));
     setRedlockOpen(false);
-    setNotice(`레드락 비용 ${importedItems.length}건을 반영했습니다. 비용 변경사항 저장을 눌러 저장하세요.`);
+    setNotice(`레드락 비용 ${importedItems.length.toLocaleString("ko-KR")}건을 반영했습니다. 비용 변경사항 저장을 눌러 저장하세요.`);
   }
 
   function updateDraft(key: string, patch: Partial<CourseCostInput>) {
@@ -431,7 +431,7 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
           deletes: deleted,
         }),
       });
-      resetFromServer(body, `비용 ${body.costs.length}건을 저장했습니다. 기존 정산 결과를 초기화했습니다. 정산 탭에서 엑셀을 다시 검증·저장해 주세요.`);
+      resetFromServer(body, `비용 ${body.costs.length.toLocaleString("ko-KR")}건을 저장했습니다. 기존 정산 결과를 초기화했습니다. 정산 탭에서 엑셀을 다시 검증·저장해 주세요.`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "비용 변경사항을 저장하지 못했습니다.");
     } finally {
@@ -446,7 +446,7 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
     {error ? <Alert variant="destructive"><AlertTitle>처리할 수 없습니다</AlertTitle><AlertDescription>{error}</AlertDescription></Alert> : null}
     <ToastNotice message={notice} onDismiss={() => setNotice("")} />
     <div className="flex flex-wrap items-center justify-end gap-3">
-      {changeCount ? <span className="text-sm text-muted-foreground">저장하지 않은 변경 {changeCount}건</span> : null}
+      {changeCount ? <span className="text-sm text-muted-foreground">저장하지 않은 변경 {changeCount.toLocaleString("ko-KR")}건</span> : null}
       <Button type="button" variant="outline" disabled={busy} onClick={() => setRedlockOpen(true)}><FileSpreadsheet/>레드락 엑셀 입력하기</Button>
       <Button type="button" variant="outline" disabled={busy || changeCount === 0} onClick={resetAllInputs}><RotateCcw/>전체 입력 내용 초기화</Button>
       <Button type="button" disabled={busy || changeCount === 0} onClick={() => void saveChanges()}>{busy ? <Loader2 className="animate-spin"/> : <Save/>}비용 변경사항 저장</Button>
@@ -486,7 +486,7 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
       </Card>;
     })}
     <div className="flex flex-wrap items-center justify-end gap-3 border-t pt-6">
-      {changeCount ? <span className="text-sm text-muted-foreground">저장하지 않은 변경 {changeCount}건</span> : null}
+      {changeCount ? <span className="text-sm text-muted-foreground">저장하지 않은 변경 {changeCount.toLocaleString("ko-KR")}건</span> : null}
       <Button type="button" size="lg" disabled={busy || changeCount === 0} onClick={() => void saveChanges()}>{busy ? <Loader2 className="animate-spin"/> : <Save/>}비용 변경사항 저장</Button>
     </div>
     {youtubeRsOpen ? <YoutubeRsCostDialog courseId={courseId} open initialDetails={youtubeRsInitialDetails} onOpenChange={setYoutubeRsOpen} onConfirm={applyYoutubeRs}/> : null}
@@ -596,7 +596,7 @@ function CostEditor({ draft, locked, busy, courseId, onChange, onDelete, onEditC
         setAttachmentOpen(true);
       }}
     >
-      <Paperclip className="size-4"/>{draft.attachments.length ? <span className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-blue-600 text-[10px] text-white">{draft.attachments.length}</span> : null}
+      <Paperclip className="size-4"/>{draft.attachments.length ? <span className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-blue-600 text-[10px] text-white">{draft.attachments.length.toLocaleString("ko-KR")}</span> : null}
     </Button>
     <Button type="button" size="icon" variant="outline" className="size-10 shrink-0 border-red-300 bg-red-50 text-red-700 hover:bg-red-100 hover:text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300" title="비용 삭제" aria-label={`${draft.value.name || "새 비용"} 삭제`} disabled={busy} onClick={onDelete}><Trash2/></Button>
     {CASH_LEDGER_CATEGORY_CODES.has(draft.value.categoryCode) ? <Button type="button" size="icon" variant="outline" className="size-10 shrink-0 border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300" title={draft.id ? (draft.cashLedgerEntryId ? "입출금 장부 기록을 최신 비용으로 갱신" : "입출금 장부에 기록") : "비용 변경사항을 먼저 저장한 후 장부에 기록할 수 있습니다."} aria-label={`${draft.value.name || "비용"} 입출금 장부에 기록`} disabled={busy || !draft.id} onClick={() => void recordInCashLedger()}><BookOpenCheck className="size-4"/></Button> : null}
@@ -657,7 +657,7 @@ function CostEditor({ draft, locked, busy, courseId, onChange, onDelete, onEditC
         {attachmentError ? <Alert variant="destructive"><AlertTitle>첨부할 수 없습니다</AlertTitle><AlertDescription>{attachmentError}</AlertDescription></Alert> : null}
         <DialogFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={closeAttachmentDialog}>취소</Button>
-          <Button type="button" disabled={busy || pendingFiles.length === 0} onClick={() => void upload()}>{busy ? <Loader2 className="animate-spin"/> : <Paperclip/>}{pendingFiles.length ? `${pendingFiles.length}개 파일 첨부` : "파일 첨부"}</Button>
+          <Button type="button" disabled={busy || pendingFiles.length === 0} onClick={() => void upload()}>{busy ? <Loader2 className="animate-spin"/> : <Paperclip/>}{pendingFiles.length ? `${pendingFiles.length.toLocaleString("ko-KR")}개 파일 첨부` : "파일 첨부"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

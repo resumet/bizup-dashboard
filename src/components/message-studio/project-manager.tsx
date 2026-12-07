@@ -193,7 +193,7 @@ export function MessageStudioProjectManager({
                     <Badge
                       variant={generatedCount === 30 ? "default" : "secondary"}
                     >
-                      {generatedCount}/30 생성
+                      {generatedCount.toLocaleString("ko-KR")}/30 생성
                     </Badge>
                   </div>
                   <CardTitle className="pt-2">{project.course_name}</CardTitle>

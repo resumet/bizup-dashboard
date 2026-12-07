@@ -266,7 +266,7 @@ export function AddressBookManager({
                   <div className="flex items-center gap-3 border-b bg-muted/40 px-4 py-3">
                     <span className="flex-1 text-sm font-medium">합칠 주소록 (최대 3개)</span>
                     <span className="text-sm text-muted-foreground">
-                      {selectedBooks.length} / 3개 선택
+                      {selectedBooks.length.toLocaleString("ko-KR")} / 3개 선택
                     </span>
                   </div>
                   <div className="max-h-[25vh] overflow-y-auto">

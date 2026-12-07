@@ -74,9 +74,9 @@ export function InstagramChecklist({ courseId }: { courseId: string }) {
           <div className="space-y-5">
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="할 일 진행 현황">
               {[
-                { label: "전체", value: `${summary.totalCount}개`, color: "text-slate-900" },
-                { label: "완료", value: `${summary.completedCount}개`, color: "text-emerald-700" },
-                { label: "미완료", value: `${summary.incompleteCount}개`, color: "text-amber-700" },
+                { label: "전체", value: `${summary.totalCount.toLocaleString("ko-KR")}개`, color: "text-slate-900" },
+                { label: "완료", value: `${summary.completedCount.toLocaleString("ko-KR")}개`, color: "text-emerald-700" },
+                { label: "미완료", value: `${summary.incompleteCount.toLocaleString("ko-KR")}개`, color: "text-amber-700" },
               ].map((metric) => (
                 <div key={metric.label} className="rounded-xl border bg-muted/20 p-4">
                   <p className="text-sm text-muted-foreground">{metric.label}</p>

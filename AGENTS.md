@@ -10,6 +10,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## UI copy rules
 
+- 모든 화면에서 수량(인원·건수·횟수 등)과 원화 금액은 입력 중에도 정수부를 세 자리 쉼표로 구분하고, 표·요약·미리보기에도 같은 형식으로 표시한다. 새 입력란은 `GroupedNumberInput` 또는 같은 동작을 제공하는 기존 입력기를 사용한다. 계산·저장·API에는 쉼표 없는 값을 사용하며 전화번호·식별자·연도에는 적용하지 않는다.
+
 - Unless the user explicitly requests another order, every course list and course selection dropdown must use the shared `sortByNearestWebinar` policy: upcoming webinars first from the nearest date, followed by past webinars from the most recent date, with missing/invalid dates last. Use the Asia/Seoul calendar date. Apply this within status groups and preserve the order while filtering/searching; do not replace it with creation/update time or descending webinar date.
 
 - Unless the user explicitly requests otherwise, course selection dropdowns must exclude courses with status `on_hold` (보류), `completed` (완료), or `canceled` (취소). Use the shared course-status selection policy. Preserve existing saved course associations and their display; filtering choices must not erase historical data.

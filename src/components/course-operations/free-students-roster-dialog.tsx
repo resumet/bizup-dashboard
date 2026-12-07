@@ -179,7 +179,7 @@ export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: str
             <span className="font-medium">예상 콜세일즈 비용</span>
             {count !== null && <strong className="text-lg tabular-nums">{(count * CALL_SALES_COST_PER_PERSON).toLocaleString("ko-KR")}원</strong>}
           </div>
-          {count !== null ? <p className="text-muted-foreground">최종 명단 {count.toLocaleString("ko-KR")}명 × 1인당 {CALL_SALES_COST_PER_PERSON}원</p>
+          {count !== null ? <p className="text-muted-foreground">최종 명단 {count.toLocaleString("ko-KR")}명 × 1인당 {CALL_SALES_COST_PER_PERSON.toLocaleString("ko-KR")}원</p>
             : currentEstimate && "error" in currentEstimate ? <div className="flex items-center justify-between gap-2">
               <span className="text-destructive">{currentEstimate.error}</span>
               <Button type="button" variant="outline" size="sm" onClick={() => { setEstimate(null); setRetry(value => value + 1); }}>다시 계산</Button>

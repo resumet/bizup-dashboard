@@ -106,7 +106,7 @@ export function InstructorCourseSearch({
         ) : hasQuery && results.length ? (
           <div className="mt-5 space-y-3" aria-live="polite">
             <p className="text-sm font-medium text-muted-foreground">
-              {results.length}개의 강의를 찾았습니다.
+              {results.length.toLocaleString("ko-KR")}개의 강의를 찾았습니다.
             </p>
             <div className="grid gap-4 xl:grid-cols-2">
               {results.map((course) => (

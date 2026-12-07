@@ -1,4 +1,5 @@
 "use client";
+import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -324,7 +325,7 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
       } : course));
       setSavedMaterialsByCourse((current) => ({ ...current, [selectedCourse.id]: nextMaterials.map((material) => ({ ...material })) }));
       setBulkTitleDialogOpen(false);
-      setNotice(`제목 ${titles.length}개를 일괄 저장했습니다.`);
+      setNotice(`제목 ${titles.length.toLocaleString("ko-KR")}개를 일괄 저장했습니다.`);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "제목을 일괄 저장하지 못했습니다.");
     } finally {
@@ -376,8 +377,8 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
       setSelectedFilmingPositions(new Set());
       setBulkFilmingDateDialogOpen(false);
       setNotice(filmingDate
-        ? `촬영 일정 ${positions.length}건을 ${filmingDate}로 변경했습니다.`
-        : `촬영 일정 ${positions.length}건을 비웠습니다.`);
+        ? `촬영 일정 ${positions.length.toLocaleString("ko-KR")}건을 ${filmingDate}로 변경했습니다.`
+        : `촬영 일정 ${positions.length.toLocaleString("ko-KR")}건을 비웠습니다.`);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "촬영 일정을 일괄 변경하지 못했습니다.");
     } finally {
@@ -480,7 +481,7 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
           documents: course.documents.map((document) => updatedTitleByDocumentId.has(document.id) ? { ...document, title: updatedTitleByDocumentId.get(document.id)! } : document),
       } : course));
       setSavedMaterialsByCourse((current) => ({ ...current, [selectedCourse.id]: nextMaterials.map((material) => ({ ...material })) }));
-      setNotice(`인스타 자료 변경사항 ${changedMaterials.length}개를 저장했습니다.`);
+      setNotice(`인스타 자료 변경사항 ${changedMaterials.length.toLocaleString("ko-KR")}개를 저장했습니다.`);
     } catch (caught) { setError(caught instanceof Error ? caught.message : "인스타 자료를 저장하지 못했습니다."); }
     finally { setSavingMaterials(false); }
   }
@@ -639,7 +640,7 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
             ].map(group => {
               const items = courses.filter(course => group.status === "ongoing" ? !["on_hold", "completed", "canceled"].includes(course.status ?? "") : course.status === group.status);
               return <details key={group.status} open={group.status === "ongoing"} className="group rounded-lg border">
-                <summary className="cursor-pointer px-4 py-3 font-medium">{group.label} <span className="ml-2 text-sm text-muted-foreground">{items.length}</span></summary>
+                <summary className="cursor-pointer px-4 py-3 font-medium">{group.label} <span className="ml-2 text-sm text-muted-foreground">{items.length.toLocaleString("ko-KR")}</span></summary>
                 <Table><TableHeader><TableRow><TableHead>강의</TableHead><TableHead>강사</TableHead><TableHead>담당자</TableHead><TableHead className="text-right">전체 건수</TableHead><TableHead className="text-right">촬영 완료</TableHead><TableHead className="text-right">업로드 완료</TableHead><TableHead>작성 자료</TableHead><TableHead>외부 작성</TableHead><TableHead><span className="sr-only">관리</span></TableHead></TableRow></TableHeader><TableBody>{items.map(course => {
                   const summary = instagramProgressSummary(course.materials, course.freeWebinarAt);
                   return <TableRow key={course.id}>
@@ -651,7 +652,7 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
                       ? <Badge variant="outline" style={assigneeColors.get(course.instagramAssignee.id)}>{course.instagramAssignee.name}</Badge>
                       : <Badge variant="outline" className="border-gray-300 bg-gray-100 text-gray-600">미지정</Badge>}
                     </TableCell>
-                    <TableCell className="text-right font-medium">{summary.totalCount}건</TableCell><TableCell className="text-right">{summary.filmingCompletedCount}건 ({progressPercentage(summary.filmingCompletedCount, summary.totalCount)}%)</TableCell><TableCell className="text-right">{summary.uploadCompletedCount}건 ({progressPercentage(summary.uploadCompletedCount, summary.totalCount)}%)</TableCell><TableCell>{course.documents.length}</TableCell><TableCell>{course.externalEditEnabled ? "외부 작성 허용" : "비활성화"}</TableCell><TableCell className="text-right"><Button type="button" size="icon-xs" variant="ghost" aria-label={`${course.name} 삭제`} onClick={() => { setCourseDeleteError(""); setCourseDeleteTarget(course); }}><Trash2 /></Button></TableCell></TableRow>;
+                    <TableCell className="text-right font-medium">{summary.totalCount.toLocaleString("ko-KR")}건</TableCell><TableCell className="text-right">{summary.filmingCompletedCount.toLocaleString("ko-KR")}건 ({progressPercentage(summary.filmingCompletedCount, summary.totalCount)}%)</TableCell><TableCell className="text-right">{summary.uploadCompletedCount.toLocaleString("ko-KR")}건 ({progressPercentage(summary.uploadCompletedCount, summary.totalCount)}%)</TableCell><TableCell>{course.documents.length.toLocaleString("ko-KR")}</TableCell><TableCell>{course.externalEditEnabled ? "외부 작성 허용" : "비활성화"}</TableCell><TableCell className="text-right"><Button type="button" size="icon-xs" variant="ghost" aria-label={`${course.name} 삭제`} onClick={() => { setCourseDeleteError(""); setCourseDeleteTarget(course); }}><Trash2 /></Button></TableCell></TableRow>;
                 })}</TableBody></Table>
                 {!items.length && <p className="p-5 text-sm text-muted-foreground">해당 상태의 강의가 없습니다.</p>}
               </details>;
@@ -660,8 +661,8 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
                   <div className="min-w-0">
                     <h1 className="break-words text-2xl font-semibold">{selectedCourse.name}</h1>
                     {progressSummary && <p className="mt-1 text-sm text-muted-foreground">{[
-                      ...instagramCourseDetails(selectedCourse), `제작 목표 ${progressSummary.totalCount}개`,
-                      `업로드 완료 ${progressSummary.uploadCompletedCount}개`,
+                      ...instagramCourseDetails(selectedCourse), `제작 목표 ${progressSummary.totalCount.toLocaleString("ko-KR")}개`,
+                      `업로드 완료 ${progressSummary.uploadCompletedCount.toLocaleString("ko-KR")}개`,
                       `전체 진행률 ${progressPercentage(progressSummary.uploadCompletedCount, progressSummary.totalCount)}%`,
                     ].join(" | ")}</p>}
                   </div>
@@ -686,15 +687,15 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
                   <h2 className="text-xl font-semibold">진행 요약</h2>
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
                     {[
-                      { label: "전체 진행", value: `${progressSummary.totalCount}건`, detail: "100%" },
-                      { label: "기획 완료", value: `${progressSummary.planningCompletedCount}건`, detail: `${progressPercentage(progressSummary.planningCompletedCount, progressSummary.totalCount)}%` },
-                      { label: "촬영 완료", value: `${progressSummary.filmingCompletedCount}건`, detail: `${progressPercentage(progressSummary.filmingCompletedCount, progressSummary.totalCount)}%` },
-                      { label: "업로드 완료", value: `${progressSummary.uploadCompletedCount}건`, detail: `${progressPercentage(progressSummary.uploadCompletedCount, progressSummary.totalCount)}%` },
-                      { label: "남은 업로드", value: `${progressSummary.remainingUploadCount}건`, detail: progressSummary.deadlineDateKey ? `${progressSummary.deadlineDateKey}까지` : "웨비나 날짜 없음" },
+                      { label: "전체 진행", value: `${progressSummary.totalCount.toLocaleString("ko-KR")}건`, detail: "100%" },
+                      { label: "기획 완료", value: `${progressSummary.planningCompletedCount.toLocaleString("ko-KR")}건`, detail: `${progressPercentage(progressSummary.planningCompletedCount, progressSummary.totalCount)}%` },
+                      { label: "촬영 완료", value: `${progressSummary.filmingCompletedCount.toLocaleString("ko-KR")}건`, detail: `${progressPercentage(progressSummary.filmingCompletedCount, progressSummary.totalCount)}%` },
+                      { label: "업로드 완료", value: `${progressSummary.uploadCompletedCount.toLocaleString("ko-KR")}건`, detail: `${progressPercentage(progressSummary.uploadCompletedCount, progressSummary.totalCount)}%` },
+                      { label: "남은 업로드", value: `${progressSummary.remainingUploadCount.toLocaleString("ko-KR")}건`, detail: progressSummary.deadlineDateKey ? `${progressSummary.deadlineDateKey}까지` : "웨비나 날짜 없음" },
                       { label: "남은 업로드 가능일", value: progressSummary.remainingWeekdays === null || progressSummary.remainingCalendarDays === null ? "-" : `주말 제외 ${progressSummary.remainingWeekdays}일 · 주말 포함 ${progressSummary.remainingCalendarDays}일`, detail: "웨비나 당일까지" },
                     ].map((item) => <Card key={item.label}><CardContent className="space-y-1 pt-5"><p className="text-sm text-muted-foreground">{item.label}</p><p className="text-2xl font-semibold">{item.value}</p><p className="text-xs text-muted-foreground">{item.detail}</p></CardContent></Card>)}
                   </div>
-                  {progressSummary.isAtRisk ? <Alert variant="destructive"><AlertTriangle /><AlertDescription>오늘 기준 최소 {progressSummary.requiredUploadCount}건이 업로드되어야 하지만 현재 {progressSummary.uploadCompletedCount}건으로 {progressSummary.uploadShortfallCount}건 부족합니다. 웨비나 당일까지 주말 제외 {progressSummary.remainingWeekdays}일(주말 포함 {progressSummary.remainingCalendarDays}일) 안에 남은 업로드 {progressSummary.remainingUploadCount}건을 완료해야 하므로 이대로 진행하면 기획된 콘텐츠를 모두 올리지 못할 수도 있습니다.</AlertDescription></Alert> : null}
+                  {progressSummary.isAtRisk ? <Alert variant="destructive"><AlertTriangle /><AlertDescription>오늘 기준 최소 {progressSummary.requiredUploadCount}건이 업로드되어야 하지만 현재 {progressSummary.uploadCompletedCount.toLocaleString("ko-KR")}건으로 {progressSummary.uploadShortfallCount}건 부족합니다. 웨비나 당일까지 주말 제외 {progressSummary.remainingWeekdays}일(주말 포함 {progressSummary.remainingCalendarDays}일) 안에 남은 업로드 {progressSummary.remainingUploadCount.toLocaleString("ko-KR")}건을 완료해야 하므로 이대로 진행하면 기획된 콘텐츠를 모두 올리지 못할 수도 있습니다.</AlertDescription></Alert> : null}
                 </section> : null}
                 <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
                   <label className="grid gap-1 text-xs font-medium">DM<select className="h-9 rounded-md border bg-background px-2 text-sm font-normal" value={dmFilter} onChange={(event) => setDmFilter(event.target.value as DmFilter)}><option value="all">전부</option><option value="with-dm">DM 있는 것</option><option value="without-dm">DM 없는 것</option></select></label>
@@ -703,7 +704,7 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
                   <label className="grid gap-1 text-xs font-medium">편집<select className="h-9 rounded-md border bg-background px-2 text-sm font-normal" value={editingFilter} onChange={(event) => setEditingFilter(event.target.value as ReelsFilter)}><option value="all">전부</option><option value="done">편집된 것</option><option value="not-done">편집 안 된 것</option></select></label>
                   <label className="grid gap-1 text-xs font-medium">업로드<select className="h-9 rounded-md border bg-background px-2 text-sm font-normal" value={uploadFilter} onChange={(event) => setUploadFilter(event.target.value as ReelsFilter)}><option value="all">전부</option><option value="done">업로드 완료</option><option value="not-done">업로드 안 된 것</option></select></label>
                   <Button type="button" variant="outline" size="sm" className="mb-0.5" disabled={dmFilter === "all" && planningFilter === "all" && filmingFilter === "all" && editingFilter === "all" && uploadFilter === "all"} onClick={() => { setDmFilter("all"); setPlanningFilter("all"); setFilmingFilter("all"); setEditingFilter("all"); setUploadFilter("all"); }}>초기화</Button>
-                  <span className="pb-2 text-xs text-muted-foreground">{reelsMaterials.length}개 표시</span>
+                  <span className="pb-2 text-xs text-muted-foreground">{reelsMaterials.length.toLocaleString("ko-KR")}개 표시</span>
                 </div>
                 <div className="space-y-3">
                     <div className="flex flex-wrap justify-end gap-2 xl:col-start-2 xl:row-start-2">
@@ -736,7 +737,7 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
                     <TableCell><div className="flex justify-end">{document ? <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon-xs" aria-label={`${material.position}번 작업 메뉴`} disabled={busy || savingMaterials}><EllipsisVertical /></Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="min-w-52"><DropdownMenuItem onSelect={() => router.push(`/services/instagram-management/documents/${document.id}`)}><Pencil />문서 수정 및 리드게이트 설정</DropdownMenuItem>{document.status === "published" ? <DropdownMenuItem asChild><a href={`/article/${document.slug}`} target="_blank" rel="noopener noreferrer"><ExternalLink />공개 글 열기</a></DropdownMenuItem> : null}<DropdownMenuItem variant="destructive" onSelect={() => void deleteDocument(document.id)}><Trash2 />글 삭제</DropdownMenuItem></DropdownMenuContent></DropdownMenu> : <span className="text-muted-foreground">-</span>}</div></TableCell>
                   </TableRow>;
                 })}</TableBody></Table>{!selectedCourse.materials.length ? <div className="flex min-h-32 items-center justify-center text-sm text-muted-foreground">전체 진행 건수를 입력하고 설정을 저장해 주세요.</div> : null}</div>
-                {legacyDocuments.length ? <Card><CardHeader><CardTitle>이전 방식 미연결 글 {legacyDocuments.length}</CardTitle></CardHeader><CardContent><Table><TableHeader><TableRow><TableHead>제목</TableHead><TableHead>상태</TableHead><TableHead>수정일</TableHead><TableHead className="text-right">작업</TableHead></TableRow></TableHeader><TableBody>{legacyDocuments.map((document) => <TableRow key={document.id}><TableCell className="font-medium">{document.title}</TableCell><TableCell><Badge variant={document.status === "published" ? "default" : "secondary"}>{document.status === "published" ? "공개" : "비공개"}</Badge></TableCell><TableCell className="text-muted-foreground">{dateTime(document.updatedAt)}</TableCell><TableCell><div className="flex justify-end gap-1"><Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="문서 수정 및 리드게이트 설정" onClick={() => router.push(`/services/instagram-management/documents/${document.id}`)}><Pencil /></Button></TooltipTrigger><TooltipContent>문서 수정 및 리드게이트 설정</TooltipContent></Tooltip>{document.status === "published" ? <Button variant="ghost" size="icon-sm" asChild><a aria-label="이전 공개 글 열기" href={`/article/${document.slug}`} target="_blank" rel="noopener noreferrer"><ExternalLink /></a></Button> : null}<Button variant="ghost" size="icon-sm" aria-label="이전 글 삭제" disabled={busy} onClick={() => void deleteDocument(document.id)}><Trash2 /></Button></div></TableCell></TableRow>)}</TableBody></Table></CardContent></Card> : null}
+                {legacyDocuments.length ? <Card><CardHeader><CardTitle>이전 방식 미연결 글 {legacyDocuments.length.toLocaleString("ko-KR")}</CardTitle></CardHeader><CardContent><Table><TableHeader><TableRow><TableHead>제목</TableHead><TableHead>상태</TableHead><TableHead>수정일</TableHead><TableHead className="text-right">작업</TableHead></TableRow></TableHeader><TableBody>{legacyDocuments.map((document) => <TableRow key={document.id}><TableCell className="font-medium">{document.title}</TableCell><TableCell><Badge variant={document.status === "published" ? "default" : "secondary"}>{document.status === "published" ? "공개" : "비공개"}</Badge></TableCell><TableCell className="text-muted-foreground">{dateTime(document.updatedAt)}</TableCell><TableCell><div className="flex justify-end gap-1"><Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="문서 수정 및 리드게이트 설정" onClick={() => router.push(`/services/instagram-management/documents/${document.id}`)}><Pencil /></Button></TooltipTrigger><TooltipContent>문서 수정 및 리드게이트 설정</TooltipContent></Tooltip>{document.status === "published" ? <Button variant="ghost" size="icon-sm" asChild><a aria-label="이전 공개 글 열기" href={`/article/${document.slug}`} target="_blank" rel="noopener noreferrer"><ExternalLink /></a></Button> : null}<Button variant="ghost" size="icon-sm" aria-label="이전 글 삭제" disabled={busy} onClick={() => void deleteDocument(document.id)}><Trash2 /></Button></div></TableCell></TableRow>)}</TableBody></Table></CardContent></Card> : null}
                   </TabsContent>
                   <TabsContent value="dm-pages" className="mt-0 space-y-4">
                     <div className="flex justify-end"><PublicEditingPageDialog title="인스타그램 공개페이지" subject="릴스 콘텐츠" path={externalUrl} enabled={selectedCourse.externalEditEnabled} busy={busy} onChangeAccess={updateAccess} /></div>
@@ -763,7 +764,7 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
               연결된 강의와 아래 항목이 함께 삭제됩니다. 이 작업은 되돌릴 수 없습니다.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {courseDeleteTarget ? <div className="space-y-3 text-sm"><div className="rounded-lg border p-3"><p className="font-medium">연결 강의: {courseDeleteTarget.name}</p><p className="mt-1 text-muted-foreground">강사 {courseDeleteTarget.instructorName || "미지정"} · {courseDeleteTarget.cohort || "기수 미지정"}</p></div><Alert variant="destructive"><AlertTriangle /><AlertTitle>연결 항목을 확인해 주세요</AlertTitle><AlertDescription className="space-y-2"><p>릴스 진행 항목 {courseDeleteTarget.materials.length}개와 공개페이지 {courseDeleteTarget.documents.length}개가 연결되어 있습니다.</p>{courseDeleteTarget.documents.length ? <ul className="list-disc space-y-1 pl-5">{courseDeleteTarget.documents.map((document) => <li key={document.id}>{document.title} · {document.status === "published" ? "공개" : "비공개"}</li>)}</ul> : null}<p>공개페이지가 남아 있으면 먼저 해당 글을 삭제해야 강의를 삭제할 수 있습니다.</p></AlertDescription></Alert></div> : null}
+          {courseDeleteTarget ? <div className="space-y-3 text-sm"><div className="rounded-lg border p-3"><p className="font-medium">연결 강의: {courseDeleteTarget.name}</p><p className="mt-1 text-muted-foreground">강사 {courseDeleteTarget.instructorName || "미지정"} · {courseDeleteTarget.cohort || "기수 미지정"}</p></div><Alert variant="destructive"><AlertTriangle /><AlertTitle>연결 항목을 확인해 주세요</AlertTitle><AlertDescription className="space-y-2"><p>릴스 진행 항목 {courseDeleteTarget.materials.length.toLocaleString("ko-KR")}개와 공개페이지 {courseDeleteTarget.documents.length.toLocaleString("ko-KR")}개가 연결되어 있습니다.</p>{courseDeleteTarget.documents.length ? <ul className="list-disc space-y-1 pl-5">{courseDeleteTarget.documents.map((document) => <li key={document.id}>{document.title} · {document.status === "published" ? "공개" : "비공개"}</li>)}</ul> : null}<p>공개페이지가 남아 있으면 먼저 해당 글을 삭제해야 강의를 삭제할 수 있습니다.</p></AlertDescription></Alert></div> : null}
           {courseDeleteError ? <Alert variant="destructive"><AlertDescription>{courseDeleteError}</AlertDescription></Alert> : null}
           <AlertDialogFooter><AlertDialogCancel disabled={deletingCourse}>취소</AlertDialogCancel><Button type="button" variant="destructive" disabled={deletingCourse || !courseDeleteTarget} onClick={() => void deleteCourse()}>{deletingCourse ? <Loader2 className="animate-spin" /> : <Trash2 />}{deletingCourse ? "삭제 중" : "강의 삭제"}</Button></AlertDialogFooter>
         </AlertDialogContent>
@@ -778,9 +779,9 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
             <div className="space-y-2">
               <Label htmlFor="instagram-bulk-filming-date">촬영 일정</Label>
               <Input id="instagram-bulk-filming-date" type="date" value={bulkFilmingDate} disabled={savingBulkFilmingDate} onChange={(event) => setBulkFilmingDate(event.target.value)} />
-              <p className="text-sm text-muted-foreground">선택한 {activeSelectedFilmingPositions.length}개 항목에 같은 날짜를 저장합니다. 촬영 완료 상태는 변경하지 않습니다.</p>
+              <p className="text-sm text-muted-foreground">선택한 {activeSelectedFilmingPositions.length.toLocaleString("ko-KR")}개 항목에 같은 날짜를 저장합니다. 촬영 완료 상태는 변경하지 않습니다.</p>
             </div>
-            {selectedCompletedFilmingCount ? <Alert><AlertTriangle /><AlertDescription>선택 항목 중 촬영 완료 {selectedCompletedFilmingCount}건도 일정만 변경됩니다.</AlertDescription></Alert> : null}
+            {selectedCompletedFilmingCount ? <Alert><AlertTriangle /><AlertDescription>선택 항목 중 촬영 완료 {selectedCompletedFilmingCount.toLocaleString("ko-KR")}건도 일정만 변경됩니다.</AlertDescription></Alert> : null}
             <DialogFooter className="sm:justify-between">
               <Button type="button" variant="destructive" disabled={savingBulkFilmingDate} onClick={() => void saveBulkFilmingDate("")}>일정 비우기</Button>
               <div className="flex gap-2">
@@ -803,7 +804,7 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
               <Textarea id="instagram-bulk-titles" rows={14} maxLength={100_500} value={bulkTitleText} disabled={savingBulkTitles} onChange={(event) => setBulkTitleText(event.target.value)} placeholder={"첫 번째 제목\n두 번째 제목\n세 번째 제목"} />
               <p className="text-sm text-muted-foreground">한 줄이 한 항목이며 1번부터 순서대로 저장됩니다. 입력한 줄만 기존 제목을 덮어씁니다.</p>
               <p className={bulkTitles.length > (selectedCourse?.materials.length ?? 0) || bulkTitles.some((title) => title.length > 200) ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
-                {bulkTitles.length}개 입력 · 최대 {selectedCourse?.materials.length ?? 0}개 · 제목당 200자
+                {bulkTitles.length.toLocaleString("ko-KR")}개 입력 · 최대 {(selectedCourse?.materials.length ?? 0).toLocaleString("ko-KR")}개 · 제목당 200자
               </p>
             </div>
             <DialogFooter>
@@ -837,15 +838,15 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="space-y-2">
                 <Label htmlFor="instagram-total-count">전체 진행 건수</Label>
-                <Input id="instagram-total-count" type="number" min={0} max={500} value={settingsDraft.totalCount} disabled={savingSettings} onChange={(event) => setSettingsDraft((current) => ({ ...current, totalCount: event.target.value }))} />
+                <GroupedNumberInput id="instagram-total-count" min={0} max={500} value={settingsDraft.totalCount} disabled={savingSettings} onValueChange={raw => setSettingsDraft((current) => ({ ...current, totalCount: raw }))} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="instagram-planning-count">기획 완료 건수</Label>
-                <Input id="instagram-planning-count" type="number" min={0} max={500} value={settingsDraft.planningCompletedCount} disabled={savingSettings} onChange={(event) => setSettingsDraft((current) => ({ ...current, planningCompletedCount: event.target.value }))} />
+                <GroupedNumberInput id="instagram-planning-count" min={0} max={500} value={settingsDraft.planningCompletedCount} disabled={savingSettings} onValueChange={raw => setSettingsDraft((current) => ({ ...current, planningCompletedCount: raw }))} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="instagram-filming-count">촬영 완료 건수</Label>
-                <Input id="instagram-filming-count" type="number" min={0} max={500} value={settingsDraft.filmingCompletedCount} disabled={savingSettings} onChange={(event) => setSettingsDraft((current) => ({ ...current, filmingCompletedCount: event.target.value }))} />
+                <GroupedNumberInput id="instagram-filming-count" min={0} max={500} value={settingsDraft.filmingCompletedCount} disabled={savingSettings} onValueChange={raw => setSettingsDraft((current) => ({ ...current, filmingCompletedCount: raw }))} />
               </div>
             </div>
             <p className="text-sm text-muted-foreground">완료 건수를 바꾸면 현재 완료 항목을 우선 유지하고 앞 번호부터 자동으로 맞춥니다. 저장된 내용이 있는 마지막 번호보다 전체 건수를 작게 줄일 수 없습니다. 표에 저장하지 않은 변경이 있으면 표를 먼저 저장해 주세요.</p>

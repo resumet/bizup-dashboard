@@ -193,7 +193,7 @@ export function RedlockExcelDialog({
                     {rows.map((row) => {
                       const status = channelStatus[row.channelStatus];
                       return <TableRow key={`${row.sheetName}-${row.rowNumber}-${row.rsChannelName}`}>
-                        <TableCell className="whitespace-nowrap text-muted-foreground">{row.sheetName} · {row.rowNumber}행</TableCell>
+                        <TableCell className="whitespace-nowrap text-muted-foreground">{row.sheetName} · {row.rowNumber.toLocaleString("ko-KR")}행</TableCell>
                         <TableCell>{row.instructorName}</TableCell>
                         <TableCell className="font-medium">{row.rsChannelName || "-"}</TableCell>
                         <TableCell>{row.matchedChannelName || "-"}</TableCell>
@@ -222,7 +222,7 @@ export function RedlockExcelDialog({
                         <TableCell className="font-medium">{channelName || "-"}</TableCell>
                         <TableCell>{payer.name || "-"}</TableCell>
                         <TableCell>{payer.email}</TableCell>
-                        <TableCell>{payer.rowNumber}행</TableCell>
+                        <TableCell>{payer.rowNumber.toLocaleString("ko-KR")}행</TableCell>
                       </TableRow>)}
                     </TableBody>
                   </Table>
@@ -233,7 +233,7 @@ export function RedlockExcelDialog({
               <Alert>
                 <AlertTriangle />
                 <AlertTitle>이메일이 없어 대조하지 못한 결제자가 있습니다</AlertTitle>
-                <AlertDescription>{missingEmailPayers.map(({ channelName, payer }) => `${channelName || "채널 미입력"} · ${payer.name || `${payer.rowNumber}행`}`).join(", ")}</AlertDescription>
+                <AlertDescription>{missingEmailPayers.map(({ channelName, payer }) => `${channelName || "채널 미입력"} · ${payer.name || `${payer.rowNumber.toLocaleString("ko-KR")}행`}`).join(", ")}</AlertDescription>
               </Alert>
             ) : null}
             {mismatchedCount === 0 && rows.length ? <Alert><CheckCircle2 /><AlertTitle>실제 RS 채널명과 모두 일치합니다</AlertTitle></Alert> : null}

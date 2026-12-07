@@ -250,7 +250,7 @@ export function CombinedCourseRosterClient({
         </div>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {[
-            { label: "전체 수강생", count: rows.length, detail: `연결 명단 ${rosterJobs.length}개 기준` },
+            { label: "전체 수강생", count: rows.length, detail: `연결 명단 ${rosterJobs.length.toLocaleString("ko-KR")}개 기준` },
             { label: "현재 필터 인원", count: filteredRows.length, detail: "아래 명단과 동일한 인원" },
             { label: "단톡방 참여", count: analysis.joined, detail: "현재 필터 기준" },
             { label: "단톡방 미참여", count: analysis.notJoined, detail: "현재 필터 기준" },

@@ -138,7 +138,7 @@ export function ChannelDetailsEditor({ run, onSaved }: {
           <div className="relative"><Input id={`${id}-rs`} type="number" inputMode="decimal" min="0" max="100" step="any" value={rsPercent} onChange={(event) => setRsPercent(event.target.value)} placeholder="0~100" className="pr-9 text-right tabular-nums" disabled={saving} /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span></div>
         </div>
         <div className="space-y-2">
-          <div className="flex items-center justify-between gap-3"><Label htmlFor={`${id}-memo`}>메모</Label><span className="text-xs text-muted-foreground">{memo.length} / 2,000</span></div>
+          <div className="flex items-center justify-between gap-3"><Label htmlFor={`${id}-memo`}>메모</Label><span className="text-xs text-muted-foreground">{memo.length.toLocaleString("ko-KR")} / 2,000</span></div>
           <Textarea id={`${id}-memo`} value={memo} onChange={(event) => setMemo(event.target.value)} maxLength={2000} rows={6} placeholder="채널 관련 메모를 입력하세요." disabled={saving} />
         </div>
         <label htmlFor={`${id}-excluded`} className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/30 p-3">

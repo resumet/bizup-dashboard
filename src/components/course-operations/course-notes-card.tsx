@@ -243,7 +243,7 @@ function CourseNotesContent({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <CardTitle className="flex items-center gap-2">
-              <Badge variant="secondary">{history.length}건</Badge>
+              <Badge variant="secondary">{history.length.toLocaleString("ko-KR")}건</Badge>
             </CardTitle>
           </div>
           <span className="text-xs text-muted-foreground">

@@ -115,7 +115,7 @@ function DashboardTaskList({ title, description, emptyMessage, tasks, coursesByI
   delayed: boolean;
 }) {
   return <section className={`rounded-xl border bg-background p-5 shadow-sm ${delayed ? "border-red-200 dark:border-red-900" : "border-amber-200 dark:border-amber-900"}`}>
-    <div className="flex items-start justify-between gap-3"><div><h4 className="font-semibold">{title}</h4><p className="mt-1 text-xs text-muted-foreground">{description}</p></div><Badge variant="outline" className={delayed ? "border-red-300 text-red-700 dark:border-red-800 dark:text-red-300" : "border-amber-300 text-amber-800 dark:border-amber-800 dark:text-amber-300"}>{tasks.length}개</Badge></div>
+    <div className="flex items-start justify-between gap-3"><div><h4 className="font-semibold">{title}</h4><p className="mt-1 text-xs text-muted-foreground">{description}</p></div><Badge variant="outline" className={delayed ? "border-red-300 text-red-700 dark:border-red-800 dark:text-red-300" : "border-amber-300 text-amber-800 dark:border-amber-800 dark:text-amber-300"}>{tasks.length.toLocaleString("ko-KR")}개</Badge></div>
     {tasks.length ? <ol className="mt-4 divide-y rounded-lg border">{tasks.map((task) => {
       const linkedCourse = coursesById.get(task.courseId);
       return <li key={`${task.courseId}-${task.itemId}`}><button type="button" onClick={() => onSelectCourse(task.courseId)} className="block w-full px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -656,10 +656,10 @@ export function CourseWbsWorkspace({ initialCourseId }: { initialCourseId: strin
                 <p className="text-sm font-medium">전체 진행 상황</p>
                 <p className="mt-3 text-3xl font-semibold tabular-nums">{dashboardProgress}%</p>
               </div>
-              <Badge variant="secondary">WBS {dashboard.savedWbsCount}개</Badge>
+              <Badge variant="secondary">WBS {dashboard.savedWbsCount.toLocaleString("ko-KR")}개</Badge>
             </div>
             <div className="mt-5 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${dashboardProgress}%` }} /></div>
-            <p className="mt-3 text-sm text-muted-foreground">전체 업무 {dashboard.totalItemCount}개 중 {dashboard.completedItemCount}개 완료 · {dashboard.totalItemCount - dashboard.completedItemCount}개 남음</p>
+            <p className="mt-3 text-sm text-muted-foreground">전체 업무 {dashboard.totalItemCount.toLocaleString("ko-KR")}개 중 {dashboard.completedItemCount.toLocaleString("ko-KR")}개 완료 · {(dashboard.totalItemCount - dashboard.completedItemCount).toLocaleString("ko-KR")}개 남음</p>
           </div>
           <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-5 shadow-sm dark:border-blue-900 dark:bg-blue-950/20">
             <div className="flex items-center gap-2 text-sm font-medium"><CalendarDays className="size-4 text-blue-700 dark:text-blue-300" />아직 시작하지 않은 가장 가까운 강의</div>
@@ -686,7 +686,7 @@ export function CourseWbsWorkspace({ initialCourseId }: { initialCourseId: strin
         {completedWbsCards.length ? <details className="group mt-6 overflow-hidden rounded-xl border bg-background">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 font-semibold transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
             <span>종료된 강의</span>
-            <span className="flex items-center gap-2"><Badge variant="secondary">{completedWbsCards.length}개</Badge><ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" /></span>
+            <span className="flex items-center gap-2"><Badge variant="secondary">{completedWbsCards.length.toLocaleString("ko-KR")}개</Badge><ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" /></span>
           </summary>
           <div className="border-t p-4"><SavedWbsTable cards={completedWbsCards} schedules={schedules} today={today} deleting={deleting} label="종료된 강의별 해야할일 목록" onSelectCourse={selectCourse} onDelete={(linkedCourse) => { setDeleteError(""); setDeleteTarget(linkedCourse); }} /></div>
         </details> : null}
@@ -708,11 +708,11 @@ export function CourseWbsWorkspace({ initialCourseId }: { initialCourseId: strin
 
       <section className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="업무 현황">
         {[
-          { label: "업무", value: `${itemProgress.total}개`, help: "등록된 전체 업무" },
-          { label: "진행", value: `${itemProgress.remaining}개`, help: "완료되지 않은 전체 업무" },
-          { label: "완료", value: `${itemProgress.completed}개`, help: "완료한 업무" },
+          { label: "업무", value: `${itemProgress.total.toLocaleString("ko-KR")}개`, help: "등록된 전체 업무" },
+          { label: "진행", value: `${itemProgress.remaining.toLocaleString("ko-KR")}개`, help: "완료되지 않은 전체 업무" },
+          { label: "완료", value: `${itemProgress.completed.toLocaleString("ko-KR")}개`, help: "완료한 업무" },
           { label: "진행률", value: `${itemProgress.progress}%`, help: "전체 업무 대비 완료 비율" },
-          { label: "미진행", value: `${itemProgress.overdue}개`, help: "기한이 지났지만 완료되지 않은 업무" },
+          { label: "미진행", value: `${itemProgress.overdue.toLocaleString("ko-KR")}개`, help: "기한이 지났지만 완료되지 않은 업무" },
         ].map((stat) => <div key={stat.label} className="rounded-xl border bg-background p-4 shadow-sm" title={stat.help}><p className="text-xs text-muted-foreground">{stat.label}</p><p className={`mt-2 text-2xl font-semibold tabular-nums ${stat.label === "미진행" && itemProgress.overdue ? "text-destructive" : ""}`}>{courseReady ? stat.value : "—"}</p></div>)}
       </section>
 

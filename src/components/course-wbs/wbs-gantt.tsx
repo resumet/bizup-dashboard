@@ -91,7 +91,7 @@ export function WbsGantt({
   return (
     <div className="rounded-xl border bg-background" aria-label="WBS 간트 차트">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 text-xs text-muted-foreground">
-        <span>{fullDateLabel.format(new Date(timeline.start))} ~ {fullDateLabel.format(new Date(lastVisible))}{outsideCount ? ` · 표시 기간 밖 ${outsideCount}개` : ""}{webinarTime !== null ? ` · 무료 웨비나 ${fullDateLabel.format(new Date(webinarTime))} 기준` : ""}</span>
+        <span>{fullDateLabel.format(new Date(timeline.start))} ~ {fullDateLabel.format(new Date(lastVisible))}{outsideCount ? ` · 표시 기간 밖 ${outsideCount.toLocaleString("ko-KR")}개` : ""}{webinarTime !== null ? ` · 무료 웨비나 ${fullDateLabel.format(new Date(webinarTime))} 기준` : ""}</span>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="outline" onClick={() => setChosenStart(null)}>첫 일정</Button>
           <input type="month" value={new Date(timeline.start + 7 * DAY).toISOString().slice(0, 7)} onChange={(event) => chooseMonth(event.target.value)} aria-label="간트 차트 표시 월" className="h-9 rounded-lg border border-input bg-background px-2 text-xs" />

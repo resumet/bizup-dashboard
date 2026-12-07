@@ -36,7 +36,7 @@ function formatCourseListWebinarDate(value: string) {
 function CourseSectionHeading({ title, count }: { title: string; count: number }) {
   return <div className="mb-4 flex items-baseline justify-between gap-3">
     <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-    <span className="text-sm tabular-nums text-muted-foreground">{count}개</span>
+    <span className="text-sm tabular-nums text-muted-foreground">{count.toLocaleString("ko-KR")}개</span>
   </div>;
 }
 
@@ -50,7 +50,7 @@ function CoursePageLinkCount({ filled }: { filled: number }) {
   return <Badge variant="outline" className={filled === COURSE_PAGE_LINKS.length
     ? "border-green-300 bg-green-50 text-green-800 dark:border-green-800 dark:bg-green-950 dark:text-green-200"
     : "border-red-200 bg-red-100 text-red-900"}>
-    {filled}/{COURSE_PAGE_LINKS.length}
+    {filled}/{COURSE_PAGE_LINKS.length.toLocaleString("ko-KR")}
   </Badge>;
 }
 
@@ -142,7 +142,7 @@ function CourseStatusSection({
         onClick={onToggle}
       >
         <span>{title}</span>
-        <span className="ml-auto text-sm font-normal tabular-nums text-muted-foreground">{count}개</span>
+        <span className="ml-auto text-sm font-normal tabular-nums text-muted-foreground">{count.toLocaleString("ko-KR")}개</span>
         <ChevronDown className={`text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
       </Button>
       {open ? children : null}

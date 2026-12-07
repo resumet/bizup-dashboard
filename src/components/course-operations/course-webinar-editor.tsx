@@ -2,13 +2,14 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { emptyWebinarMetrics, formatMetric, isAutomaticWebinarField, parseEditableWebinarMetrics, ratio, ratioDefinitions, webinarFields, type WebinarField, type WebinarRecord } from "@/lib/course-webinars/metrics";
+import { emptyWebinarMetrics, formatPeakDuration, parsePeakDuration, formatMetric, isAutomaticWebinarField, parseEditableWebinarMetrics, ratio, ratioDefinitions, webinarFields, type WebinarField, type WebinarRecord } from "@/lib/course-webinars/metrics";
 import { toast, ToastNotice } from "@/components/ui/toast";
 
 type Draft = Record<WebinarField, string>;
-const toDraft = (record: ReturnType<typeof emptyWebinarMetrics>): Draft => Object.fromEntries(webinarFields.map(({ key }) => [key, record[key]?.toString() ?? ""])) as Draft;
+const toDraft = (record: ReturnType<typeof emptyWebinarMetrics>): Draft => Object.fromEntries(webinarFields.map(({ key }) => [key, key === "hours_to_peak" ? formatPeakDuration(record[key]) : record[key]?.toString() ?? ""])) as Draft;
 
 export function CourseWebinarEditor({ courseId }: { courseId: string }) {
   const [draft, setDraft] = useState(() => toDraft(emptyWebinarMetrics()));
@@ -46,7 +47,7 @@ export function CourseWebinarEditor({ courseId }: { courseId: string }) {
   let preview = emptyWebinarMetrics();
   let validation = "";
   try {
-    preview = { ...parseEditableWebinarMetrics(draft),
+    preview = { ...parseEditableWebinarMetrics({ ...draft, hours_to_peak: parsePeakDuration(draft.hours_to_peak) }),
       payment_count: draft.payment_count === "" ? null : Number(draft.payment_count),
       revenue: draft.revenue === "" ? null : Number(draft.revenue) };
   } catch (error) { validation = (error as Error).message; }
@@ -85,12 +86,16 @@ export function CourseWebinarEditor({ courseId }: { courseId: string }) {
         <form id="webinar-metrics" onSubmit={save}>
           <fieldset disabled={!loaded || loading || saving} className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
             {webinarFields.map(field => <div key={field.key} className="space-y-2">
-              <Label htmlFor={`webinar-${field.key}`}>{field.label} ({field.unit})</Label>
-              <Input id={`webinar-${field.key}`} type={isAutomaticWebinarField(field.key) ? "text" : "number"} readOnly={isAutomaticWebinarField(field.key)} min={0} max={field.max} step={field.key === "hours_to_peak" ? "0.01" : "1"} inputMode={field.key === "hours_to_peak" ? "decimal" : "numeric"} value={isAutomaticWebinarField(field.key) && draft[field.key] !== "" ? Number(draft[field.key]).toLocaleString("ko-KR", { maximumFractionDigits: 2 }) : draft[field.key]} placeholder="미입력" onChange={event => { if (isAutomaticWebinarField(field.key)) return; setDraft(current => ({ ...current, [field.key]: event.target.value })); setNotice(""); }} />
+              <Label htmlFor={`webinar-${field.key}`}>{field.label}{field.key !== "hours_to_peak" && ` (${field.unit})`}</Label>
+              {field.key === "hours_to_peak" ? <Input id="webinar-hours_to_peak" value={draft.hours_to_peak} placeholder="예: 1시간 25분"
+                onChange={event => setDraft({ ...draft, hours_to_peak: event.target.value })}
+                onBlur={() => {
+                  try { setDraft({ ...draft, hours_to_peak: formatPeakDuration(parsePeakDuration(draft.hours_to_peak)) }); }
+                  catch { /* Keep the input for correction. */ }
+                }} /> : <GroupedNumberInput id={`webinar-${field.key}`} readOnly={isAutomaticWebinarField(field.key)} min={0} max={field.max}
+                step={field.key === "revenue" ? "0.01" : 1} value={draft[field.key]} placeholder="미입력"
+                onValueChange={value => { setDraft(current => ({ ...current, [field.key]: value })); setNotice(""); }} />}
               {isAutomaticWebinarField(field.key) && <p className="text-xs text-muted-foreground">유료수강생 명단의 {field.key === "payment_count" ? "결제 건수" : "전체 결제금액"}를 자동으로 집계합니다.</p>}
-              {field.key === "hours_to_peak" && <p className="text-xs text-muted-foreground">{draft.hours_to_peak !== "" && Number.isFinite(Number(draft.hours_to_peak))
-                ? `시작 후 ${Math.floor(Math.round(Number(draft.hours_to_peak) * 60) / 60)}시간 ${Math.round(Number(draft.hours_to_peak) * 60) % 60}분`
-                : "라이브 시작부터 경과 시간 · 예: 1시간 15분 = 1.25"}</p>}
               {field.key === "group_chat_count" && <p className="text-xs text-muted-foreground">무료 단톡방이 여러 개라면 합산 인원을 입력합니다.</p>}
             </div>)}
           </fieldset>

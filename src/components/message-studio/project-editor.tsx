@@ -307,7 +307,7 @@ export function MessageStudioProjectEditor({
         total: positions.length,
         status: "completed",
       });
-      setNotice(`신규 문자 ${sortedResults.length}개를 모두 생성했습니다.`);
+      setNotice(`신규 문자 ${sortedResults.length.toLocaleString("ko-KR")}개를 모두 생성했습니다.`);
       setResultOpen(true);
     } catch (caught) {
       setGenerationProgress((current) =>
@@ -576,7 +576,7 @@ export function MessageStudioProjectEditor({
               <div className="flex items-center gap-2">
                 {resource.generationCount > 0 && (
                   <Badge variant="secondary">
-                    {resource.generationCount}회 생성
+                    {resource.generationCount.toLocaleString("ko-KR")}회 생성
                   </Badge>
                 )}
                 <Button
@@ -669,7 +669,7 @@ export function MessageStudioProjectEditor({
           <DialogHeader>
             <DialogTitle className="text-xl">전체 생성 결과</DialogTitle>
             <DialogDescription>
-              {project.course_name || "강의"} 문자 {generatedResults.length}개가
+              {project.course_name || "강의"} 문자 {generatedResults.length.toLocaleString("ko-KR")}개가
               생성되었습니다. 내용을 확인하거나 복사하고 엑셀로 출력할 수
               있습니다.
             </DialogDescription>

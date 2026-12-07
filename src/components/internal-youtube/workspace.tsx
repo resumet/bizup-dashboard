@@ -77,7 +77,7 @@ export function InternalYoutubeWorkspace({ data, courseId }: { data: InternalYou
       {shownCourses.map(course => {
         const appearances = data.appearances.filter(row => row.course_id === course.id);
         return <details key={course.id} open={Boolean(courseId) || isSelectableCourse(course)} className="rounded-lg border bg-background">
-          <summary className="cursor-pointer p-4 font-semibold">{course.instructor_name} · {course.name} <span className="ml-2 text-sm font-normal text-muted-foreground">{appearances.length}건</span></summary>
+          <summary className="cursor-pointer p-4 font-semibold">{course.instructor_name} · {course.name} <span className="ml-2 text-sm font-normal text-muted-foreground">{appearances.length.toLocaleString("ko-KR")}건</span></summary>
           <div className="space-y-3 border-t p-4">
             {isSelectableCourse(course) && <div className="flex justify-end"><Button variant="outline" disabled={!data.channels.length} onClick={() => editAppearance(course.id)}>출연 추가</Button></div>}
             {!data.channels.length && <Button variant="link" onClick={() => setTab("channels")}>자체 채널을 먼저 등록해 주세요.</Button>}

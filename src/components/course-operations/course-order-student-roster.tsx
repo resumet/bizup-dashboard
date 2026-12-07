@@ -82,7 +82,7 @@ export function CourseOrderStudentRoster({ courseId, students, onDelete, onResto
         <label className="flex flex-wrap items-center gap-3 text-sm">옵션별 필터
           <select aria-label="수강생 옵션 필터" className="h-10 max-w-full rounded-md border bg-background px-3" value={option === null ? "" : JSON.stringify(option)} onChange={(event) => { setOption(event.target.value === "" ? null : JSON.parse(event.target.value)); setPage(1); }}>
             <option value="">전체 옵션</option>
-            {summary.options.map((item) => <option key={item.optionName} value={JSON.stringify(item.optionName)}>{item.optionName || "옵션 없음"} · {item.people}명 · {money(item.amount)}</option>)}
+            {summary.options.map((item) => <option key={item.optionName} value={JSON.stringify(item.optionName)}>{item.optionName || "옵션 없음"} · {item.people.toLocaleString("ko-KR")}명 · {money(item.amount)}</option>)}
             {option !== null && !summary.options.some((item) => item.optionName === option) && <option value={JSON.stringify(option)}>{option || "옵션 없음"} · 0명</option>}
           </select>
           <span className="text-muted-foreground">조회 {filtered.length.toLocaleString("ko-KR")}건</span>
@@ -115,7 +115,7 @@ export function CourseOrderStudentRoster({ courseId, students, onDelete, onResto
           </Table>
         </div>
         {pageCount > 1 && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
-          <span>{currentPage} / {pageCount}페이지 · 페이지당 {PAGE_SIZE}건</span>
+          <span>{currentPage} / {pageCount.toLocaleString("ko-KR")}페이지 · 페이지당 {PAGE_SIZE.toLocaleString("ko-KR")}건</span>
           <div className="flex gap-2">
             <Button type="button" variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>이전</Button>
             <Button type="button" variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>다음</Button>

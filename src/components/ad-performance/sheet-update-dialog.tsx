@@ -44,7 +44,7 @@ export function SheetUpdateDialog({ preview, busy, error, cumulativeDbLabel = "�
       </div> : null}
       {pageCount > 1 ? <nav aria-label="변경 내역 페이지" className="flex items-center justify-between gap-2">
         <Button type="button" variant="outline" disabled={page === 0} onClick={() => setPage(value => value - 1)}>이전</Button>
-        <span className="text-sm">{page + 1} / {pageCount}</span>
+        <span className="text-sm">{page + 1} / {pageCount.toLocaleString("ko-KR")}</span>
         <Button type="button" variant="outline" disabled={page + 1 >= pageCount} onClick={() => setPage(value => value + 1)}>다음</Button>
       </nav> : null}
       <DialogFooter>

@@ -93,7 +93,7 @@ export function IntakeCard({
           <IntakeProgress answers={answers} photoCount={photoCount} imagePaths={imagePaths} />
           <div className="flex justify-between gap-3 text-sm text-muted-foreground">
             <span>{status}</span>
-            <span>사진 {photoCount}장</span>
+            <span>사진 {photoCount.toLocaleString("ko-KR")}장</span>
           </div>
           {answers.nickname || answers.realName ? (
             <p className="truncate text-sm">

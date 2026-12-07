@@ -1,11 +1,11 @@
 "use client";
 
+import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { useRouter } from "next/navigation";
 import { useState, type CSSProperties, type FormEvent } from "react";
 import { Loader2, Minus, Plus, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   buildExternalMarketingReportRows,
@@ -152,13 +152,12 @@ export function PublicExternalMarketingReportTable({ metrics, token }: {
         <form className="grid gap-5" onSubmit={save}>
           <div className="grid gap-2">
             <Label htmlFor="public-chat-members">{selectedDate} 기준 현재 누적 인원</Label>
-            <Input
+            <GroupedNumberInput
               id="public-chat-members"
-              inputMode="numeric"
               autoComplete="off"
               placeholder="예: 120"
               value={input}
-              onChange={(event) => setInput(event.target.value)}
+              onValueChange={raw => setInput(raw)}
               disabled={saving}
               autoFocus
             />

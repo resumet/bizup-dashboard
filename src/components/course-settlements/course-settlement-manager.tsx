@@ -301,7 +301,7 @@ export function CourseSettlementManager({
       setSelectedVersions([]);
       toast(
         pendingCount
-          ? `${pendingCount}개 엑셀의 전체 내역과 '${targetInstructor}' 강사 내역을 검증하고 저장했습니다.`
+          ? `${pendingCount.toLocaleString("ko-KR")}개 엑셀의 전체 내역과 '${targetInstructor}' 강사 내역을 검증하고 저장했습니다.`
           : "저장된 정산 엑셀을 다시 검증하고 최신 비용을 반영했습니다.",
       );
     } catch (caught) {
@@ -422,7 +422,7 @@ export function CourseSettlementManager({
     const safeInstructor = instructor.instructor.replace(/[\/:*?"<>|]/gu, "_");
     printHtmlDocument(
       `${safeInstructor}_정산표`,
-      `<h1>${escapePrintHtml(instructor.instructor)} 정산표</h1><p class="meta">계산 엔진 ${SETTLEMENT_ENGINE_VERSION} · 누적 총매출 대비 PG사 수수료 ${pgFeeRate} · PG사 수수료 차감 후 매출 대비 노바 수수료 ${novaFeeRate}</p><table><thead><tr><th>기간</th><th>원본</th><th>총매출</th><th>PG수수료</th><th>시스템노바</th><th>부가서비스</th><th>최종 정산금</th></tr></thead><tbody>${summaryRows}<tr class="total"><td colspan="2">누적</td><td class="number">${currency(instructor.totalSales)}</td><td class="number">${currency(instructor.pgFee)}</td><td class="number">${currency(instructor.systemNovaFee)}</td><td class="number">${currency(instructor.additionalServiceFee)}</td><td class="number">${currency(instructor.finalSettlement + manualCash.amount)}</td></tr></tbody></table><p>수동 추가 현금결제 ${manualCash.payerCount}명 · ${currency(manualCash.amount)}</p><p>누적 최종 정산금 = 누적 총매출 − PG사 수수료 − 노바 수수료 − 부가서비스 + 수동 추가 현금결제액</p>${details}`,
+      `<h1>${escapePrintHtml(instructor.instructor)} 정산표</h1><p class="meta">계산 엔진 ${SETTLEMENT_ENGINE_VERSION} · 누적 총매출 대비 PG사 수수료 ${pgFeeRate} · PG사 수수료 차감 후 매출 대비 노바 수수료 ${novaFeeRate}</p><table><thead><tr><th>기간</th><th>원본</th><th>총매출</th><th>PG수수료</th><th>시스템노바</th><th>부가서비스</th><th>최종 정산금</th></tr></thead><tbody>${summaryRows}<tr class="total"><td colspan="2">누적</td><td class="number">${currency(instructor.totalSales)}</td><td class="number">${currency(instructor.pgFee)}</td><td class="number">${currency(instructor.systemNovaFee)}</td><td class="number">${currency(instructor.additionalServiceFee)}</td><td class="number">${currency(instructor.finalSettlement + manualCash.amount)}</td></tr></tbody></table><p>수동 추가 현금결제 ${manualCash.payerCount.toLocaleString("ko-KR")}명 · ${currency(manualCash.amount)}</p><p>누적 최종 정산금 = 누적 총매출 − PG사 수수료 − 노바 수수료 − 부가서비스 + 수동 추가 현금결제액</p>${details}`,
     );
   }
 
@@ -443,7 +443,7 @@ export function CourseSettlementManager({
             <Badge variant="outline">강사 {targetInstructor || "미입력"}</Badge>
             {analysis ? (
               <Badge variant={analysis.allMatched ? "default" : "destructive"}>
-                전체 검증 {analysis.matchedCount}/{analysis.comparisonCount}
+                전체 검증 {analysis.matchedCount.toLocaleString("ko-KR")}/{analysis.comparisonCount.toLocaleString("ko-KR")}
               </Badge>
             ) : (
               <Badge variant="outline">정산 자료 없음</Badge>
@@ -519,7 +519,7 @@ export function CourseSettlementManager({
           </fieldset>
           {pendingFiles.length ? (
             <div className="rounded-md border border-dashed p-3">
-              <p className="font-medium">저장 대기 {pendingFiles.length}개</p>
+              <p className="font-medium">저장 대기 {pendingFiles.length.toLocaleString("ko-KR")}개</p>
               <p className="mt-1 text-sm text-muted-foreground">
                 {pendingFiles.map((file) => file.name).join(", ")}
               </p>
@@ -583,12 +583,12 @@ export function CourseSettlementManager({
                     <div>
                       <CardTitle>{month.periodLabel}</CardTitle>
                       <CardDescription>
-                        {month.fileName} · 강사 {month.instructorResults.length}명
+                        {month.fileName} · 강사 {month.instructorResults.length.toLocaleString("ko-KR")}명
                       </CardDescription>
                     </div>
                     <Badge variant={month.allMatched ? "default" : "destructive"}>
                       {month.allMatched ? <CheckCircle2 /> : <XCircle />}
-                      {month.comparisons.filter((item) => item.matches).length}/8 일치
+                      {month.comparisons.filter((item) => item.matches).length.toLocaleString("ko-KR")}/8 일치
                     </Badge>
                   </div>
                 </CardHeader>
@@ -764,7 +764,7 @@ function InstructorSettlementSection({
                 return (
                   <TableRow key={month.fileName}>
                     <TableCell>{month.periodLabel}</TableCell>
-                    <TableCell className="text-right">{rowCount}건</TableCell>
+                    <TableCell className="text-right">{rowCount.toLocaleString("ko-KR")}건</TableCell>
                     <TableCell className="text-right">
                       {currency(month.result.tossSales)}
                     </TableCell>

@@ -215,7 +215,7 @@ export function SalesEditor({ course, videos, ...initial }: Props) {
               const text = event.target.value;
               const result = applyCardText(text, defaultCards.current);
               setDraft(current => ({ ...current, cardText: text, cardNotice: result.notice, cards: result.cards }));
-              setCardTextResult(text.trim() ? [result.applied.length ? `${result.applied.length}개 카드사 반영: ${result.applied.join(", ")}` : "인식한 할부 기간이 없습니다.",
+              setCardTextResult(text.trim() ? [result.applied.length ? `${result.applied.length.toLocaleString("ko-KR")}개 카드사 반영: ${result.applied.join(", ")}` : "인식한 할부 기간이 없습니다.",
                 result.issues.length ? "인식하지 못한 기간이 있습니다. 표의 값을 확인해 주세요." : ""].filter(Boolean).join(" ") : "");
             }} />
           </label>

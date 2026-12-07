@@ -82,8 +82,8 @@ export function SettlementCalculator() {
         <Panel title="매출 설정" className="min-[900px]:col-start-1 min-[900px]:row-start-1">
           {moneyField("price")}
           <div className="mt-5">
-            <div className="mb-3 flex items-center justify-between"><label htmlFor={quantityId} className="text-sm font-medium">판매 수량</label><output htmlFor={quantityId} className="text-3xl font-bold tabular-nums text-[#244fdd]">{inputs.quantity}개</output></div>
-            <input id={quantityId} type="range" min={0} max={100} step={1} value={inputs.quantity} aria-valuetext={`${inputs.quantity}개`} onChange={(event) => updateInput("quantity", Number(event.target.value))} className="h-7 w-full cursor-pointer accent-[#244fdd] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#244fdd]" />
+            <div className="mb-3 flex items-center justify-between"><label htmlFor={quantityId} className="text-sm font-medium">판매 수량</label><output htmlFor={quantityId} className="text-3xl font-bold tabular-nums text-[#244fdd]">{inputs.quantity.toLocaleString("ko-KR")}개</output></div>
+            <input id={quantityId} type="range" min={0} max={100} step={1} value={inputs.quantity} aria-valuetext={`${inputs.quantity.toLocaleString("ko-KR")}개`} onChange={(event) => updateInput("quantity", Number(event.target.value))} className="h-7 w-full cursor-pointer accent-[#244fdd] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#244fdd]" />
             <div aria-hidden="true" className="mt-1 flex justify-between text-xs text-[#66738a]"><span>0개</span><span>25</span><span>50</span><span>75</span><span>100개</span></div>
           </div>
           <div className="mt-5 rounded-xl bg-[#f4f6fa] p-4"><p className="text-sm text-[#66738a]">전체 매출</p><p className="mt-1 break-all text-2xl font-bold tabular-nums">{formatWon(results.gross)}</p></div>
@@ -110,7 +110,7 @@ export function SettlementCalculator() {
           {results.remaining < 0 ? <Notice>공동비용 차감 후 적자입니다. 요청한 계산식에 따라 음수 금액도 50:50으로 배분하며, 강사분의 부가세 10%도 음수로 반영됩니다.</Notice> : results.companyFinal < 0 ? <Notice>회사부담 고정비를 차감하면 회사분에 손실이 발생합니다.</Notice> : null}
           <Panel title="정산 계산 내역">
             <dl className="space-y-3 text-sm">
-              <Line label="전체 매출" value={results.gross} detail={`${formatWon(inputs.price)} × ${inputs.quantity}개`} strong />
+              <Line label="전체 매출" value={results.gross} detail={`${formatWon(inputs.price)} × ${inputs.quantity.toLocaleString("ko-KR")}개`} strong />
               <Line label="PG사 수수료 7.5%" value={-results.pg} />
               <Line label="PG 수수료 차감 후 금액" value={results.afterPg} />
               <Line label="노바 수수료 3.3%" value={-results.fee} detail="PG 수수료 차감 후 금액 기준" />

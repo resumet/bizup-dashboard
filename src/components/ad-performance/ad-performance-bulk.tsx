@@ -32,9 +32,9 @@ function CourseComparison({ left, right, onSwap }: { left: AdPerformanceBulkRow;
     </div>
     <Card><CardHeader><CardTitle>비교 분석 요약</CardTitle></CardHeader><CardContent className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
-        <p className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">개선 {improvements.length}개 지표</p>
-        <p className="rounded-md bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">약화 {weaknesses.length}개 지표</p>
-        <p className="rounded-md bg-muted p-3 text-sm">비교 불가 {missing.length}개 지표</p>
+        <p className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">개선 {improvements.length.toLocaleString("ko-KR")}개 지표</p>
+        <p className="rounded-md bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">약화 {weaknesses.length.toLocaleString("ko-KR")}개 지표</p>
+        <p className="rounded-md bg-muted p-3 text-sm">비교 불가 {missing.length.toLocaleString("ko-KR")}개 지표</p>
       </div>
       <div className="space-y-2 text-sm leading-7">{paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>
       {improvements.length ? <p className="text-sm leading-6"><strong>개선된 항목:</strong> {improvements.map((item) => item.definition.label).join(", ")}</p> : null}
@@ -69,7 +69,7 @@ export function AdPerformanceBulk({ rows }: { rows: AdPerformanceBulkRow[] }) {
     {rows.some((row) => row.error) ? <p role="alert" className="rounded-lg border border-destructive p-4 text-sm text-destructive">일부 웨비나·유료수강생 실적을 불러오지 못했습니다. 해당 강의의 상세 화면을 확인하거나 새로고침해 주세요.</p> : null}
     <div className="flex flex-wrap items-end justify-between gap-4">
       <label className="block w-full max-w-sm text-sm font-medium">강의·강사 검색<Input className="mt-2" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="강의명 또는 강사명" /></label>
-      <div className="space-y-2"><p className="text-sm text-muted-foreground" aria-live="polite">비교할 강의 {selected.length}/2개 선택 · 먼저 선택한 강의가 기준입니다.</p>
+      <div className="space-y-2"><p className="text-sm text-muted-foreground" aria-live="polite">비교할 강의 {selected.length.toLocaleString("ko-KR")}/2개 선택 · 먼저 선택한 강의가 기준입니다.</p>
         <div className="flex gap-2"><Button disabled={!left || !right} onClick={() => comparisonRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>선택한 2개 강의 비교</Button><Button variant="outline" disabled={!selected.length} onClick={() => setSelected([])}>선택 초기화</Button></div>
       </div>
     </div>

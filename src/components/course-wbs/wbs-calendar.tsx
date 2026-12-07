@@ -42,17 +42,17 @@ export function WbsCalendar({ entries, today, initialDate = today, courseLabels,
         const active = date === selected;
         const events = daily[index];
         return <button key={date} type="button" onClick={() => setSelected(date)}
-          aria-label={`${date} · 할 일 ${events.length}개`} aria-pressed={active} aria-current={date === today ? "date" : undefined}
+          aria-label={`${date} · 할 일 ${events.length.toLocaleString("ko-KR")}개`} aria-pressed={active} aria-current={date === today ? "date" : undefined}
           className={`flex min-h-16 min-w-0 flex-col items-start gap-1 border-t p-1.5 text-left text-xs sm:min-h-24 sm:p-2 [&:not(:nth-child(7n))]:border-r focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${active ? "bg-primary/5 ring-2 ring-inset ring-primary" : "hover:bg-muted/50"} ${date.startsWith(month) ? "" : "text-muted-foreground bg-muted/30"}`}>
           <span className={date === today ? "rounded-full bg-primary px-1.5 font-semibold text-primary-foreground" : "px-1 font-medium"}>{Number(date.slice(-2))}</span>
           {events.slice(0, 2).map(({ courseId, item }) => <span key={courseId + ":" + item.id} className={`hidden w-full truncate rounded px-1.5 py-0.5 sm:block ${item.completed ? "bg-muted text-muted-foreground line-through" : "bg-primary/10 text-foreground"}`}>{item.title}</span>)}
-          {events.length > 2 && <span className="hidden px-1 text-muted-foreground sm:block">+{events.length - 2}개</span>}
-          {events.length > 0 && <span className="px-1 text-primary sm:hidden">{events.length}개</span>}
+          {events.length > 2 && <span className="hidden px-1 text-muted-foreground sm:block">+{(events.length - 2).toLocaleString("ko-KR")}개</span>}
+          {events.length > 0 && <span className="px-1 text-primary sm:hidden">{events.length.toLocaleString("ko-KR")}개</span>}
         </button>;
       })}
     </div>
     <div className="border-t px-3 py-4 sm:px-5">
-      <h3 className="mb-2 font-semibold">{Number(selected.slice(5, 7))}월 {Number(selected.slice(-2))}일 할 일 · {agenda.length}개</h3>
+      <h3 className="mb-2 font-semibold">{Number(selected.slice(5, 7))}월 {Number(selected.slice(-2))}일 할 일 · {agenda.length.toLocaleString("ko-KR")}개</h3>
       {agenda.length ? <ul className="divide-y">{agenda.map(({ courseId, item }) => <li key={courseId + ":" + item.id}>
         <button type="button" className="block w-full rounded px-1 py-2 text-left hover:bg-muted/50" onClick={() => onOpenTask(courseId, item.id)}>
           <span className={item.completed ? "text-sm text-muted-foreground line-through" : "text-sm font-medium"}>{item.title}</span>

@@ -1,4 +1,5 @@
 "use client";
+import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Eye, EyeOff, Plus, RefreshCw, Save, Search, Trash2, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -79,7 +80,7 @@ function EmployeeForm({ detail, accounts, today, saved, busyChanged }: { detail?
       <Field label="인사 처리"><select className={selectClass} value={action} onChange={event => setAction(event.target.value)}>{(person ? person.status === "employed" ? ["update", "resign", "dismiss"] as const : ["update", "rehire"] as const : ["hire"] as const).map(key => <option key={key} value={key}>{actionLabels[key]}</option>)}</select></Field>
       <Field label={action === "rehire" ? "재입사일" : "입사일"}><Input name="start" type="date" required max={today} readOnly={action === "resign" || action === "dismiss" || (person?.status !== "employed" && action === "update")} defaultValue={person?.employment_start_date ?? today} /></Field>
       <Field label="계약 종료일"><Input name="contract" type="date" defaultValue={person?.contract_end_date ?? ""} /></Field>
-      <Field label="연봉 (원)"><Input name="salary" type="number" min={0} max={999999999999} step={1} defaultValue={person?.annual_salary ?? ""} /></Field>
+      <Field label="연봉 (원)"><GroupedNumberInput name="salary" min={0} max={999999999999} step={1} defaultValue={person?.annual_salary ?? ""} /></Field>
       <Field label="급여 지급 은행"><Input name="bank_name" maxLength={100} defaultValue={person?.bank_name ?? ""} autoComplete="off" /></Field>
       <Field label="급여 계좌번호"><Input name="bank_account" type="text" inputMode="text" maxLength={50} pattern="[0-9 \\-]*" defaultValue={person?.bank_account ?? ""} autoComplete="off" /></Field>
       {action !== "hire" && action !== "rehire" && <Field label={action === "resign" || action === "dismiss" ? "퇴직일" : "처리 기준일"}><Input name="effective" type="date" required max={today} defaultValue={today} /></Field>}
@@ -185,7 +186,7 @@ export function PersonnelManager({ today, currentUserId }: { today: string; curr
     {loadedKey !== key ? !error && <p role="status">직원 목록을 불러오는 중…</p> : <>
       <div className="overflow-x-auto border-y bg-background"><table className="w-full min-w-[620px] text-left text-sm"><thead><tr className="border-b"><th className="p-3">이름</th><th className="p-3">계정</th><th className="p-3">상태</th><th className="p-3">입사일</th></tr></thead><tbody>{result?.items.map(person => <tr className="border-b last:border-0" key={person.id}><td className="p-3"><button className="font-medium text-blue-700 underline underline-offset-4" onClick={() => { setSelected(person.id); setMessage(""); }}>{person.name}</button></td><td className="max-w-72 break-all p-3">{person.email}{!person.user_id && <span className="ml-2 text-xs text-muted-foreground">미연결</span>}</td><td className="p-3">{statusLabels[person.status]}</td><td className="p-3">{person.employment_start_date}</td></tr>)}</tbody></table></div>
       {!result?.items.length && <p className="py-6 text-center text-sm text-muted-foreground">해당하는 임직원이 없습니다.</p>}
-      <div className="flex items-center justify-end gap-3 text-sm"><span>총 {result?.total ?? 0}명 · {page + 1}페이지</span><Button variant="outline" disabled={page === 0} onClick={() => setPage(value => value - 1)}>이전</Button><Button variant="outline" disabled={(page + 1) * 50 >= (result?.total ?? 0)} onClick={() => setPage(value => value + 1)}>다음</Button></div>
+      <div className="flex items-center justify-end gap-3 text-sm"><span>총 {(result?.total ?? 0).toLocaleString("ko-KR")}명 · {page + 1}페이지</span><Button variant="outline" disabled={page === 0} onClick={() => setPage(value => value - 1)}>이전</Button><Button variant="outline" disabled={(page + 1) * 50 >= (result?.total ?? 0)} onClick={() => setPage(value => value + 1)}>다음</Button></div>
     </>}
     <Dialog open={selected !== null} onOpenChange={open => { if (!open && !busy) setSelected(null); }}><DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-clip p-0 sm:max-w-3xl"><DialogHeader className="shrink-0 border-b p-5 pr-12"><DialogTitle>{selected === "new" ? "신규채용" : "임직원 상세"}</DialogTitle><DialogDescription>신상정보 · 계약정보 · 재직 이력</DialogDescription></DialogHeader><div className="min-h-0 overflow-y-auto p-5">{selected === "new" ? <EmployeeForm key="new" accounts={result?.accounts ?? []} today={today} saved={saved} busyChanged={setBusy} /> : selected && <EmployeeDetail key={selected} id={selected} busy={busy} currentUserId={currentUserId} deleted={deleted} accounts={result?.accounts ?? []} today={today} saved={saved} busyChanged={setBusy} />}</div></DialogContent></Dialog>
   </div>;

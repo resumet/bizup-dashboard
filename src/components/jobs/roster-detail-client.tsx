@@ -814,7 +814,7 @@ function MessageHistoryCard({
             <CardTitle className="flex items-center gap-2 text-base">
               <History className="size-4" />
               발송 이력
-              <Badge variant="secondary">{items.length}건</Badge>
+              <Badge variant="secondary">{items.length.toLocaleString("ko-KR")}건</Badge>
             </CardTitle>
             <ChevronDown className="size-5 text-muted-foreground transition-transform group-open:rotate-180" />
           </CardHeader>
@@ -860,13 +860,13 @@ function MessageHistoryCard({
                       {MESSAGE_TEMPLATE_LABELS[item.templateKey]}
                     </TableCell>
                     <TableCell className="text-right font-mono">
-                      {item.requestedCount}
+                      {item.requestedCount.toLocaleString("ko-KR")}
                     </TableCell>
                     <TableCell className="text-right font-mono text-emerald-600">
-                      {item.successCount}
+                      {item.successCount.toLocaleString("ko-KR")}
                     </TableCell>
                     <TableCell className="text-right font-mono text-destructive">
-                      {item.failedCount}
+                      {item.failedCount.toLocaleString("ko-KR")}
                     </TableCell>
                     <TableCell>
                       <Badge
@@ -1151,13 +1151,13 @@ export function MessageDialog({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">
-                  전체 유효 인원 ({rows.length}명)
+                  전체 유효 인원 ({rows.length.toLocaleString("ko-KR")}명)
                 </SelectItem>
                 <SelectItem value="filtered">
-                  현재 필터 결과 ({filteredRows.length}명)
+                  현재 필터 결과 ({filteredRows.length.toLocaleString("ko-KR")}명)
                 </SelectItem>
                 <SelectItem value="selected">
-                  선택한 인원 ({selectedRows.length}명)
+                  선택한 인원 ({selectedRows.length.toLocaleString("ko-KR")}명)
                   {selectedRows.length === 1 ? " · 단일" : ""}
                 </SelectItem>
               </SelectContent>

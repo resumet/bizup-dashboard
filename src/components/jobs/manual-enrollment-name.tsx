@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { RosterRow } from "@/lib/jobs/types";
 import { formatPaymentAmount } from "@/lib/jobs/payment-fields";
+import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { formatOrderStudentPhone } from "@/lib/course-orders/student-roster";
 import { RefundApplicationForm } from "@/components/jobs/refund-application-form";
 import { refundApplicationDate, type RefundApplicationInput } from "@/lib/jobs/refund-application";
@@ -316,7 +317,8 @@ function FormField({
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
-      <Input
+      {inputMode === "decimal" ? <GroupedNumberInput id={id} step="0.01" value={value.replaceAll(",", "")}
+        onValueChange={onChange} onBlur={onBlur} required={required} /> : <Input
         id={id}
         type={type}
         inputMode={inputMode}
@@ -326,7 +328,7 @@ function FormField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onBlur={onBlur}
-      />
+      />}
     </div>
   );
 }

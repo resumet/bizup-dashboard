@@ -108,8 +108,8 @@ export function ImportWizard() {
           <p>아래 모든 행에 대해 추가 여부를 선택해 주세요.</p>
           <div className="max-h-80 overflow-auto">
             {preview.nameConflicts.map((conflict) => <div key={conflict.id} className="flex flex-wrap items-center gap-3 border-b py-3">
-              <span>{conflict.rowNumber}행 · {conflict.phone} · {conflict.name || "이름 없음"} (다른 이름: {conflict.otherNames.map((name) => name || "이름 없음").join(", ")})</span>
-              <select className="rounded-md border bg-background p-2 text-foreground" aria-label={`${conflict.rowNumber}행 추가 여부`} disabled={saving} value={nameConflictDecisions[conflict.id] ?? ""} onChange={(event) => {
+              <span>{conflict.rowNumber.toLocaleString("ko-KR")}행 · {conflict.phone} · {conflict.name || "이름 없음"} (다른 이름: {conflict.otherNames.map((name) => name || "이름 없음").join(", ")})</span>
+              <select className="rounded-md border bg-background p-2 text-foreground" aria-label={`${conflict.rowNumber.toLocaleString("ko-KR")}행 추가 여부`} disabled={saving} value={nameConflictDecisions[conflict.id] ?? ""} onChange={(event) => {
                 const value = event.target.value;
                 setNameConflictDecisions((current) => {
                   const next = { ...current };
@@ -129,8 +129,8 @@ export function ImportWizard() {
         <DialogHeader>
           <DialogTitle>전화번호가 없는 행을 어떻게 처리할까요?</DialogTitle>
           <DialogDescription>
-            전화번호가 없거나 숫자를 찾을 수 없는 행 {preview?.summary.errorRows ?? 0}건이
-            있습니다. 해당 행을 제외하고 유효한 {preview?.summary.validRows ?? 0}건만
+            전화번호가 없거나 숫자를 찾을 수 없는 행 {(preview?.summary.errorRows ?? 0).toLocaleString("ko-KR")}건이
+            있습니다. 해당 행을 제외하고 유효한 {(preview?.summary.validRows ?? 0).toLocaleString("ko-KR")}건만
             등록하거나, 파일을 수정해 다시 등록할 수 있습니다.
           </DialogDescription>
         </DialogHeader>
@@ -158,10 +158,10 @@ export function ImportWizard() {
 function PreviewResult({ preview, saving, onSave, onReset }: { preview: ImportPreview; saving: boolean; onSave: () => void; onReset: () => void }) {
   return <div className="mt-8 space-y-6">
     <Alert><CheckCircle2 /><AlertTitle>파일 분석이 완료되었습니다</AlertTitle><AlertDescription>{preview.file.name}</AlertDescription></Alert>
-    {preview.orderStatusHeader ? <Alert><AlertTitle>주문상태가 결제완료인 행만 가져옵니다</AlertTitle><AlertDescription>그 외 주문상태 {preview.summary.excludedOrderRows ?? 0}행은 제외했습니다.</AlertDescription></Alert> : null}
+    {preview.orderStatusHeader ? <Alert><AlertTitle>주문상태가 결제완료인 행만 가져옵니다</AlertTitle><AlertDescription>그 외 주문상태 {(preview.summary.excludedOrderRows ?? 0).toLocaleString("ko-KR")}행은 제외했습니다.</AlertDescription></Alert> : null}
     <div className="grid gap-4 sm:grid-cols-4">{[["전체 행", preview.summary.totalRows], ["유효 행", preview.summary.validRows], ["오류 행", preview.summary.errorRows], ["중복 그룹", preview.summary.duplicateGroups]].map(([label, value]) => <Card key={label}><CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle></CardHeader><CardContent><strong className="font-mono text-2xl">{value}</strong></CardContent></Card>)}</div>
     <Card className="overflow-hidden"><CardHeader><CardTitle>상위 5행 미리보기</CardTitle><CardDescription>파일에서 읽은 이름, 이메일과 정규화된 전화번호를 그대로 표시합니다.</CardDescription></CardHeader><Table><TableHeader><TableRow><TableHead>강의명</TableHead><TableHead>옵션명</TableHead><TableHead>이름</TableHead><TableHead>이메일</TableHead><TableHead>전화번호</TableHead><TableHead>유입 경로</TableHead><TableHead>광고 매체</TableHead></TableRow></TableHeader><TableBody>{preview.preview.map((row, index) => <TableRow key={`${row.phone}-${index}`}><TableCell className="max-w-64 truncate">{row.courseName}</TableCell><TableCell>{row.optionName}</TableCell><TableCell>{row.customerName}</TableCell><TableCell>{row.email}</TableCell><TableCell className="font-mono">{row.phone}</TableCell><TableCell>{row.source || "미분류"}</TableCell><TableCell>{row.adMedia || "미분류"}</TableCell></TableRow>)}</TableBody></Table></Card>
-    {preview.errors.length > 0 && <Alert variant="destructive"><AlertCircle /><AlertTitle>오류 {preview.summary.errorRows}건</AlertTitle><AlertDescription>{preview.errors.slice(0, 3).map((item) => `${item.rowNumber}행: ${item.reason}`).join(" · ")}</AlertDescription></Alert>}
+    {preview.errors.length > 0 && <Alert variant="destructive"><AlertCircle /><AlertTitle>오류 {preview.summary.errorRows.toLocaleString("ko-KR")}건</AlertTitle><AlertDescription>{preview.errors.slice(0, 3).map((item) => `${item.rowNumber.toLocaleString("ko-KR")}행: ${item.reason}`).join(" · ")}</AlertDescription></Alert>}
     <div className="flex flex-col justify-between gap-3 sm:flex-row"><Button variant="outline" onClick={onReset}><X />다른 파일 선택</Button><Button onClick={onSave} disabled={saving}>{saving ? <><Loader2 className="animate-spin" />저장 중</> : <><FileSpreadsheet />{preview.summary.errorRows > 0 ? "등록 방법 선택" : "명단 저장"}</>}</Button></div>
   </div>;
 }

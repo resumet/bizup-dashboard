@@ -98,7 +98,7 @@ export function ContractInquiries(props: Props) {
     replies.set(row.parent_id, items);
   }
   return <section id="contract-inquiries" className="space-y-4 rounded-xl border bg-white p-4 sm:p-6 print:hidden">
-    <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">계약서 문의 ({threads.length})</h2>
+    <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">계약서 문의 ({threads.length.toLocaleString("ko-KR")})</h2>
       <Button size="sm" variant="ghost" onClick={() => router.refresh()}><RefreshCw />새로고침</Button></div>
     {publicView && <p className="text-sm text-muted-foreground">문의와 답변은 이 계약서의 공유 주소를 가진 사람이 볼 수 있습니다.</p>}
     {!threads.length && <p className="text-sm text-muted-foreground">등록된 문의가 없습니다.</p>}

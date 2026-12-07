@@ -114,7 +114,7 @@ export function StudentComparisonDialog() {
           </div>
           {pageCount > 1 && <nav aria-label="중복 수강생 페이지" className="flex items-center justify-end gap-3 text-sm">
             <Button variant="outline" size="sm" disabled={page === 1} onClick={() => setPage(current => current - 1)}>이전</Button>
-            <span>{page} / {pageCount}</span>
+            <span>{page} / {pageCount.toLocaleString("ko-KR")}</span>
             <Button variant="outline" size="sm" disabled={page === pageCount} onClick={() => setPage(current => current + 1)}>다음</Button>
           </nav>}
         </>}

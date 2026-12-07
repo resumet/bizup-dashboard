@@ -369,7 +369,7 @@ export function CourseSchedulePlanner({ initialData }: { initialData: CourseSche
           onDrop={(event) => void scheduleFromDrop(event, null)}
         >
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2"><h2 className="font-semibold">미배정</h2><Badge variant="secondary">{unassignedDrafts.length}</Badge></div>
+            <div className="flex items-center gap-2"><h2 className="font-semibold">미배정</h2><Badge variant="secondary">{unassignedDrafts.length.toLocaleString("ko-KR")}</Badge></div>
             <span className="text-sm text-muted-foreground">달력으로 끌어 배정</span>
           </div>
           {draggingDraft?.scheduledDate ? <div className="grid min-h-20 place-items-center rounded-lg border-2 border-dashed border-sky-300 bg-sky-50 text-center text-sm font-medium text-sky-900"><span><CalendarX2 className="mx-auto mb-1 size-5" />여기에 놓으면 일정 해제</span></div> : null}
@@ -381,7 +381,7 @@ export function CourseSchedulePlanner({ initialData }: { initialData: CourseSche
 
         <section className="space-y-3 rounded-xl border p-3">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2"><h2 className="font-semibold">배정 완료</h2><Badge variant="secondary">{assignedDrafts.length}</Badge></div>
+            <div className="flex items-center gap-2"><h2 className="font-semibold">배정 완료</h2><Badge variant="secondary">{assignedDrafts.length.toLocaleString("ko-KR")}</Badge></div>
             <span className="text-sm text-muted-foreground">날짜순</span>
           </div>
           <div className="space-y-3">

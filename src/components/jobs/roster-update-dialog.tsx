@@ -242,13 +242,13 @@ export function RosterUpdateDialog({ jobId, label = "엑셀 추가" }: { jobId: 
               {preview.orderStatusFiltered ? (
                 <Alert>
                   <AlertTitle>결제완료 항목만 비교했습니다</AlertTitle>
-                  <AlertDescription>결제완료 {preview.summary.incoming}행을 가져오고, 다른 주문상태 {preview.summary.excludedOrderRows}행은 제외했습니다. 새 파일에 없는 기존 수강생은 삭제를 승인하지 않으면 유지됩니다.</AlertDescription>
+                  <AlertDescription>결제완료 {preview.summary.incoming.toLocaleString("ko-KR")}행을 가져오고, 다른 주문상태 {preview.summary.excludedOrderRows.toLocaleString("ko-KR")}행은 제외했습니다. 새 파일에 없는 기존 수강생은 삭제를 승인하지 않으면 유지됩니다.</AlertDescription>
                 </Alert>
               ) : null}
               {preview.nameConflicts.length > 0 ? (
                 <Alert variant="destructive">
                   <AlertCircle />
-                  <AlertTitle>같은 전화번호에 다른 이름이 있습니다: {preview.summary.nameConflicts}행</AlertTitle>
+                  <AlertTitle>같은 전화번호에 다른 이름이 있습니다: {preview.summary.nameConflicts.toLocaleString("ko-KR")}행</AlertTitle>
                   <AlertDescription className="block space-y-3">
                     <p>기존 명단 또는 새 파일 안에서 이름이 다릅니다. 각 행의 추가 여부를 선택해 주세요. 기존 수강생 정보는 유지하며, ‘추가’를 선택하면 별도 수강생으로 추가합니다.</p>
                     <div className="max-h-80 overflow-auto rounded-lg border">
@@ -264,7 +264,7 @@ export function RosterUpdateDialog({ jobId, label = "엑셀 추가" }: { jobId: 
                               <TableCell>
                                 <select
                                   className="rounded-md border bg-background p-2 text-foreground"
-                                  aria-label={`${conflict.rowNumber}행 ${conflict.incoming.name || "이름 없음"} 추가 여부`}
+                                  aria-label={`${conflict.rowNumber.toLocaleString("ko-KR")}행 ${conflict.incoming.name || "이름 없음"} 추가 여부`}
                                   value={nameConflictDecisions[conflict.id] ?? ""}
                                   disabled={applying}
                                   onChange={(event) => {
@@ -309,10 +309,10 @@ export function RosterUpdateDialog({ jobId, label = "엑셀 추가" }: { jobId: 
               <Tabs defaultValue="additions">
                 <TabsList>
                   <TabsTrigger value="additions">
-                    <Plus /> 신규 {preview.summary.additions}명
+                    <Plus /> 신규 {preview.summary.additions.toLocaleString("ko-KR")}명
                   </TabsTrigger>
                   <TabsTrigger value="removals">
-                    <Minus /> 제외 {preview.summary.removals}명
+                    <Minus /> 제외 {preview.summary.removals.toLocaleString("ko-KR")}명
                   </TabsTrigger>
                 </TabsList>
                 <TabsContent value="additions">
@@ -340,7 +340,7 @@ export function RosterUpdateDialog({ jobId, label = "엑셀 추가" }: { jobId: 
               </Tabs>
 
               <p className="text-sm font-medium" aria-live="polite">
-                추가 선택 {selectedAdditionIndexes.length + Object.values(nameConflictDecisions).filter((decision) => decision === "add").length}명 · 삭제 선택 {selectedRemovalIndexes.length}명
+                추가 선택 {(selectedAdditionIndexes.length + Object.values(nameConflictDecisions).filter((decision) => decision === "add").length).toLocaleString("ko-KR")}명 · 삭제 선택 {selectedRemovalIndexes.length.toLocaleString("ko-KR")}명
               </p>
             </div>
           )}

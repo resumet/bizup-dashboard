@@ -1,5 +1,6 @@
 "use client";
 
+import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { useCallback, useState, type ReactNode } from "react";
 import { CalendarDays, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -161,8 +162,8 @@ export function CourseInformationEditor({ courseName, saveEndpoint, folderCheckE
         <TableBody>{sessions.map((row, index) => {
           const label = `${index + 1}번째 행`;
           return <TableRow key={row.id}>
-            <TableCell><Input aria-label={label + " 회차"} className="w-16" type="number" min="1" step="1" value={row.number || ""}
-              onChange={e => editSession(row.id, { number: Number(e.target.value) })} /></TableCell>
+            <TableCell><GroupedNumberInput aria-label={label + " 회차"} className="w-16" min="1" step="1" value={row.number || ""}
+              onValueChange={raw => editSession(row.id, { number: Number(raw) })} /></TableCell>
             <TableCell><select aria-label={label + " 형태"} className={selectClass} value={row.format}
               onChange={e => editSession(row.id, { format: e.target.value as PaidSession["format"] })}>
               {sessionFormats.map(value => <option key={value}>{value}</option>)}</select></TableCell>

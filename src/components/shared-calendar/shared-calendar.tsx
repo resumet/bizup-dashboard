@@ -273,7 +273,7 @@ export function SharedCalendar({ today, initialDate = today, initialCursor, curr
     {bulkOpen ? <CalendarBulkForm year={Number(month.slice(0, 4))} types={types} courses={courses} isAdmin={isAdmin} onClose={() => setBulkOpen(false)} onImported={(added, meetingTypes, count, alreadyImported) => {
       mutation.current += 1; const ids = new Set(added.map((event) => event.id));
       setEvents((current) => [...current.filter((event) => !ids.has(event.id)), ...added].sort((a, b) => a.start_minutes - b.start_minutes));
-      setTypes(meetingTypes); setBulkOpen(false); setMoveError(""); showNotice(alreadyImported ? `이미 등록된 ${count}개 일정의 결과를 확인했습니다. 중복 추가하지 않았습니다.` : `${count}개 일정을 등록했습니다.`);
+      setTypes(meetingTypes); setBulkOpen(false); setMoveError(""); showNotice(alreadyImported ? `이미 등록된 ${count.toLocaleString("ko-KR")}개 일정의 결과를 확인했습니다. 중복 추가하지 않았습니다.` : `${count.toLocaleString("ko-KR")}개 일정을 등록했습니다.`);
       if (added[0]) { setSelectedDate(added[0].event_date); selectMonth(added[0].event_date.slice(0, 7)); }
       setReload((value) => value + 1);
     }} /> : null}

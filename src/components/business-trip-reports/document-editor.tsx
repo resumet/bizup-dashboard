@@ -312,7 +312,7 @@ export function TripDocumentEditor({
             )}
             <div className="flex items-center justify-between rounded-md bg-muted px-3 py-2 text-sm">
               <span>최종 비용</span>
-              <output className="font-semibold tabular-nums">{items.length}건 · {formatTripCost(cost)}</output>
+              <output className="font-semibold tabular-nums">{items.length.toLocaleString("ko-KR")}건 · {formatTripCost(cost)}</output>
             </div>
           </section>
           <section className="space-y-3 border-t pt-5">

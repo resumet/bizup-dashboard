@@ -374,7 +374,7 @@ export function TemplateManager({
                     {section.description}
                   </p>
                 </div>
-                <Badge variant="secondary">{section.templates.length}개</Badge>
+                <Badge variant="secondary">{section.templates.length.toLocaleString("ko-KR")}개</Badge>
               </div>
 
               {section.templates.length === 0 ? (

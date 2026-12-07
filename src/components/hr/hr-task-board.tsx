@@ -350,7 +350,7 @@ export function HrTaskBoard({
     </div>
 
     {error && !createOpen ? <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p> : null}
-    {review ? <p className="rounded-xl bg-sky-50 p-3 text-sm text-sky-900">퇴근 확인 완료 · 내 미완료 업무 {review.incomplete_count}건은 다음 업무일에 자동 표시됩니다.</p> : null}
+    {review ? <p className="rounded-xl bg-sky-50 p-3 text-sm text-sky-900">퇴근 확인 완료 · 내 미완료 업무 {review.incomplete_count.toLocaleString("ko-KR")}건은 다음 업무일에 자동 표시됩니다.</p> : null}
 
     <div className="relative max-w-2xl">
       <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -358,15 +358,15 @@ export function HrTaskBoard({
     </div>
 
     <section aria-label="오늘 업무 요약" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <Card><CardContent className="flex items-center justify-between p-5"><div><p className="text-sm text-muted-foreground">전체 직원</p><p className="mt-1 text-2xl font-semibold tabular-nums">{people.length}명</p></div><span className="rounded-xl bg-slate-100 p-3 text-slate-700"><UsersRound className="size-5" /></span></CardContent></Card>
-      <Card><CardContent className="flex items-center justify-between p-5"><div><p className="text-sm text-muted-foreground">진행 중 업무</p><p className="mt-1 text-2xl font-semibold tabular-nums">{openTasks.length}건</p></div><span className="rounded-xl bg-blue-50 p-3 text-blue-700"><Clock3 className="size-5" /></span></CardContent></Card>
-      <Card><CardContent className="flex items-center justify-between p-5"><div><p className="text-sm text-muted-foreground">이월 업무</p><p className="mt-1 text-2xl font-semibold tabular-nums">{carriedCount}건</p></div><span className="rounded-xl bg-amber-50 p-3 text-amber-700"><RotateCcw className="size-5" /></span></CardContent></Card>
-      <Card><CardContent className="flex items-center justify-between p-5"><div><p className="text-sm text-muted-foreground">오늘 완료</p><p className="mt-1 text-2xl font-semibold tabular-nums">{completedCount}건</p></div><span className="rounded-xl bg-emerald-50 p-3 text-emerald-700"><CheckCircle2 className="size-5" /></span></CardContent></Card>
+      <Card><CardContent className="flex items-center justify-between p-5"><div><p className="text-sm text-muted-foreground">전체 직원</p><p className="mt-1 text-2xl font-semibold tabular-nums">{people.length.toLocaleString("ko-KR")}명</p></div><span className="rounded-xl bg-slate-100 p-3 text-slate-700"><UsersRound className="size-5" /></span></CardContent></Card>
+      <Card><CardContent className="flex items-center justify-between p-5"><div><p className="text-sm text-muted-foreground">진행 중 업무</p><p className="mt-1 text-2xl font-semibold tabular-nums">{openTasks.length.toLocaleString("ko-KR")}건</p></div><span className="rounded-xl bg-blue-50 p-3 text-blue-700"><Clock3 className="size-5" /></span></CardContent></Card>
+      <Card><CardContent className="flex items-center justify-between p-5"><div><p className="text-sm text-muted-foreground">이월 업무</p><p className="mt-1 text-2xl font-semibold tabular-nums">{carriedCount.toLocaleString("ko-KR")}건</p></div><span className="rounded-xl bg-amber-50 p-3 text-amber-700"><RotateCcw className="size-5" /></span></CardContent></Card>
+      <Card><CardContent className="flex items-center justify-between p-5"><div><p className="text-sm text-muted-foreground">오늘 완료</p><p className="mt-1 text-2xl font-semibold tabular-nums">{completedCount.toLocaleString("ko-KR")}건</p></div><span className="rounded-xl bg-emerald-50 p-3 text-emerald-700"><CheckCircle2 className="size-5" /></span></CardContent></Card>
     </section>
 
     <Tabs value={viewMode} onValueChange={setViewMode} className="gap-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-        <div><h2 className="text-xl font-semibold">직원별 업무</h2><p className="mt-1 text-sm text-muted-foreground">내 미완료 업무 {myOpenCount}건</p></div>
+        <div><h2 className="text-xl font-semibold">직원별 업무</h2><p className="mt-1 text-sm text-muted-foreground">내 미완료 업무 {myOpenCount.toLocaleString("ko-KR")}건</p></div>
         <TabsList aria-label="업무 보기 방식">
           <TabsTrigger value="cards"><LayoutGrid />카드뷰</TabsTrigger>
           <TabsTrigger value="list"><List />목록뷰</TabsTrigger>
@@ -403,10 +403,10 @@ export function HrTaskBoard({
               </CardHeader>
               <CardContent className="space-y-4 p-3">
                 <section className="space-y-2.5">
-                  <div className="flex items-center justify-between px-1"><h3 className="flex items-center gap-2 text-base font-semibold"><List className="size-5 text-slate-700" />업무</h3><Badge variant="outline">{employeeTasks.length}</Badge></div>
+                  <div className="flex items-center justify-between px-1"><h3 className="flex items-center gap-2 text-base font-semibold"><List className="size-5 text-slate-700" />업무</h3><Badge variant="outline">{employeeTasks.length.toLocaleString("ko-KR")}</Badge></div>
                   {shownTasks.length ? <div className="space-y-2.5">{shownTasks.map(renderTask)}</div> : <div className="grid min-h-20 place-items-center rounded-xl border border-dashed text-muted-foreground"><Inbox className="size-5" aria-hidden="true" /><span className="sr-only">표시할 업무가 없습니다.</span></div>}
                 </section>
-                {hasMore ? <Button type="button" variant="outline" className="w-full" aria-expanded={isExpanded} onClick={() => togglePersonTasks(person.id)}>{isExpanded ? <ChevronUp /> : <ChevronDown />}{isExpanded ? "접기" : `${hiddenCount}개 더보기`}</Button> : null}
+                {hasMore ? <Button type="button" variant="outline" className="w-full" aria-expanded={isExpanded} onClick={() => togglePersonTasks(person.id)}>{isExpanded ? <ChevronUp /> : <ChevronDown />}{isExpanded ? "접기" : `${hiddenCount.toLocaleString("ko-KR")}개 더보기`}</Button> : null}
                 {showReport ? <section className="space-y-2.5 border-t pt-4" aria-label={`${person.name} 오늘 업무보고`}>
                   <div className="flex items-center justify-between px-1"><h3 className="flex items-center gap-2 text-base font-semibold"><FileText className="size-5 text-violet-700" />오늘 업무보고</h3>{report?.updated_at ? <span className="text-[11px] text-muted-foreground">{new Date(report.updated_at).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })} 저장</span> : null}</div>
                   {isCurrentUser ? <div className="space-y-2">
@@ -441,7 +441,7 @@ export function HrTaskBoard({
               <SelectContent><SelectItem value="all">전체</SelectItem><SelectItem value="open">진행 중</SelectItem><SelectItem value="done">완료</SelectItem></SelectContent>
             </Select>
           </div>
-          <Badge variant="secondary" className="mb-1 ml-auto">{filteredListTasks.length}건</Badge>
+          <Badge variant="secondary" className="mb-1 ml-auto">{filteredListTasks.length.toLocaleString("ko-KR")}건</Badge>
         </div>
 
         <Card className="overflow-hidden">

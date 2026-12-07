@@ -106,7 +106,7 @@ export function CalendarBulkForm({ year: initialYear, types, courses, isAdmin, o
         </fieldset>
         {parseErrors.length ? <ul role="alert" className="space-y-1 text-sm text-destructive">{parseErrors.map((message) => <li key={message}>{message}</li>)}</ul> : null}
         {rows.length ? <div className="space-y-4">
-          <p role="status" className="text-sm">{rows.length}개 일정 미리보기</p>
+          <p role="status" className="text-sm">{rows.length.toLocaleString("ko-KR")}개 일정 미리보기</p>
           <fieldset disabled={locked} className="space-y-4">
             {missingTypes.length ? <div className="rounded-md border p-3 text-sm">
               {isAdmin ? <label className="flex items-start gap-2"><input type="checkbox" checked={createMissingTypes} onChange={(e) => setCreateMissingTypes(e.target.checked)} />새 구분 추가: {missingTypes.join(", ")}</label> : <p role="alert">등록되지 않은 구분: {missingTypes.join(", ")}. 기존 회의 종류를 선택하거나 관리자에게 추가를 요청하세요.</p>}
@@ -134,7 +134,7 @@ export function CalendarBulkForm({ year: initialYear, types, courses, isAdmin, o
                 <LocationFields kind={row.draft.locationKind} text={row.draft.locationText} onChange={(locationKind, locationText) => changeDraft(index, { locationKind, locationText })} />
                 {selectedType?.code === "instructor_zoom" || selectedType?.code === "youtube_filming" ? <label className="grid gap-2 text-sm">연결 강의<select aria-label="연결 강의" className={selectClass} value={row.draft.courseId ?? ""} onChange={(e) => changeDraft(index, { courseId: e.target.value || null })}><option value="">연결 안 함</option>{courses.filter(isSelectableCourse).map((course) => <option key={course.id} value={course.id}>{course.name} · {course.instructor_name}</option>)}</select></label> : null}
                 <label className="grid gap-2 text-sm">참여자<select aria-label="참여자" multiple size={Math.min(4, Math.max(2, activePeople.length))} className="w-full rounded-md border bg-background p-2 text-sm" value={row.draft.participantIds} onChange={(e) => changeDraft(index, { participantIds: Array.from(e.target.selectedOptions, (option) => option.value) })}>{activePeople.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
-                <div className="flex flex-wrap items-center gap-2"><Button type="button" variant="outline" size="sm" onClick={() => changeDraft(index, { participantIds: activePeople.map((person) => person.id) }, "participants")}>전원</Button><Button type="button" variant="ghost" size="sm" onClick={() => changeDraft(index, { participantIds: [] }, "participants")}>참여자 없음</Button><span className="text-xs">{row.draft.participantIds.length}명 선택</span></div>
+                <div className="flex flex-wrap items-center gap-2"><Button type="button" variant="outline" size="sm" onClick={() => changeDraft(index, { participantIds: activePeople.map((person) => person.id) }, "participants")}>전원</Button><Button type="button" variant="ghost" size="sm" onClick={() => changeDraft(index, { participantIds: [] }, "participants")}>참여자 없음</Button><span className="text-xs">{row.draft.participantIds.length.toLocaleString("ko-KR")}명 선택</span></div>
                 {row.issues.participants ? <div><p role="alert" className="text-xs text-destructive">{row.issues.participants}</p><Button type="button" variant="link" size="sm" onClick={() => changeDraft(index, {}, "participants")}>선택한 참여자로 확정</Button></div> : null}
                 <label className="grid gap-2 text-sm">메모<textarea aria-label="메모" className="min-h-16 rounded-md border bg-background p-3 text-sm" maxLength={2000} value={row.draft.notes} onChange={(e) => changeDraft(index, { notes: e.target.value })} /></label>
                 {!checked.success ? <p role="alert" className="text-xs text-destructive">{checked.error.issues[0].message}</p> : null}
@@ -143,7 +143,7 @@ export function CalendarBulkForm({ year: initialYear, types, courses, isAdmin, o
           </fieldset>
         </div> : null}
         {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-        <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={close}>취소</Button><Button type="submit" disabled={busy || !canSubmit}>{busy ? "등록 중…" : `${rows.length}개 일정 등록`}</Button></DialogFooter>
+        <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={close}>취소</Button><Button type="submit" disabled={busy || !canSubmit}>{busy ? "등록 중…" : `${rows.length.toLocaleString("ko-KR")}개 일정 등록`}</Button></DialogFooter>
       </form>
     </DialogContent>
   </Dialog>;

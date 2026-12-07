@@ -26,7 +26,7 @@ export function WbsAttention({ courses, entries, today, templateItems, onSelect 
     </section>
     <section aria-label="업무 우선순위">
       <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="업무 요약 필터">
-        <Button size="sm" variant={filter === "all" ? "secondary" : "outline"} aria-pressed={filter === "all"} onClick={() => setFilter("all")}>전체 {attention.tasks.length}</Button>
+        <Button size="sm" variant={filter === "all" ? "secondary" : "outline"} aria-pressed={filter === "all"} onClick={() => setFilter("all")}>전체 {attention.tasks.length.toLocaleString("ko-KR")}</Button>
         {(Object.keys(ATTENTION_LABELS) as AttentionCategory[]).map((key) => <Button key={key} size="sm" variant={filter === key ? "secondary" : "outline"} aria-pressed={filter === key} onClick={() => setFilter(key)}>{ATTENTION_LABELS[key]} {attention.counts[key]}</Button>)}
       </div>
       <p className="mb-3 text-xs text-muted-foreground">진행 중인 강의의 미완료 업무를 미진행 → 오늘 마감 → 등록 누락 → 진행 필요 → 일정 미정 → 예정 순으로 표시합니다. 같은 단계에서는 기한이 빠른 업무가 먼저입니다. 등록 누락은 템플릿 일정상 지금 필요하지만 현재 WBS에 없는 업무입니다.</p>

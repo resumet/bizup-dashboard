@@ -1488,7 +1488,7 @@ export function CourseOperationsEditor({
                               <SelectItem key={project.id} value={project.id}>
                                 {project.course_name} ·{" "}
                                 {project.instructor_name || "강사 미입력"} ·{" "}
-                                {generatedCount}/30 생성
+                                {generatedCount.toLocaleString("ko-KR")}/30 생성
                               </SelectItem>
                             );
                           })}
@@ -1520,7 +1520,7 @@ export function CourseOperationsEditor({
                             href={`/services/message-studio/${selectedMessageProject.id}`}
                           >
                             <ExternalLink />
-                            목록 열기 ({selectedMessageGeneratedCount}/30)
+                            목록 열기 ({selectedMessageGeneratedCount.toLocaleString("ko-KR")}/30)
                           </Link>
                         ) : (
                           <span>
@@ -1547,7 +1547,7 @@ export function CourseOperationsEditor({
                   <div className="flex flex-wrap items-center justify-end gap-2">
                     {selectedMessageProject ? (
                       <Badge variant="secondary">
-                        {selectedMessageResources.length}/30개
+                        {selectedMessageResources.length.toLocaleString("ko-KR")}/30개
                       </Badge>
                     ) : null}
                     {selectedMessageProject &&

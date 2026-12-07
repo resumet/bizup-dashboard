@@ -1,5 +1,6 @@
 "use client";
 
+import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { FileUp, Loader2, Save } from "lucide-react";
@@ -124,14 +125,12 @@ export function BusinessTripReportForm({
             <div className="space-y-2">
               <Label htmlFor="trip-report-cost">최종 비용</Label>
               <div className="relative">
-                <Input
+                <GroupedNumberInput
                   id="trip-report-cost"
-                  type="number"
-                  inputMode="numeric"
                   min={0}
                   step={1}
                   value={finalCost}
-                  onChange={(event) => setFinalCost(event.target.value)}
+                  onValueChange={raw => setFinalCost(raw)}
                   className="pr-12"
                   required
                 />

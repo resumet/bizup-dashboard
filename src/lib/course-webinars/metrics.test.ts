@@ -1,6 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { emptyWebinarMetrics, parseWebinarMetrics, ratio, summarizeWebinars, type WebinarCourse } from "./metrics";
+import { emptyWebinarMetrics, formatPeakDuration, groupWebinarsByStart, parsePeakDuration, parseWebinarMetrics, ratio, summarizeWebinars, type WebinarCourse } from "./metrics";
+
+test("웨비나 시각 경계와 미정 일정을 구분하고 섹션마다 가까운 날짜부터 표시한다", () => {
+  const dates = ["", "2026-12-09", "2026-12-07", "2026-12-05", "2026-12-08"];
+  const courses = dates.map(date => ({ id: date, name: "", instructor_name: "", free_webinar_at: date, metrics: null }));
+  const groups = groupWebinarsByStart(courses, Date.parse("2026-12-07"));
+  assert.deepEqual(groups.held.map(course => course.id), ["2026-12-07", "2026-12-05"]);
+  assert.deepEqual(groups.pending.map(course => course.id), ["2026-12-08", "2026-12-09", ""]);
+});
+
+test("최대 도달 시간은 실제 분 단위를 보존하고 시간·분 입력을 왕복한다", () => {
+  assert.equal(formatPeakDuration(1.25), "1시간 15분");
+  for (const input of ["1.25", "1:25", "1시간 25분"]) {
+    assert.equal(formatPeakDuration(parsePeakDuration(input)), "1시간 25분");
+  }
+  assert.equal(parsePeakDuration(""), null);
+  assert.equal(formatPeakDuration(0), "0시간 0분");
+  assert.throws(() => parsePeakDuration("1:60"));
+});
 
 test("webinar inputs preserve missing versus zero, fractional hours and numeric limits", () => {
   assert.equal(parseWebinarMetrics({ ad_spend: "0", hours_to_peak: "1.5", revenue: "" }).ad_spend, 0);

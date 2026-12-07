@@ -1,5 +1,6 @@
 "use client";
 
+import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { ChatMemberPreview } from "@/components/ad-performance/chat-member-preview";
 import { chatMemberBaseline } from "@/lib/ad-performance/chat-member-preview";
 import {
@@ -647,7 +648,7 @@ export function MeaningSheetWorkspace({
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-background py-1.5 text-[11px] text-muted-foreground">
             <span>
               Google A:P · 데이터 {dataRows.length.toLocaleString("ko-KR")}행 ·
-              페이지당 {PAGE_SIZE}행
+              페이지당 {PAGE_SIZE.toLocaleString("ko-KR")}행
             </span>
             <div className="flex flex-wrap items-center justify-end gap-2">
               <span>
@@ -1223,16 +1224,15 @@ export function MeaningSheetWorkspace({
                 <Label htmlFor="meaning-chat-members-cumulative">
                   톡방누적인원
                 </Label>
-                <Input
+                <GroupedNumberInput
                   id="meaning-chat-members-cumulative"
-                  inputMode="numeric"
                   autoComplete="off"
                   placeholder="예: 180"
                   value={manualInputDraft.chatMembersCumulative}
-                  onChange={(event) =>
+                  onValueChange={raw =>
                     setManualInputDraft((current) => ({
                       ...current,
-                      chatMembersCumulative: event.target.value,
+                      chatMembersCumulative: raw,
                     }))
                   }
                 />

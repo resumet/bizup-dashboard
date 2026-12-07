@@ -33,7 +33,7 @@ export function PaidRosterChangesDialog({ preview, onApply, onClose }: {
       </DialogHeader>
       <div className="min-h-0 space-y-4 overflow-y-auto pr-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm">신규 {summary.addedCount}건 · 변경 {summary.updatedCount}건 · 환불 {summary.refundedCount}건 · 제외 후보 {summary.removedCount - summary.refundedCount}건 · 변경 없음 {preview.unchangedCount}건 · 확인 필요 {preview.conflicts.length}건</p>
+          <p className="text-sm">신규 {summary.addedCount.toLocaleString("ko-KR")}건 · 변경 {summary.updatedCount.toLocaleString("ko-KR")}건 · 환불 {summary.refundedCount.toLocaleString("ko-KR")}건 · 제외 후보 {(summary.removedCount - summary.refundedCount).toLocaleString("ko-KR")}건 · 변경 없음 {preview.unchangedCount.toLocaleString("ko-KR")}건 · 확인 필요 {preview.conflicts.length.toLocaleString("ko-KR")}건</p>
           {preview.changes.some(c => c.kind !== "remove") && <Button size="sm" variant="outline" disabled={saving} onClick={() => setSelected(current => {
             const selectable = preview.changes.filter(c => c.kind !== "remove");
             const all = selectable.every(c => current.has(c.id));
@@ -65,7 +65,7 @@ export function PaidRosterChangesDialog({ preview, onApply, onClose }: {
       </div>
       <DialogFooter className="shrink-0">
         <Button variant="outline" disabled={saving} onClick={onClose}>닫기</Button>
-        <Button disabled={saving || !selected.size} onClick={() => void apply()}>{saving ? "반영 중…" : `선택한 ${selected.size}건 승인·반영${selectedRemovals ? ` (제외 ${selectedRemovals}명)` : ""}`}</Button>
+        <Button disabled={saving || !selected.size} onClick={() => void apply()}>{saving ? "반영 중…" : `선택한 ${selected.size.toLocaleString("ko-KR")}건 승인·반영${selectedRemovals ? ` (제외 ${selectedRemovals.toLocaleString("ko-KR")}명)` : ""}`}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>;

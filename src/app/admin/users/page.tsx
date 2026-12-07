@@ -225,7 +225,7 @@ export default async function AdminUsersPage({
                     <CardContent className="flex items-center justify-between p-5">
                       <div>
                         <p className="text-sm text-muted-foreground">{item.label}</p>
-                        <p className="mt-1 text-2xl font-semibold">{item.value}명</p>
+                        <p className="mt-1 text-2xl font-semibold">{item.value.toLocaleString("ko-KR")}명</p>
                       </div>
                       <span className="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
                         <Icon className="size-5" />

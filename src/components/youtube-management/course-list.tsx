@@ -41,11 +41,11 @@ export function YoutubeCourseList({ courses, filmingAlertWeeks, embedded = false
     <section aria-label="촬영 일정 미확정 요약" className="grid gap-3 sm:grid-cols-3">
       <div className="rounded-lg border bg-card p-4">
         <p className="text-sm text-muted-foreground">촬영 일정 미확정</p>
-        <p className={totalAlertCount > 0 ? "mt-1 text-2xl font-semibold text-destructive" : "mt-1 text-2xl font-semibold"}>{totalAlertCount}건</p>
+        <p className={totalAlertCount > 0 ? "mt-1 text-2xl font-semibold text-destructive" : "mt-1 text-2xl font-semibold"}>{totalAlertCount.toLocaleString("ko-KR")}건</p>
       </div>
       <div className="rounded-lg border bg-card p-4">
         <p className="text-sm text-muted-foreground">확인 필요 강의</p>
-        <p className="mt-1 text-2xl font-semibold">{affectedCourseCount}개</p>
+        <p className="mt-1 text-2xl font-semibold">{affectedCourseCount.toLocaleString("ko-KR")}개</p>
       </div>
       <div className="rounded-lg border bg-card p-4">
         <p className="text-sm text-muted-foreground">알림 기준</p>
@@ -56,7 +56,7 @@ export function YoutubeCourseList({ courses, filmingAlertWeeks, embedded = false
     <div className="space-y-4">{YOUTUBE_COURSE_GROUPS.map((group) => {
       const items = grouped[group.key];
       return <details key={group.key} open={group.defaultOpen} className="group rounded-lg border">
-        <summary className="cursor-pointer px-4 py-3 font-medium">{group.label}<span className="ml-2 text-sm text-muted-foreground">{items.length}</span></summary>
+        <summary className="cursor-pointer px-4 py-3 font-medium">{group.label}<span className="ml-2 text-sm text-muted-foreground">{items.length.toLocaleString("ko-KR")}</span></summary>
         {items.length ? <div className="w-full overflow-x-auto"><Table className="min-w-[1280px] w-full">
           <TableHeader><TableRow>
             <TableHead>강의</TableHead><TableHead>강사</TableHead><TableHead>기수</TableHead><TableHead>웨비나 날짜</TableHead>
@@ -68,10 +68,10 @@ export function YoutubeCourseList({ courses, filmingAlertWeeks, embedded = false
             <TableCell><time dateTime={course.free_webinar_at || undefined}>{formatWebinarDate(course.free_webinar_at)}</time></TableCell>
             <TableCell><ChannelChips channels={course.appearanceChannels} colors={channelColors} disabled={course.appearanceNotRequired} /></TableCell>
             <TableCell><ChannelChips channels={course.appearanceChannels.filter((channel) => channel.confirmed)} colors={channelColors} disabled={course.appearanceNotRequired} emptyLabel="미확정" /></TableCell>
-            <TableCell className="text-right">{course.appearanceNotRequired ? "-" : `${course.uploadCompletedCount}개`}</TableCell>
+            <TableCell className="text-right">{course.appearanceNotRequired ? "-" : `${course.uploadCompletedCount.toLocaleString("ko-KR")}개`}</TableCell>
             <TableCell className="text-right">{course.filmingAlert.deadlineReached
               ? course.filmingAlert.alertCount > 0
-                ? <Badge variant="destructive">{course.filmingAlert.alertCount}건</Badge>
+                ? <Badge variant="destructive">{course.filmingAlert.alertCount.toLocaleString("ko-KR")}건</Badge>
                 : "0건"
               : "—"}</TableCell>
           </TableRow>)}</TableBody>

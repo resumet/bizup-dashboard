@@ -593,7 +593,7 @@ export function AddressBookDetail({
           <span className="text-muted-foreground">
             {currentPage.toLocaleString("ko-KR")} /{" "}
             {pageCount.toLocaleString("ko-KR")} 페이지 · 페이지당{" "}
-            {contactsPerPage}명
+            {contactsPerPage.toLocaleString("ko-KR")}명
           </span>
           <div className="flex gap-2">
             {currentPage <= 1 ? (
@@ -659,10 +659,10 @@ export function AddressBookDetail({
                         : `전체 ${h.requested_count.toLocaleString("ko-KR")}명`}
                     </TableCell>
                     <TableCell className="text-right text-emerald-600">
-                      {h.success_count}
+                      {h.success_count.toLocaleString("ko-KR")}
                     </TableCell>
                     <TableCell className="text-right text-destructive">
-                      {h.failed_count}
+                      {h.failed_count.toLocaleString("ko-KR")}
                     </TableCell>
                     <TableCell>
                       <Badge

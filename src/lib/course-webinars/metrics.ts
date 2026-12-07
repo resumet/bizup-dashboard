@@ -13,6 +13,18 @@ export type WebinarField = typeof webinarFields[number]["key"];
 export type WebinarMetrics = Record<WebinarField, number | null>;
 export type WebinarRecord = WebinarMetrics & { course_id: string; version: number; updated_at: string };
 export type WebinarCourse = { id: string; name: string; instructor_name: string; free_webinar_at: string; metrics: WebinarRecord | null };
+export function groupWebinarsByStart(courses: WebinarCourse[], now: number) {
+  const held: WebinarCourse[] = [];
+  const pending: WebinarCourse[] = [];
+  const startsAt = (course: WebinarCourse) => {
+    const time = Date.parse(course.free_webinar_at);
+    return Number.isFinite(time) ? time : Infinity;
+  };
+  for (const course of courses) (startsAt(course) <= now ? held : pending).push(course);
+  held.sort((a, b) => startsAt(b) - startsAt(a));
+  pending.sort((a, b) => startsAt(a) - startsAt(b));
+  return { held, pending };
+}
 export const emptyWebinarMetrics = (): WebinarMetrics => Object.fromEntries(webinarFields.map(field => [field.key, null])) as WebinarMetrics;
 
 export const isAutomaticWebinarField = (key: WebinarField) => key === "payment_count" || key === "revenue";
@@ -67,3 +79,18 @@ export function summarizeWebinars(courses: WebinarCourse[]) {
   )).length };
 }
 export const formatMetric = (value: number | null | undefined, unit = "") => value == null ? "—" : `${value.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}${unit}`;
+
+export function formatPeakDuration(hours: number | null | undefined) {
+  if (hours == null) return "";
+  const minutes = Math.round(hours * 60);
+  return `${Math.floor(minutes / 60).toLocaleString("ko-KR")}시간 ${minutes % 60}분`;
+}
+
+export function parsePeakDuration(text: string) {
+  const value = text.trim().replaceAll(",", "");
+  if (!value) return null;
+  const match = /^(\d+)\s*(?:시간\s*(?:(\d{1,2})\s*분)?|[.:](\d{1,2}))?$/.exec(value);
+  const minutes = Number(match?.[2] ?? match?.[3] ?? 0);
+  if (!match || minutes >= 60) throw new Error("최대 인원 도달 시간을 1시간 25분 또는 1:25 형식으로 입력해 주세요.");
+  return Math.round((Number(match[1]) + minutes / 60) * 100) / 100;
+}

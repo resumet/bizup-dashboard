@@ -188,7 +188,7 @@ export function AdPerformanceIndex({ initialData, returnCourseId }: { initialDat
       <div className="mt-8 space-y-8">
         {dashboards.length ? groups.filter(group => group.items.length > 0).map(({ title, items }) => (
           <section key={title} aria-label={title} className="space-y-3">
-            <h2 className="text-xl font-semibold">{title} <span className="text-sm font-normal text-muted-foreground">({items.length})</span></h2>
+            <h2 className="text-xl font-semibold">{title} <span className="text-sm font-normal text-muted-foreground">({items.length.toLocaleString("ko-KR")})</span></h2>
             <div className="rounded-xl border">
               <Table aria-label={title}>
                 <TableHeader><TableRow>

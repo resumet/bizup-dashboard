@@ -91,7 +91,7 @@ export function DepositMessageDialog({ panel, courseId, courseName, orders, clos
           else if (result.status === "duplicate") duplicate++;
           else unsuccessful++;
         }
-        toast(`슝 접수 ${accepted}건 · 중복 제외 ${duplicate}건 · 실패 또는 확인 필요 ${unsuccessful}건`, { tone: unsuccessful ? "error" : "info" });
+        toast(`슝 접수 ${accepted.toLocaleString("ko-KR")}건 · 중복 제외 ${duplicate.toLocaleString("ko-KR")}건 · 실패 또는 확인 필요 ${unsuccessful.toLocaleString("ko-KR")}건`, { tone: unsuccessful ? "error" : "info" });
       }
     } catch (error) { toast(errorText(error), { tone: "error" }); }
     finally { setBusy(false); lock.current = false; }
@@ -119,7 +119,7 @@ export function DepositMessageDialog({ panel, courseId, courseName, orders, clos
             <div className="space-y-1"><h3 className="text-sm font-medium">등록된 문자 본문</h3>
               <p className="whitespace-pre-wrap break-words rounded-md bg-muted p-3 text-sm">{template.body || "문자보내기에서 미리보기 본문을 등록해 주세요."}</p>
             </div>
-          <p className="text-sm" role="status">조회된 주문 {rows.length}건 · 발송 선택 {targets.length}건{busy && " · 발송 중…"}</p>
+          <p className="text-sm" role="status">조회된 주문 {rows.length.toLocaleString("ko-KR")}건 · 발송 선택 {targets.length.toLocaleString("ko-KR")}건{busy && " · 발송 중…"}</p>
           {rows.map(({ order, message, error, fields }) => <div key={order.id} className="space-y-2 rounded-lg border p-3">
             <label className="flex items-center gap-2 font-medium"><input type="checkbox" disabled={!message || busy || !!outcomes[order.id]} checked={!!message && !skipped.has(order.id)} onChange={e => setSkipped(previous => {
               const next = new Set(previous); if (e.target.checked) next.delete(order.id); else next.add(order.id); return next;
@@ -149,7 +149,7 @@ export function DepositMessageDialog({ panel, courseId, courseName, orders, clos
       </>}
       <DialogFooter><Button variant="outline" disabled={busy} onClick={close}>닫기</Button>
         {panel.mode !== "history" && <Button disabled={busy || loading || !!loadError || (panel.mode === "preview" && !targets.length)} onClick={submit}>
-          {busy ? "처리 중…" : panel.mode === "preview" ? `실제 보내기 (${targets.length}건)` : "저장"}
+          {busy ? "처리 중…" : panel.mode === "preview" ? `실제 보내기 (${targets.length.toLocaleString("ko-KR")}건)` : "저장"}
         </Button>}
       </DialogFooter>
     </DialogContent>

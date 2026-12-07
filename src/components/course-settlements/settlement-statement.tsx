@@ -173,7 +173,7 @@ export function SettlementStatement({ instructor, manualCash, monthlyAnalyses, c
   const sharedCompanyAdjustment = calculation.costs.sharedCompany - (calculation.costs.shared - defaultInstructorShared);
   const calculationRows: CalculationRow[] = [
     { code: "A1", label: "원본 매출", value: calculation.originalSales, formula: "원본 결제 매출 합계" },
-    { code: "A2", label: "현금결제 매출", value: calculation.manualCashSales, formula: `수동 추가 현금결제 ${manualCash.payerCount}명 합계` },
+    { code: "A2", label: "현금결제 매출", value: calculation.manualCashSales, formula: `수동 추가 현금결제 ${manualCash.payerCount.toLocaleString("ko-KR")}명 합계` },
     { code: "A", label: "전체 매출", value: calculation.totalSales, formula: "A1 + A2" },
     { code: "B", label: "PG 수수료", value: calculation.pgFee, formula: "결제대행사 수수료 합계" },
     { code: "C", label: "노바 수수료", value: calculation.novaFee, formula: "시스템 노바 수수료 합계" },
@@ -318,7 +318,7 @@ export function SettlementStatement({ instructor, manualCash, monthlyAnalyses, c
             </TableBody>
           </Table>
         </div>
-        {missingEvidence.length ? <Alert variant="destructive"><AlertTriangle /><AlertTitle>필수 증빙 미등록 {missingEvidence.length}건</AlertTitle><AlertDescription>{missingEvidence.map((cost) => cost.name).join(", ")}</AlertDescription></Alert> : null}
+        {missingEvidence.length ? <Alert variant="destructive"><AlertTriangle /><AlertTitle>필수 증빙 미등록 {missingEvidence.length.toLocaleString("ko-KR")}건</AlertTitle><AlertDescription>{missingEvidence.map((cost) => cost.name).join(", ")}</AlertDescription></Alert> : null}
         {!confirmed ? <div><Label>예외 확정 사유</Label><Textarea className="mt-2" placeholder="필수 증빙 없이 확정해야 하는 사유를 기록하세요." value={draft.exceptionReason} onChange={(event) => patchDraft({ exceptionReason: event.target.value })} /></div> : draft.exceptionReason ? <Alert><AlertTitle>예외 확정 사유</AlertTitle><AlertDescription>{draft.exceptionReason}</AlertDescription></Alert> : null}
         <div className="flex flex-wrap justify-end gap-2 border-t pt-5">
           {!confirmed ? <Button variant="outline" onClick={() => void run(() => onSave(draft), "정산 정보를 저장했습니다.")} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Save />}정산 정보 저장</Button> : null}

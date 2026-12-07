@@ -1,5 +1,6 @@
 "use client";
 
+import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
@@ -86,12 +87,10 @@ export function SupplyRequestForm({ request }: { request?: SupplyRequest }) {
           </div>
           <div className="space-y-2">
             <Label htmlFor="supply-price">가격 (원)</Label>
-            <Input
+            <GroupedNumberInput
               id="supply-price"
-              type="number"
-              inputMode="numeric"
               value={price}
-              onChange={(event) => setPrice(event.target.value)}
+              onValueChange={raw => setPrice(raw)}
               min={0}
               max={Number.MAX_SAFE_INTEGER}
               step={1}

@@ -14,7 +14,7 @@ export function IntakeProgress({
     <div className="space-y-2">
       <div className="flex justify-between gap-4 text-sm">
         <span>
-          수집 {received} / {total}개
+          수집 {received} / {total.toLocaleString("ko-KR")}개
         </span>
         <span className="font-semibold">{percent}%</span>
       </div>

@@ -66,7 +66,7 @@ export function PaidRosterColumnOptions({ hiddenColumns, onChange }: {
   const visibleCount = COLUMNS.length - hiddenColumns.length;
   return <DropdownMenu>
     <DropdownMenuTrigger asChild>
-      <Button type="button" variant="outline"><Columns3 />표시 항목 <span className="text-muted-foreground">{visibleCount}/{COLUMNS.length}</span></Button>
+      <Button type="button" variant="outline"><Columns3 />표시 항목 <span className="text-muted-foreground">{visibleCount.toLocaleString("ko-KR")}/{COLUMNS.length.toLocaleString("ko-KR")}</span></Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-56">
       <DropdownMenuLabel>표에 표시할 항목 (최소 1개)</DropdownMenuLabel>

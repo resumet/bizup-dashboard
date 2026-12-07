@@ -87,7 +87,7 @@ export function MessageRecipientPreview({ bookId, contactId, selectedIds = [], t
           {current && !current.error && current.recipients.length === 0 ? <p className="text-sm text-muted-foreground">미리보기할 고객이 없습니다.</p> : null}
           {current && current.recipients.length > 0 ? (
             <div className="space-y-3">
-              <p className="text-sm font-medium">{templateName} · {current.recipients.length}명</p>
+              <p className="text-sm font-medium">{templateName} · {current.recipients.length.toLocaleString("ko-KR")}명</p>
               <p className="text-sm text-muted-foreground">
                 {current.hasBody ? "저장한 미리보기 본문에 고객별 변수를 적용했습니다. 발송 서비스에 등록된 최신 본문과 일치하는지 확인해 주세요." : "저장된 본문이 없어 고객별 변수 값만 표시합니다. 전체 내용을 보려면 템플릿 관리에서 미리보기 본문을 설정해 주세요."}
                 {" "}<Link href="/services/message-automation/templates" className="underline">템플릿 관리</Link>

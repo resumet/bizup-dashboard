@@ -114,7 +114,7 @@ function AdTable({ rows, aggregated = false }: { rows: (CreativeRow & { statuses
         <TableCell className="min-w-48 whitespace-normal">{row.webinar || "—"}</TableCell>
       </TableRow>)}</TableBody>
     </Table>
-    {pageCount > 1 ? <div className="flex items-center justify-end gap-3"><Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>이전</Button><span className="text-sm">{page + 1} / {pageCount}</span><Button variant="outline" size="sm" disabled={page + 1 >= pageCount} onClick={() => setPage(page + 1)}>다음</Button></div> : null}
+    {pageCount > 1 ? <div className="flex items-center justify-end gap-3"><Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>이전</Button><span className="text-sm">{page + 1} / {pageCount.toLocaleString("ko-KR")}</span><Button variant="outline" size="sm" disabled={page + 1 >= pageCount} onClick={() => setPage(page + 1)}>다음</Button></div> : null}
   </>;
 }
 

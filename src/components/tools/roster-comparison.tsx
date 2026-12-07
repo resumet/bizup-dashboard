@@ -105,7 +105,7 @@ export function RosterComparison({ mode = "comparison" }: { mode?: "comparison" 
         </Card>
         <Card>
           <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2"><CardTitle>2. 현재 수강생 명단 선택</CardTitle><Badge variant="secondary">{selected.size}개 선택</Badge></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><CardTitle>2. 현재 수강생 명단 선택</CardTitle><Badge variant="secondary">{selected.size.toLocaleString("ko-KR")}개 선택</Badge></div>
             <p className="text-sm text-muted-foreground">분석 완료된 명단을 여러 개 선택하면 각 명단의 최신 저장본을 합쳐 비교합니다.</p>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -150,7 +150,7 @@ export function RosterComparison({ mode = "comparison" }: { mode?: "comparison" 
           {[["결제자", result.payerCount], ["수강생", result.studentCount], ["양쪽에 모두 있음", result.matchedCount]].map(([label, count]) => <Card key={label}><CardContent><p className="text-sm text-muted-foreground">{label}</p><p className="mt-2 text-2xl font-semibold">{Number(count).toLocaleString("ko-KR")}명</p></CardContent></Card>)}
         </div>
         <p className="text-sm text-muted-foreground">{result.matchBy === "phone" ? "전화번호" : "이메일"} 기준 · 결제자 원본 {result.payerRows.toLocaleString("ko-KR")}행 / 수강생 원본 {result.studentRows.toLocaleString("ko-KR")}행 · 중복행 통합 {result.payerDuplicateRows.toLocaleString("ko-KR")}행 / {result.studentDuplicateRows.toLocaleString("ko-KR")}행</p>
-        {result.invalidPayers.length + result.invalidStudents.length > 0 ? <Alert><AlertTitle>비교 기준 값을 확인할 행이 있습니다.</AlertTitle><AlertDescription>결제자 {result.invalidPayers.length}행, 수강생 {result.invalidStudents.length}행은 값이 없거나 올바르지 않아 인원 비교에서 제외했습니다. 상대 명단의 누락 결과에도 영향을 줄 수 있으므로 아래 확인 필요 목록을 함께 검토해 주세요.</AlertDescription></Alert> : null}
+        {result.invalidPayers.length + result.invalidStudents.length > 0 ? <Alert><AlertTitle>비교 기준 값을 확인할 행이 있습니다.</AlertTitle><AlertDescription>결제자 {result.invalidPayers.length.toLocaleString("ko-KR")}행, 수강생 {result.invalidStudents.length.toLocaleString("ko-KR")}행은 값이 없거나 올바르지 않아 인원 비교에서 제외했습니다. 상대 명단의 누락 결과에도 영향을 줄 수 있으므로 아래 확인 필요 목록을 함께 검토해 주세요.</AlertDescription></Alert> : null}
         <div className="grid items-start gap-5 xl:grid-cols-2">
           <ComparisonResults title="결제자에만 있는 사람" description="결제자에는 있지만 선택한 수강생 명단에는 없는 사람" people={result.payerOnly} filename="결제자만-수강생명단누락.csv" />
           <ComparisonResults title="수강생에만 있는 사람" description="선택한 수강생 명단에는 있지만 결제자에는 없는 사람" people={result.studentOnly} filename="수강생만-결제자명단누락.csv" />
@@ -179,7 +179,7 @@ function ComparisonResults({ title, description, people, filename, showRowCount 
     <CardHeader><div className="flex flex-wrap items-center justify-between gap-2"><CardTitle>{title} · {people.length.toLocaleString("ko-KR")}명</CardTitle><Button type="button" size="sm" variant="outline" disabled={!people.length} onClick={download} aria-label={`${title} CSV 다운로드`}><Download />CSV</Button></div><p className="text-sm text-muted-foreground">{description}</p></CardHeader>
     <CardContent>
       {downloadError ? <p role="alert" className="mb-2 text-sm text-destructive">{downloadError}</p> : null}
-      {people.length ? <Table><TableHeader><TableRow><TableHead>이름</TableHead><TableHead>전화번호</TableHead><TableHead>이메일</TableHead><TableHead>출처 명단</TableHead>{showRowCount ? <TableHead>등장 횟수</TableHead> : null}</TableRow></TableHeader><TableBody>{people.slice((current - 1) * 50, current * 50).map((person, index) => <TableRow key={index}><TableCell>{person.name || "이름 없음"}</TableCell><TableCell>{person.phone || "-"}</TableCell><TableCell>{person.email || "-"}</TableCell><TableCell className="min-w-40 whitespace-normal">{person.sources.join(" / ")}</TableCell>{showRowCount ? <TableCell>{person.rowCount}회</TableCell> : null}</TableRow>)}</TableBody></Table> : <p className="py-8 text-center text-sm text-muted-foreground">해당하는 사람이 없습니다.</p>}
+      {people.length ? <Table><TableHeader><TableRow><TableHead>이름</TableHead><TableHead>전화번호</TableHead><TableHead>이메일</TableHead><TableHead>출처 명단</TableHead>{showRowCount ? <TableHead>등장 횟수</TableHead> : null}</TableRow></TableHeader><TableBody>{people.slice((current - 1) * 50, current * 50).map((person, index) => <TableRow key={index}><TableCell>{person.name || "이름 없음"}</TableCell><TableCell>{person.phone || "-"}</TableCell><TableCell>{person.email || "-"}</TableCell><TableCell className="min-w-40 whitespace-normal">{person.sources.join(" / ")}</TableCell>{showRowCount ? <TableCell>{person.rowCount.toLocaleString("ko-KR")}회</TableCell> : null}</TableRow>)}</TableBody></Table> : <p className="py-8 text-center text-sm text-muted-foreground">해당하는 사람이 없습니다.</p>}
       {pages > 1 ? <div className="mt-3 flex items-center justify-between text-sm"><span>{current} / {pages}페이지</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={current === 1} onClick={() => setPage(current - 1)}>이전</Button><Button size="sm" variant="outline" disabled={current === pages} onClick={() => setPage(current + 1)}>다음</Button></div></div> : null}
     </CardContent>
   </Card>;

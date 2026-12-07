@@ -162,7 +162,7 @@ export function RosterNotesCard({
             <CardTitle className="flex items-center gap-2 text-base">
               <StickyNote className="size-4" />
               명단 메모
-              <Badge variant="secondary">{notes.length}건</Badge>
+              <Badge variant="secondary">{notes.length.toLocaleString("ko-KR")}건</Badge>
             </CardTitle>
             <CardDescription className="mt-1">
               명단 운영에 필요한 내용을 기록합니다. 작성자와 작성 시간이 함께 저장됩니다.
