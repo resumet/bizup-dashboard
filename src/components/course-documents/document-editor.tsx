@@ -97,6 +97,7 @@ import { PdfImportDialog } from "./pdf-import-dialog";
 import { toast, ToastNotice } from "@/components/ui/toast";
 
 type Props = {
+  children?: ReactNode;
   mode: "admin" | "external" | "contract" | "guide";
   guide?: { id: string; title: string; shareCardDirty?: boolean; save: (title: string, content: CourseDocumentBlock[]) => Promise<void> };
   courseId?: string;
@@ -289,6 +290,7 @@ function ToolbarButton({
 }
 
 export function CourseDocumentEditor({
+  children,
   mode,
   guide,
   courseId,
@@ -927,7 +929,8 @@ export function CourseDocumentEditor({
       {error ? <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert> : null}
       <ToastNotice message={notice} onDismiss={() => setNotice("")} />
 
-      <div className={cn("grid items-start gap-5", mode === "contract" ? "min-h-0 flex-1" : mode !== "guide" && "xl:grid-cols-[minmax(0,1fr)_15rem]")}>
+      <div className={cn("grid items-start gap-5", mode === "contract" ? "min-h-0 flex-1" : mode !== "guide" && "xl:grid-cols-[minmax(0,1fr)_15rem]",
+        mode === "guide" && children && "@min-[46rem]:grid-cols-[minmax(0,1fr)_18rem]")}>
         <section className={cn("min-w-0 overflow-hidden rounded-xl border bg-background shadow-sm", mode === "contract" ? "flex h-full min-h-0 flex-col" : "min-h-[46rem]")}>
           <div className={cn(mode === "contract" && "min-h-0 flex-1 overflow-y-auto")}>
           {preview ? (
@@ -1001,6 +1004,7 @@ export function CourseDocumentEditor({
 
           {document?.slug && status === "published" ? <Button asChild variant="outline" className="w-full"><a href={`/article/${document.slug}`} target="_blank" rel="noopener noreferrer"><Eye />공개 페이지</a></Button> : null}
         </aside> : null}
+        {mode === "guide" && children}
       </div>
 
       <Dialog open={linkDialogOpen} onOpenChange={setLinkDialogOpen}>

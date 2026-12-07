@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { ArrowLeft, PanelsTopLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { CourseDocumentEditor } from "@/components/course-documents/document-editor";
 import { PublicInputShareDialog, type ShareState } from "@/components/ui/public-input-share-dialog";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,6 @@ export function GuideEditor({ id, page }: { id: string; page?: Guide }) {
   const [version, setVersion] = useState(page?.version ?? 0);
   const pending = useRef(false);
   const share = page?.share ?? { token: "", enabled: false, revision: 0 };
-  const [expanded, setExpanded] = useState(false);
   const [savedCard, setSavedCard] = useState(page?.shareCard ?? emptyGuideShareCard);
   const [card, setCard] = useState(savedCard);
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -68,20 +67,20 @@ export function GuideEditor({ id, page }: { id: string; page?: Guide }) {
     } finally { pending.current = false; }
   }
 
-  return <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-8">
+  return <main className="@container mx-auto w-full max-w-7xl space-y-5 px-4 py-6 sm:px-8">
     <header className="flex flex-wrap items-center gap-3">
       <Button variant="ghost" size="icon" asChild><Link href="/services/guide-pages" aria-label="안내 문서 목록"><ArrowLeft /></Link></Button>
       <h1 className="text-2xl font-semibold">안내 문서 편집</h1>
-      <Button type="button" variant="outline" size="sm" aria-expanded={expanded} aria-controls="guide-share-settings"
-        onClick={() => setExpanded(value => !value)}><PanelsTopLeft />공유 카드 설정</Button>
       <div className="ml-auto">
       {version > 0 ? <PublicInputShareDialog {...share} triggerLabel="외부 공개" dialogTitle="안내 문서 외부 공개" addressLabel="공개 주소"
         endpoint={`/api/guide-pages/${id}/share`} publicPath="/public/guide-pages" description="공개 링크로 마지막으로 저장한 안내 문서를 읽을 수 있습니다." />
         : <Button disabled title="안내 문서를 저장한 후 공개할 수 있습니다.">외부 공개</Button>}
       </div>
     </header>
-    <section hidden={!expanded} id="guide-share-settings" aria-label="공유 카드 설정" className="rounded-xl border p-4 sm:p-5">
-      <div className="grid gap-5 sm:grid-cols-2">
+    <CourseDocumentEditor mode="guide" courseName="안내 문서" guide={{ id, title: page?.title ?? "", save, shareCardDirty: dirty }}
+      initialContent={page?.content}>
+      <aside aria-labelledby="guide-share-card-title" className="min-w-0 space-y-4 rounded-xl border bg-background p-4 shadow-sm">
+        <h2 id="guide-share-card-title" className="font-semibold">공유 카드</h2>
         <div className="space-y-2">
           <Label htmlFor="guide-share-image">대표 이미지</Label>
           {preview && <Image src={preview} alt="공유 대표 이미지 미리보기" width={480} height={252} unoptimized
@@ -97,13 +96,13 @@ export function GuideEditor({ id, page }: { id: string; page?: Guide }) {
           <Label htmlFor="guide-share-title">공유 제목</Label>
           <Input id="guide-share-title" placeholder="비워 두면 문서 제목을 사용합니다" maxLength={200} value={card.title}
             onChange={event => setCard({ ...card, title: event.target.value })} />
+        </div>
+        <div className="space-y-2">
           <Label htmlFor="guide-share-description">공유 설명</Label>
           <Textarea id="guide-share-description" maxLength={500} value={card.description}
             onChange={event => setCard({ ...card, description: event.target.value })} />
         </div>
-      </div>
-    </section>
-    <CourseDocumentEditor mode="guide" courseName="안내 문서" guide={{ id, title: page?.title ?? "", save, shareCardDirty: dirty }}
-      initialContent={page?.content} />
+      </aside>
+    </CourseDocumentEditor>
   </main>;
 }
