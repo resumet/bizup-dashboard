@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
 import { createClient } from "@/lib/supabase/client";
-import { nextViewerSlot, viewerRows, type RecordingStatus, type ViewerSample } from "@/lib/webinar-information/viewers";
+import { toKoreaTime } from "@/lib/course-operations/schedule";
+import { VIEWER_START_TIMES, nextViewerSlot, viewerRows, viewerSchedule, viewerStartAt, type RecordingStatus, type ViewerSample, type ViewerStartChoice } from "@/lib/webinar-information/viewers";
 import { ViewerTrendChart } from "./viewer-trend-chart";
 
 const resultLabels = { not_live: "방송 전·종료", unavailable: "수치 미제공", invalid_link: "주소 확인 필요", api_error: "조회 실패" };
@@ -13,7 +14,9 @@ const timeFormat = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", ho
 const slotFormat = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const statusLabels = { waiting: "방송 대기 중", live: "기록 중", ended: "방송 종료", stopped: "기록 중지", legacy: "이전 일정 기록" };
 
-export function ViewerRecording({ courseId, day, canStart }: { courseId: string; day: string; canStart: boolean }) {
+export function ViewerRecording({ courseId, day, webinarAt, canStart }: { courseId: string; day: string; webinarAt: string; canStart: boolean }) {
+  const [choice, setChoice] = useState<ViewerStartChoice>("course");
+  const [scheduledStartAt, setScheduledStartAt] = useState<string | null>(null);
   const [startedAt, setStartedAt] = useState("");
   const [status, setStatus] = useState<RecordingStatus | null>(null);
   const [endedAt, setEndedAt] = useState<string | null>(null);
@@ -26,13 +29,14 @@ export function ViewerRecording({ courseId, day, canStart }: { courseId: string;
   const refresh = useCallback(async () => {
     const request = ++sequence.current;
     const result = await createClient().from("webinar_viewer_recordings")
-      .select("started_at,recording_status,live_ended_at,peak_viewers,peak_measured_at,webinar_viewer_samples(scheduled_at,measured_at,viewers,status)")
+      .select("started_at,scheduled_start_at,recording_status,live_ended_at,peak_viewers,peak_measured_at,webinar_viewer_samples(scheduled_at,measured_at,viewers,status)")
       .eq("course_id", courseId).eq("webinar_day", day).maybeSingle();
     if (request !== sequence.current) return;
     setNow(Date.now());
     setError(Boolean(result.error));
     if (!result.error) {
       setStartedAt(result.data?.started_at ?? "");
+      setScheduledStartAt(result.data?.scheduled_start_at ?? null);
       setStatus(result.data?.recording_status ?? null);
       setEndedAt(result.data?.live_ended_at ?? null);
       setPeak({ count: result.data?.peak_viewers ?? null, at: result.data?.peak_measured_at ?? null });
@@ -51,11 +55,12 @@ export function ViewerRecording({ courseId, day, canStart }: { courseId: string;
   async function startRecording() {
     setStarting(true);
     try {
-      const response = await fetch(`/api/course-operations/${courseId}/webinar-information/viewer-recording`, { method: "POST" });
+      const response = await fetch(`/api/course-operations/${courseId}/webinar-information/viewer-recording?startTime=${encodeURIComponent(choice)}`, { method: "POST" });
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || "기록을 시작하지 못했습니다.");
       sequence.current++;
       setStartedAt(result.startedAt);
+      setScheduledStartAt(result.scheduledStartAt);
       toast("시청자 수 기록을 시작했습니다.");
       await refresh();
     } catch (e) { toast(e instanceof Error ? e.message : "기록을 시작하지 못했습니다.", { tone: "error" }); }
@@ -64,20 +69,35 @@ export function ViewerRecording({ courseId, day, canStart }: { courseId: string;
 
   const rows = viewerRows(samples);
   const last = rows.at(-1)?.sample;
+  const courseTime = toKoreaTime(webinarAt);
+  const schedule = viewerSchedule(day, startedAt ? scheduledStartAt : viewerStartAt(day, webinarAt, choice));
   const upcoming = status === "waiting" || status === "live"
-    ? nextViewerSlot(day, Math.max(Math.floor(now / 60_000) * 60_000, last ? Date.parse(last.scheduled_at) + 1 : 0))
+    ? nextViewerSlot(schedule, Math.max(Math.floor(now / 60_000) * 60_000, last ? Date.parse(last.scheduled_at) + 1 : 0))
     : null;
   return <Card className="mx-auto mt-6 max-w-5xl">
     <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b">
       <CardTitle>시간대별 유튜브 동시 시청자 수</CardTitle>
-      <Button type="button" onClick={startRecording} disabled={!now || error || starting || !!startedAt || !canStart}>
-        {starting ? "시작 중…" : status ? statusLabels[status] : "기록 시작"}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {startedAt && scheduledStartAt && <span className="text-sm">웨비나 시작 {toKoreaTime(scheduledStartAt)}</span>}
+        {!startedAt && (
+          <label className="flex items-center gap-2 text-sm">
+            웨비나 시작 시각
+            <select className="h-9 rounded-md border bg-background px-2" value={choice} disabled={!now || starting || error}
+              onChange={event => setChoice(event.target.value as ViewerStartChoice)}>
+              <option value="course">강의 설정 ({courseTime})</option>
+              {VIEWER_START_TIMES.filter(time => time !== courseTime).map(time => <option key={time} value={time}>{time}</option>)}
+            </select>
+          </label>
+        )}
+        <Button type="button" onClick={startRecording} disabled={!now || error || starting || !!startedAt || !canStart}>
+          {starting ? "시작 중…" : status ? statusLabels[status] : "기록 시작"}
+        </Button>
+      </div>
     </CardHeader>
     <CardContent>
       {error && <p role="alert" className="mb-3 text-sm text-destructive">기록을 불러오지 못했습니다. <button type="button" className="underline" onClick={refresh}>다시 조회</button></p>}
       {!canStart && !startedAt && <p className="mb-3 text-sm text-muted-foreground">유튜브 라이브 영상 주소를 입력하고 저장해 주세요.</p>}
-      {!error && now > 0 && <ViewerTrendChart samples={rows.map(row => row.sample)} peak={peak.count} peakAt={peak.at} />}
+      {!error && now > 0 && <ViewerTrendChart samples={rows.map(row => row.sample)} peak={peak.count} peakAt={peak.at} interval={schedule.interval} />}
       <table className="w-full text-sm tabular-nums">
         <caption className="sr-only">{day} 웨비나 시청자 기록 (한국시간)</caption>
         <thead><tr className="border-b text-muted-foreground">
@@ -95,7 +115,7 @@ export function ViewerRecording({ courseId, day, canStart }: { courseId: string;
           </tr>;
         })}
           {upcoming !== null && <tr><th scope="row" className="py-2.5 text-left font-medium">{slotFormat.format(upcoming)}</th><td className="text-center">—</td><td className="text-right">측정 예정</td><td className="text-right">—</td></tr>}
-          {!status && !error && <tr><td colSpan={4} className="py-3 text-muted-foreground">기록을 시작하면 웨비나 당일 오후 7시 20분부터 10분마다 측정합니다.</td></tr>}
+          {!startedAt && !error && <tr><td colSpan={4} className="py-3 text-muted-foreground">기록 시작을 누르면 시작 시각 10분 전({slotFormat.format(schedule.first)}, 한국시간)부터 5분마다 측정합니다.</td></tr>}
         </tbody>
       </table>
       {endedAt && <p className="mt-3 text-sm text-muted-foreground">방송 종료 · {slotFormat.format(new Date(endedAt))}</p>}

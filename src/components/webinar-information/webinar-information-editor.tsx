@@ -19,6 +19,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { youtubeId } from "@/lib/post-sales/model";
 import { ViewerRecording } from "./viewer-recording";
+import { toKoreaDate } from "@/lib/course-operations/schedule";
 import {
   buildWebinarInformationShareText,
   type WebinarInformation,
@@ -36,7 +37,7 @@ type Props = {
   instructorName: string;
   cohort: string;
   initialInformation: WebinarInformation;
-  webinarDay: string;
+  webinarAt: string;
   liveVideos: LiveVideoOption[];
 };
 
@@ -48,9 +49,10 @@ export function WebinarInformationEditor({
   instructorName,
   cohort,
   initialInformation,
-  webinarDay,
+  webinarAt,
   liveVideos,
 }: Props) {
+  const webinarDay = toKoreaDate(webinarAt);
   const [draft, setDraft] = useState(initialInformation);
   const [savedLiveUrl, setSavedLiveUrl] = useState(initialInformation.youtubeLiveUrl);
   const [saving, setSaving] = useState(false);
@@ -265,7 +267,7 @@ export function WebinarInformationEditor({
       </Card>
     </form>
       {webinarDay ? (
-        <ViewerRecording key={courseId + webinarDay} courseId={courseId} day={webinarDay}
+        <ViewerRecording key={courseId + webinarDay} courseId={courseId} day={webinarDay} webinarAt={webinarAt}
           canStart={!!youtubeId(savedLiveUrl) && savedLiveUrl === draft.youtubeLiveUrl.trim()} />
       ) : <p className="mx-auto mt-6 max-w-5xl text-sm text-muted-foreground">시청자 수를 기록하려면 강의 상세에서 웨비나 날짜를 저장해 주세요.</p>}
     </>

@@ -6,7 +6,6 @@ import { StreamImageCard } from "@/components/webinar-information/stream-image-c
 import { COURSE_BANNER_BUCKET } from "@/lib/course-operations/banner";
 import { STREAM_IMAGE_NAME } from "@/lib/webinar-information/stream-image";
 import { formatCourseDetailHeading } from "@/lib/course-operations/course-detail-heading";
-import { toKoreaDate } from "@/lib/course-operations/schedule";
 import { requireCourseOperationsMembership } from "@/lib/course-operations/server";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -76,7 +75,7 @@ export default async function WebinarInformationPage({
       <div className="px-5 py-8 lg:px-8">
         <WebinarInformationEditor
           courseId={course.id}
-          webinarDay={course.free_webinar_at ? toKoreaDate(course.free_webinar_at) : ""}
+          webinarAt={course.free_webinar_at ?? ""}
           courseName={course.name}
           instructorName={course.instructor_name}
           cohort={course.cohort ?? ""}

@@ -1,9 +1,20 @@
-export const INTERVAL_MS = 10 * 60_000;
+export const VIEWER_START_TIMES = ["10:30", "19:30"] as const;
+export type ViewerStartChoice = "course" | typeof VIEWER_START_TIMES[number];
 export const SAMPLE_WINDOW_MS = 120_000;
 
-export function nextViewerSlot(day: string, earliest: number) {
-  const first = Date.parse(`${day}T19:20:00+09:00`);
-  return first + Math.max(0, Math.ceil((earliest - first) / INTERVAL_MS)) * INTERVAL_MS;
+export function viewerStartAt(day: string, webinarAt: string, choice: ViewerStartChoice) {
+  const time = choice === "course" ? Date.parse(webinarAt) : Date.parse(`${day}T${choice}:00+09:00`);
+  return new Date(Math.floor(time / 60_000) * 60_000).toISOString();
+}
+
+export function viewerSchedule(day: string, scheduledStartAt?: string | null) {
+  // Runs created before start-time selection are pinned to the previous workflow.
+  const start = Date.parse(scheduledStartAt ?? `${day}T19:30:00+09:00`);
+  return { first: start - 10 * 60_000, interval: (scheduledStartAt ? 5 : 10) * 60_000 };
+}
+
+export function nextViewerSlot({ first, interval }: ReturnType<typeof viewerSchedule>, earliest: number) {
+  return first + Math.max(0, Math.ceil((earliest - first) / interval)) * interval;
 }
 
 export type LiveDetails = { actualStartTime?: string; actualEndTime?: string; concurrentViewers?: string };

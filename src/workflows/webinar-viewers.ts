@@ -3,10 +3,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { toKoreaDate } from "@/lib/course-operations/schedule";
 import { youtubeId } from "@/lib/post-sales/model";
 import { registerViewerRun } from "@/lib/webinar-information/recording-server";
-import { INTERVAL_MS, SAMPLE_WINDOW_MS, liveReading, nextViewerSlot, type ViewerSample } from "@/lib/webinar-information/viewers";
+import { SAMPLE_WINDOW_MS, liveReading, nextViewerSlot, viewerSchedule, type ViewerSample } from "@/lib/webinar-information/viewers";
 import { youtube } from "@/lib/youtube-analyzer/api";
 
-async function claim(courseId: string, day: string, startedAt: string, runId: string, previousRunId?: string) {
+async function claim(courseId: string, day: string, startedAt: string, runId: string, previousRunId?: string | null, scheduledStartAt?: string) {
   "use step";
   if (previousRunId) {
     const { error } = await createAdminClient().from("webinar_viewer_recordings")
@@ -14,7 +14,7 @@ async function claim(courseId: string, day: string, startedAt: string, runId: st
       .eq("webinar_day", day).eq("recording_status", "legacy").eq("run_id", previousRunId);
     if (error) throw new Error("기존 기록을 이어받지 못했습니다.");
   }
-  return (await registerViewerRun(courseId, day, startedAt, runId)).run_id === runId;
+  return (await registerViewerRun(courseId, day, startedAt, runId, scheduledStartAt)).run_id === runId;
 }
 
 async function measure(courseId: string, day: string, at: number, runId: string) {
@@ -59,15 +59,16 @@ async function measure(courseId: string, day: string, at: number, runId: string)
   return "continue";
 }
 
-export async function webinarViewerWorkflow(courseId: string, day: string, startedAt: string, previousRunId?: string) {
+export async function webinarViewerWorkflow(courseId: string, day: string, startedAt: string, previousRunId?: string | null, scheduledStartAt?: string) {
   "use workflow";
   const runId = getWorkflowMetadata().workflowRunId;
-  if (!await claim(courseId, day, startedAt, runId, previousRunId)) return;
+  if (!await claim(courseId, day, startedAt, runId, previousRunId, scheduledStartAt)) return;
+  const schedule = viewerSchedule(day, scheduledStartAt);
   // A start within a scheduled minute can still capture that minute's live count.
-  let at = nextViewerSlot(day, Math.floor(Date.now() / 60_000) * 60_000);
+  let at = nextViewerSlot(schedule, Math.floor(Date.now() / 60_000) * 60_000);
   while (true) {
     if (Date.now() < at) await sleep(new Date(at));
     if (await measure(courseId, day, at, runId) === "stop") return;
-    at = nextViewerSlot(day, Math.max(at + INTERVAL_MS, Date.now() - SAMPLE_WINDOW_MS + 1));
+    at = nextViewerSlot(schedule, Math.max(at + schedule.interval, Date.now() - SAMPLE_WINDOW_MS + 1));
   }
 }

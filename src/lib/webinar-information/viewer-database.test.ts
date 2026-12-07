@@ -51,6 +51,17 @@ test("강의·날짜별 시작과 측정값은 한 번만 저장되고 해당 �
     assert.deepEqual((await db.query("select distinct course_id from webinar_viewer_samples")).rows, [{ course_id: course }]);
     await assert.rejects(() => record(course, 7), /permission denied/);
     await assert.rejects(() => db.exec("update webinar_viewer_recordings set recording_status='live'"), /permission denied/);
+    await db.exec("reset role");
+    await db.exec(await readFile("supabase/migrations/20261207002525_webinar_viewer_scheduled_start.sql", "utf8"));
+    await db.exec("set role service_role");
+    assert.deepEqual((await db.query("select distinct scheduled_start_at from webinar_viewer_recordings")).rows, [{ scheduled_start_at: null }]);
+    const schedule = (time: string) => db.query(
+      "insert into webinar_viewer_recordings (course_id, webinar_day, run_id, started_at, scheduled_start_at) values ($1, '2026-12-04', 'new', now(), $2) on conflict do nothing",
+      [course, time]);
+    await assert.rejects(() => schedule("2026-12-04T23:30:00Z"), /check constraint/);
+    await schedule("2026-12-04T10:30:00+09:00");
+    await schedule("2026-12-04T19:30:00+09:00");
+    assert.deepEqual((await db.query("select scheduled_start_at = '2026-12-04T01:30:00Z' as original from webinar_viewer_recordings where run_id='new'")).rows, [{ original: true }]);
   } finally {
     await db.close();
   }

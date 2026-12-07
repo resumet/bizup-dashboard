@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { INTERVAL_MS, type ViewerSample } from "@/lib/webinar-information/viewers";
+import type { ViewerSample } from "@/lib/webinar-information/viewers";
 
 const clock = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const stamp = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
-export function ViewerTrendChart({ samples, peak, peakAt }: { samples: ViewerSample[]; peak: number | null; peakAt: string | null }) {
+export function ViewerTrendChart({ samples, peak, peakAt, interval }: { samples: ViewerSample[]; peak: number | null; peakAt: string | null; interval: number }) {
   const [selected, setSelected] = useState<string | null>(null);
   const active = samples.find(s => s.measured_at === selected);
   const first = Date.parse(samples[0]?.scheduled_at ?? "");
@@ -34,7 +34,7 @@ export function ViewerTrendChart({ samples, peak, peakAt }: { samples: ViewerSam
         {samples.map((s, i) => {
           if (s.viewers === null) return null;
           const prev = samples[i - 1];
-          const connected = prev && prev.viewers !== null && Date.parse(s.scheduled_at) - Date.parse(prev.scheduled_at) <= INTERVAL_MS;
+          const connected = prev && prev.viewers !== null && Date.parse(s.scheduled_at) - Date.parse(prev.scheduled_at) <= interval;
           const label = `${stamp.format(new Date(s.measured_at))} · ${s.viewers.toLocaleString("ko-KR")}명`;
           return <g key={s.scheduled_at} className="text-blue-600">
             {connected && <line x1={x(prev)} y1={y(prev.viewers!)} x2={x(s)} y2={y(s.viewers)} stroke="currentColor" strokeWidth="2" />}
