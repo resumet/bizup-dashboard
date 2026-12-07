@@ -4,7 +4,8 @@ import { Fragment, Schema, Slice } from "@tiptap/pm/model";
 import { pastedPreviewLink } from "@/components/guide-pages/link-preview-extension";
 import { blocksToRichTextDocument, richTextDocumentToBlocks } from "../course-documents/rich-text";
 import { courseDocumentContentSchema } from "../course-documents/validation";
-import { fetchPreviewMetadata, isPublicAddress, parsePreviewMetadata } from "./link-metadata";
+import { fetchPreviewMetadata, parsePreviewMetadata } from "./link-metadata";
+import { isPublicAddress } from "./public-response";
 import { previewDetails, previewUrl } from "./link-preview";
 
 test("단독 주소와 복사된 하이퍼링크만 카드로 붙여넣는다", () => {

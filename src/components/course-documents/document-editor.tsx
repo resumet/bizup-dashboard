@@ -52,6 +52,7 @@ import {
 } from "lucide-react";
 import { DocumentRenderer } from "@/components/course-documents/document-renderer";
 import { EditableGuideImage, GuidePhotos } from "@/components/guide-pages/editable-photo";
+import { stageGuideClipboardHtml } from "@/lib/guide-pages/clipboard-images";
 import { GuideLinkPreview, pasteGuideLink, refreshSavedGuidePreviews } from "@/components/guide-pages/link-preview-extension";
 import { Callout } from "@/components/course-documents/callout-extension";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -469,6 +470,15 @@ export function CourseDocumentEditor({
       handlePaste: (view, event, slice) => {
         const file = imageFileFromTransfer(event.clipboardData);
         const html = event.clipboardData?.getData("text/html").trim();
+        if (mode === "guide" && html && event.clipboardData) {
+          try {
+            const staged = stageGuideClipboardHtml(html, event.clipboardData, stageImage);
+            if (staged) return view.pasteHTML(staged);
+          } catch (error) {
+            toast(error instanceof Error ? error.message : "사진을 붙여넣지 못했습니다.", { tone: "error" });
+            return true;
+          }
+        }
         if (file && !html) {
           event.preventDefault();
           insertImage(file);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
-import { ArrowUpRight, Circle, Grid3X3, Square, Undo2 } from "lucide-react";
+import { ArrowUpRight, Circle, Grid3X3, Pencil, Square, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -25,8 +25,11 @@ function pointOnCanvas(event: PointerEvent<HTMLCanvasElement>): Point {
   };
 }
 
-function ImageWorkspace({ existingSrc, onSave, saving, setSaving, onClose }: {
+type LoadImage = (signal: AbortSignal) => Promise<Blob>;
+
+function ImageWorkspace({ existingSrc, loadExistingImage, onSave, saving, setSaving, onClose }: {
   existingSrc?: string;
+  loadExistingImage?: LoadImage;
   onSave: (file: File) => Promise<void>; saving: boolean; setSaving: (saving: boolean) => void; onClose: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -86,10 +89,17 @@ function ImageWorkspace({ existingSrc, onSave, saving, setSaving, onClose }: {
   useEffect(() => {
     if (!file && !existingSrc) return;
     let current = true;
-    const objectUrl = file ? URL.createObjectURL(file) : null;
+    const controller = new AbortController();
+    let objectUrl: string | null = null;
     const next = new Image();
-    next.src = objectUrl ?? existingSrc!;
-    void next.decode().then(() => {
+    async function load() {
+      const blob = file ?? (loadExistingImage ? await loadExistingImage(controller.signal) : null);
+      if (!current) return;
+      objectUrl = blob ? URL.createObjectURL(blob) : null;
+      next.src = objectUrl ?? existingSrc!;
+      await next.decode();
+    }
+    void load().then(() => {
       if (!current) return;
       setHistory([]);
       setSelected(null);
@@ -101,8 +111,8 @@ function ImageWorkspace({ existingSrc, onSave, saving, setSaving, onClose }: {
         toast("이미지를 열 수 없습니다. 파일을 확인해 주세요.", { tone: "error" });
       }
     }).finally(() => { if (current) setFile(null); });
-    return () => { current = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [file, existingSrc]);
+    return () => { current = false; controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [file, existingSrc, loadExistingImage]);
 
   const scale = image ? Math.min(1, 2400 / Math.max(image.naturalWidth, image.naturalHeight)) : 1;
   const width = image ? Math.max(1, Math.round(image.naturalWidth * scale)) : 1;
@@ -181,11 +191,11 @@ function ImageWorkspace({ existingSrc, onSave, saving, setSaving, onClose }: {
   </DialogContent>;
 }
 
-export function GuideImageEditor({ onSave, existingSrc }: { onSave: (file: File) => Promise<void>; existingSrc?: string }) {
+export function GuideImageEditor({ onSave, existingSrc, loadExistingImage }: { onSave: (file: File) => Promise<void>; existingSrc?: string; loadExistingImage?: LoadImage }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   return <Dialog open={open} onOpenChange={next => { if (!saving) setOpen(next); }}>
-    <DialogTrigger asChild><Button type="button" size={existingSrc ? "sm" : "default"} variant="outline">{existingSrc ? "사진 편집" : "이미지 등록하기"}</Button></DialogTrigger>
-    {open && <ImageWorkspace existingSrc={existingSrc} onSave={onSave} saving={saving} setSaving={setSaving} onClose={() => setOpen(false)} />}
+    <DialogTrigger asChild><Button type="button" size={existingSrc ? "sm" : "default"} variant="outline">{existingSrc && <Pencil />}{existingSrc ? "사진 편집" : "이미지 등록하기"}</Button></DialogTrigger>
+    {open && <ImageWorkspace existingSrc={existingSrc} loadExistingImage={loadExistingImage} onSave={onSave} saving={saving} setSaving={setSaving} onClose={() => setOpen(false)} />}
   </Dialog>;
 }
