@@ -52,6 +52,7 @@ import {
 } from "lucide-react";
 import { DocumentRenderer } from "@/components/course-documents/document-renderer";
 import { EditableGuideImage, GuidePhotos } from "@/components/guide-pages/editable-photo";
+import { GuideLinkPreview, pasteGuideLink } from "@/components/guide-pages/link-preview-extension";
 import { Callout } from "@/components/course-documents/callout-extension";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -135,6 +136,7 @@ const TOP_LEVEL_BLOCKS = [
   "image",
   "table",
   "buttonLink",
+  "linkPreview",
 ];
 
 const BlockIdentity = Extension.create({
@@ -311,6 +313,7 @@ export function CourseDocumentEditor({
   }, [document?.content, initialContent]);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<Editor | null>(null);
+  const pendingLinkPreviews = useRef(new Set<Promise<void>>());
   const draftImages = useRef(new Map<string, File>());
   const lastSavedBlocks = useRef(initialDocument.blocks);
   const saveInProgress = useRef(false);
@@ -429,6 +432,7 @@ export function CourseDocumentEditor({
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       Placeholder.configure({ placeholder: mode === "contract" ? "계약서 원문을 입력하거나 붙여넣으세요" : "본문을 입력하거나 이미지를 붙여넣으세요" }),
       ButtonLink,
+      ...(mode === "guide" ? [GuideLinkPreview] : []),
       Callout,
       BlockIdentity,
       ThreeSpaceTabIndent,
@@ -458,13 +462,15 @@ export function CourseDocumentEditor({
           )));
         return Slice.maxOpen(content);
       },
-      handlePaste: (_view, event) => {
+      handlePaste: (view, event, slice) => {
         const file = imageFileFromTransfer(event.clipboardData);
         const html = event.clipboardData?.getData("text/html").trim();
-        if (!file || html) return false;
-        event.preventDefault();
-        insertImage(file);
-        return true;
+        if (file && !html) {
+          event.preventDefault();
+          insertImage(file);
+          return true;
+        }
+        return mode === "guide" && !file && pasteGuideLink(view, event.clipboardData, slice, pendingLinkPreviews.current);
       },
       handleDrop: (view, event) => {
         const file = imageFileFromTransfer(event.dataTransfer);
@@ -490,7 +496,7 @@ export function CourseDocumentEditor({
     onCreate: ({ editor: createdEditor }) => {
       editorRef.current = createdEditor;
     },
-    onUpdate: ({ editor: updatedEditor }) => {
+    onUpdate: ({ editor: updatedEditor, transaction }) => {
       const nextBlocks = editorBlocks(updatedEditor);
       setBlocks(nextBlocks);
       setLeadGateAfterBlockId((current) => {
@@ -498,7 +504,7 @@ export function CourseDocumentEditor({
         const index = nextBlocks.findIndex((block) => block.id === current);
         return index >= 0 && index < nextBlocks.length - 1 ? current : null;
       });
-      markDirty();
+      if (!transaction.getMeta("guideLinkMetadata")) markDirty();
     },
     onSelectionUpdate: () => setSelectionRevision((value) => value + 1),
     onDestroy: () => {
@@ -609,6 +615,7 @@ export function CourseDocumentEditor({
     try {
       if (mode !== "contract" && !title.trim()) throw new Error("문서 제목을 입력해 주세요.");
       const sequence = editSequence.current;
+      if (mode === "guide") await Promise.all(pendingLinkPreviews.current);
       let draft = editor ? editorBlocks(editor) : blocks;
       if (!draft.length && documentImageUrls(lastSavedBlocks.current).size) {
         draft = [{ id: crypto.randomUUID(), type: "paragraph", content: "" }];

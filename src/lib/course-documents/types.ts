@@ -58,7 +58,8 @@ export type RichTextNode = {
     | "tableRow"
     | "tableHeader"
     | "tableCell"
-    | "buttonLink";
+    | "buttonLink"
+    | "linkPreview";
   attrs?: Record<string, RichTextAttributeValue>;
   content?: RichTextNode[];
   marks?: RichTextMark[];

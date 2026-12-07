@@ -82,6 +82,7 @@ function hasVisibleContent(node: RichTextNode): boolean {
     node.type === "image"
     || node.type === "horizontalRule"
     || node.type === "buttonLink"
+    || node.type === "linkPreview"
     || node.type === "table"
     || node.type === "taskList"
   ) return true;

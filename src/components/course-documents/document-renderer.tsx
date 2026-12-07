@@ -5,6 +5,7 @@ import { LockKeyhole } from "lucide-react";
 import type { CourseDocumentBlock, RichTextMark, RichTextNode } from "@/lib/course-documents/types";
 import { DEFAULT_CALLOUT_ICON } from "@/lib/course-documents/callout";
 import { repairCourseDocumentCallouts } from "@/lib/course-documents/rich-text";
+import { previewDetails } from "@/lib/guide-pages/link-preview";
 import { publicArticleImageSrc } from "@/lib/course-documents/pdf-asset-url";
 import { cn } from "@/lib/utils";
 
@@ -91,6 +92,12 @@ function renderRichTextNode(node: RichTextNode, key: string, variant: DocumentRe
     return <figure key={key} className="my-8 overflow-hidden rounded-2xl border bg-muted/20">{documentImage(src, alt, articleSlug)}</figure>;
   }
 
+  if (node.type === "linkPreview") {
+    const card = previewDetails(node.attrs);
+    return card && <a key={key} className="guide-link-preview" href={card.url} target="_blank" rel="noopener noreferrer">
+      <small>{card.host}</small><strong>{card.title}</strong><span>{card.description}</span>
+    </a>;
+  }
   if (node.type === "buttonLink") {
     const href = safeExternalUrl(node.attrs?.url);
     const label = typeof node.attrs?.label === "string" ? node.attrs.label : "자세히 보기";

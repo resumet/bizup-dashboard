@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { previewUrl } from "../guide-pages/link-preview";
 
 import type { CourseDocumentBlock, RichTextNode } from "./types";
 
@@ -82,6 +83,7 @@ const richTextNodeSchema: z.ZodType<RichTextNode> = z.lazy(() => z.object({
     "tableHeader",
     "tableCell",
     "buttonLink",
+    "linkPreview",
   ]),
   attrs: z.record(z.string(), richTextAttributeSchema).optional(),
   content: z.array(richTextNodeSchema).max(500).optional(),
@@ -98,6 +100,9 @@ const richTextNodeSchema: z.ZodType<RichTextNode> = z.lazy(() => z.object({
     context.addIssue({ code: "custom", path: ["attrs", "icon"], message: "콜아웃 아이콘이 올바르지 않습니다." });
   }
   const urls: unknown[] = [];
+  if (node.type === "linkPreview" && !previewUrl(node.attrs?.url)) {
+    context.addIssue({ code: "custom", path: ["attrs", "url"], message: "미리보기 링크 주소를 확인해 주세요." });
+  }
   if (node.type === "image") urls.push(node.attrs?.src);
   if (node.type === "buttonLink") urls.push(node.attrs?.url);
   for (const mark of node.marks ?? []) if (mark.type === "link") urls.push(mark.attrs?.href);

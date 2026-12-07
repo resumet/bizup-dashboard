@@ -416,6 +416,26 @@
     color: inherit;
   }
 
+  .guide-link-preview,
+  .course-rich-text-editor a.guide-link-preview {
+    display: grid;
+    gap: 0.3rem;
+    margin-block: 0.75rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--border);
+    border-inline-start: 3px solid var(--primary);
+    border-radius: 0.75rem;
+    background: var(--card);
+    color: var(--card-foreground);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    line-height: 1.5;
+  }
+
+  .guide-link-preview:hover { background: var(--muted); }
+  .guide-link-preview small, .guide-link-preview span { color: var(--muted-foreground); }
+  .guide-link-preview span { font-size: 0.875rem; }
+
   .course-rich-text-editor img {
     display: block;
     margin-block: 1.75rem;

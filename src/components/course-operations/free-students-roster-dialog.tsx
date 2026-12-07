@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Download, ListPlus, Loader2 } from "lucide-react";
+import { ChevronDown, Download, ListPlus, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -9,7 +9,7 @@ import { toast } from "@/components/ui/toast";
 import { formatDashboardCohort } from "@/lib/dashboard/course-metadata";
 import { downloadFreeStudentFile } from "./free-students-download";
 
-type RosterCourse = { id: string; name: string; cohort: string | null; count: number };
+type RosterCourse = { id: string; name: string; cohort: string | null; count: number; showInitially: boolean };
 type RosterOptions = { instructorName: string; courses: RosterCourse[] };
 type PaidSelection = "includePaid" | "excludePaid";
 const CALL_SALES_COST_PER_PERSON = 850;
@@ -22,6 +22,7 @@ function courseLabel(course: RosterCourse) {
 export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: string; disabled: boolean }) {
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState<RosterOptions | null>(null);
+  const [showAllCourses, setShowAllCourses] = useState(false);
   const [selection, setSelection] = useState<Record<string, PaidSelection>>({});
   const [format, setFormat] = useState<"simple" | "original">("simple");
   const [loadError, setLoadError] = useState("");
@@ -32,6 +33,7 @@ export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: str
   useEffect(() => () => controller.current?.abort(), []);
   const endpoint = `/api/course-operations/${courseId}/free-students/rosters`;
   const selectedCourses = options?.courses.filter(course => selection[course.id]) ?? [];
+  const visibleCourses = options?.courses.filter(course => showAllCourses || course.showInitially) ?? [];
   const rosterSelection = {
     courseIds: selectedCourses.map(course => course.id),
     excludePaidCourseIds: selectedCourses.filter(course => selection[course.id] === "excludePaid").map(course => course.id),
@@ -67,6 +69,7 @@ export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: str
     const request = new AbortController();
     controller.current = request;
     setOptions(null);
+    setShowAllCourses(false);
     setLoadError("");
     setSelection({});
     setEstimate(null);
@@ -140,13 +143,17 @@ export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: str
       </div> : !options ? <p role="status" className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" />강의 목록을 불러오는 중입니다.</p> : <>
         <fieldset disabled={creating} className="min-w-0 space-y-2">
           <legend className="font-semibold">{options.instructorName ? `${options.instructorName} 강의 선택` : "강의 선택"}</legend>
-          {options.courses.length ? <div className="max-h-48 divide-y overflow-y-auto rounded-md border">
-            {options.courses.map(course => <label key={course.id} className="flex cursor-pointer items-center gap-3 px-3 py-2.5">
+          {options.courses.length ? <div id="roster-course-list" className="divide-y rounded-md border">
+            {visibleCourses.map(course => <label key={course.id} className="flex cursor-pointer items-center gap-3 px-3 py-2.5">
               <Checkbox checked={Boolean(selection[course.id])} onCheckedChange={checked => changeCourse(course.id, checked === true ? "includePaid" : null)} />
               <span className="min-w-0 flex-1 break-words">{courseLabel(course)}</span>
               <span className="whitespace-nowrap text-muted-foreground tabular-nums">{course.count.toLocaleString("ko-KR")}명</span>
             </label>)}
           </div> : <p className="text-muted-foreground">선택할 강의가 없습니다.</p>}
+          {visibleCourses.length < options.courses.length && <Button type="button" variant="outline" size="sm"
+            className="w-full" aria-controls="roster-course-list" onClick={() => setShowAllCourses(true)}>
+            <ChevronDown />이전 강의 더 보기 ({(options.courses.length - visibleCourses.length).toLocaleString("ko-KR")}개)
+          </Button>}
         </fieldset>
         <fieldset disabled={creating} className="min-w-0 space-y-2">
           <legend className="font-semibold">기존 결제자 제외</legend>
