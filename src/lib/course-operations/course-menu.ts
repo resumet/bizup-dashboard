@@ -5,7 +5,7 @@ export const COURSE_MENU_ITEMS = [
   { kind: "instagram", label: "강사 인스타그램 관리" },
   { kind: "youtube", label: "강사 출연 유튜브 관리" },
   { kind: "internal-youtube", label: "자체 유튜브 관리" },
-  { kind: "webinar", label: "웨비나 정보" },
+  { kind: "webinar", label: "웨비나 정보/결과" },
   { kind: "free-students", label: "무료수강생 관리" },
   { kind: "students", label: "수강생 관리 및 정산" },
   { kind: "wbs", label: "강의별 해야할일" },

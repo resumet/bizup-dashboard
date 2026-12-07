@@ -13,7 +13,7 @@ export const WORK_SERVICE_CARD_GROUPS = [
       {route:"/services/internal-youtube",title:"자체 유튜브 관리"},
       {route:"/services/course-operations/students-settlements",title:"수강생관리 및 정산"},
       {route:"/services/course-wbs",title:"강의별 해야할일"},
-      {route:"/services/course-webinars",title:"웨비나진행 결과관리"},
+      {route:"/services/course-webinars",title:"웨비나 정보/결과"},
       {route:"/services/settlement-analysis",title:"강의별 정산"},
       {route:"/services/cash-flow",title:"자금 흐름"},
       {route:"/services/purchase-analysis",title:"주문결제 매출분석"},

@@ -134,7 +134,7 @@ export function WebinarInformationEditor({
 
   return (
     <><form onSubmit={save}>
-      <Card className="mx-auto max-w-5xl">
+      <Card className="w-full">
         <CardHeader className="border-b">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <CardTitle>공유 정보</CardTitle>
@@ -150,8 +150,8 @@ export function WebinarInformationEditor({
             </div>
           </div>
         </CardHeader>
-        <CardContent className="grid gap-6 py-2 md:grid-cols-2">
-          <div className="grid gap-2 md:col-span-2">
+        <CardContent className="grid grid-cols-1 gap-6 py-2 md:grid-cols-6">
+          <div className="grid min-w-0 gap-2 md:col-span-3">
             <Label htmlFor="course-materials-link">교안 링크</Label>
             <div className="flex min-w-0 gap-2">
             <Input
@@ -168,7 +168,7 @@ export function WebinarInformationEditor({
             </div>
           </div>
 
-          <div className="grid gap-2 md:col-span-2">
+          <div className="grid min-w-0 gap-2 md:col-span-3">
             <Label htmlFor="opening-video">초반 틀어줄 유튜브 영상 링크</Label>
             <Select
               value={draft.openingVideoUrl || NO_OPENING_VIDEO}
@@ -191,29 +191,7 @@ export function WebinarInformationEditor({
             </Select>
           </div>
 
-          <div className="grid gap-2 md:col-span-2">
-            <Label htmlFor="youtube-title">유튜브 제목</Label>
-            <Input
-              id="youtube-title"
-              maxLength={200}
-              placeholder="후킹 가득한 제목을 지정해주세요."
-              value={draft.youtubeTitle}
-              onChange={(event) => updateField("youtubeTitle", event.target.value)}
-            />
-          </div>
-
-          <div className="grid gap-2 md:col-span-2">
-            <Label htmlFor="youtube-description">유튜브 설명</Label>
-            <Textarea
-              id="youtube-description"
-              className="min-h-28 resize-y"
-              maxLength={5_000}
-              value={draft.youtubeDescription}
-              onChange={(event) => updateField("youtubeDescription", event.target.value)}
-            />
-          </div>
-
-          <div className="grid gap-2">
+          <div className="grid min-w-0 gap-2 md:col-span-2">
             <Label htmlFor="command-deck-url">지령창</Label>
             <div className="flex min-w-0 gap-2">
             <Input
@@ -230,7 +208,7 @@ export function WebinarInformationEditor({
             </div>
           </div>
 
-          <div className="grid gap-2">
+          <div className="grid min-w-0 gap-2 md:col-span-2">
             <Label htmlFor="youtube-live-url">유튜브 라이브 링크</Label>
             <div className="flex min-w-0 gap-2">
             <Input
@@ -247,7 +225,7 @@ export function WebinarInformationEditor({
             </div>
           </div>
 
-          <div className="grid gap-2 md:col-span-2">
+          <div className="grid min-w-0 gap-2 md:col-span-2">
             <Label htmlFor="banner-storage-url">배너 저장소</Label>
             <div className="flex min-w-0 gap-2">
               <Input
@@ -262,6 +240,28 @@ export function WebinarInformationEditor({
               />
               <LinkActions value={draft.bannerStorageUrl} label="배너 저장소 링크" />
             </div>
+          </div>
+
+          <div className="grid gap-2 md:col-span-6">
+            <Label htmlFor="youtube-title">유튜브 제목</Label>
+            <Input
+              id="youtube-title"
+              maxLength={200}
+              placeholder="후킹 가득한 제목을 지정해주세요."
+              value={draft.youtubeTitle}
+              onChange={(event) => updateField("youtubeTitle", event.target.value)}
+            />
+          </div>
+
+          <div className="grid gap-2 md:col-span-6">
+            <Label htmlFor="youtube-description">유튜브 설명</Label>
+            <Textarea
+              id="youtube-description"
+              className="min-h-28 resize-y"
+              maxLength={5_000}
+              value={draft.youtubeDescription}
+              onChange={(event) => updateField("youtubeDescription", event.target.value)}
+            />
           </div>
         </CardContent>
       </Card>
