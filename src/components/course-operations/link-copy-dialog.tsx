@@ -12,8 +12,8 @@ export function LinkCopyDialog({ paymentQr, inquiryQr, freeGiftLink, freeGiftSho
     ["결제하기", paymentQr.trim()],
     ["문의하기", inquiryQr.trim()],
     ["커리큘럼", paymentQr.trim()],
-    ["무료선물받기", freeGiftShortLink.trim() || freeGiftLink.trim()],
     ["결제 및 할부 안내", paymentGuideShortLink.trim() || paymentGuideLink.trim()],
+    ["무료선물받기", freeGiftShortLink.trim() || freeGiftLink.trim()],
   ];
   const messages = [
     { title: "유튜브 전용 문구", text: links.map(([label, url]) => `✅ ${label} ${url}`).join("  ") },
