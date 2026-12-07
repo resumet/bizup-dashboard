@@ -724,12 +724,7 @@ export function CourseOperationsEditor({
     if (!courseId && !draft.freeKakaoRoom1Link?.trim()) {
       changeTab("information");
       toast("무료단톡방1 주소를 입력하거나 임시를 체크해 주세요.", { tone: "error" });
-      requestAnimationFrame(() => {
-        const input = document.getElementById("course-link-freeKakaoRoom1Link");
-        const moreLinks = input?.closest("details");
-        if (moreLinks) moreLinks.open = true;
-        input?.focus();
-      });
+      requestAnimationFrame(() => document.getElementById("course-link-freeKakaoRoom1Link")?.focus());
       return;
     }
     setSaving(true);
