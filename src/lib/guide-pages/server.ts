@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { requireWorkTaskContext } from "@/lib/work-tasks/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -21,6 +22,10 @@ export async function guidePageContext() {
 export const guideId = z.uuid();
 export const guideInput = saveCourseDocumentSchema.extend({
   version: z.number().int().nonnegative(),
+  shareCard: z.object({
+    title: z.string().trim().max(200), description: z.string().trim().max(500),
+    imagePath: z.string().max(150).nullable(),
+  }).optional(),
 }).refine(value => value.content.length > 0, "문서 본문을 입력해 주세요.");
 
 export class GuideError extends Error {
@@ -43,10 +48,11 @@ export function guideFailure(error: unknown) {
   return Response.json({ message: "안내 문서를 처리하지 못했습니다." }, { status: 500 });
 }
 
-export async function findPublicGuide(token: string) {
+export const findPublicGuide = cache(async (token: string) => {
   if (!guideId.safeParse(token).success) return null;
-  const { data, error } = await createAdminClient().from(guideTable).select("title,content")
+  const { data, error } = await createAdminClient().from(guideTable).select("title,content,version,share_title,share_description,share_image_path")
     .eq("share_token", token).eq("share_enabled", true).maybeSingle();
   if (error) throw error;
-  return data as { title: string; content: CourseDocumentBlock[] } | null;
-}
+  return data && { title: data.title as string, content: data.content as CourseDocumentBlock[], version: Number(data.version),
+    shareCard: { title: data.share_title as string, description: data.share_description as string, imagePath: data.share_image_path as string | null } };
+});

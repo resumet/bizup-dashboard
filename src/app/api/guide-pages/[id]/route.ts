@@ -7,11 +7,20 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   try {
     const { admin, workspaceId } = await guideMutationContext(request);
     const id = guideId.parse((await params).id);
-    const { title, content, version } = guideInput.parse(await request.json());
+    const { title, content, version, shareCard } = guideInput.parse(await request.json());
+    if (shareCard?.imagePath != null) {
+      const asset = shareCard.imagePath.split("/").at(-1);
+      if (!guideId.safeParse(asset).success || shareCard.imagePath !== `/api/guide-pages/${id}/images/${asset}`) {
+        throw new GuideError("이 안내 문서에 업로드한 대표 이미지를 선택해 주세요.", 400);
+      }
+    }
+    const changes = { title, content, ...(shareCard && {
+      share_title: shareCard.title, share_description: shareCard.description, share_image_path: shareCard.imagePath,
+    }) };
     const table = admin.from(guideTable);
     const mutation = version === 0
-      ? table.insert({ id, workspace_id: workspaceId, title, content })
-      : table.update({ title, content, version: version + 1, updated_at: new Date().toISOString() })
+      ? table.insert({ id, workspace_id: workspaceId, ...changes })
+      : table.update({ ...changes, version: version + 1, updated_at: new Date().toISOString() })
         .eq("id", id).eq("workspace_id", workspaceId).eq("version", version);
     const { data, error } = await mutation.select("version").maybeSingle();
     if (isDeletedEditorImageError(error)) throw new GuideError(error.message, 409);

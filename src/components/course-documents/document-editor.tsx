@@ -98,7 +98,7 @@ import { toast, ToastNotice } from "@/components/ui/toast";
 
 type Props = {
   mode: "admin" | "external" | "contract" | "guide";
-  guide?: { id: string; title: string; save: (title: string, content: CourseDocumentBlock[]) => Promise<void> };
+  guide?: { id: string; title: string; shareCardDirty?: boolean; save: (title: string, content: CourseDocumentBlock[]) => Promise<void> };
   courseId?: string;
   courseName: string;
   accessToken?: string;
@@ -328,6 +328,8 @@ export function CourseDocumentEditor({
   );
   const [preview, setPreview] = useState(initialPreview);
   const [dirty, setDirty] = useState(initialDocument.repaired);
+  const shareCardDirty = Boolean(guide?.shareCardDirty);
+  const hasChanges = dirty || shareCardDirty;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -514,14 +516,14 @@ export function CourseDocumentEditor({
   }, [document?.id, guideId, mode, insertImage]);
 
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty && !shareCardDirty) return;
     const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
-      if (!dirtyRef.current) return;
+      if (!dirtyRef.current && !shareCardDirty) return;
       event.preventDefault();
     };
     window.addEventListener("beforeunload", warnBeforeLeaving);
     return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
-  }, [dirty]);
+  }, [dirty, shareCardDirty]);
 
   function changeTitle(value: string) {
     setTitle(value);
@@ -763,9 +765,9 @@ export function CourseDocumentEditor({
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="truncate text-sm font-semibold">{courseName}</span>
             <span className="h-4 w-px bg-border" />
-            <span className={cn("flex items-center gap-1.5 text-xs", dirty ? "text-amber-700" : "text-muted-foreground")}>
-              {dirty ? <span className="size-1.5 rounded-full bg-amber-500" /> : <Check className="size-3.5" />}
-              {dirty ? "저장 안 됨" : "저장됨"}
+            <span className={cn("flex items-center gap-1.5 text-xs", hasChanges ? "text-amber-700" : "text-muted-foreground")}>
+              {hasChanges ? <span className="size-1.5 rounded-full bg-amber-500" /> : <Check className="size-3.5" />}
+              {hasChanges ? "저장 안 됨" : "저장됨"}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -937,6 +939,17 @@ export function CourseDocumentEditor({
             <div className={cn("mx-auto w-full", mode === "contract" ? "max-w-3xl px-6 py-12 sm:px-12" : "max-w-none px-6 py-10 sm:px-12 lg:px-16 lg:py-14")}>
               {mode === "contract" ? null : fixedTitle ? (
                 <h1 className="py-2 whitespace-pre-wrap break-words text-4xl font-bold tracking-tight text-balance sm:text-5xl">{displayTitle}</h1>
+              ) : mode === "guide" ? (
+                <textarea rows={1} value={title} maxLength={200} autoFocus={!title} placeholder="문서 제목" aria-label="문서 제목"
+                  onChange={event => changeTitle(event.target.value.replace(/[\r\n]+/gu, " "))}
+                  onKeyDown={event => {
+                    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                      event.preventDefault();
+                      editor?.commands.focus("start");
+                    }
+                  }}
+                  className="block field-sizing-content max-h-[55dvh] w-full min-w-0 resize-none bg-transparent py-2 text-[11.25rem] leading-[1.12] font-bold tracking-tight wrap-anywhere outline-none placeholder:text-muted-foreground/45 sm:text-[15rem] md:text-[4.375rem]"
+                />
               ) : (
                 <Input
                   value={title}

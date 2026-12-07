@@ -1,9 +1,15 @@
 import { notFound } from "next/navigation";
 import { DocumentRenderer } from "@/components/course-documents/document-renderer";
 import { findPublicGuide } from "@/lib/guide-pages/server";
+import { guideShareMetadata } from "@/lib/guide-pages/share-card";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "안내 문서", robots: { index: false, follow: false } };
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
+  const page = await findPublicGuide(token);
+  if (!page) notFound();
+  return guideShareMetadata(page, token);
+}
 
 export default async function PublicGuidePage({ params }: { params: Promise<{ token: string }> }) {
   const page = await findPublicGuide((await params).token);

@@ -64,6 +64,9 @@ test("편집기 저장·재첨부·원본 삭제가 다른 문서와 발행본�
     await db.query("select set_config('editor_images.storage_origin', $1, false), set_config('editor_images.guide_origin', $2, false)",
       [storageOrigin, guideOrigin]);
     await db.exec(await readFile(`supabase/migrations/${file}`, "utf8"));
+    const shareCardMigration = migrations.find(name => name.endsWith("_guide_share_card.sql"));
+    assert.ok(shareCardMigration);
+    await db.exec(await readFile(`supabase/migrations/${shareCardMigration}`, "utf8"));
     async function claim() {
       const result = await db.query<{ object_path: string }>(
         "select object_path from public.claim_editor_image_cleanup(100) order by object_path");
@@ -73,6 +76,16 @@ test("편집기 저장·재첨부·원본 삭제가 다른 문서와 발행본�
     const finish = (path: string) => db.query("update public.editor_image_files set cleanup_at = null where object_path = $1 and deleting", [path]);
     const editGuide = (content: string) => db.query("update workspace_guide_pages set content = $2 where id=$1", [guide, content]);
     const editDoc = (content: string) => db.query("update course_documents set content = $2 where id=$1", [docId, content]);
+
+    await t.test("공유 대표 이미지만 남아도 참조를 유지하고 교체하면 해제한다", async () => {
+      await db.query("update workspace_guide_pages set share_image_path=$2, content='[]' where id=$1", [guide, guidePath]);
+      const refs = () => db.query("select asset_key from editor_images_internal.refs where source_table='workspace_guide_pages' and source_id=$1", [guide]);
+      assert.equal((await refs()).rows.length, 1);
+      await assert.rejects(db.query("update workspace_guide_pages set share_image_path=$2 where id=$1", [guide, guidePath.replace(guide, course)]));
+      await db.query("update workspace_guide_pages set share_image_path=null where id=$1", [guide]);
+      assert.equal((await refs()).rows.length, 0);
+      await editGuide(blocks(guidePath));
+    });
 
     await t.test("기존 객체는 최초 설치만으로 삭제하지 않는다", async () => {
       await matureCandidates();
