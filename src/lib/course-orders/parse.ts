@@ -91,14 +91,21 @@ export function parseCourseOrders(matrix: unknown[][]): CourseOrder[] {
   const headerIndex = matrix.findIndex((row) => row.some((cell) => headerKey(cell) === "주문항목명"));
   if (headerIndex < 0) throw new Error("주문항목명 열을 찾지 못했습니다.");
   const headers = matrix[headerIndex].map(headerKey);
+  const columns = new Map(headers.map((name, index) => [name, index]));
+  for (const [original, alias] of [["결제금액", "주문금액"], ["현 결제금액", "매출금액"]]) {
+    const key = headerKey(original);
+    const index = columns.get(alias);
+    if (!columns.has(key) && index !== undefined) columns.set(key, index);
+  }
   const paymentDateHeader = PAYMENT_DATE_HEADERS.find((name) => headers.includes(headerKey(name)));
   const completionHeader = COMPLETION_HEADERS.find((name) => headers.includes(name));
-  const missing = COURSE_ORDER_HEADERS.filter((name) => name !== "결제일" && !headers.includes(headerKey(name)));
+  const missing = COURSE_ORDER_HEADERS.filter((name) => name !== "결제일" && !columns.has(headerKey(name)));
   if (!completionHeader) missing.push("결제일");
   if (missing.length) throw new Error(`필수 열이 없습니다: ${missing.join(", ")}`);
   if (new Set(headers.filter(Boolean)).size !== headers.filter(Boolean).length) throw new Error("중복된 열 이름이 있습니다.");
-  const columns = new Map(headers.map((name, index) => [name, index]));
   const get = (row: unknown[], name: string) => row[columns.get(headerKey(name)) ?? -1];
+  const getAmount = (row: unknown[], name: string, rowNumber: number) =>
+    amount(get(row, name), text(get(matrix[headerIndex], name)), rowNumber);
   const rows = matrix.slice(headerIndex + 1).flatMap((row, index): CourseOrder[] => {
     if (row.every((cell) => !text(cell))) return [];
     const rowNumber = headerIndex + index + 2;
@@ -125,9 +132,9 @@ export function parseCourseOrders(matrix: unknown[][]): CourseOrder[] {
     return [{
       productName, optionName: splitCourseOrderProduct(productName).optionName,
       memberName: text(get(row, "회원명")), phone, email: text(get(row, "이메일")),
-      paymentAmount: amount(get(row, "결제금액"), "결제금액", rowNumber),
-      refundAmount: amount(get(row, "환불금액"), "환불금액", rowNumber),
-      currentAmount: amount(get(row, "현 결제금액"), "현 결제금액", rowNumber),
+      paymentAmount: getAmount(row, "결제금액", rowNumber),
+      refundAmount: getAmount(row, "환불금액", rowNumber),
+      currentAmount: getAmount(row, "현 결제금액", rowNumber),
       status, paymentMethod: text(get(row, "결제방법")),
       rs: text(get(row, "RS")), adMedia: text(get(row, "트래킹 광고 매체")),
       inflowType: text(get(row, "트래킹 유입 구분")), paymentId, orderId,
