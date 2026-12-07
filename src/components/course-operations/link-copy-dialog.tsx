@@ -8,21 +8,32 @@ import { toast } from "@/components/ui/toast";
 export function LinkCopyDialog({ paymentQr, inquiryQr, freeGiftLink, freeGiftShortLink, paymentGuideLink, paymentGuideShortLink }: {
   paymentQr: string; inquiryQr: string; freeGiftLink: string; freeGiftShortLink: string; paymentGuideLink: string; paymentGuideShortLink: string;
 }) {
-  const message = [
-    `✅ 결제하기\n${paymentQr.trim()}`,
-    `✅ 문의하기\n${inquiryQr.trim()}`,
-    `✅ 커리큘럼\n${paymentQr.trim()}`,
-    `✅ 무료선물받기\n${freeGiftShortLink.trim() || freeGiftLink.trim()}`,
-    `✅ 결제 및 할부 안내\n${paymentGuideShortLink.trim() || paymentGuideLink.trim()}`,
-  ].join("\n\n");
+  const links = [
+    ["결제하기", paymentQr.trim()],
+    ["문의하기", inquiryQr.trim()],
+    ["커리큘럼", paymentQr.trim()],
+    ["무료선물받기", freeGiftShortLink.trim() || freeGiftLink.trim()],
+    ["결제 및 할부 안내", paymentGuideShortLink.trim() || paymentGuideLink.trim()],
+  ];
+  const messages = [
+    { title: "유튜브 전용 문구", text: links.map(([label, url]) => `✅ ${label} ${url}`).join("  ") },
+    { title: "줌 전용 문구", text: links.map(([label, url]) => `✅ ${label}\n${url}`).join("\n\n") },
+  ];
   return <Dialog><DialogTrigger asChild><Button type="button" variant="outline" size="icon" aria-label="링크 문구 복사" title="링크 문구 복사"><Copy /></Button></DialogTrigger>
-    <DialogContent aria-describedby={undefined}>
+    <DialogContent aria-describedby={undefined} className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
       <DialogHeader><DialogTitle>링크 문구 복사</DialogTitle></DialogHeader>
-      <Textarea aria-label="복사할 링크 문구" readOnly value={message} rows={14} onFocus={event => event.target.select()} />
-      <Button type="button" size="icon" className="justify-self-end" aria-label="클립보드로 복사" title="클립보드로 복사" onClick={async () => {
-        try { await navigator.clipboard.writeText(message); toast("문구를 복사했습니다."); }
-        catch { toast("클립보드에 접근하지 못했습니다. 문구를 선택해 직접 복사해 주세요.", { tone: "error" }); }
-      }}><Copy /></Button>
+      <div className="grid gap-5 sm:grid-cols-2">
+        {messages.map(({ title, text }) => <section key={title} className="min-w-0 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-semibold">{title}</h3>
+            <Button type="button" variant="outline" size="sm" aria-label={`${title} 복사`} onClick={async () => {
+              try { await navigator.clipboard.writeText(text); toast(`${title}를 복사했습니다.`); }
+              catch { toast("클립보드에 접근하지 못했습니다. 문구를 선택해 직접 복사해 주세요.", { tone: "error" }); }
+            }}><Copy />복사</Button>
+          </div>
+          <Textarea aria-label={title} readOnly value={text} rows={14} onFocus={event => event.target.select()} />
+        </section>)}
+      </div>
     </DialogContent>
   </Dialog>;
 }
