@@ -1,5 +1,6 @@
 "use client";
 import { Copy } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -8,13 +9,14 @@ import { toast } from "@/components/ui/toast";
 export function LinkCopyDialog({ paymentQr, inquiryQr, freeGiftLink, freeGiftShortLink, paymentGuideLink, paymentGuideShortLink }: {
   paymentQr: string; inquiryQr: string; freeGiftLink: string; freeGiftShortLink: string; paymentGuideLink: string; paymentGuideShortLink: string;
 }) {
+  const [excludeGift, setExcludeGift] = useState(false);
   const links = [
     ["결제하기", paymentQr.trim()],
     ["문의하기", inquiryQr.trim()],
     ["커리큘럼", paymentQr.trim()],
     ["결제 및 할부 안내", paymentGuideShortLink.trim() || paymentGuideLink.trim()],
-    ["무료선물받기", freeGiftShortLink.trim() || freeGiftLink.trim()],
   ];
+  if (!excludeGift) links.push(["무료선물받기", freeGiftShortLink.trim() || freeGiftLink.trim()]);
   const messages = [
     { title: "유튜브 전용 문구", text: links.map(([label, url]) => `✅ ${label} ${url}`).join("  ") },
     { title: "줌 전용 문구", text: links.map(([label, url]) => `✅ ${label}\n${url}`).join("\n\n") },
@@ -34,6 +36,10 @@ export function LinkCopyDialog({ paymentQr, inquiryQr, freeGiftLink, freeGiftSho
           <Textarea aria-label={title} readOnly value={text} rows={14} onFocus={event => event.target.select()} />
         </section>)}
       </div>
+      <label className="inline-flex cursor-pointer items-center gap-2 justify-self-start text-sm">
+        <input type="checkbox" checked={excludeGift} onChange={event => setExcludeGift(event.target.checked)} />
+        무료선물 빼고 복사
+      </label>
     </DialogContent>
   </Dialog>;
 }
