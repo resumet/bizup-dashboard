@@ -27,7 +27,7 @@ import { CourseLinkFunctions } from "./course-link-functions";
 import { paymentGuideAddress, type PaymentGuideLink } from "@/components/post-sales/course-payment-guide-link";
 import { isTemporaryFreeChatUrl, TEMPORARY_FREE_CHAT_URL } from "@/lib/course-operations/course-page-links";
 import {
-  CHAT_LINK_TABLE_ROWS, COURSE_LINK_TABLE_ROWS, OTHER_LINKS_GROUP, type CourseLinkTableField,
+  COURSE_LINK_TABLE_ROWS, MORE_LINK_TABLE_ROWS, OTHER_LINKS_GROUP, type CourseLinkTableField,
   type CourseLinkTableRow as LinkRowDefinition,
 } from "@/lib/course-operations/course-link-table-rows";
 import { openableQuickLink as getOpenableLink } from "@/lib/course-operations/quick-links";
@@ -115,7 +115,7 @@ type CourseLinkFieldKey =
   | "paidChatQuestionResponsesLink"
   | "replayGuideShortLink";
 
-const requiredLinkFields = [...COURSE_LINK_TABLE_ROWS, ...CHAT_LINK_TABLE_ROWS, ...OTHER_LINKS_GROUP.rows]
+const requiredLinkFields = [...COURSE_LINK_TABLE_ROWS, ...MORE_LINK_TABLE_ROWS, ...OTHER_LINKS_GROUP.rows]
   .flatMap(({ base, short }) => short ? [base, short] : [base])
   .filter((field): field is CourseLinkTableField => field.required === true);
 
@@ -724,7 +724,12 @@ export function CourseOperationsEditor({
     if (!courseId && !draft.freeKakaoRoom1Link?.trim()) {
       changeTab("information");
       toast("무료단톡방1 주소를 입력하거나 임시를 체크해 주세요.", { tone: "error" });
-      requestAnimationFrame(() => document.getElementById("course-link-freeKakaoRoom1Link")?.focus());
+      requestAnimationFrame(() => {
+        const input = document.getElementById("course-link-freeKakaoRoom1Link");
+        const moreLinks = input?.closest("details");
+        if (moreLinks) moreLinks.open = true;
+        input?.focus();
+      });
       return;
     }
     setSaving(true);
@@ -1303,9 +1308,9 @@ export function CourseOperationsEditor({
                 <ChevronDown aria-hidden="true" className="size-4 transition-transform group-open/chat-links:rotate-180" />
               </summary>
               <div className="mt-3">
-                <CourseLinkTable label="소통방">
+                <CourseLinkTable label="링크 관리 더보기">
                   <TableBody className="[&>tr:nth-child(even_of_[data-link-row])]:bg-muted">
-                    {CHAT_LINK_TABLE_ROWS.map(renderLinkRow)}
+                    {MORE_LINK_TABLE_ROWS.map(renderLinkRow)}
                   </TableBody>
                 </CourseLinkTable>
               </div>
