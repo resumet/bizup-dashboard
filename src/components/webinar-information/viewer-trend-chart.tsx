@@ -6,13 +6,16 @@ import type { ViewerSample } from "@/lib/webinar-information/viewers";
 const clock = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const stamp = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
-export function ViewerTrendChart({ samples, peak, peakAt, interval }: { samples: ViewerSample[]; peak: number | null; peakAt: string | null; interval: number }) {
+export function ViewerTrendChart({ samples, peak, peakAt, interval, webinarStart }: { samples: ViewerSample[]; peak: number | null; peakAt: string | null; interval: number; webinarStart: number }) {
   const [selected, setSelected] = useState<string | null>(null);
   const active = samples.find(s => s.measured_at === selected);
-  const first = Date.parse(samples[0]?.scheduled_at ?? "");
-  const last = Date.parse(samples.at(-1)?.scheduled_at ?? "");
+  const first = Math.min(webinarStart, Date.parse(samples[0]?.scheduled_at ?? ""));
+  const last = Math.max(webinarStart, Date.parse(samples.at(-1)?.scheduled_at ?? ""));
   const top = Math.max(1, peak ?? 0);
-  const x = (s: ViewerSample) => first === last ? 380 : 66 + (Date.parse(s.scheduled_at) - first) / (last - first) * 635;
+  const timeX = (time: number) => first === last ? 380 : 66 + (time - first) / (last - first) * 635;
+  const x = (s: ViewerSample) => timeX(Date.parse(s.scheduled_at));
+  const startX = timeX(webinarStart);
+  const startLabel = `웨비나 시작 ${clock.format(webinarStart)}`;
   const y = (count: number) => 158 - count / top * 134;
   const ticks = [...new Set([0, Math.round(top / 2), top])];
   const labels = [...new Set([0, Math.floor((samples.length - 1) / 2), samples.length - 1])];
@@ -25,12 +28,16 @@ export function ViewerTrendChart({ samples, peak, peakAt, interval }: { samples:
         <strong className="text-lg tabular-nums">{peak === null ? "—" : `${peak.toLocaleString("ko-KR")}명`}</strong>
       </span>
     </figcaption>
-    {peak === null || !samples.length ? <p className="py-6 text-center text-sm text-muted-foreground">측정된 시청자 수가 없습니다.</p> : <>
+    {peak === null || !samples.length ? <div className="py-6 text-center text-sm text-muted-foreground"><p>{startLabel}</p><p>측정된 시청자 수가 없습니다.</p></div> : <>
       <svg viewBox="0 0 760 190" className="w-full" role="group" aria-label="시간대별 동시 시청자 수 그래프">
         {ticks.map(tick => <g key={tick}>
           <line x1="66" x2="701" y1={y(tick)} y2={y(tick)} stroke="currentColor" opacity=".12" />
           <text x="59" y={y(tick) + 4} textAnchor="end" className="fill-muted-foreground text-xs">{tick.toLocaleString("ko-KR")}명</text>
         </g>)}
+        <g className="text-purple-700 dark:text-purple-300" pointerEvents="none">
+          <text x={startX} y="15" textAnchor={startX > 600 ? "end" : "start"} fill="currentColor" className="text-sm font-semibold">{startLabel}</text>
+          <line x1={startX} x2={startX} y1="21" y2="158" stroke="currentColor" strokeWidth="2" strokeDasharray="5 4" />
+        </g>
         {samples.map((s, i) => {
           if (s.viewers === null) return null;
           const prev = samples[i - 1];

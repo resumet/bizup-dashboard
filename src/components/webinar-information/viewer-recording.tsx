@@ -70,7 +70,8 @@ export function ViewerRecording({ courseId, day, webinarAt, canStart, children }
   const rows = viewerRows(samples);
   const last = rows.at(-1)?.sample;
   const courseTime = toKoreaTime(webinarAt);
-  const schedule = viewerSchedule(day, startedAt ? scheduledStartAt : viewerStartAt(day, webinarAt, choice));
+  const recordingStart = startedAt ? scheduledStartAt : viewerStartAt(day, webinarAt, choice);
+  const schedule = viewerSchedule(day, recordingStart);
   const upcoming = status === "waiting" || status === "live"
     ? nextViewerSlot(schedule, Math.max(Math.floor(now / 60_000) * 60_000, last ? Date.parse(last.scheduled_at) + 1 : 0))
     : null;
@@ -99,7 +100,7 @@ export function ViewerRecording({ courseId, day, webinarAt, canStart, children }
       {!canStart && !startedAt && <p className="mb-3 text-sm text-muted-foreground">유튜브 라이브 영상 주소를 입력하고 저장해 주세요.</p>}
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <div className="min-w-0">
-          {!error && now > 0 && <ViewerTrendChart samples={rows.map(row => row.sample)} peak={peak.count} peakAt={peak.at} interval={schedule.interval} />}
+          {!error && now > 0 && <ViewerTrendChart samples={rows.map(row => row.sample)} peak={peak.count} peakAt={peak.at} interval={schedule.interval} webinarStart={Date.parse(recordingStart ?? webinarAt)} />}
           {children}
         </div>
         <div className="min-w-0 overflow-x-auto">
