@@ -96,10 +96,11 @@ export default async function CourseWebinarDetailPage({
               youtubeLiveUrl: course.webinar_youtube_live_url,
             }}
             liveVideos={liveVideos}
-          />
-          <StreamImageCard key={course.id} courseId={course.id}
-            initialVersion={savedImage ? savedImage.updated_at || "stored" : undefined}
-            loadFailed={Boolean(streamImage.error)} />
+          >
+            <StreamImageCard key={course.id} courseId={course.id}
+              initialVersion={savedImage ? savedImage.updated_at || "stored" : undefined}
+              loadFailed={Boolean(streamImage.error)} />
+          </WebinarInformationEditor>
         </section>
         <CourseWebinarEditor courseId={courseId} />
       </div>

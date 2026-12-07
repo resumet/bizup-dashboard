@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Check, Copy, Save } from "lucide-react";
 
 import { LinkActions } from "@/components/course-operations/link-actions";
@@ -32,6 +32,7 @@ type LiveVideoOption = {
 };
 
 type Props = {
+  children: ReactNode;
   courseId: string;
   courseName: string;
   instructorName: string;
@@ -44,6 +45,7 @@ type Props = {
 const NO_OPENING_VIDEO = "__none__";
 
 export function WebinarInformationEditor({
+  children,
   courseId,
   courseName,
   instructorName,
@@ -268,8 +270,8 @@ export function WebinarInformationEditor({
     </form>
       {webinarDay ? (
         <ViewerRecording key={courseId + webinarDay} courseId={courseId} day={webinarDay} webinarAt={webinarAt}
-          canStart={!!youtubeId(savedLiveUrl) && savedLiveUrl === draft.youtubeLiveUrl.trim()} />
-      ) : <p className="mx-auto mt-6 max-w-5xl text-sm text-muted-foreground">시청자 수를 기록하려면 강의 상세에서 웨비나 날짜를 저장해 주세요.</p>}
+          canStart={!!youtubeId(savedLiveUrl) && savedLiveUrl === draft.youtubeLiveUrl.trim()}>{children}</ViewerRecording>
+      ) : <div className="mt-6 space-y-4"><p className="text-sm text-muted-foreground">시청자 수를 기록하려면 강의 상세에서 웨비나 날짜를 저장해 주세요.</p>{children}</div>}
     </>
   );
 }

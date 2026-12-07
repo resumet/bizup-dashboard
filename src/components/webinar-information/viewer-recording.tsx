@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "@/components/ui/toast";
@@ -14,7 +14,7 @@ const timeFormat = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", ho
 const slotFormat = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const statusLabels = { waiting: "방송 대기 중", live: "기록 중", ended: "방송 종료", stopped: "기록 중지", legacy: "이전 일정 기록" };
 
-export function ViewerRecording({ courseId, day, webinarAt, canStart }: { courseId: string; day: string; webinarAt: string; canStart: boolean }) {
+export function ViewerRecording({ courseId, day, webinarAt, canStart, children }: { courseId: string; day: string; webinarAt: string; canStart: boolean; children: ReactNode }) {
   const [choice, setChoice] = useState<ViewerStartChoice>("course");
   const [scheduledStartAt, setScheduledStartAt] = useState<string | null>(null);
   const [startedAt, setStartedAt] = useState("");
@@ -74,7 +74,7 @@ export function ViewerRecording({ courseId, day, webinarAt, canStart }: { course
   const upcoming = status === "waiting" || status === "live"
     ? nextViewerSlot(schedule, Math.max(Math.floor(now / 60_000) * 60_000, last ? Date.parse(last.scheduled_at) + 1 : 0))
     : null;
-  return <Card className="mx-auto mt-6 max-w-5xl">
+  return <Card className="mt-6 w-full">
     <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b">
       <CardTitle>시간대별 유튜브 동시 시청자 수</CardTitle>
       <div className="flex flex-wrap items-center gap-2">
@@ -97,28 +97,35 @@ export function ViewerRecording({ courseId, day, webinarAt, canStart }: { course
     <CardContent>
       {error && <p role="alert" className="mb-3 text-sm text-destructive">기록을 불러오지 못했습니다. <button type="button" className="underline" onClick={refresh}>다시 조회</button></p>}
       {!canStart && !startedAt && <p className="mb-3 text-sm text-muted-foreground">유튜브 라이브 영상 주소를 입력하고 저장해 주세요.</p>}
-      {!error && now > 0 && <ViewerTrendChart samples={rows.map(row => row.sample)} peak={peak.count} peakAt={peak.at} interval={schedule.interval} />}
-      <table className="w-full text-sm tabular-nums">
-        <caption className="sr-only">{day} 웨비나 시청자 기록 (한국시간)</caption>
-        <thead><tr className="border-b text-muted-foreground">
-          <th scope="col" className="py-2 text-left">예정 시각</th><th scope="col">측정 시각</th>
-          <th scope="col" className="text-right">동시 시청자</th><th scope="col" className="text-right">직전 측정 대비</th>
-        </tr></thead>
-        <tbody>{rows.map(({ sample, delta }) => {
-          const count = sample.status === "measured" ? `${sample.viewers?.toLocaleString("ko-KR")}명`
-            : sample.status === "not_live" && status !== "legacy" ? "방송 대기" : resultLabels[sample.status];
-          return <tr key={sample.scheduled_at} className="border-b last:border-0">
-            <th scope="row" className="py-2.5 text-left font-medium">{slotFormat.format(new Date(sample.scheduled_at))}</th>
-            <td className="text-center">{timeFormat.format(new Date(sample.measured_at))}</td>
-            <td className="text-right">{count}</td>
-            <td className="text-right">{delta === null ? "—" : `${delta > 0 ? "+" : ""}${delta.toLocaleString("ko-KR")}명`}</td>
-          </tr>;
-        })}
-          {upcoming !== null && <tr><th scope="row" className="py-2.5 text-left font-medium">{slotFormat.format(upcoming)}</th><td className="text-center">—</td><td className="text-right">측정 예정</td><td className="text-right">—</td></tr>}
-          {!startedAt && !error && <tr><td colSpan={4} className="py-3 text-muted-foreground">기록 시작을 누르면 시작 시각 10분 전({slotFormat.format(schedule.first)}, 한국시간)부터 5분마다 측정합니다.</td></tr>}
-        </tbody>
-      </table>
-      {endedAt && <p className="mt-3 text-sm text-muted-foreground">방송 종료 · {slotFormat.format(new Date(endedAt))}</p>}
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div className="min-w-0">
+          {!error && now > 0 && <ViewerTrendChart samples={rows.map(row => row.sample)} peak={peak.count} peakAt={peak.at} interval={schedule.interval} />}
+          {children}
+        </div>
+        <div className="min-w-0 overflow-x-auto">
+          <table className="w-full text-sm tabular-nums">
+            <caption className="sr-only">{day} 웨비나 시청자 기록 (한국시간)</caption>
+            <thead><tr className="border-b text-muted-foreground">
+              <th scope="col" className="py-2 text-left">예정 시각</th><th scope="col">측정 시각</th>
+              <th scope="col" className="text-right">동시 시청자</th><th scope="col" className="text-right">직전 측정 대비</th>
+            </tr></thead>
+            <tbody>{rows.map(({ sample, delta }) => {
+              const count = sample.status === "measured" ? `${sample.viewers?.toLocaleString("ko-KR")}명`
+                : sample.status === "not_live" && status !== "legacy" ? "방송 대기" : resultLabels[sample.status];
+              return <tr key={sample.scheduled_at} className="border-b last:border-0">
+                <th scope="row" className="py-2.5 text-left font-medium">{slotFormat.format(new Date(sample.scheduled_at))}</th>
+                <td className="text-center">{timeFormat.format(new Date(sample.measured_at))}</td>
+                <td className="text-right">{count}</td>
+                <td className="text-right">{delta === null ? "—" : `${delta > 0 ? "+" : ""}${delta.toLocaleString("ko-KR")}명`}</td>
+              </tr>;
+            })}
+              {upcoming !== null && <tr><th scope="row" className="py-2.5 text-left font-medium">{slotFormat.format(upcoming)}</th><td className="text-center">—</td><td className="text-right">측정 예정</td><td className="text-right">—</td></tr>}
+              {!startedAt && !error && <tr><td colSpan={4} className="py-3 text-muted-foreground">기록 시작을 누르면 시작 시각 10분 전({slotFormat.format(schedule.first)}, 한국시간)부터 5분마다 측정합니다.</td></tr>}
+            </tbody>
+          </table>
+          {endedAt && <p className="mt-3 text-sm text-muted-foreground">방송 종료 · {slotFormat.format(new Date(endedAt))}</p>}
+        </div>
+      </div>
     </CardContent>
   </Card>;
 }

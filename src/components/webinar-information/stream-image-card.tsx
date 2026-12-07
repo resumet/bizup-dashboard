@@ -55,7 +55,7 @@ export function StreamImageCard({ courseId, initialVersion, loadFailed }: {
       toast(error instanceof Error ? error.message : "저장하지 못했습니다.", { tone: "error" });
     } finally { setBusy(false); }
   }
-  return <Card className="mx-auto mt-6 max-w-5xl">
+  return <Card className="w-full">
     <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b">
       <CardTitle>스트림 정보</CardTitle>
       <Button type="button" variant="outline" onClick={() => setOpen(true)}><ImagePlus />스트림 정보 저장하기</Button>
