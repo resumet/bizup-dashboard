@@ -29,7 +29,7 @@ export function getCourseMenuItems(courseId: string) {
     instagram: `/services/instagram-management/${id}`,
     youtube: `/services/youtube-management/${id}`,
     "internal-youtube": `/services/internal-youtube?courseId=${id}`,
-    webinar: `/services/webinar-information/${id}`,
+    webinar: `/services/course-webinars/${id}`,
     "free-students": `/services/course-operations/${id}/free-students`,
     students: `/services/course-operations/students-settlements/${id}`,
     wbs: `/services/course-wbs?courseId=${id}`,
