@@ -9,14 +9,15 @@ import { toast } from "@/components/ui/toast";
 import { formatDashboardCohort } from "@/lib/dashboard/course-metadata";
 import { downloadFreeStudentFile } from "./free-students-download";
 
-type RosterCourse = { id: string; name: string; cohort: string | null; count: number; showInitially: boolean };
+type RosterCourse = { id: string; name: string; cohort: string | null; instructorName: string; count: number; showInitially: boolean };
 type RosterOptions = { instructorName: string; courses: RosterCourse[] };
 type PaidSelection = "includePaid" | "excludePaid";
 const CALL_SALES_COST_PER_PERSON = 850;
 
 function courseLabel(course: RosterCourse) {
   const cohort = course.cohort && formatDashboardCohort(course.cohort);
-  return cohort && !course.name.endsWith(cohort) ? `${course.name} ${cohort}` : course.name;
+  const name = cohort && !course.name.endsWith(cohort) ? `${course.name} ${cohort}` : course.name;
+  return course.showInitially ? name : `${course.instructorName || "강사 미지정"} · ${name}`;
 }
 
 export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: string; disabled: boolean }) {
@@ -33,7 +34,8 @@ export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: str
   useEffect(() => () => controller.current?.abort(), []);
   const endpoint = `/api/course-operations/${courseId}/free-students/rosters`;
   const selectedCourses = options?.courses.filter(course => selection[course.id]) ?? [];
-  const visibleCourses = options?.courses.filter(course => showAllCourses || course.showInitially) ?? [];
+  const instructorCourses = options?.courses.filter(course => course.showInitially) ?? [];
+  const otherCourses = options?.courses.filter(course => !course.showInitially) ?? [];
   const rosterSelection = {
     courseIds: selectedCourses.map(course => course.id),
     excludePaidCourseIds: selectedCourses.filter(course => selection[course.id] === "excludePaid").map(course => course.id),
@@ -107,6 +109,14 @@ export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: str
     });
   }
 
+  function renderCourseChoice(course: RosterCourse) {
+    return <label key={course.id} className="flex cursor-pointer items-center gap-3 px-3 py-2.5">
+      <Checkbox checked={Boolean(selection[course.id])} onCheckedChange={checked => changeCourse(course.id, checked === true ? "includePaid" : null)} />
+      <span className="min-w-0 flex-1 break-words">{courseLabel(course)}</span>
+      <span className="whitespace-nowrap text-muted-foreground tabular-nums">{course.count.toLocaleString("ko-KR")}명</span>
+    </label>;
+  }
+
   async function download() {
     if (creating || !selectedCourses.length) return;
     const request = new AbortController();
@@ -143,18 +153,20 @@ export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: str
       </div> : !options ? <p role="status" className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" />강의 목록을 불러오는 중입니다.</p> : <>
         <fieldset disabled={creating} className="min-w-0 space-y-2">
           <legend className="font-semibold">{options.instructorName ? `${options.instructorName} 강의 선택` : "강의 선택"}</legend>
-          {options.courses.length ? <div id="roster-course-list" className="divide-y rounded-md border">
-            {visibleCourses.map(course => <label key={course.id} className="flex cursor-pointer items-center gap-3 px-3 py-2.5">
-              <Checkbox checked={Boolean(selection[course.id])} onCheckedChange={checked => changeCourse(course.id, checked === true ? "includePaid" : null)} />
-              <span className="min-w-0 flex-1 break-words">{courseLabel(course)}</span>
-              <span className="whitespace-nowrap text-muted-foreground tabular-nums">{course.count.toLocaleString("ko-KR")}명</span>
-            </label>)}
+          {instructorCourses.length ? <div className="divide-y rounded-md border">
+            {instructorCourses.map(renderCourseChoice)}
           </div> : <p className="text-muted-foreground">선택할 강의가 없습니다.</p>}
-          {visibleCourses.length < options.courses.length && <Button type="button" variant="outline" size="sm"
-            className="w-full" aria-controls="roster-course-list" onClick={() => setShowAllCourses(true)}>
-            <ChevronDown />이전 강의 더 보기 ({(options.courses.length - visibleCourses.length).toLocaleString("ko-KR")}개)
-          </Button>}
         </fieldset>
+        {otherCourses.length > 0 && <div className="space-y-2">
+          <Button type="button" variant="outline" size="sm" disabled={creating} className="w-full"
+            aria-expanded={showAllCourses} aria-controls="roster-other-courses" onClick={() => setShowAllCourses(value => !value)}>
+            <ChevronDown className={showAllCourses ? "rotate-180" : undefined} />다른 강사 강의 {showAllCourses ? "접기" : "더 보기"} ({otherCourses.length.toLocaleString("ko-KR")}개)
+          </Button>
+          <fieldset id="roster-other-courses" aria-label="다른 강사 강의" hidden={!showAllCourses} disabled={creating}
+            className="max-h-64 divide-y overflow-y-auto rounded-md border">
+            {showAllCourses && otherCourses.map(renderCourseChoice)}
+          </fieldset>
+        </div>}
         <fieldset disabled={creating} className="min-w-0 space-y-2">
           <legend className="font-semibold">기존 결제자 제외</legend>
           {selectedCourses.length ? <>

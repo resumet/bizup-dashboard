@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { toKoreaDate } from "@/lib/course-operations/schedule";
-import { getWebinarDayDifference } from "@/lib/course-operations/webinar-proximity";
 import { authorizeFreeStudents, FreeStudentsError } from "@/lib/free-students/server";
 import { listRosterBuilderCourses, loadRosterBuilderApplicants } from "@/lib/free-students/roster-builder-server";
 import { buildFreeStudentRosterWorkbook, freeStudentRosterEntries } from "@/lib/free-students/roster-workbook";
@@ -30,13 +29,9 @@ export async function GET(_request: Request, { params }: RouteContext) {
     const { courseId } = await params;
     const context = await authorizeFreeStudents(courseId);
     const courses = await listRosterBuilderCourses(context);
-    const today = toKoreaDate(new Date().toISOString());
     return Response.json({
       instructorName: context.course.instructor_name?.trim() ?? "",
-      courses: courses.map(({ id, name, cohort, freeWebinarAt, applicantCount }) => ({
-        id, name, cohort, count: applicantCount,
-        showInitially: id === courseId || (getWebinarDayDifference(freeWebinarAt ?? "", today) ?? -1) >= 0,
-      })),
+      courses,
     }, { headers });
   } catch (error) {
     return errorResponse(error);

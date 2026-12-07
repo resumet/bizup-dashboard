@@ -14,26 +14,28 @@ type BuilderContext = {
 type Course = { id: string; name: string; cohort: string | null; free_webinar_at: string | null };
 type CourseWithRoster<T> = Course & { course_free_students: T | null };
 
-function instructorCourses({ admin, course }: BuilderContext, columns: string) {
-  const query = admin.from("courses").select(columns).eq("workspace_id", course.workspace_id);
-  return course.instructor_name?.trim()
-    ? query.eq("instructor_name", course.instructor_name)
-    : query.eq("id", course.id);
+function workspaceCourses({ admin, course }: BuilderContext, columns: string) {
+  return admin.from("courses").select(columns).eq("workspace_id", course.workspace_id);
 }
 
 export async function listRosterBuilderCourses(context: BuilderContext) {
-  const courses: CourseWithRoster<{ applicant_count: number }>[] = [];
+  const courses: (CourseWithRoster<{ applicant_count: number }> & { instructor_name: string | null })[] = [];
   for (let offset = 0; ; offset += 500) {
-    const { data, error } = await instructorCourses(context, "id,name,cohort,free_webinar_at,course_free_students(applicant_count)")
+    const { data, error } = await workspaceCourses(context, "id,name,cohort,instructor_name,free_webinar_at,course_free_students(applicant_count)")
       .order("name").order("id").range(offset, offset + 499).returns<typeof courses>();
     if (error) throw new FreeStudentsError("강의별 무료수강생 수를 불러오지 못했습니다.", 500);
     courses.push(...data);
     if (data.length < 500) break;
   }
-  return sortByNearestWebinar(courses).map(course => ({
-    id: course.id, name: course.name, cohort: course.cohort, freeWebinarAt: course.free_webinar_at,
-    applicantCount: course.course_free_students?.applicant_count ?? 0,
-  }));
+  const currentInstructor = context.course.instructor_name?.trim();
+  return sortByNearestWebinar(courses).map(course => {
+    const instructorName = course.instructor_name?.trim() ?? "";
+    return {
+      id: course.id, name: course.name, cohort: course.cohort, instructorName,
+      count: course.course_free_students?.applicant_count ?? 0,
+      showInitially: course.id === context.course.id || (instructorName !== "" && instructorName === currentInstructor),
+    };
+  });
 }
 
 export async function loadRosterBuilderApplicants(
@@ -48,10 +50,10 @@ export async function loadRosterBuilderApplicants(
   const courses: CourseWithRoster<{ rows: Applicant[] }>[] = [];
   for (let start = 0; start < selectedIds.length; start += 20) {
     const ids = selectedIds.slice(start, start + 20);
-    const { data, error } = await instructorCourses(context, "id,name,cohort,free_webinar_at,course_free_students(rows)")
+    const { data, error } = await workspaceCourses(context, "id,name,cohort,free_webinar_at,course_free_students(rows)")
       .in("id", ids).order("name").order("id").returns<typeof courses>();
     if (error) throw new FreeStudentsError("선택한 무료수강생 명단을 불러오지 못했습니다.", 500);
-    if (data.length !== ids.length) throw new FreeStudentsError("이 강사의 강의만 선택할 수 있습니다.", 400);
+    if (data.length !== ids.length) throw new FreeStudentsError("현재 워크스페이스에서 선택할 수 없는 강의가 있습니다.", 400);
     courses.push(...data);
   }
 
