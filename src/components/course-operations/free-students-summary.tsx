@@ -16,28 +16,40 @@ function CategoryCounts({ title, counts }: { title: string; counts: [string, num
   </div>;
 }
 
-export function FreeStudentsSummary({ rows }: { rows: Applicant[] }) {
-  const { paths, channels, days, undated } = useMemo(() => summarizeApplicants(rows), [rows]);
+export function FreeStudentsSummary({ rows, liveDay }: { rows: Applicant[]; liveDay: string | null }) {
+  const { paths, days, undated } = useMemo(() => summarizeApplicants(rows, liveDay), [rows, liveDay]);
   const peak = days.reduce((max, [, count]) => Math.max(max, count), 0);
   return <section aria-labelledby="free-students-summary" className="min-w-0 space-y-3">
     <div className="flex items-baseline justify-between gap-3">
       <h2 id="free-students-summary" className="text-lg font-semibold">무료 수강생 요약</h2>
       <span className="text-sm tabular-nums text-muted-foreground">전체 {number.format(rows.length)}명</span>
     </div>
-    {rows.length ? <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_2fr]">
+    {rows.length ? <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(13rem,1fr)_minmax(0,3fr)]">
       <CategoryCounts title="유입경로별 인원" counts={paths} />
-      <CategoryCounts title="매체/채널별 인원" counts={channels} />
-      <figure className="min-w-0 rounded-xl border bg-card p-4 sm:col-span-2 xl:col-span-1">
-        <figcaption className="mb-4 text-sm font-semibold">신청일별 인원 <span className="font-normal text-muted-foreground">(한국 시간)</span></figcaption>
+      <figure className="min-w-0 rounded-xl border bg-card p-4">
+        <figcaption className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <span className="text-sm font-semibold">신청일별 인원 <span className="font-normal text-muted-foreground">(한국 시간)</span></span>
+          <span className="flex gap-3 text-xs text-muted-foreground">
+            {peak > 0 && <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="size-2 rounded-sm bg-red-600" />최다 신청일</span>}
+            {liveDay && <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="size-2 rounded-sm bg-yellow-400" />라이브일</span>}
+          </span>
+        </figcaption>
         {days.length ? <div className="overflow-x-auto">
-          <ol className="flex min-w-full w-max border-b pb-1">
-            {days.map(([day, count]) => <li key={day} className="flex min-w-20 flex-1 flex-col items-center gap-1 px-1">
-              <time dateTime={day} className="order-last whitespace-nowrap text-xs tabular-nums text-muted-foreground">{day}</time>
-              <div className="flex h-40 w-full flex-col items-center justify-end">
-                <span className="text-xs font-medium tabular-nums">{number.format(count)}명</span>
-                <div aria-hidden="true" className="mt-1 min-h-px w-7 rounded-t-sm bg-sky-600 dark:bg-sky-400" style={{ height: `${count / peak * 82}%` }} />
-              </div>
-            </li>)}
+          <ol className="flex w-max gap-1 border-b pb-1">
+            {days.map(([day, count]) => {
+              const isPeak = count > 0 && count === peak;
+              const isLive = day === liveDay;
+              const description = [day, `${number.format(count)}명`, isPeak && "최다 신청일", isLive && "라이브일"].filter(Boolean).join(" · ");
+              const color = isPeak && isLive ? "bg-linear-to-r from-red-600 from-50% to-yellow-400 to-50%"
+                : isLive ? "bg-yellow-400" : isPeak ? "bg-red-600" : "bg-sky-600 dark:bg-sky-400";
+              return <li key={day} title={description} aria-label={description} className="flex min-w-10 flex-col items-center gap-1">
+                <time dateTime={day} className="order-last whitespace-nowrap text-xs tabular-nums text-muted-foreground">{day.slice(5).replace("-", "/")}</time>
+                <div className="flex h-40 w-full flex-col items-center justify-end">
+                  <span className="text-xs font-medium tabular-nums">{number.format(count)}명</span>
+                  <div aria-hidden="true" className={`mt-1 min-h-0.5 w-9 rounded-t-sm ${color}`} style={{ height: `${peak ? count / peak * 82 : 0}%` }} />
+                </div>
+              </li>;
+            })}
           </ol>
         </div> : <p className="text-sm text-muted-foreground">신청일이 기록된 수강생이 없습니다.</p>}
         {undated > 0 && <p className="mt-3 text-xs text-muted-foreground">신청일 미확인 {number.format(undated)}명</p>}

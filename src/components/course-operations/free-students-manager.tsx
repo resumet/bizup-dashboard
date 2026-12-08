@@ -12,7 +12,7 @@ import { applicantColumns, applicantValue, filterApplicants, type FreeStudentsSn
 import { ToastNotice } from "@/components/ui/toast";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
-export function FreeStudentsManager({ courseId, landingPageLink, initialSnapshot }: { courseId: string; landingPageLink: string; initialSnapshot: FreeStudentsSnapshot | null }) {
+export function FreeStudentsManager({ courseId, liveDay, landingPageLink, initialSnapshot }: { courseId: string; liveDay: string | null; landingPageLink: string; initialSnapshot: FreeStudentsSnapshot | null }) {
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -62,7 +62,7 @@ export function FreeStudentsManager({ courseId, landingPageLink, initialSnapshot
       <AlertDialogHeader><AlertDialogTitle>기존 무료수강생 명단을 삭제할까요?</AlertDialogTitle><AlertDialogDescription>현재 랜딩 링크가 비어 있어 새 명단을 가져올 수 없습니다. 저장된 {snapshot?.rows.length.toLocaleString("ko-KR")}명의 무료수강생 명단이 삭제되며 복구할 수 없습니다.</AlertDialogDescription></AlertDialogHeader>
       <AlertDialogFooter><AlertDialogCancel disabled={busy}>취소</AlertDialogCancel><AlertDialogAction variant="destructive" disabled={busy} onClick={(event) => { event.preventDefault(); void clearStudents(); }}>명단 삭제</AlertDialogAction></AlertDialogFooter>
     </AlertDialogContent></AlertDialog>
-    <FreeStudentsSummary rows={snapshot?.rows ?? []} />
+    <FreeStudentsSummary rows={snapshot?.rows ?? []} liveDay={liveDay} />
     <div className="flex flex-wrap justify-between gap-2 text-sm text-muted-foreground"><span>전체 {(snapshot?.rows.length ?? 0).toLocaleString("ko-KR")}명 · 검색 {rows.length.toLocaleString("ko-KR")}명</span>{snapshot ? <span>최근 가져오기 {applicantValue("appliedAt", snapshot.updated_at)}</span> : null}</div>
     <div className="rounded-lg border"><Table><TableHeader><TableRow>{applicantColumns.map(([key, label]) => <TableHead key={key}>{label}</TableHead>)}</TableRow></TableHeader>
       <TableBody>{rows.slice(page * 100, (page + 1) * 100).map((row, index) => <TableRow key={`${page}-${index}`}>{applicantColumns.map(([key]) => <TableCell key={key} className={key === "title" || key === "firstInflowFreeCourseTitle" ? "min-w-64 max-w-96 whitespace-normal break-words" : "whitespace-nowrap"}>{applicantValue(key, row[key])}</TableCell>)}</TableRow>)}
