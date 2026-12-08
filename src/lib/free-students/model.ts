@@ -6,12 +6,20 @@ export const applicantColumns = [
 export type Applicant = Record<(typeof applicantColumns)[number][0], string | boolean | null>;
 export type FreeStudentsSnapshot = { rows: Applicant[]; source_url: string; updated_at: string };
 
+const koreaDateTime = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+
+export function formatApplicantDateTime(value: Applicant[keyof Applicant]): string {
+  if (typeof value !== "string" || !value.trim()) return "";
+  const text = value.trim();
+  const local = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/u.test(text);
+  const time = Date.parse(local ? text.replace(" ", "T") + "+09:00" : text);
+  return Number.isNaN(time) ? "" : koreaDateTime.format(time);
+}
+
 export function applicantValue(key: string, value: Applicant[keyof Applicant]): string {
   if (value === null || value === "") return "—";
   if (typeof value === "boolean") return value ? "예" : "아니오";
-  if ((key === "appliedAt" || key === "createdAt") && !Number.isNaN(Date.parse(value))) {
-    return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(new Date(value));
-  }
+  if (key === "appliedAt" || key === "createdAt") return formatApplicantDateTime(value) || value;
   return value;
 }
 
