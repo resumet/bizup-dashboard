@@ -4,7 +4,7 @@ import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { requireWorkTaskContext } from "@/lib/work-tasks/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { saveCourseDocumentSchema } from "@/lib/course-documents/validation";
+import type { AuthenticatedUser } from "@/lib/supabase/auth";
 import type { CourseDocumentBlock } from "@/lib/course-documents/types";
 import { isSameOriginRequest } from "@/lib/course-intake/auth";
 
@@ -20,13 +20,9 @@ export async function guidePageContext() {
   }
 }
 export const guideId = z.uuid();
-export const guideInput = saveCourseDocumentSchema.extend({
-  version: z.number().int().nonnegative(),
-  shareCard: z.object({
-    title: z.string().trim().max(200), description: z.string().trim().max(500),
-    imagePath: z.string().max(150).nullable(),
-  }).optional(),
-}).refine(value => value.content.length > 0, "문서 본문을 입력해 주세요.");
+export function guideEditStamp(user: AuthenticatedUser) {
+  return { updated_by: user.id, updated_by_name: user.displayName || user.email || user.id, updated_at: new Date().toISOString() };
+}
 
 export class GuideError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -50,9 +46,9 @@ export function guideFailure(error: unknown) {
 
 export const findPublicGuide = cache(async (token: string) => {
   if (!guideId.safeParse(token).success) return null;
-  const { data, error } = await createAdminClient().from(guideTable).select("title,content,version,share_title,share_description,share_image_path")
+  const { data, error } = await createAdminClient().from(guideTable).select("title,content,editor_mode,html_source,version,share_title,share_description,share_image_path")
     .eq("share_token", token).eq("share_enabled", true).maybeSingle();
   if (error) throw error;
-  return data && { title: data.title as string, content: data.content as CourseDocumentBlock[], version: Number(data.version),
+  return data && { title: data.title as string, content: data.content as CourseDocumentBlock[], html: data.editor_mode === "html" ? data.html_source as string : null, version: Number(data.version),
     shareCard: { title: data.share_title as string, description: data.share_description as string, imagePath: data.share_image_path as string | null } };
 });

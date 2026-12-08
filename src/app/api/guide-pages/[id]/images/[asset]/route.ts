@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { guideBucket, guideContext, guideFailure, guideId, guideMutationContext, guideTable } from "@/lib/guide-pages/server";
+import { guideBucket, guideContext, guideEditStamp, guideFailure, guideId, guideMutationContext, guideTable } from "@/lib/guide-pages/server";
 import { readGuideImage } from "@/lib/guide-pages/image-upload";
 import { guideUsesImage } from "@/lib/guide-pages/images";
 
@@ -29,7 +29,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string; asset: string }> }) {
   try {
-    const { admin, workspaceId } = await guideMutationContext(request);
+    const { admin, workspaceId, user } = await guideMutationContext(request);
     const { id, asset } = await params;
     const path = `${workspaceId}/${guideId.parse(id)}/${guideId.parse(asset)}.webp`;
     const image = await readGuideImage(request);
@@ -37,6 +37,8 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       contentType: image.contentType, cacheControl: "0", upsert: false,
     });
     if (error) throw error;
+    const stamp = await admin.from(guideTable).update(guideEditStamp(user)).eq("id", id).eq("workspace_id", workspaceId);
+    if (stamp.error) throw stamp.error;
     return new Response(null, { status: 204 });
   } catch (error) { return guideFailure(error); }
 }
