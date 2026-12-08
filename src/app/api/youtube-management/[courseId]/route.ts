@@ -1,22 +1,37 @@
 import { loadLandingUtms } from "@/lib/course-landing-utms/server";
-import { resolveLandingUtm } from "@/lib/youtube-management/utm";
+import { channelLandingUtm, resolveLandingUtm, youtubeLandingUtms } from "@/lib/youtube-management/utm";
+import { batchChannelNames, resolveBatchChannel } from "@/lib/youtube-management/batch-appearances";
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { appearanceSchema } from "@/lib/youtube-management/model";
-import { loadMedia, mediaMember, MediaError, mediaError, privateHeaders, readMediaInput } from "@/lib/youtube-management/server";
+import { loadChannelSuggestions, loadMedia, mediaMember, MediaError, mediaError, privateHeaders, readMediaInput } from "@/lib/youtube-management/server";
 export const runtime="nodejs";
 type Context={params:Promise<{courseId:string}>};
 const schema=z.discriminatedUnion("action",[
   z.object({action:z.literal("access"),kind:z.literal("schedule"),enabled:z.boolean(),regenerate:z.boolean().default(false)}),
   z.object({action:z.literal("appearanceRequirement"),appearanceNotRequired:z.boolean()}),
+  z.object({action:z.literal("batchAppearances"),channels:z.array(z.enum(batchChannelNames)).min(1).max(batchChannelNames.length)
+    .refine(names => new Set(names).size === names.length, "같은 채널은 한 번만 선택해 주세요.")}),
   z.object({action:z.literal("appearance"),id:z.uuid().optional(),revision:z.number().int().nonnegative(),appearance:appearanceSchema}),
   z.object({action:z.literal("delete"),id:z.uuid(),revision:z.number().int().nonnegative()}),
 ]);
 export async function GET(_:Request,{params}:Context){try{return Response.json(await loadMedia((await params).courseId),{headers:privateHeaders});}catch(error){return mediaError(error);}}
 export async function POST(request:Request,{params}:Context){
   try{
-    const {courseId}=await params;const {admin}=await mediaMember(courseId);const input=schema.parse(await readMediaInput(request));
+    const {courseId}=await params;const {admin,course}=await mediaMember(courseId);const input=schema.parse(await readMediaInput(request));
+    if(input.action==="batchAppearances"){
+      const [suggestions, utms] = await Promise.all([loadChannelSuggestions(admin, course.workspace_id), loadLandingUtms(admin, courseId)]);
+      const youtubeUtms = youtubeLandingUtms(utms);
+      const channels = input.channels.map(label => {
+        const channel = resolveBatchChannel(label, suggestions);
+        return { ...channel, utm: channelLandingUtm(channel.name, youtubeUtms) || channelLandingUtm(label, youtubeUtms) };
+      });
+      const { data, error } = await admin.rpc("request_youtube_appearances", { p_course_id: courseId, p_channels: channels })
+        .select("id,revision,channel_name,channel_url,video_url,landing_utm,request_status,filming_date,upload_date,filming_confirmed,is_internal,note,respondent");
+      if(error) throw new MediaError(error.code === "PT409" ? error.message : "일괄출연 신청을 저장하지 못했습니다.", error.code === "PT409" ? 409 : 500);
+      return Response.json(data, {headers:privateHeaders});
+    }
     if(input.action==="access"){
       const {data,error}=await admin.from("course_youtube_settings").update({public_enabled:input.enabled,...(input.regenerate?{public_token:randomBytes(24).toString("hex"),public_short_code:randomBytes(12).toString("base64url")} : {}),updated_at:new Date().toISOString()}).eq("course_id",courseId).select("public_enabled,public_token,public_short_code").single();
       if(error)throw new MediaError("공개 설정을 저장하지 못했습니다.",500);return Response.json(data,{headers:privateHeaders});

@@ -47,7 +47,7 @@ export function ChannelShareDialog({ courseId }: { courseId: string }) {
     <DialogTrigger asChild><Button size="sm" variant="outline"><Share2 />출연 채널 정보 공유하기</Button></DialogTrigger>
     <DialogContent className="grid max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-xl">
       <DialogHeader><DialogTitle>출연 채널 정보 공유하기</DialogTitle>
-        <DialogDescription>요청함·출연 확정·출연 불가 채널을 표시합니다. 최근 5개 영상 통계는 채널 관리에 저장된 공개 일반 영상 기준입니다.</DialogDescription>
+        <DialogDescription>요청완료·출연 확정·출연 불가 채널을 표시합니다. 최근 5개 영상 통계는 채널 관리에 저장된 공개 일반 영상 기준입니다.</DialogDescription>
       </DialogHeader>
       <div className="min-h-0 space-y-3 overflow-y-auto">
         {error ? <div role="alert" className="space-y-2"><p>{error}</p><Button variant="outline" onClick={() => { setError(""); setAttempt(n => n + 1); }}>다시 시도</Button></div>

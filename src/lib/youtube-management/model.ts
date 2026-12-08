@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { LandingUtm } from "@/lib/course-landing-utms/model";
 import type { YoutubeFilmingAlertWeeks } from "./settings";
 
-export const REQUEST_STATUSES = { planned: "요청전", requested: "요청함", confirmed: "출연 확정", declined: "출연 불가" } as const;
+export const REQUEST_STATUSES = { planned: "요청전", requested: "요청완료", confirmed: "출연 확정", declined: "출연 불가" } as const;
 const webUrl = z.string().trim().max(4000).refine(value => !value || /^https?:\/\//i.test(value) && (() => { try { const url = new URL(value); return !url.username && !url.password; } catch { return false; } })(), "http 또는 https 주소를 입력해 주세요.");
 const appearanceBase = z.object({
   channel_name: z.string().trim().min(1,"채널명을 입력해 주세요.").max(200), channel_url: webUrl, video_url: webUrl,

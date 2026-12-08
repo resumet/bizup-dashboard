@@ -75,7 +75,9 @@ export function YoutubeWorkspace({initial,embedded=false,todayKoreaDate}:{initia
       </div>
     </header>
     {filmingAlert&&filmingAlert.alertCount>0?<Alert variant="destructive" className="border-destructive/40 bg-destructive/5 px-4 py-3"><AlertTriangle /><AlertTitle>촬영 일정 미확정 {filmingAlert.alertCount.toLocaleString("ko-KR")}건</AlertTitle><AlertDescription>무료강의 {initial.filmingAlertWeeks}주 전인 <time dateTime={filmingAlert.deadlineDate??undefined}>{formatYoutubeFilmingDeadline(filmingAlert.deadlineDate)}</time>까지 촬영 일정이 확정되지 않은 출연이 있습니다.</AlertDescription></Alert>:null}
-    <AppearanceEditor initial={initial.appearances} suggestions={initial.suggestions} landingUtms={initial.landingUtms} addDisabled={appearanceActionsDisabled} onSave={async(row)=>mediaRequest(endpoint,{action:"appearance",id:row.id||undefined,revision:row.revision,appearance:row}) as Promise<Appearance>} onDelete={async(row)=>{await mediaRequest(endpoint,{action:"delete",id:row.id,revision:row.revision});}} onSaved={(saved)=>setSavedAppearances(current=>current.some(row=>row.id===saved.id)?current.map(row=>row.id===saved.id?saved:row):[...current,saved])} onDeleted={(id)=>setSavedAppearances(current=>current.filter(row=>row.id!==id))} />
+    <AppearanceEditor initial={initial.appearances} suggestions={initial.suggestions} landingUtms={initial.landingUtms} addDisabled={appearanceActionsDisabled}
+      onBatchSave={channels => mediaRequest(endpoint, { action: "batchAppearances", channels }) as Promise<Appearance[]>}
+      onSave={async(row)=>mediaRequest(endpoint,{action:"appearance",id:row.id||undefined,revision:row.revision,appearance:row}) as Promise<Appearance>} onDelete={async(row)=>{await mediaRequest(endpoint,{action:"delete",id:row.id,revision:row.revision});}} onSaved={(saved)=>setSavedAppearances(current=>current.some(row=>row.id===saved.id)?current.map(row=>row.id===saved.id?saved:row):[...current,saved])} onDeleted={(id)=>setSavedAppearances(current=>current.filter(row=>row.id!==id))} />
     <LiveVideoLinks key={course.id} courseId={course.id} initial={initial.liveVideos} />
   </div>;
 }

@@ -9,6 +9,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { validWebUrl, type LandingUtm } from "@/lib/course-landing-utms/model";
 import { channelLandingUtm, landingUtmUrl } from "@/lib/youtube-management/utm";
 import { REQUEST_STATUSES, emptyAppearance, type Appearance } from "@/lib/youtube-management/model";
+import { BatchAppearanceDialog } from "./batch-appearance-dialog";
+import { mergeBatchAppearances, resolveBatchChannel, type BatchChannelName } from "@/lib/youtube-management/batch-appearances";
 import { ToastNotice } from "@/components/ui/toast";
 
 export function MediaNotice({message,onClose}:{message:string;onClose:()=>void}){
@@ -34,22 +36,22 @@ function UrlDialog({value,onChange,title,disabled,notify,icon=false}:{value:stri
   </Dialog>;
 }
 
-export function AppearanceEditor({initial,publicMode=false,suggestions=[],landingUtms=[],addDisabled=false,onSave,onDelete,onSaved,onDeleted,renderHeader}:{initial:Appearance[];publicMode?:boolean;suggestions?:Array<{channelName:string;channelUrl:string;alias?:string|null}>;landingUtms?:LandingUtm[];addDisabled?:boolean;onSave:(row:Appearance)=>Promise<Appearance>;onDelete?:(row:Appearance)=>Promise<void>;onSaved?:(row:Appearance)=>void;onDeleted?:(id:string)=>void;renderHeader?:(saveButton:ReactNode,busy:boolean)=>ReactNode}){
+export function AppearanceEditor({initial,publicMode=false,suggestions=[],landingUtms=[],addDisabled=false,onSave,onBatchSave,onDelete,onSaved,onDeleted,renderHeader}:{initial:Appearance[];publicMode?:boolean;suggestions?:Array<{channelName:string;channelUrl:string;alias?:string|null}>;landingUtms?:LandingUtm[];addDisabled?:boolean;onSave:(row:Appearance)=>Promise<Appearance>;onBatchSave?:(labels:BatchChannelName[])=>Promise<Appearance[]>;onDelete?:(row:Appearance)=>Promise<void>;onSaved?:(row:Appearance)=>void;onDeleted?:(id:string)=>void;renderHeader?:(saveButton:ReactNode,busy:boolean)=>ReactNode}){
   const [rows,setRows]=useState(initial);
-  const [savedRows,setSavedRows]=useState(initial);
+  const [savedRows,setSavedRows]=useState<Record<string, Appearance>>(() => Object.fromEntries(initial.map(row => [row.id, row])));
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
   function update(index:number,patch:Partial<Appearance>){setRows(current=>current.map((row,i)=>i===index?{...row,...patch}:row));}
   function persist(row:Appearance,index:number) {
     return onSave(row).then((saved) => {
       update(index,saved);
-      setSavedRows(current=>{const next=[...current];next[index]=saved;return next;});
+      setSavedRows(current=>({...current,[saved.id]:saved}));
       onSaved?.(saved);
       return saved;
     });
   }
   async function saveAll() {
-    const changedRows=rows.map((row,index)=>({row,index})).filter(({row,index})=>JSON.stringify(row)!==JSON.stringify(savedRows[index]));
+    const changedRows=rows.map((row,index)=>({row,index})).filter(({row})=>JSON.stringify(row)!==JSON.stringify(savedRows[row.id]));
     if(!changedRows.length)return;
     setBusy(true); setMessage("");
     try { for(const {row,index} of changedRows)await persist(row,index);setMessage("출연 정보를 저장했습니다."); }
@@ -58,13 +60,24 @@ export function AppearanceEditor({initial,publicMode=false,suggestions=[],landin
   }
   async function autoSaveVideo(index:number) {
     const row=rows[index];
-    if(!row?.id||row.video_url===savedRows[index]?.video_url)return;
+    if(!row?.id||row.video_url===savedRows[row.id]?.video_url)return;
     setBusy(true); setMessage("");
     try { await persist(row,index);setMessage("게시된 영상 주소를 저장했습니다."); }
     catch(error){setMessage(error instanceof Error?error.message:"게시된 영상 주소를 저장하지 못했습니다.");}
     finally{setBusy(false);}
   }
-  const hasChanges=rows.some((row,index)=>JSON.stringify(row)!==JSON.stringify(savedRows[index]));
+  async function requestBatch(labels: BatchChannelName[]) {
+    if (!onBatchSave) throw new Error("일괄출연 신청을 사용할 수 없습니다.");
+    setBusy(true);
+    try {
+      const saved = await onBatchSave(labels);
+      const channels = labels.map(label => resolveBatchChannel(label, suggestions));
+      setRows(current => mergeBatchAppearances(current, savedRows, saved, channels));
+      setSavedRows(current => ({ ...current, ...Object.fromEntries(saved.map(row => [row.id, row])) }));
+      for (const row of saved) onSaved?.(row);
+    } finally { setBusy(false); }
+  }
+  const hasChanges=rows.some(row=>JSON.stringify(row)!==JSON.stringify(savedRows[row.id]));
   const saveButton = <Button type="button" size="sm" disabled={busy || !hasChanges} onClick={() => void saveAll()}>
     {busy ? <Hourglass className="animate-spin" /> : <Save className={publicMode ? "hidden sm:block" : undefined} />}{busy ? "저장 중" : "저장"}
   </Button>;
@@ -99,7 +112,7 @@ export function AppearanceEditor({initial,publicMode=false,suggestions=[],landin
                 </div>
               </TableCell>
               <TableCell className="min-w-56"><Input form={formId} className="h-9" aria-label={`${index+1}번 게시된 영상 주소`} type="url" placeholder="https://" value={row.video_url} disabled={busy} onChange={event=>update(index,{video_url:event.target.value})} onBlur={()=>void autoSaveVideo(index)} /></TableCell>
-              {!publicMode&&<TableCell><div className="flex justify-end"><Button type="button" size="icon-sm" variant="ghost" disabled={busy} aria-label={`${index+1}번 출연 삭제`} onClick={async()=>{if(!window.confirm("출연 정보를 삭제하시겠습니까?"))return;setBusy(true);try{if(row.id&&onDelete)await onDelete(row);setRows(current=>current.filter((_,i)=>i!==index));setSavedRows(current=>current.filter((_,i)=>i!==index));if(row.id)onDeleted?.(row.id);setMessage("삭제했습니다.");}catch(error){setMessage(error instanceof Error?error.message:"삭제하지 못했습니다.");}finally{setBusy(false);}}}><Trash2 /></Button></div></TableCell>}
+              {!publicMode&&<TableCell><div className="flex justify-end"><Button type="button" size="icon-sm" variant="ghost" disabled={busy} aria-label={`${index+1}번 출연 삭제`} onClick={async()=>{if(!window.confirm("출연 정보를 삭제하시겠습니까?"))return;setBusy(true);try{if(row.id&&onDelete)await onDelete(row);setRows(current=>current.filter((_,i)=>i!==index));setSavedRows(current=>{const next={...current};delete next[row.id];return next;});if(row.id)onDeleted?.(row.id);setMessage("삭제했습니다.");}catch(error){setMessage(error instanceof Error?error.message:"삭제하지 못했습니다.");}finally{setBusy(false);}}}><Trash2 /></Button></div></TableCell>}
             </TableRow>;
           })}
           {!rows.length&&<TableRow><TableCell colSpan={publicMode?7:9} className="py-8 text-center text-muted-foreground">등록된 출연 요청이 없습니다.</TableCell></TableRow>}
@@ -117,6 +130,8 @@ export function AppearanceEditor({initial,publicMode=false,suggestions=[],landin
     </> : <Card>
       <CardHeader className="flex flex-wrap items-center gap-2">
         <CardTitle className="mr-auto">출연 유튜브 채널</CardTitle>
+        {onBatchSave && <BatchAppearanceDialog rows={[...Object.values(savedRows), ...rows.filter(row => row.request_status === "confirmed")]}
+          suggestions={suggestions} disabled={busy || addDisabled} busy={busy} onSubmit={requestBatch} />}
         <Button type="button" size="sm" variant="outline" disabled={busy || addDisabled}
           onClick={() => setRows(current => [...current, emptyAppearance()])}><Plus />출연추가</Button>
         {saveButton}
