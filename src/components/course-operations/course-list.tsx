@@ -3,8 +3,8 @@
 import Image from "next/image";
 import { ChatAudienceNotice } from "@/components/ad-performance/chat-audience-notice";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarDays, ChevronDown, Grid2X2, List, Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays, Check, ChevronDown, Grid2X2, List, Plus } from "lucide-react";
 import { CourseListCalendar } from "@/components/course-operations/course-list-calendar";
 import { CourseManagementMenu } from "@/components/course-operations/course-management-menu";
 import { Badge } from "@/components/ui/badge";
@@ -18,11 +18,26 @@ import { COURSE_LIST_COLLAPSIBLE_STATUS_ORDER, COURSE_LIST_INITIAL_OPEN_STATUSES
 import { COURSE_STATUS_LABELS, type CourseStatus } from "@/lib/course-operations/course-status";
 import { formatWebinarCountdownLabel } from "@/lib/course-operations/webinar-proximity";
 import { COURSE_PAGE_LINKS } from "@/lib/course-operations/course-page-links";
+import { toKoreaDate } from "@/lib/course-operations/schedule";
 import { formatDashboardCohort, formatDashboardWebinarDate } from "@/lib/dashboard/course-metadata";
 
 type ViewMode = "cards" | "list" | "calendar";
 type CollapsibleCourseStatus = Exclude<CourseStatus, "ongoing">;
 const number = new Intl.NumberFormat("ko-KR");
+const monthColors = [
+  "bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200",
+  "bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200",
+  "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
+  "bg-pink-100 text-pink-900 dark:bg-pink-950 dark:text-pink-200",
+  "bg-lime-100 text-lime-900 dark:bg-lime-950 dark:text-lime-200",
+  "bg-cyan-100 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-200",
+  "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
+  "bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-200",
+  "bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-200",
+  "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200",
+  "bg-fuchsia-100 text-fuchsia-900 dark:bg-fuchsia-950 dark:text-fuchsia-200",
+  "bg-indigo-100 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200",
+];
 
 function formatAdLeadCost(value: number | null) {
   return value === null ? "—" : `${number.format(Math.round(value))}원`;
@@ -259,6 +274,23 @@ export function CourseOperationsList({
   todayKoreaDate: string;
 }) {
   const [viewMode, setViewMode] = useState<ViewMode>("list");
+  const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
+  const [calendarMonth, setCalendarMonth] = useState<string | null>(null);
+  const byMonth = useMemo(() => {
+    const groups = new Map<string, CourseListItem[]>();
+    for (const course of ongoingCourses) {
+      const month = course.free_webinar_at && toKoreaDate(course.free_webinar_at).slice(0, 7);
+      if (!month) continue;
+      const group = groups.get(month);
+      if (group) group.push(course);
+      else groups.set(month, [course]);
+    }
+    return groups;
+  }, [ongoingCourses]);
+  const months = Array.from(byMonth.keys()).sort();
+  const showYear = months[0]?.slice(0, 4) !== months.at(-1)?.slice(0, 4);
+  const activeMonth = selectedMonth && byMonth.has(selectedMonth) ? selectedMonth : null;
+  const visibleCourses = activeMonth ? byMonth.get(activeMonth)! : ongoingCourses;
 
   return (
     <>
@@ -304,11 +336,23 @@ export function CourseOperationsList({
 
       <div className="space-y-10">
         <section aria-label={viewMode === "calendar" ? "진행 강의 일정" : "진행 강의"}>
-          <CourseSectionHeading title="진행" count={ongoingCourses.length} />
-          {viewMode === "cards" && <CourseCards courses={ongoingCourses} todayKoreaDate={todayKoreaDate} />}
-          {viewMode === "list" && <CourseTable courses={ongoingCourses} todayKoreaDate={todayKoreaDate} />}
-          {viewMode === "calendar" && (ongoingCourses.length
-            ? <CourseListCalendar courses={ongoingCourses} />
+          <CourseSectionHeading title="진행" count={visibleCourses.length} />
+          {months.length > 0 && <div role="group" aria-label="웨비나 진행 월" className="mb-4 flex flex-wrap gap-2">
+            {months.map(key => {
+              const month = Number(key.slice(5));
+              const fullLabel = `${key.slice(0, 4)}년 ${month}월`;
+              const selected = activeMonth === key;
+              return <button key={key} type="button" aria-label={fullLabel} title={fullLabel} aria-pressed={selected}
+                className={`inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full px-3 text-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 aria-pressed:ring-2 aria-pressed:ring-current ${monthColors[month - 1]}`}
+                onClick={() => { setSelectedMonth(selected ? null : key); setCalendarMonth(null); }}>
+                {selected && <Check aria-hidden="true" className="size-3.5" />}{showYear ? fullLabel : `${month}월`}
+              </button>;
+            })}
+          </div>}
+          {viewMode === "cards" && <CourseCards courses={visibleCourses} todayKoreaDate={todayKoreaDate} />}
+          {viewMode === "list" && <CourseTable courses={visibleCourses} todayKoreaDate={todayKoreaDate} />}
+          {viewMode === "calendar" && (visibleCourses.length
+            ? <CourseListCalendar courses={visibleCourses} displayedMonth={calendarMonth ?? activeMonth} onNavigate={setCalendarMonth} />
             : <div className="rounded-xl border border-dashed px-5 py-10 text-center text-sm text-muted-foreground">진행 중인 강의가 없습니다.</div>)}
         </section>
         {COURSE_LIST_COLLAPSIBLE_STATUS_ORDER.map(status => (

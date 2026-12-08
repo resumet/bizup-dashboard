@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -208,12 +208,15 @@ function CalendarCourseInformation({ courseId }: { courseId: string }) {
   </dl>;
 }
 
-export function CourseListCalendar({ courses }: { courses: CourseListItem[] }) {
+export function CourseListCalendar({ courses, displayedMonth, onNavigate }: {
+  courses: CourseListItem[]; displayedMonth: string | null; onNavigate: (month: string) => void;
+}) {
   const router = useRouter();
-  const events = buildEvents(courses);
+  const events = useMemo(() => buildEvents(courses), [courses]);
   const [selectedTypes, setSelectedTypes] = useState<readonly EventType[]>(EVENT_TYPES);
   const visibleEvents = events.filter(event => selectedTypes.includes(event.eventName));
-  const [month, setMonth] = useState(() => getInitialMonth(events));
+  const initialMonth = useMemo(() => getInitialMonth(events), [events]);
+  const month = (displayedMonth && parseDate(`${displayedMonth}-01`)) || initialMonth;
   const [selectedEvent, setSelectedEvent] =
     useState<CourseCalendarEvent | null>(null);
   const days = buildMonthDays(month);
@@ -221,10 +224,7 @@ export function CourseListCalendar({ courses }: { courses: CourseListItem[] }) {
   const daysUntilEvent = selectedEvent && getWebinarDayDifference(selectedEvent.date, today);
 
   function moveMonth(offset: number) {
-    setMonth(
-      (current) =>
-        new Date(current.getFullYear(), current.getMonth() + offset, 1),
-    );
+    onNavigate(dateKey(new Date(month.getFullYear(), month.getMonth() + offset, 1)).slice(0, 7));
   }
 
   return (

@@ -21,6 +21,10 @@ const courses = statuses.map(status => ({
   free_webinar_at: "2026-12-20T05:00:00Z", starts_at: "2026-12-22", updated_at: new Date().toISOString(),
   required_tasks: [], course_options: [{ count: 0 }], course_jobs: [{ count: 0 }], message_studio_projects: [{ count: 0 }],
 }));
+const january = { ...courses[0], id: randomUUID(), name: "January webinar", free_webinar_at: "2026-12-31T15:00:00Z" };
+const previousJanuary = { ...january, id: randomUUID(), name: "Last January", free_webinar_at: "2026-01-10T10:00:00Z" };
+const unscheduled = { ...courses[0], id: randomUUID(), name: "Unscheduled webinar", free_webinar_at: "" };
+courses.push(january, previousJanuary, unscheduled);
 const groupReads = [];
 const activityReads = [];
 const fixture = createServer(async (request, response) => {
@@ -46,7 +50,7 @@ const fixture = createServer(async (request, response) => {
       response.statusCode = 400;
       return send({ message: "Unexpected workspace" });
     }
-    if (resource === "course_operations_status_counts") return send(statuses.map(status => ({ status, course_count: 1 })));
+    if (resource === "course_operations_status_counts") return send(statuses.map(status => ({ status, course_count: courses.filter(course => course.status === status).length })));
     activityReads.push(body.p_status);
     return send(courses.filter(course => course.status === body.p_status).map(course => ({
       course_id: course.id, wbs_total_item_count: 3, wbs_overdue_item_count: 1, google_ad_lead_cost: null,
@@ -87,7 +91,7 @@ try {
   const html = await initial.text();
   assert.equal(initial.status, 200);
   assert.ok(html.includes(courses[0].name), output);
-  for (const course of courses.slice(1)) assert.ok(!html.includes(course.name), "Initial response included " + course.status);
+  for (const course of courses.filter(course => course.status !== "ongoing")) assert.ok(!html.includes(course.name), "Initial response included " + course.status);
   assert.deepEqual(groupReads, ["ongoing"]);
   assert.deepEqual(activityReads, ["ongoing"]);
   browser = await chromium.launch({ headless: true });
@@ -109,6 +113,27 @@ try {
   const section = title => page.getByRole("region", { name: title + " 강의", exact: true });
   const toggle = title => section(title).getByRole("button", { name: new RegExp("^" + title) }).click();
   await page.getByRole("link", { name: courses[0].name, exact: true }).waitFor();
+  const months = page.getByRole("group", { name: "웨비나 진행 월" });
+  const jan = months.getByRole("button", { name: "2027년 1월" });
+  const dec = months.getByRole("button", { name: "2026년 12월" });
+  assert.equal(await months.getByRole("button").count(), 3);
+  assert.notEqual(await jan.evaluate(el => getComputedStyle(el).backgroundColor), await dec.evaluate(el => getComputedStyle(el).backgroundColor));
+  await jan.click();
+  assert.equal(await jan.getAttribute("aria-pressed"), "true");
+  const active = section("진행");
+  assert.deepEqual(await active.getByRole("link").allTextContents(), [january.name]);
+  await page.getByRole("button", { name: "카드", exact: true }).click();
+  await active.getByRole("link", { name: january.name, exact: true }).waitFor();
+  await dec.click();
+  assert.deepEqual(await active.getByRole("link").allTextContents(), [courses[0].name]);
+  await page.getByRole("button", { name: "캘린더", exact: true }).click();
+  await jan.click();
+  await page.getByRole("region", { name: "진행 강의 일정" }).locator("strong").filter({ hasText: "2027년 1월" }).waitFor();
+  await jan.click();
+  assert.equal(await months.getByRole("button", { pressed: true }).count(), 0);
+  await page.getByRole("button", { name: "리스트", exact: true }).click();
+  assert.equal(await active.getByRole("link").count(), 4);
+  await active.getByRole("link", { name: unscheduled.name }).waitFor();
   assert.deepEqual(requested, []);
   await toggle("완료");
   await section("완료").getByRole("link", { name: courses[1].name }).waitFor();
