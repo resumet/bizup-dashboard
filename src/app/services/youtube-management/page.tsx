@@ -4,7 +4,7 @@ import { YoutubeCourseList } from "@/components/youtube-management/course-list";
 import { requireCourseDocumentMember } from "@/lib/course-documents/server";
 import { loadChannelSuggestions } from "@/lib/youtube-management/server";
 import { sortByNearestWebinar } from "@/lib/course-operations/webinar-proximity";
-import { appearanceChannel, countYoutubeAppearances } from "@/lib/youtube-management/course-list";
+import { courseAppearanceChannels, countYoutubeAppearances } from "@/lib/youtube-management/course-list";
 import { getYoutubeFilmingAlert } from "@/lib/youtube-management/filming-alert";
 import { loadYoutubeFilmingAlertSettings } from "@/lib/youtube-management/settings-server";
 
@@ -35,7 +35,7 @@ export default async function YoutubeManagementPage() {
         return {
           ...course,
           appearanceNotRequired,
-          appearanceChannels: appearances.map(row => appearanceChannel(channelSuggestions, row)),
+          appearanceChannels: courseAppearanceChannels(channelSuggestions, appearances),
           ...countYoutubeAppearances(appearances),
           filmingAlert: appearanceNotRequired ? { ...filmingAlert, alertCount: 0 } : filmingAlert,
         };

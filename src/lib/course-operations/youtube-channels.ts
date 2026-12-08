@@ -1,3 +1,4 @@
+import { pairedChannelIdByName } from "@/lib/youtube-management/appearance-fees";
 import type { YoutubeChannelSuggestion } from "./types";
 
 type YoutubeAnalyzedChannelRow = {
@@ -80,6 +81,10 @@ export function resolveYoutubeAppearanceChannel(
     const byName = suggestions.filter(item => normalizeChannelName(item.channelName) === name);
     const matches = byName.length ? byName : suggestions.filter(item => item.alias && normalizeChannelName(item.alias) === name);
     if (matches.length === 1) match = matches[0];
+    if (!matches.length) {
+      const pairedId = pairedChannelIdByName(name);
+      if (pairedId) match = suggestions.find(item => item.channelId === pairedId);
+    }
   }
   return {
     name: match?.alias || match?.channelName || channelName,

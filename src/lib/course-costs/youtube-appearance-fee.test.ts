@@ -110,3 +110,14 @@ test("원 단위 공급가액은 채널별 부가세를 반올림해 계산한�
     finalAmount: 22_010,
   });
 });
+
+test("같은 회사의 두 채널이 있는 강의는 출연료 등록에서도 두시간 부업만 일로와를 0원으로 계산한다", () => {
+  const rows = ["두시간 부업만 일로와", "초월스토리"].map((channelName, i) => ({
+    id: String(i), channelName, channelUrl: "",
+  }));
+  const catalog = rows.map(row => ({ ...row, channelId: row.id, appearanceFee: 300000 }));
+  const paired = buildYoutubeAppearanceFeeCostDetails(rows, catalog);
+  assert.deepEqual(paired.channels.map(c => c.appearanceFee), [0, 300000]);
+  assert.equal(youtubeAppearanceFeeTotals(paired).finalAmount, 330000);
+  assert.equal(buildYoutubeAppearanceFeeCostDetails(rows.slice(0, 1), catalog).channels[0].appearanceFee, 300000);
+});

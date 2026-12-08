@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { distinctChipColors } from "@/lib/chip-colors";
 import { formatWebinarDate } from "@/lib/course-operations/webinar-proximity";
+import { appearanceFeeWithVat } from "@/lib/youtube-management/appearance-fees";
 import { confirmedFeeSummary, formatAppearanceFee, groupYoutubeCourses, orderedChannelChips, YOUTUBE_COURSE_GROUPS, type AppearanceChannel } from "@/lib/youtube-management/course-list";
 import type { YoutubeFilmingAlert } from "@/lib/youtube-management/filming-alert";
 import type { CourseMedia } from "@/lib/youtube-management/model";
@@ -60,7 +61,7 @@ export function YoutubeCourseList({ courses, filmingAlertWeeks, embedded = false
         {items.length ? <div className="w-full overflow-x-auto"><Table className="min-w-[1280px] w-full">
           <TableHeader><TableRow>
             <TableHead>강의</TableHead><TableHead>강사</TableHead><TableHead>기수</TableHead><TableHead>웨비나 날짜</TableHead>
-            <TableHead>출연 채널</TableHead><TableHead>확정 채널</TableHead><TableHead className="text-right">확정 출연료 합계 (부가세 별도)</TableHead><TableHead className="text-right">업로드 완료</TableHead><TableHead className="text-right">촬영 일정 미확정</TableHead>
+            <TableHead>출연 채널 (부가세 별도)</TableHead><TableHead>확정 채널 (부가세 포함)</TableHead><TableHead className="text-right">확정 출연료 합계 (부가세 포함)</TableHead><TableHead className="text-right">업로드 완료</TableHead><TableHead className="text-right">촬영 일정 미확정</TableHead>
           </TableRow></TableHeader>
           <TableBody>{items.map((course) => {
             const fees = confirmedFeeSummary(course.appearanceChannels);
@@ -69,7 +70,7 @@ export function YoutubeCourseList({ courses, filmingAlertWeeks, embedded = false
             <TableCell>{course.instructor_name || "—"}</TableCell><TableCell>{course.cohort || "—"}</TableCell>
             <TableCell><time dateTime={course.free_webinar_at || undefined}>{formatWebinarDate(course.free_webinar_at)}</time></TableCell>
             <TableCell><ChannelChips channels={course.appearanceChannels} colors={channelColors} disabled={course.appearanceNotRequired} /></TableCell>
-            <TableCell><ChannelChips channels={course.appearanceChannels.filter((channel) => channel.confirmed)} colors={channelColors} disabled={course.appearanceNotRequired} emptyLabel="미확정" /></TableCell>
+            <TableCell><ChannelChips channels={course.appearanceChannels.filter((channel) => channel.confirmed)} colors={channelColors} disabled={course.appearanceNotRequired} includeVat emptyLabel="미확정" /></TableCell>
             <TableCell className="text-right tabular-nums">{course.appearanceNotRequired ? "—" : <>
               {formatAppearanceFee(fees.total)}
               {fees.total !== null && fees.missing > 0 && <div className="text-xs text-muted-foreground">미등록 {fees.missing.toLocaleString("ko-KR")}개</div>}
@@ -88,12 +89,13 @@ export function YoutubeCourseList({ courses, filmingAlertWeeks, embedded = false
   </div>;
 }
 
-function ChannelChips({ channels, colors, disabled, emptyLabel = "-" }: { channels: AppearanceChannel[]; colors: Map<string, CSSProperties>; disabled: boolean; emptyLabel?: string }) {
+function ChannelChips({ channels, colors, disabled, includeVat = false, emptyLabel = "-" }: { channels: AppearanceChannel[]; colors: Map<string, CSSProperties>; disabled: boolean; includeVat?: boolean; emptyLabel?: string }) {
   if (disabled) return <span className="text-muted-foreground">진행하지 않음</span>;
   const chips = orderedChannelChips(channels);
   if (!chips.length) return <span className="text-muted-foreground">{emptyLabel}</span>;
   return <div className="flex min-w-44 flex-wrap gap-1.5">{chips.map(({ name, href, declined, appearanceFee }) => {
-    const label = <>{name} · {formatAppearanceFee(appearanceFee)}{declined && <span className="sr-only"> (출연 불가)</span>}</>;
+    const fee = includeVat && appearanceFee !== null ? appearanceFeeWithVat(appearanceFee) : appearanceFee;
+    const label = <>{name} · {formatAppearanceFee(fee)}{declined && <span className="sr-only"> (출연 불가)</span>}</>;
     return <Badge key={href || name} asChild={Boolean(href)} variant="outline" className="whitespace-normal font-medium"
       style={declined ? { backgroundColor: "#f3f4f6", borderColor: "#d1d5db", color: "#4b5563", textDecoration: "line-through" } : colors.get(name)}
       title={declined ? `${name} · 출연 불가` : name}>

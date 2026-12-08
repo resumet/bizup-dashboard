@@ -1,3 +1,4 @@
+import { applyPairedAppearanceFees, appearanceFeeWithVat } from "./appearance-fees";
 import type { YoutubeChannelSuggestion } from "@/lib/course-operations/types";
 import { resolveYoutubeAppearanceChannel } from "@/lib/course-operations/youtube-channels";
 
@@ -12,12 +13,15 @@ type YoutubeCourseGroupKey = (typeof YOUTUBE_COURSE_GROUPS)[number]["key"];
 
 export type AppearanceChannel = { channelKey: string; name: string; href: string | null; appearanceFee: number | null; confirmed: boolean; declined: boolean };
 
-export function appearanceChannel(suggestions: YoutubeChannelSuggestion[], row: { channel_name: string; channel_url: string | null; request_status: string }): AppearanceChannel {
-  return {
+type AppearanceRow = { channel_name: string; channel_url: string | null; request_status: string };
+
+export function courseAppearanceChannels(suggestions: YoutubeChannelSuggestion[], rows: AppearanceRow[]): AppearanceChannel[] {
+  const channels = rows.map(row => ({
     ...resolveYoutubeAppearanceChannel(suggestions, row.channel_name, row.channel_url),
     confirmed: row.request_status === "confirmed",
     declined: row.request_status === "declined",
-  };
+  }));
+  return applyPairedAppearanceFees(channels, channel => ({ id: channel.channelKey, name: channel.name }));
 }
 
 export function orderedChannelChips(channels: readonly AppearanceChannel[]) {
@@ -39,7 +43,7 @@ export function confirmedFeeSummary(channels: AppearanceChannel[]) {
   let missing = 0;
   for (const channel of confirmed) {
     if (channel.appearanceFee === null) missing++;
-    else total += channel.appearanceFee;
+    else total += appearanceFeeWithVat(channel.appearanceFee);
   }
   return { total: missing > 0 && missing === confirmed.length ? null : total, missing };
 }

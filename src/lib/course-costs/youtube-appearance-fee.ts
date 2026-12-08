@@ -2,6 +2,7 @@ import type {
   YoutubeAppearanceFeeChannelDetail,
   YoutubeAppearanceFeeCostDetails,
 } from "./types";
+import { applyPairedAppearanceFees, appearanceFeeWithVat, pairedChannelIdByName } from "@/lib/youtube-management/appearance-fees";
 import { normalizeYoutubeRsMatchValue, youtubeRsMatchScore } from "./youtube-rs";
 
 export type YoutubeAppearanceFeeAppearanceSource = {
@@ -27,11 +28,13 @@ function matchingChannel(
   appearance: YoutubeAppearanceFeeAppearanceSource,
   channels: YoutubeAppearanceFeeAnalyzedChannelSource[],
 ) {
+  const pairedId = pairedChannelIdByName(appearance.channelName);
   return channels
     .map((channel) => ({
       channel,
       score: Math.max(
         youtubeRsMatchScore(appearance.channelName, channel.channelName),
+        pairedId === channel.channelId ? 9000 : 0,
         appearance.channelUrl
           && channel.channelUrl
           && normalizeYoutubeRsMatchValue(appearance.channelUrl) === normalizeYoutubeRsMatchValue(channel.channelUrl)
@@ -48,35 +51,38 @@ export function buildYoutubeAppearanceFeeCostDetails(
   analyzedChannels: YoutubeAppearanceFeeAnalyzedChannelSource[],
   calculatedAt = new Date().toISOString(),
 ): YoutubeAppearanceFeeCostDetails {
+  const channels = appearances.map((appearance) => {
+    const linked = matchingChannel(appearance, analyzedChannels);
+    const appearanceFee = safeFee(linked?.appearanceFee ?? null);
+    return {
+      appearanceId: appearance.id,
+      channelName: appearance.channelName,
+      channelUrl: appearance.channelUrl,
+      linkedChannelId: linked?.channelId ?? null,
+      linkedChannelName: linked?.channelName ?? "",
+      linkedChannelUrl: linked?.channelUrl ?? "",
+      appearanceFee,
+    };
+  });
+  const priced = applyPairedAppearanceFees(channels, channel => ({
+    id: channel.linkedChannelId, name: channel.linkedChannelName || channel.channelName,
+  }));
   return {
     kind: "YOUTUBE_APPEARANCE_FEE",
     version: 1,
     calculatedAt,
-    channels: appearances.slice(0, MAX_CHANNELS).map((appearance) => {
-      const linked = matchingChannel(appearance, analyzedChannels);
-      const appearanceFee = safeFee(linked?.appearanceFee ?? null);
-      return {
-        appearanceId: appearance.id,
-        channelName: appearance.channelName,
-        channelUrl: appearance.channelUrl,
-        linkedChannelId: linked?.channelId ?? null,
-        linkedChannelName: linked?.channelName ?? "",
-        linkedChannelUrl: linked?.channelUrl ?? "",
-        appearanceFee,
-        included: appearanceFee !== null,
-      };
-    }),
+    channels: priced.slice(0, MAX_CHANNELS).map(channel => ({ ...channel, included: channel.appearanceFee !== null })),
   };
 }
 
 export function youtubeAppearanceFeeTotals(details: YoutubeAppearanceFeeCostDetails) {
   return details.channels.reduce((totals, channel) => {
     if (!channel.included || channel.appearanceFee === null) return totals;
-    const vatAmount = Math.round(channel.appearanceFee * 0.1);
+    const finalAmount = appearanceFeeWithVat(channel.appearanceFee);
     totals.channelCount += 1;
     totals.supplyAmount += channel.appearanceFee;
-    totals.vatAmount += vatAmount;
-    totals.finalAmount += channel.appearanceFee + vatAmount;
+    totals.vatAmount += finalAmount - channel.appearanceFee;
+    totals.finalAmount += finalAmount;
     return totals;
   }, { channelCount: 0, supplyAmount: 0, vatAmount: 0, finalAmount: 0 });
 }

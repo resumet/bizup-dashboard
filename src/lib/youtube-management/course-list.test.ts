@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appearanceChannel, confirmedFeeSummary, countYoutubeAppearances, groupYoutubeCourses, orderedChannelChips, YOUTUBE_COURSE_GROUPS } from "./course-list";
+import { courseAppearanceChannels, confirmedFeeSummary, countYoutubeAppearances, groupYoutubeCourses, orderedChannelChips, YOUTUBE_COURSE_GROUPS } from "./course-list";
 
 test("유튜브 관리 강의를 진행중·완료·취소·보류 순서로 나누고 진행중만 기본으로 연다", () => {
   assert.deepEqual(YOUTUBE_COURSE_GROUPS, [
@@ -61,7 +61,7 @@ test("채널 단가를 주소·이름·별명으로 찾고 같은 강의의 확�
     { channelName: "무료", channelUrl: "https://www.youtube.com/@free", appearanceFee: 0 },
   ];
   const channel = (channel_name: string, request_status: string, channel_url = "") =>
-    appearanceChannel(catalog, { channel_name, channel_url, request_status });
+    courseAppearanceChannels(catalog, [{ channel_name, channel_url, request_status }])[0];
   const rows = [
     channel("별칭", "confirmed"), channel("예전 이름", "confirmed", "https://youtube.com/channel/UCabc"),
     channel("무료", "confirmed"), channel("단가 없음", "confirmed"),
@@ -69,6 +69,22 @@ test("채널 단가를 주소·이름·별명으로 찾고 같은 강의의 확�
   ];
   assert.deepEqual(rows.slice(0, 4).map(row => row.appearanceFee), [120000, 120000, 0, null]);
   assert.deepEqual(confirmedFeeSummary([channel("미등록", "confirmed")]), { total: null, missing: 1 });
-  assert.deepEqual(confirmedFeeSummary(rows), { total: 120000, missing: 1 });
+  assert.deepEqual(confirmedFeeSummary(rows), { total: 132000, missing: 1 });
   assert.deepEqual(confirmedFeeSummary([channel("별칭", "requested"), channel("무료", "declined")]), { total: 0, missing: 0 });
+});
+
+test("같은 강의의 초월·두부 동시 등록은 상태와 순서에 관계없이 두부만 0원이고, 단독 등록은 정상 단가다", () => {
+  const catalog = [
+    { channelId: "UCS3DMEqxRo-WbPfXYcO7nCA", channelName: "초월스토리 - 돈버는 사장님들", alias: "초월스토리", channelUrl: "https://youtube.com/@primary", appearanceFee: 500005 },
+    { channelId: "UCMbM5we2iAcmMak0Ytw4lOg", channelName: "두시간 부업만 일로와", alias: "두부", channelUrl: "https://youtube.com/@secondary", appearanceFee: 300005 },
+  ];
+  const dubu = { channel_name: "두부", channel_url: "", request_status: "confirmed" };
+  const chowol = { channel_name: "예전 이름", channel_url: catalog[0].channelUrl, request_status: "requested" };
+  const channels = (rows: typeof dubu[]) => courseAppearanceChannels(catalog, rows);
+  assert.deepEqual(channels([dubu, chowol]).map(c => c.appearanceFee), [0, 500005]);
+  assert.equal(confirmedFeeSummary(channels([dubu, chowol])).total, 0);
+  assert.equal(confirmedFeeSummary(channels([{ ...chowol, request_status: "confirmed" }, dubu, dubu])).total, 550006);
+  assert.equal(confirmedFeeSummary(channels([dubu])).total, 330006);
+  assert.equal(confirmedFeeSummary(channels([dubu, { ...chowol, channel_name: "초월", channel_url: "", request_status: "confirmed" }])).total, 550006);
+  assert.equal(catalog[1].appearanceFee, 300005);
 });

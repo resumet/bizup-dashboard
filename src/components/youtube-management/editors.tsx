@@ -10,7 +10,7 @@ import { validWebUrl, type LandingUtm } from "@/lib/course-landing-utms/model";
 import { channelLandingUtm, landingUtmUrl } from "@/lib/youtube-management/utm";
 import { REQUEST_STATUSES, emptyAppearance, type Appearance } from "@/lib/youtube-management/model";
 import type { YoutubeChannelSuggestion } from "@/lib/course-operations/types";
-import { appearanceChannel, confirmedFeeSummary, formatAppearanceFee } from "@/lib/youtube-management/course-list";
+import { courseAppearanceChannels, confirmedFeeSummary, formatAppearanceFee } from "@/lib/youtube-management/course-list";
 import { BatchAppearanceDialog } from "./batch-appearance-dialog";
 import { mergeBatchAppearances, resolveBatchChannel, type BatchChannelName } from "@/lib/youtube-management/batch-appearances";
 import { ToastNotice } from "@/components/ui/toast";
@@ -79,7 +79,7 @@ export function AppearanceEditor({initial,publicMode=false,suggestions=[],landin
       for (const row of saved) onSaved?.(row);
     } finally { setBusy(false); }
   }
-  const channels = useMemo(() => publicMode ? [] : rows.map(row => appearanceChannel(suggestions, row)), [publicMode, rows, suggestions]);
+  const channels = useMemo(() => publicMode ? [] : courseAppearanceChannels(suggestions, rows), [publicMode, rows, suggestions]);
   const fees = confirmedFeeSummary(channels);
   const hasChanges=rows.some(row=>JSON.stringify(row)!==JSON.stringify(savedRows[row.id]));
   const saveButton = <Button type="button" size="sm" disabled={busy || !hasChanges} onClick={() => void saveAll()}>
@@ -88,7 +88,7 @@ export function AppearanceEditor({initial,publicMode=false,suggestions=[],landin
   const selectClass="h-9 w-full rounded-md border bg-background px-2 text-sm disabled:cursor-not-allowed disabled:opacity-50";
   const table = (
       <Table className={publicMode?"min-w-[1040px]":"min-w-[1300px]"}>
-        <TableHeader><TableRow><TableHead>채널이름</TableHead>{!publicMode&&<TableHead className="w-24 text-center">자체 진행</TableHead>}<TableHead>출연여부</TableHead>{!publicMode && <TableHead className="text-right">출연료</TableHead>}<TableHead>촬영확정</TableHead><TableHead>촬영일정</TableHead><TableHead>업로드 일정</TableHead><TableHead>UTM</TableHead><TableHead>게시된 영상</TableHead>{!publicMode&&<TableHead className="text-right">작업</TableHead>}</TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>채널이름</TableHead>{!publicMode&&<TableHead className="w-24 text-center">자체 진행</TableHead>}<TableHead>출연여부</TableHead>{!publicMode && <TableHead className="text-right">출연료 (부가세 별도)</TableHead>}<TableHead>촬영확정</TableHead><TableHead>촬영일정</TableHead><TableHead>업로드 일정</TableHead><TableHead>UTM</TableHead><TableHead>게시된 영상</TableHead>{!publicMode&&<TableHead className="text-right">작업</TableHead>}</TableRow></TableHeader>
         <TableBody className={publicMode ? undefined : "[&>tr]:border-b-0"}>
           {rows.map((row,index)=>{
             const formId=`appearance-${publicMode?"public":"admin"}-${index}`;
@@ -143,7 +143,7 @@ export function AppearanceEditor({initial,publicMode=false,suggestions=[],landin
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-end gap-2 text-sm" aria-live="polite">
-          <span>확정 출연료 합계 (부가세 별도)</span><strong className="text-lg tabular-nums">{formatAppearanceFee(fees.total)}</strong>
+          <span>확정 출연료 합계 (부가세 포함)</span><strong className="text-lg tabular-nums">{formatAppearanceFee(fees.total)}</strong>
           {fees.total !== null && fees.missing > 0 && <span className="text-muted-foreground">미등록 {fees.missing.toLocaleString("ko-KR")}개</span>}
         </div>
         {table}
