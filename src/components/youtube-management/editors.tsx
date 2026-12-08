@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Copy, ExternalLink, Hourglass, Plus, Save, Trash2, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,6 +9,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { validWebUrl, type LandingUtm } from "@/lib/course-landing-utms/model";
 import { channelLandingUtm, landingUtmUrl } from "@/lib/youtube-management/utm";
 import { REQUEST_STATUSES, emptyAppearance, type Appearance } from "@/lib/youtube-management/model";
+import type { YoutubeChannelSuggestion } from "@/lib/course-operations/types";
+import { appearanceChannel, confirmedFeeSummary, formatAppearanceFee } from "@/lib/youtube-management/course-list";
 import { BatchAppearanceDialog } from "./batch-appearance-dialog";
 import { mergeBatchAppearances, resolveBatchChannel, type BatchChannelName } from "@/lib/youtube-management/batch-appearances";
 import { ToastNotice } from "@/components/ui/toast";
@@ -36,7 +38,7 @@ function UrlDialog({value,onChange,title,disabled,notify,icon=false}:{value:stri
   </Dialog>;
 }
 
-export function AppearanceEditor({initial,publicMode=false,suggestions=[],landingUtms=[],addDisabled=false,onSave,onBatchSave,onDelete,onSaved,onDeleted,renderHeader}:{initial:Appearance[];publicMode?:boolean;suggestions?:Array<{channelName:string;channelUrl:string;alias?:string|null}>;landingUtms?:LandingUtm[];addDisabled?:boolean;onSave:(row:Appearance)=>Promise<Appearance>;onBatchSave?:(labels:BatchChannelName[])=>Promise<Appearance[]>;onDelete?:(row:Appearance)=>Promise<void>;onSaved?:(row:Appearance)=>void;onDeleted?:(id:string)=>void;renderHeader?:(saveButton:ReactNode,busy:boolean)=>ReactNode}){
+export function AppearanceEditor({initial,publicMode=false,suggestions=[],landingUtms=[],addDisabled=false,onSave,onBatchSave,onDelete,onSaved,onDeleted,renderHeader}:{initial:Appearance[];publicMode?:boolean;suggestions?:YoutubeChannelSuggestion[];landingUtms?:LandingUtm[];addDisabled?:boolean;onSave:(row:Appearance)=>Promise<Appearance>;onBatchSave?:(labels:BatchChannelName[])=>Promise<Appearance[]>;onDelete?:(row:Appearance)=>Promise<void>;onSaved?:(row:Appearance)=>void;onDeleted?:(id:string)=>void;renderHeader?:(saveButton:ReactNode,busy:boolean)=>ReactNode}){
   const [rows,setRows]=useState(initial);
   const [savedRows,setSavedRows]=useState<Record<string, Appearance>>(() => Object.fromEntries(initial.map(row => [row.id, row])));
   const [busy,setBusy]=useState(false);
@@ -77,6 +79,8 @@ export function AppearanceEditor({initial,publicMode=false,suggestions=[],landin
       for (const row of saved) onSaved?.(row);
     } finally { setBusy(false); }
   }
+  const channels = useMemo(() => publicMode ? [] : rows.map(row => appearanceChannel(suggestions, row)), [publicMode, rows, suggestions]);
+  const fees = confirmedFeeSummary(channels);
   const hasChanges=rows.some(row=>JSON.stringify(row)!==JSON.stringify(savedRows[row.id]));
   const saveButton = <Button type="button" size="sm" disabled={busy || !hasChanges} onClick={() => void saveAll()}>
     {busy ? <Hourglass className="animate-spin" /> : <Save className={publicMode ? "hidden sm:block" : undefined} />}{busy ? "저장 중" : "저장"}
@@ -84,7 +88,7 @@ export function AppearanceEditor({initial,publicMode=false,suggestions=[],landin
   const selectClass="h-9 w-full rounded-md border bg-background px-2 text-sm disabled:cursor-not-allowed disabled:opacity-50";
   const table = (
       <Table className={publicMode?"min-w-[1040px]":"min-w-[1300px]"}>
-        <TableHeader><TableRow><TableHead>채널이름</TableHead>{!publicMode&&<TableHead className="w-24 text-center">자체 진행</TableHead>}<TableHead>출연여부</TableHead><TableHead>촬영확정</TableHead><TableHead>촬영일정</TableHead><TableHead>업로드 일정</TableHead><TableHead>UTM</TableHead><TableHead>게시된 영상</TableHead>{!publicMode&&<TableHead className="text-right">작업</TableHead>}</TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>채널이름</TableHead>{!publicMode&&<TableHead className="w-24 text-center">자체 진행</TableHead>}<TableHead>출연여부</TableHead>{!publicMode && <TableHead className="text-right">출연료</TableHead>}<TableHead>촬영확정</TableHead><TableHead>촬영일정</TableHead><TableHead>업로드 일정</TableHead><TableHead>UTM</TableHead><TableHead>게시된 영상</TableHead>{!publicMode&&<TableHead className="text-right">작업</TableHead>}</TableRow></TableHeader>
         <TableBody className={publicMode ? undefined : "[&>tr]:border-b-0"}>
           {rows.map((row,index)=>{
             const formId=`appearance-${publicMode?"public":"admin"}-${index}`;
@@ -92,12 +96,13 @@ export function AppearanceEditor({initial,publicMode=false,suggestions=[],landin
             return <TableRow key={row.id||`new-${index}`} className={row.request_status === "declined" ? "bg-muted text-muted-foreground hover:bg-muted [&_input]:text-muted-foreground [&_select]:text-muted-foreground" : undefined}>
               <TableCell className="min-w-44 max-w-60">
                 {publicMode ? <span className="block max-w-52 truncate font-medium" title={row.channel_name}>{row.channel_name}</span> : <div className="flex items-center gap-1">
-                  <Input form={formId} className="h-9 min-w-0" aria-label={`${index+1}번 채널명`} list="appearance-channel-suggestions" value={row.channel_name} required maxLength={200} disabled={busy} onChange={event=>{const name=event.target.value;const match=suggestions.find(item=>item.channelName===name||item.alias===name);const channelName=match?.channelName??name;update(index,{channel_name:channelName,landing_utm:channelLandingUtm(channelName,landingUtms),...(match?{channel_url:match.channelUrl}:{})});}} />
+                  <Input form={formId} className="h-9 min-w-0" aria-label={`${index+1}번 채널명`} list="appearance-channel-suggestions" value={row.channel_name} required maxLength={200} disabled={busy} onChange={event=>{const name=event.target.value;const match=suggestions.find(item=>item.channelName===name||item.alias===name);const channelName=match?.channelName??name;update(index,{channel_name:channelName,landing_utm:channelLandingUtm(channelName,landingUtms),channel_url:match?.channelUrl ?? (suggestions.some(item => item.channelUrl === row.channel_url) ? "" : row.channel_url)});}} />
                   <UrlDialog title="채널 주소" icon value={row.channel_url} disabled={busy} onChange={value=>update(index,{channel_url:value})} notify={setMessage} />
                 </div>}
               </TableCell>
               {!publicMode&&<TableCell className="w-24 text-center"><input form={formId} type="checkbox" aria-label={`${index+1}번 자체 진행`} checked={row.is_internal} disabled={busy} onChange={event=>update(index,{is_internal:event.target.checked})} className="size-4 cursor-pointer accent-primary disabled:cursor-not-allowed" /></TableCell>}
               <TableCell className="w-40 min-w-40"><select form={formId} aria-label={`${index+1}번 출연 여부`} className={selectClass} required={publicMode} value={publicMode && !["confirmed","declined"].includes(row.request_status) ? "" : row.request_status} disabled={busy} onChange={event=>{const status=event.target.value as Appearance["request_status"];update(index,{request_status:status,...(status!=="confirmed"?{filming_confirmed:false,filming_date:null,upload_date:null}:{})});}}>{publicMode && <option value="">출연 여부 선택</option>}{Object.entries(REQUEST_STATUSES).filter(([value])=>!publicMode||value==="confirmed"||value==="declined").map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></TableCell>
+              {!publicMode && <TableCell className="text-right tabular-nums">{formatAppearanceFee(channels[index].appearanceFee)}</TableCell>}
               <TableCell className="w-36 min-w-36"><select form={formId} aria-label={`${index+1}번 촬영 확정`} className={selectClass} value={row.filming_confirmed?"yes":"no"} disabled={busy||!canSchedule} onChange={event=>update(index,{filming_confirmed:event.target.value==="yes",...(event.target.value!=="yes"?{filming_date:null}:{})})}><option value="no">일정 협의 중</option><option value="yes">촬영일정확정</option></select></TableCell>
               <TableCell className="w-44 min-w-44"><Input form={formId} className="h-9" aria-label={`${index+1}번 촬영 일정`} type="date" required={canSchedule&&row.filming_confirmed} value={row.filming_date??""} disabled={busy||!canSchedule} onChange={event=>update(index,{filming_date:event.target.value||null,filming_confirmed:Boolean(event.target.value)})} /></TableCell>
               <TableCell className="w-44 min-w-44"><Input form={formId} className="h-9" aria-label={`${index+1}번 업로드 일정`} type="date" value={row.upload_date??""} disabled={busy||!canSchedule} onChange={event=>update(index,{upload_date:event.target.value||null})} /></TableCell>
@@ -115,7 +120,7 @@ export function AppearanceEditor({initial,publicMode=false,suggestions=[],landin
               {!publicMode&&<TableCell><div className="flex justify-end"><Button type="button" size="icon-sm" variant="ghost" disabled={busy} aria-label={`${index+1}번 출연 삭제`} onClick={async()=>{if(!window.confirm("출연 정보를 삭제하시겠습니까?"))return;setBusy(true);try{if(row.id&&onDelete)await onDelete(row);setRows(current=>current.filter((_,i)=>i!==index));setSavedRows(current=>{const next={...current};delete next[row.id];return next;});if(row.id)onDeleted?.(row.id);setMessage("삭제했습니다.");}catch(error){setMessage(error instanceof Error?error.message:"삭제하지 못했습니다.");}finally{setBusy(false);}}}><Trash2 /></Button></div></TableCell>}
             </TableRow>;
           })}
-          {!rows.length&&<TableRow><TableCell colSpan={publicMode?7:9} className="py-8 text-center text-muted-foreground">등록된 출연 요청이 없습니다.</TableCell></TableRow>}
+          {!rows.length&&<TableRow><TableCell colSpan={publicMode?7:10} className="py-8 text-center text-muted-foreground">등록된 출연 요청이 없습니다.</TableCell></TableRow>}
         </TableBody>
       </Table>
   );
@@ -136,7 +141,13 @@ export function AppearanceEditor({initial,publicMode=false,suggestions=[],landin
           onClick={() => setRows(current => [...current, emptyAppearance()])}><Plus />출연추가</Button>
         {saveButton}
       </CardHeader>
-      <CardContent>{table}</CardContent>
+      <CardContent className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-end gap-2 text-sm" aria-live="polite">
+          <span>확정 출연료 합계 (부가세 별도)</span><strong className="text-lg tabular-nums">{formatAppearanceFee(fees.total)}</strong>
+          {fees.total !== null && fees.missing > 0 && <span className="text-muted-foreground">미등록 {fees.missing.toLocaleString("ko-KR")}개</span>}
+        </div>
+        {table}
+      </CardContent>
     </Card>}
     <MediaNotice message={message} onClose={()=>setMessage("")} />
   </div>;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { YoutubeChannelSuggestion } from "@/lib/course-operations/types";
 import type { LandingUtm } from "@/lib/course-landing-utms/model";
 import type { YoutubeFilmingAlertWeeks } from "./settings";
 
@@ -26,5 +27,5 @@ export type Appearance = z.infer<typeof appearanceSchema> & { id:string; revisio
 export type CourseMedia = { id:string; name:string; instructor_name:string; cohort:string; status:string; free_webinar_at:string | null };
 export type YoutubeSettings = { public_enabled:boolean; public_token:string; public_short_code:string; appearance_not_required:boolean };
 export type LiveVideo = { id: string; name: string; videoUrl: string; note: string };
-export type MediaData = { liveVideos: LiveVideo[]; course:CourseMedia; settings:YoutubeSettings; appearances:Appearance[]; landingUtms:LandingUtm[]; suggestions:Array<{channelName:string;channelUrl:string}>; filmingAlertWeeks:YoutubeFilmingAlertWeeks };
+export type MediaData = { liveVideos: LiveVideo[]; course:CourseMedia; settings:YoutubeSettings; appearances:Appearance[]; landingUtms:LandingUtm[]; suggestions:YoutubeChannelSuggestion[]; filmingAlertWeeks:YoutubeFilmingAlertWeeks };
 export const emptyAppearance = (): Appearance => ({id:"",revision:0,channel_name:"",channel_url:"",video_url:"",landing_utm:"",request_status:"planned",filming_date:null,upload_date:null,filming_confirmed:false,is_internal:false,note:"",respondent:""});

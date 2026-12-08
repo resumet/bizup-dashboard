@@ -3,6 +3,8 @@ import type { YoutubeChannelSuggestion } from "./types";
 type YoutubeAnalyzedChannelRow = {
   channel: unknown;
   alias?: unknown;
+  appearance_fee?: number | null;
+  channel_id?: string;
 };
 
 export function decodeReadableUrl(value: string) {
@@ -42,7 +44,7 @@ export function buildYoutubeChannelSuggestions(
     if (seen.has(key)) return [];
     seen.add(key);
 
-    return [{ channelName, channelUrl, alias }];
+    return [{ channelName, channelUrl, alias, ...(row.channel_id ? { channelId: row.channel_id } : {}), appearanceFee: row.appearance_fee ?? null }];
   });
 }
 
@@ -57,20 +59,34 @@ function youtubeChannelHref(value: string | null) {
   return url.href;
 }
 
+function channelUrlKey(value: string | null) {
+  const href = youtubeChannelHref(value);
+  if (!href) return null;
+  return decodeReadableUrl(new URL(href).pathname).replace(/\/+$/u, "");
+}
+
 export function resolveYoutubeAppearanceChannel(
   suggestions: YoutubeChannelSuggestion[],
   channelName: string,
   savedUrl: string | null,
 ) {
   const href = youtubeChannelHref(savedUrl);
-  const byUrl = href && suggestions.find(item => youtubeChannelHref(item.channelUrl) === href);
-  if (byUrl) return { name: byUrl.alias || byUrl.channelName, href };
-
+  const key = channelUrlKey(href);
+  const byUrl = key && suggestions.find(item =>
+    (item.channelId && key === `/channel/${item.channelId}`) || channelUrlKey(item.channelUrl) === key);
   const name = normalizeChannelName(channelName);
-  const byName = suggestions.filter(item => normalizeChannelName(item.channelName) === name);
-  const matches = byName.length ? byName : suggestions.filter(item => item.alias && normalizeChannelName(item.alias) === name);
-  const match = matches.length === 1 ? matches[0] : undefined;
-  return { name: match?.alias || channelName, href: href ?? youtubeChannelHref(match?.channelUrl ?? null) };
+  let match = byUrl || undefined;
+  if (!match && name) {
+    const byName = suggestions.filter(item => normalizeChannelName(item.channelName) === name);
+    const matches = byName.length ? byName : suggestions.filter(item => item.alias && normalizeChannelName(item.alias) === name);
+    if (matches.length === 1) match = matches[0];
+  }
+  return {
+    name: match?.alias || match?.channelName || channelName,
+    href: href ?? youtubeChannelHref(match?.channelUrl ?? null),
+    channelKey: match?.channelId ?? channelUrlKey(match?.channelUrl ?? null) ?? key ?? name,
+    appearanceFee: match?.appearanceFee ?? null,
+  };
 }
 
 export function findYoutubeChannelUrlByName(

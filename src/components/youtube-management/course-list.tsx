@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { distinctChipColors } from "@/lib/chip-colors";
 import { formatWebinarDate } from "@/lib/course-operations/webinar-proximity";
-import { groupYoutubeCourses, orderedChannelChips, YOUTUBE_COURSE_GROUPS, type AppearanceChannel } from "@/lib/youtube-management/course-list";
+import { confirmedFeeSummary, formatAppearanceFee, groupYoutubeCourses, orderedChannelChips, YOUTUBE_COURSE_GROUPS, type AppearanceChannel } from "@/lib/youtube-management/course-list";
 import type { YoutubeFilmingAlert } from "@/lib/youtube-management/filming-alert";
 import type { CourseMedia } from "@/lib/youtube-management/model";
 import type { YoutubeFilmingAlertWeeks } from "@/lib/youtube-management/settings";
@@ -60,21 +60,28 @@ export function YoutubeCourseList({ courses, filmingAlertWeeks, embedded = false
         {items.length ? <div className="w-full overflow-x-auto"><Table className="min-w-[1280px] w-full">
           <TableHeader><TableRow>
             <TableHead>강의</TableHead><TableHead>강사</TableHead><TableHead>기수</TableHead><TableHead>웨비나 날짜</TableHead>
-            <TableHead>출연 채널</TableHead><TableHead>확정 채널</TableHead><TableHead className="text-right">업로드 완료</TableHead><TableHead className="text-right">촬영 일정 미확정</TableHead>
+            <TableHead>출연 채널</TableHead><TableHead>확정 채널</TableHead><TableHead className="text-right">확정 출연료 합계 (부가세 별도)</TableHead><TableHead className="text-right">업로드 완료</TableHead><TableHead className="text-right">촬영 일정 미확정</TableHead>
           </TableRow></TableHeader>
-          <TableBody>{items.map((course) => <TableRow key={course.id}>
+          <TableBody>{items.map((course) => {
+            const fees = confirmedFeeSummary(course.appearanceChannels);
+            return <TableRow key={course.id}>
             <TableCell><Link className="font-medium hover:underline" href={`/services/youtube-management/${course.id}`}>{course.name}</Link></TableCell>
             <TableCell>{course.instructor_name || "—"}</TableCell><TableCell>{course.cohort || "—"}</TableCell>
             <TableCell><time dateTime={course.free_webinar_at || undefined}>{formatWebinarDate(course.free_webinar_at)}</time></TableCell>
             <TableCell><ChannelChips channels={course.appearanceChannels} colors={channelColors} disabled={course.appearanceNotRequired} /></TableCell>
             <TableCell><ChannelChips channels={course.appearanceChannels.filter((channel) => channel.confirmed)} colors={channelColors} disabled={course.appearanceNotRequired} emptyLabel="미확정" /></TableCell>
+            <TableCell className="text-right tabular-nums">{course.appearanceNotRequired ? "—" : <>
+              {formatAppearanceFee(fees.total)}
+              {fees.total !== null && fees.missing > 0 && <div className="text-xs text-muted-foreground">미등록 {fees.missing.toLocaleString("ko-KR")}개</div>}
+            </>}</TableCell>
             <TableCell className="text-right">{course.appearanceNotRequired ? "-" : `${course.uploadCompletedCount.toLocaleString("ko-KR")}개`}</TableCell>
             <TableCell className="text-right">{course.filmingAlert.deadlineReached
               ? course.filmingAlert.alertCount > 0
                 ? <Badge variant="destructive">{course.filmingAlert.alertCount.toLocaleString("ko-KR")}건</Badge>
                 : "0건"
               : "—"}</TableCell>
-          </TableRow>)}</TableBody>
+          </TableRow>;
+          })}</TableBody>
         </Table></div> : <p className="p-5 text-sm text-muted-foreground">해당 상태의 강의가 없습니다.</p>}
       </details>;
     })}</div>
@@ -85,9 +92,9 @@ function ChannelChips({ channels, colors, disabled, emptyLabel = "-" }: { channe
   if (disabled) return <span className="text-muted-foreground">진행하지 않음</span>;
   const chips = orderedChannelChips(channels);
   if (!chips.length) return <span className="text-muted-foreground">{emptyLabel}</span>;
-  return <div className="flex min-w-44 flex-wrap gap-1.5">{chips.map(({ name, href, declined }) => {
-    const label = <>{name}{declined && <span className="sr-only"> (출연 불가)</span>}</>;
-    return <Badge key={href || name} asChild={Boolean(href)} variant="outline" className="max-w-44 truncate font-medium"
+  return <div className="flex min-w-44 flex-wrap gap-1.5">{chips.map(({ name, href, declined, appearanceFee }) => {
+    const label = <>{name} · {formatAppearanceFee(appearanceFee)}{declined && <span className="sr-only"> (출연 불가)</span>}</>;
+    return <Badge key={href || name} asChild={Boolean(href)} variant="outline" className="whitespace-normal font-medium"
       style={declined ? { backgroundColor: "#f3f4f6", borderColor: "#d1d5db", color: "#4b5563", textDecoration: "line-through" } : colors.get(name)}
       title={declined ? `${name} · 출연 불가` : name}>
       {href ? <a href={href} target="_blank" rel="noopener noreferrer">{label}<span className="sr-only"> (새 탭에서 열기)</span></a> : label}

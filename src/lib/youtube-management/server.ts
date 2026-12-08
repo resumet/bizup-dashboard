@@ -34,9 +34,14 @@ export async function mediaMember(courseId:string){
   return {...context,course};
 }
 export async function loadChannelSuggestions(admin: ReturnType<typeof createAdminClient>, workspaceId: string) {
-  const { data, error } = await admin.from("youtube_analyzed_channels").select("channel,alias,position").eq("workspace_id",workspaceId).order("position",{ascending:false}).limit(500);
-  if (error) throw new MediaError("채널 목록을 불러오지 못했습니다.", 500);
-  return buildYoutubeChannelSuggestions(data ?? []);
+  const rows = [];
+  for (let start = 0; ; start += 500) {
+    const { data, error } = await admin.from("youtube_analyzed_channels").select("channel_id,channel,alias,appearance_fee")
+      .eq("workspace_id", workspaceId).order("position", { ascending: false }).order("channel_id").range(start, start + 499);
+    if (error) throw new MediaError("채널 목록을 불러오지 못했습니다.", 500);
+    rows.push(...data);
+    if (data.length < 500) return buildYoutubeChannelSuggestions(rows);
+  }
 }
 
 export async function loadMedia(courseId:string):Promise<MediaData>{

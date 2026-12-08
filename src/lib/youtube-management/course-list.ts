@@ -1,3 +1,6 @@
+import type { YoutubeChannelSuggestion } from "@/lib/course-operations/types";
+import { resolveYoutubeAppearanceChannel } from "@/lib/course-operations/youtube-channels";
+
 export const YOUTUBE_COURSE_GROUPS = [
   { key: "ongoing", label: "진행중", defaultOpen: true },
   { key: "completed", label: "완료", defaultOpen: false },
@@ -7,19 +10,42 @@ export const YOUTUBE_COURSE_GROUPS = [
 
 type YoutubeCourseGroupKey = (typeof YOUTUBE_COURSE_GROUPS)[number]["key"];
 
-export type AppearanceChannel = { name: string; href: string | null; confirmed: boolean; declined: boolean };
+export type AppearanceChannel = { channelKey: string; name: string; href: string | null; appearanceFee: number | null; confirmed: boolean; declined: boolean };
+
+export function appearanceChannel(suggestions: YoutubeChannelSuggestion[], row: { channel_name: string; channel_url: string | null; request_status: string }): AppearanceChannel {
+  return {
+    ...resolveYoutubeAppearanceChannel(suggestions, row.channel_name, row.channel_url),
+    confirmed: row.request_status === "confirmed",
+    declined: row.request_status === "declined",
+  };
+}
 
 export function orderedChannelChips(channels: readonly AppearanceChannel[]) {
   const seen = new Set<string>();
   const chips = [];
   for (const channel of [...channels].sort((a, b) => Number(a.declined) - Number(b.declined))) {
     const name = channel.name.trim();
-    const key = channel.href || name;
+    const key = channel.channelKey;
     if (!name || seen.has(key)) continue;
     seen.add(key);
-    chips.push({ name, href: channel.href, declined: channel.declined });
+    chips.push({ name, href: channel.href, declined: channel.declined, appearanceFee: channel.appearanceFee });
   }
   return chips;
+}
+
+export function confirmedFeeSummary(channels: AppearanceChannel[]) {
+  const confirmed = orderedChannelChips(channels.filter(channel => channel.confirmed));
+  let total = 0;
+  let missing = 0;
+  for (const channel of confirmed) {
+    if (channel.appearanceFee === null) missing++;
+    else total += channel.appearanceFee;
+  }
+  return { total: missing > 0 && missing === confirmed.length ? null : total, missing };
+}
+
+export function formatAppearanceFee(fee: number | null) {
+  return fee === null ? "미등록" : `${fee.toLocaleString("ko-KR")}원`;
 }
 
 export function countYoutubeAppearances(appearances: readonly { request_status: string; upload_date?: string | null }[]) {
