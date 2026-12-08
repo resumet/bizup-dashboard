@@ -252,10 +252,12 @@ async function installRosterSchema(db: PGlite) {
     "_exclude_partial_refunds_from_paid_roster.sql",
     "_track_paid_roster_payment_items.sql",
     "_sync_marked_refund_roster.sql",
+    "_store_refund_application_amounts.sql",
     "_retain_partial_refunds_in_paid_roster.sql",
     "_course_order_payment_completed_at.sql",
     "_reconcile_course_order_refunds.sql",
     "_replace_course_orders_atomically.sql",
+    "_roster_refund_transitions.sql",
   ]) {
     const filename = migrations.find(name => name.endsWith(suffix));
     assert.ok(filename, suffix);
@@ -631,4 +633,42 @@ test("주문 엑셀을 갱신하면 기존 결제자와 처음 확인된 환불�
     assert.equal(refundAmount(fullyRefunded.normalized_values), 240000);
     assert.equal(final.filter(row => !refundDate(row.normalized_values)).length, 1);
   } finally { await db.close(); }
+});
+
+test("전액 환불·복원은 실수강생, 원래 결제 내역, 명단 집계와 처리 이력을 보존한다", async () => {
+  const db = new PGlite();
+  const actor = randomUUID(), job = randomUUID(), workspace = randomUUID(), id = randomUUID();
+  const payer = { customerName: "결제자", phone: "01011112222", email: "", paymentAmount: "240000", memo: "참여 기록" };
+  const student = { hasDifferentStudent: true, studentName: "실수강생", studentPhone: "01033334444" };
+  try {
+    await installRosterSchema(db);
+    await db.query("insert into auth.users values ($1)", [actor]);
+    await db.query("insert into workspaces(id,name) values ($1,'검증')", [workspace]);
+    await db.query("insert into workspace_members(workspace_id,user_id) values ($1,$2)", [workspace, actor]);
+    await db.query("insert into course_jobs(id,workspace_id,name,created_by,latest_version,valid_count) values ($1,$2,'명단',$3,1,1)", [job, workspace, actor]);
+    await db.query("insert into job_enrollments(id,job_id,version,source_row_number,normalized_phone,normalized_values) values ($1,$2,1,1,$3,$4)", [id, job, payer.phone, payer]);
+    const transition = async (expected: object, refund: object | null, link: object | null, version = 1) =>
+      (await db.query<{ vals: Record<string, unknown> }>("select transition_roster_refund($1,$2,$3,$4,$5,$6,$7) vals",
+        [job, version, id, actor, expected, refund, link])).rows[0].vals;
+    const status = async () => (await db.query("select valid_count,refund_fraction,refund_amount from course_jobs join job_enrollments on job_id=course_jobs.id where job_enrollments.id=$1", [id])).rows[0];
+    const refund = { refundFraction: "100%", refundAmount: "240000" };
+    const archived = await transition(payer, refund, student);
+    assert.equal(archived.refundStudentName, student.studentName);
+    assert.equal(archived.refundStudentPhone, student.studentPhone);
+    assert.equal(archived.customerName, payer.customerName);
+    assert.deepEqual(await status(), { valid_count: 0, refund_fraction: "100%", refund_amount: "240000" });
+    await assert.rejects(transition(payer, refund, student));
+    await assert.rejects(transition(archived, null, null, 2));
+    const restored = await transition(archived, null, null);
+    assert.deepEqual(restored, { ...payer, ...student });
+    assert.deepEqual(await status(), { valid_count: 1, refund_fraction: null, refund_amount: null });
+    await assert.rejects(transition(archived, null, null));
+    const imported = { ...payer, refundedAt: "2026-12-01", refundSource: "order_roster_review", orderStatus: "전액환불",
+      orderRefundArchiveOnly: true, paymentAmount: "0", originalPaymentAmount: payer.paymentAmount, refundAmount: payer.paymentAmount };
+    await db.query("update job_enrollments set normalized_values=$1 where id=$2", [imported, id]);
+    assert.deepEqual(await transition(imported, null, null), payer);
+    assert.equal((await db.query<{ n: number }>("select count(*)::int n from audit_logs where entity_id=$1", [job])).rows[0].n, 3);
+  } finally {
+    await db.close();
+  }
 });

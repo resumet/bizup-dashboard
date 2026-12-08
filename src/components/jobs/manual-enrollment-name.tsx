@@ -4,6 +4,7 @@ import { useId, useState, type FormEvent } from "react";
 import { Loader2, Pencil } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -119,9 +120,13 @@ export function ManualEnrollmentName({
   }
 
   async function markRefunded(refundApplication: RefundApplicationInput) {
-    const response = await fetch(`/api/jobs/${jobId}/enrollments/${enrollmentId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refund: true, refundApplication }) });
+    const response = await fetch(`/api/jobs/${jobId}/enrollments/${enrollmentId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+      refund: true, refundApplication,
+      ...(paidRoster ? { hasDifferentStudent: form.hasDifferentStudent, studentName: form.studentName, studentPhone: form.studentPhone } : {}),
+    }) });
     const data = await response.json();
     if (!response.ok || !data.enrollment) throw new Error(data.message ?? "환불 상태를 저장하지 못했습니다.");
+    toast("환불자 명단으로 옮겼습니다.");
     onSaved(data.enrollment);
     setOpen(false);
   }
@@ -142,6 +147,22 @@ export function ManualEnrollmentName({
     setScreen("refund");
   }
 
+  const linkedStudentFields = paidRoster && (
+    <div className="space-y-4 sm:col-span-2 rounded-lg border bg-muted/30 p-4">
+      <div className="flex items-center gap-2">
+        <Checkbox id={`${fieldPrefix}-different-student`} checked={form.hasDifferentStudent} onCheckedChange={(checked) => setField("hasDifferentStudent", checked === true)} />
+        <Label htmlFor={`${fieldPrefix}-different-student`}>결제자와 수강생 다름</Label>
+      </div>
+      {form.hasDifferentStudent ? <>
+        <p className="text-sm text-muted-foreground">문자·알림톡은 아래 실제 수강생에게만 발송합니다. 결제자 정보는 결제 내역 확인용으로 보관합니다.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField id={`${fieldPrefix}-student-name`} label="실제 수강생 이름" required maxLength={120} value={form.studentName} onChange={(value) => setField("studentName", value)} />
+          <FormField id={`${fieldPrefix}-student-phone`} label="실제 수강생 전화번호" required inputMode="tel" placeholder="010-0000-0000" value={form.studentPhone} onChange={(value) => setField("studentPhone", value)} onBlur={() => setField("studentPhone", formatEditablePhone(form.studentPhone))} />
+        </div>
+      </> : <p className="text-sm text-muted-foreground">결제자 본인이 수강하며, 결제자 전화번호로 문자·알림톡을 발송합니다.</p>}
+    </div>
+  );
+
   return (
     <>
       <Button
@@ -161,7 +182,7 @@ export function ManualEnrollmentName({
             onBack={(draft) => { setRefundDraft(draft); setScreen("edit"); }}
             onMarkRefunded={markRefunded}
             onBusyChange={setSaving}
-          /> : <form onSubmit={save} className="space-y-5">
+          >{linkedStudentFields}</RefundApplicationForm> : <form onSubmit={save} className="space-y-5">
             <DialogHeader>
               <DialogTitle>수강생 정보 수정</DialogTitle>
             </DialogHeader>
@@ -227,19 +248,7 @@ export function ManualEnrollmentName({
                 onChange={(value) => setField("adMedia", value)}
               /></>}
             </div>
-            {paidRoster && <div className="space-y-4 rounded-lg border bg-muted/30 p-4">
-              <div className="flex items-center gap-2">
-                <Checkbox id={`${fieldPrefix}-different-student`} checked={form.hasDifferentStudent} onCheckedChange={(checked) => setField("hasDifferentStudent", checked === true)} />
-                <Label htmlFor={`${fieldPrefix}-different-student`}>결제자와 수강생 다름</Label>
-              </div>
-              {form.hasDifferentStudent ? <>
-                <p className="text-sm text-muted-foreground">문자·알림톡은 아래 실제 수강생에게만 발송합니다. 결제자 정보는 결제 내역 확인용으로 보관합니다.</p>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <FormField id={`${fieldPrefix}-student-name`} label="실제 수강생 이름" required maxLength={120} value={form.studentName} onChange={(value) => setField("studentName", value)} />
-                  <FormField id={`${fieldPrefix}-student-phone`} label="실제 수강생 전화번호" required inputMode="tel" placeholder="010-0000-0000" value={form.studentPhone} onChange={(value) => setField("studentPhone", value)} onBlur={() => setField("studentPhone", formatEditablePhone(form.studentPhone))} />
-                </div>
-              </> : <p className="text-sm text-muted-foreground">결제자 본인이 수강하며, 결제자 전화번호로 문자·알림톡을 발송합니다.</p>}
-            </div>}
+            {linkedStudentFields}
             <DialogFooter>
               <Button type="button" variant="outline" disabled={saving} onClick={openRefundApplication}>환불신청하기</Button>
               <Button
@@ -276,7 +285,7 @@ function createForm(
   return {
     customerName: values.customerName,
     phone: formatEditablePhone(normalizedPhone),
-    email: values.email,
+    email: values.email ?? "",
     optionName: values.optionName,
     referrer: values.referrer,
     source: values.source,

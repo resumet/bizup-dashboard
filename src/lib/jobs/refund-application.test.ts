@@ -12,8 +12,13 @@ const input = {
 
 test("refund application validates required fields and preserves zero payments", () => {
   assert.equal(refundApplicationSchema.parse(input).paymentAmount, "1250000");
-  for (const key of Object.keys(input).filter((key) => key !== "reasonDetail")) {
+  for (const key of Object.keys(input).filter((key) => key !== "reasonDetail" && key !== "email")) {
     assert.equal(refundApplicationSchema.safeParse({ ...input, [key]: "" }).success, false, key);
+  }
+  for (const email of ["", "  ", undefined]) {
+    const full = refundApplicationSchema.parse({ ...input, email, refundFraction: "100%" });
+    assert.equal(full.email, "");
+    assert.equal(refundApplicationRecord(full).refundAmount, "1250000");
   }
   for (const refundFraction of ["", "1/2", "33.33", "100", "2 / 3"]) {
     assert.equal(refundApplicationSchema.safeParse({ ...input, refundFraction }).success, false, refundFraction);
@@ -76,7 +81,7 @@ async function assets() {
 }
 
 test("PDF preserves the original Letter form and embeds Korean text", async () => {
-  const pdf = await createRefundApplicationPdf(input, await assets());
+  const pdf = await createRefundApplicationPdf({ ...input, email: "", refundFraction: "100%" }, await assets());
   assert.equal(pdf.getPageCount(), 1);
   assert.deepEqual(pdf.getPage(0).getSize(), { width: 612, height: 792 });
   const result = Buffer.from(await pdf.save({ useObjectStreams: false }));

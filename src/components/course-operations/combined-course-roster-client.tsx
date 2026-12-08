@@ -4,6 +4,7 @@ import { refundDate } from "@/lib/jobs/refund";
 import { RefundedRoster } from "@/components/jobs/refunded-roster";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ListFilter, Search } from "lucide-react";
 
@@ -66,6 +67,7 @@ export function CombinedCourseRosterClient({
   rosterJobs: LinkableRosterJob[];
   linkedCourseOptionInvites: LinkedCourseOptionInvite[];
 }) {
+  const router = useRouter();
   const rows = useMemo(() => allRows.filter((row) => !refundDate(row.values)), [allRows]);
   const refundedRows = useMemo(() => allRows.filter((row) => refundDate(row.values)), [allRows]);
   const [filters, setFilters] = useState<RosterFilters>(EMPTY_ROSTER_FILTERS);
@@ -367,7 +369,7 @@ export function CombinedCourseRosterClient({
           </div>
         ) : null}
       </Card>
-      <RefundedRoster rows={refundedRows} />
+      <RefundedRoster rows={refundedRows} onRestored={() => router.refresh()} />
     </div>
   );
 }

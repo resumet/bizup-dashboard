@@ -12,10 +12,10 @@ export function formatRefundDate(values: unknown) {
   return Number.isNaN(timestamp.getTime()) ? "-" : timestamp.toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
 }
 
-export function refundFraction(values: unknown): "1/3" | "2/3" | null {
+export function refundFraction(values: unknown): "1/3" | "2/3" | "100%" | null {
   if (!values || typeof values !== "object") return null;
   const value = (values as Record<string, unknown>).refundFraction;
-  return value === "1/3" || value === "2/3" ? value : null;
+  return value === "1/3" || value === "2/3" || value === "100%" ? value : null;
 }
 
 export function refundAmount(values: unknown): number | null {

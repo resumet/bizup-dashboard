@@ -1,8 +1,9 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Download, Loader2, Printer } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -14,13 +15,14 @@ import { REFUND_APPLICATION_FRACTIONS, REFUND_APPLICATION_REASONS, refundApplica
 const fields = [
   { key: "name", label: "이름", type: "text", maxLength: 120 },
   { key: "phone", label: "전화번호", type: "tel", maxLength: 30 },
-  { key: "email", label: "이메일 주소", type: "email", maxLength: 254 },
+  { key: "email", label: "이메일 주소 (선택)", type: "email", maxLength: 254 },
   { key: "courseName", label: "강의명", type: "text", maxLength: 200 },
   { key: "paymentAmount", label: "결제금액", type: "text", maxLength: 17 },
   { key: "date", label: "날짜", type: "date", maxLength: undefined },
 ] as const;
 
-export function RefundApplicationForm({ initialValues, onBack, onMarkRefunded, onBusyChange }: {
+export function RefundApplicationForm({ initialValues, onBack, onMarkRefunded, onBusyChange, children }: {
+  children?: ReactNode;
   initialValues: RefundApplicationInput;
   onBack: (values: RefundApplicationInput) => void;
   onMarkRefunded: (values: RefundApplicationInput) => Promise<void>;
@@ -81,7 +83,9 @@ export function RefundApplicationForm({ initialValues, onBack, onMarkRefunded, o
       }
     } catch (caught) {
       popup?.close();
-      setError(caught instanceof Error ? caught.message : "처리하지 못했습니다. 다시 시도해 주세요.");
+      const message = caught instanceof Error ? caught.message : "처리하지 못했습니다. 다시 시도해 주세요.";
+      if (action === "refund") toast(message, { tone: "error" });
+      else setError(message);
     } finally {
       busyRef.current = false;
       setBusy(null);
@@ -102,15 +106,15 @@ export function RefundApplicationForm({ initialValues, onBack, onMarkRefunded, o
         {fields.map(({ key, label, type, maxLength }) => (
           <div className={key === "courseName" ? "space-y-2 sm:col-span-2" : "space-y-2"} key={key}>
             <Label htmlFor={`${prefix}-${key}`}>{label}{key === "paymentAmount" ? " (원)" : ""}</Label>
-            <Input id={`${prefix}-${key}`} name={key} type={type} required maxLength={maxLength}
+            <Input id={`${prefix}-${key}`} name={key} type={type} required={key !== "email"} maxLength={maxLength}
               inputMode={key === "paymentAmount" ? "numeric" : undefined}
               min={key === "date" ? "1900-01-01" : undefined}
               max={key === "date" ? "9999-12-31" : undefined}
-              value={form[key]}
+              value={form[key] ?? ""}
               aria-invalid={Boolean(fieldErrors[key])}
               aria-describedby={fieldErrors[key] ? `${prefix}-${key}-error` : undefined}
               onChange={(event) => {
-                setForm((current) => ({ ...current, [key]: event.target.value }));
+                setForm((current) => ({ ...current, [key]: key === "paymentAmount" ? formatPaymentAmount(event.target.value) : event.target.value }));
                 setFieldErrors((current) => ({ ...current, [key]: undefined }));
                 setStatus("");
               }}
@@ -119,6 +123,7 @@ export function RefundApplicationForm({ initialValues, onBack, onMarkRefunded, o
             {fieldErrors[key] ? <p id={`${prefix}-${key}-error`} className="text-sm text-destructive">{fieldErrors[key]}</p> : null}
           </div>
         ))}
+        {children}
         <div className="space-y-2">
           <Label htmlFor={`${prefix}-refundFraction`}>환불 비율</Label>
           <Select value={form.refundFraction} disabled={busy !== null} required onValueChange={(refundFraction) => {

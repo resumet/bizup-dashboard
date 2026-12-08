@@ -37,6 +37,8 @@ type RequestBody = Partial<Record<ManualDetailField, unknown>> & {
   isExtraParticipant?: boolean;
   memo?: unknown;
   refund?: boolean;
+  restore?: boolean;
+  refundedAt?: unknown;
   refundApplication?: unknown;
 };
 
@@ -61,16 +63,18 @@ export async function PATCH(request: Request, { params }: Context) {
   const hasStudentLink = ["hasDifferentStudent", "studentName", "studentPhone"].some((key) => hasOwn(body, key as keyof RequestBody));
   const hasGroupChatJoined = hasOwn(body, "groupChatJoined");
   const hasExtraParticipant = hasOwn(body, "isExtraParticipant");
+  const restore = hasOwn(body, "restore");
   const hasRefund = hasOwn(body, "refund");
   const hasMemo = hasOwn(body, "memo");
   const hasManualDetails = MANUAL_DETAIL_FIELDS.some((field) =>
     hasOwn(body, field),
   );
   if (
-    (!hasRefund && !hasGroupChatJoined &&
+    (!restore && !hasRefund && !hasGroupChatJoined &&
       !hasExtraParticipant &&
       !hasMemo &&
       !hasManualDetails) ||
+    (restore && (body.restore !== true || typeof body.refundedAt !== "string" || !body.refundedAt || hasRefund || hasManualDetails || hasMemo || hasExtraParticipant || hasGroupChatJoined)) ||
     (hasRefund && body.refund !== true) ||
     (hasGroupChatJoined && typeof body.groupChatJoined !== "boolean") ||
     (hasExtraParticipant && typeof body.isExtraParticipant !== "boolean")
@@ -128,22 +132,34 @@ export async function PATCH(request: Request, { params }: Context) {
       { status: 404 },
     );
   }
-  if (refundDate(enrollment.normalized_values)) {
-    return Response.json({ message: "환불자는 조회만 가능합니다." }, { status: 409 });
+  const refundedAt = refundDate(enrollment.normalized_values);
+  if (restore ? !refundedAt || body.refundedAt !== refundedAt : Boolean(refundedAt)) {
+    return Response.json({ message: "환불 상태가 변경되었습니다. 명단을 새로고침해 주세요." }, { status: 409 });
   }
-  if (hasRefund) {
-    const refundApplication = refundApplicationSchema.safeParse(body.refundApplication);
-    if (!refundApplication.success) {
-      return Response.json({ message: "환불 신청서의 결제금액, 환불 비율, 신청 정보를 확인해 주세요." }, { status: 400 });
+  if (hasRefund || restore) {
+    let refundRecord = null;
+    let student = null;
+    if (hasRefund) {
+      const application = refundApplicationSchema.safeParse(body.refundApplication);
+      if (!application.success) {
+        return Response.json({ message: application.error.issues[0].message }, { status: 400 });
+      }
+      refundRecord = refundApplicationRecord(application.data);
+      if (hasStudentLink) {
+        try {
+          student = parseLinkedStudent(body);
+        } catch (error) {
+          return Response.json({ message: error instanceof Error ? error.message : "실수강생 정보를 확인해 주세요." }, { status: 400 });
+        }
+      }
     }
-    const refundRecord = refundApplicationRecord(refundApplication.data);
-    const values = { ...enrollment.normalized_values, ...refundRecord, refundedAt: new Date().toISOString(), refundedBy: user.id };
-    const { data: updated, error } = await admin.from("job_enrollments").update({ normalized_values: values })
-      .eq("id", enrollmentId).eq("job_id", jobId).eq("version", job.latest_version)
-      .eq("normalized_values", JSON.stringify(enrollment.normalized_values))
-      .is("normalized_values->>refundedAt", null).select("id").maybeSingle();
-    if (error || !updated) return Response.json({ message: "환불 상태를 저장하지 못했습니다. 명단을 새로고침해 주세요." }, { status: 409 });
-    await admin.from("audit_logs").insert({ workspace_id: job.workspace_id, actor_id: user.id, event_type: "course_job.enrollment_refunded", entity_type: "course_job", entity_id: jobId, metadata: { enrollment_id: enrollmentId, version: job.latest_version, ...refundRecord } });
+    const { data: values, error } = await admin.rpc("transition_roster_refund", {
+      p_job_id: jobId, p_version: job.latest_version, p_enrollment_id: enrollmentId, p_actor_id: user.id,
+      p_expected: enrollment.normalized_values, p_refund: refundRecord, p_student: student,
+    });
+    if (error || !values) {
+      return Response.json({ message: "명단 변경을 저장하지 못했습니다. 새로고침한 뒤 다시 시도해 주세요." }, { status: 409 });
+    }
     return Response.json({ enrollment: { normalizedPhone: enrollment.normalized_phone, values } });
   }
   const normalizedValues =

@@ -736,7 +736,10 @@ export function RosterDetailClient({
         )}
       </Card>
       {paidRoster ? <PartialRefundRoster rows={partialRefundRows} /> : null}
-      <RefundedRoster rows={refundedRows} />
+      <RefundedRoster rows={refundedRows} jobId={jobId} onRestored={(id, values) => {
+        setRows(current => current.map(row => row.id === id ? { ...row, values } : row));
+        router.refresh();
+      }} />
       <RosterAnalysisCards
         sourceLabel={paidRoster ? "RS" : undefined}
         sourceItems={sourceAnalysis}

@@ -1,5 +1,11 @@
 import type { RosterFilters, RosterRow, RosterSort } from "./types";
 
+export function matchesRosterPhone(keyword: string, ...phones: (string | undefined)[]) {
+  if (!/^[0-9 ()+-]+$/u.test(keyword)) return false;
+  const digits = keyword.replace(/\D/gu, "");
+  return Boolean(digits && phones.some(phone => phone?.replace(/\D/gu, "").includes(digits)));
+}
+
 export function filterRosterRows(rows: RosterRow[], filters: RosterFilters) {
   const keyword = filters.keyword.trim().toLocaleLowerCase("ko-KR");
   return rows.filter((row) => {
@@ -15,7 +21,8 @@ export function filterRosterRows(rows: RosterRow[], filters: RosterFilters) {
         values.studentName ?? "",
         values.studentPhone ?? "",
         row.memo,
-      ].some((value) => value.toLocaleLowerCase("ko-KR").includes(keyword));
+      ].some((value) => value?.toLocaleLowerCase("ko-KR").includes(keyword))
+      || matchesRosterPhone(keyword, row.normalizedPhone, values.studentPhone);
     return (
       matchesKeyword &&
       (!filters.courseName || values.courseName === filters.courseName) &&

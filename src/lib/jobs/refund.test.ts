@@ -77,6 +77,7 @@ test("새 환불 기록은 금액과 비율을 읽고 기존 환불 기록은 �
   assert.equal(refundAmount({ refundAmount: "833333.00" }), 833333);
   assert.equal(refundAmount({ refundAmount: "10.25" }), 10.25);
   assert.equal(refundFraction({ refundFraction: "2/3" }), "2/3");
+  assert.equal(refundFraction({ refundFraction: "100%" }), "100%");
   assert.equal(refundAmount({ refundedAt }), null);
   assert.equal(refundFraction({ refundedAt }), null);
   assert.equal(refundAmount({ refundAmount: "not-a-number" }), null);
