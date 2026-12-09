@@ -1264,7 +1264,7 @@ export function CourseOperationsEditor({
 
         {courseId && salesSections}
 
-        <Card>
+        <Card id="course-links" className="scroll-mt-44">
           <CardHeader className="border-b">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <CardTitle>링크 관리</CardTitle>

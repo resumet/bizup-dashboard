@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildRecipientTemplateVariables } from "./custom-template";
-import { renderMessagePreview } from "./preview";
+import { invitePreviewBody, renderMessagePreview } from "./preview";
 
 for (const [aliases, value] of [
   [["링크", "링크명", "입장링크"], "https://example.com/join?name=$&"],
@@ -85,4 +85,11 @@ test("이름 또는 고객명이 비어 있으면 반대쪽 값을 사용하고 
     content: "#{이름} / #{고객명}",
     missingVariables: ["이름", "고객명"],
   });
+});
+
+test("입장링크 버튼은 독립된 링크 줄을 대신하고 다른 본문과 링크를 보존한다", () => {
+  const url = "https://example.test/room";
+  for (const entry of ["입장링크 : " + url, "입장 링크 · #{링크명}", "https://#{입장링크}", url]) {
+    assert.equal(invitePreviewBody(["안녕하세요.", entry, "교재: https://example.test/book"].join("\n"), url), "안녕하세요.\n교재: https://example.test/book");
+  }
 });

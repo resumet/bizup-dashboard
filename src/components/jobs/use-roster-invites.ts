@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "@/components/ui/toast";
 import { useRef, useState } from "react";
 import type { InviteValues } from "@/lib/messages/invite";
 import type { CourseInviteLink } from "@/lib/messages/course-invite-links";
@@ -13,7 +14,6 @@ export function useRosterInvites(jobId: string, defaults: Record<string, InviteV
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const saved = useRef<Record<string, InviteValues>>({});
   const current = useRef(defaults);
@@ -24,7 +24,7 @@ export function useRosterInvites(jobId: string, defaults: Record<string, InviteV
   async function load() {
     ready.current = false;
     setTemplates(null);
-    setLoading(true); setLoaded(false); setError(""); setStatus("");
+    setLoading(true); setLoaded(false); setError("");
     try {
       const response = await fetch(endpoint, { cache: "no-store" });
       const body = await response.json();
@@ -45,27 +45,30 @@ export function useRosterInvites(jobId: string, defaults: Record<string, InviteV
     current.current = { ...current.current, [key]: {
       entryCode: current.current[key]?.entryCode ?? "", linkName: current.current[key]?.linkName ?? "", [field]: value,
     } };
-    setOptionInvites(current.current); setStatus("");
+    setOptionInvites(current.current);
   }
 
-  function save() {
+  function save(explicit = false) {
     if (!ready.current) return Promise.resolve(false);
     const snapshot = current.current;
     const pending = queue.current.then(async () => {
       const invites = Object.entries(snapshot).filter(([key, value]) =>
         value.entryCode !== saved.current[key]?.entryCode || value.linkName !== saved.current[key]?.linkName,
       ).map(([optionName, values]) => ({ optionName, ...values }));
-      if (!invites.length) return true;
+      if (!invites.length) {
+        if (explicit) toast("현재 입장정보가 저장되어 있습니다.", { tone: "info" });
+        return true;
+      }
       setSaving(true); setError("");
       try {
         const response = await fetch(endpoint, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ invites }) });
         const body = await response.json();
         if (!response.ok) throw new Error(body.message);
         saved.current = snapshot;
-        setStatus("입장정보가 이 명단에 저장되었습니다.");
+        toast("입장정보를 저장했습니다.");
         return true;
       } catch (reason) {
-        setError(reason instanceof Error ? reason.message : "입장정보 저장 실패");
+        toast(reason instanceof Error ? reason.message : "입장정보를 저장하지 못했습니다.", { tone: "error" });
         return false;
       } finally { setSaving(false); }
     });
@@ -73,5 +76,5 @@ export function useRosterInvites(jobId: string, defaults: Record<string, InviteV
     return pending;
   }
 
-  return { optionInvites, links, courseId, templates, loading, loaded, saving, status, error, load, update, save };
+  return { optionInvites, links, courseId, templates, loading, loaded, saving, error, load, update, save };
 }

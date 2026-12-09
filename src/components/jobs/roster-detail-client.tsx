@@ -3,6 +3,7 @@ import { PaymentMethodBadge } from "@/components/jobs/payment-method";
 import { refundDate } from "@/lib/jobs/refund";
 import {
   buildCourseOptionInviteMap,
+  isOpenableInviteLink,
   optionKey,
   optionLabel,
   validateInviteValues,
@@ -15,7 +16,7 @@ import { isPartialRefundRosterRow } from "@/lib/jobs/partial-refund";
 import Link from "next/link";
 import { RosterInviteOptionsTable } from "./roster-invite-options-table";
 import { DEFAULT_ROSTER_TEST_RECIPIENT, parseRosterTestRecipient } from "@/lib/messages/test-recipient";
-import { renderMessagePreview } from "@/lib/messages/preview";
+import { invitePreviewBody, renderMessagePreview } from "@/lib/messages/preview";
 import { normalizeDirectalkVariables } from "@/lib/messages/provider/directalk-values";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useState } from "react";
@@ -51,7 +52,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -1002,7 +1002,9 @@ export function MessageDialog({
     ...(template === "paid_invite" ? { 입장코드: previewInvite?.entryCode.trim() ?? "", 링크명: previewInvite?.linkName.trim() ?? "" } : {}),
   };
   const previewBody = template === "paid_invite" ? invites.templates?.paid_invite : invites.templates?.paid_confirm;
-  const preview = renderMessagePreview(previewBody ?? "", invites.templates?.provider === "directalk"
+  const previewLink = template === "paid_invite" ? previewInvite?.linkName.trim() ?? "" : "";
+  const previewText = template === "paid_invite" ? invitePreviewBody(previewBody ?? "", previewLink) : previewBody ?? "";
+  const preview = renderMessagePreview(previewText, invites.templates?.provider === "directalk"
     ? normalizeDirectalkVariables(previewVariables) : previewVariables);
   const activeTestOption = allOptionKeys.includes(testOption) ? testOption : (targetOptionKeys[0] ?? allOptionKeys[0] ?? "");
   const testInvite = optionInvites[activeTestOption];
@@ -1145,18 +1147,15 @@ export function MessageDialog({
             : "결제자 안내하기"}
         </Button>
       </DialogTrigger>
-      <DialogContent className="h-[min(52rem,calc(100dvh-2rem))] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden sm:max-w-[min(88rem,calc(100vw-2rem))]">
+      <DialogContent aria-describedby={undefined} className="h-[min(52rem,calc(100dvh-2rem))] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden sm:max-w-[calc(100vw-2rem)] lg:max-w-[min(58.667rem,calc((100vw-2rem)*2/3))]">
         <DialogHeader>
           <DialogTitle>알림톡 발송</DialogTitle>
-          <DialogDescription>
-            발송 대상을 확인해 주세요. 입장정보는 이 명단에 저장되어 다음에도 불러옵니다.
-          </DialogDescription>
         </DialogHeader>
-        <div className="my-3 grid min-h-0 min-w-0 gap-4 overflow-y-auto md:grid-cols-2 md:overflow-hidden">
+        <div className="my-3 grid min-h-0 min-w-0 gap-4 overflow-y-auto md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:overflow-hidden">
         <div className="grid min-w-0 content-start gap-4 md:overflow-y-auto md:pr-2">
           {isPayerInvite ? <>
             <fieldset className="min-w-0 space-y-2" disabled={sending || testing}>
-              <legend className="text-sm font-medium">발송 대상</legend>
+              <legend className="sr-only">발송 대상</legend>
               <div className="flex flex-wrap gap-2">
                 {PAYER_AUDIENCES.map(({ value, label, color }) => (
                   <label key={value} className="cursor-pointer">
@@ -1170,7 +1169,6 @@ export function MessageDialog({
                 ))}
               </div>
             </fieldset>
-            <p className="text-sm"><span className="mr-2 text-muted-foreground">템플릿</span>유료강의 결제자 초대</p>
           </> : <>
           <div className="grid gap-2">
             <Label>발송 대상</Label>
@@ -1300,72 +1298,57 @@ export function MessageDialog({
               </Button>
             </fieldset>
           </details>
-          <label className="flex items-start gap-3 text-sm">
-            <Checkbox
-              checked={confirmed}
-              onCheckedChange={(value) => setConfirmed(value === true)}
-            />
-            <span>
-              대상, 템플릿과 변수를 확인했습니다. 최종 발송에 동의합니다.
-            </span>
-          </label>
           <ToastNotice message={result} tone="info" onDismiss={() => setResult("")} />
         </div>
         <aside aria-label="메시지 미리보기" className="min-w-0 space-y-3 rounded-lg border bg-muted/30 p-4 md:overflow-y-auto">
-          <div className="rounded-lg border bg-muted/35 p-3 text-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-medium">
-                예상 대상 {targets.length.toLocaleString("ko-KR")}명
-              </p>
-              {isGroupChatInvite ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={targets.length === 0}
-                  onClick={downloadTargetContacts}
-                >
-                  <Download /> 대상자 CSV 다운로드
-                </Button>
-              ) : null}
-            </div>
-          </div>
-          <h3 className="font-semibold">메시지 미리보기</h3>
+          {isGroupChatInvite && (
+            <Button type="button" size="sm" variant="outline" disabled={!targets.length} onClick={downloadTargetContacts}>
+              <Download /> 대상자 CSV 다운로드
+            </Button>
+          )}
           {previewTarget ? <>
             <p className="text-sm">{previewTarget.values.customerName} · {formatPhone(previewTarget.normalizedPhone)} · {optionLabel(optionKey(previewTarget.values.optionName))}</p>
             {invites.loading ? <p role="status">템플릿을 불러오는 중입니다.</p>
               : previewBody ? <div className="whitespace-pre-wrap break-words rounded-lg border bg-background p-4 text-sm leading-relaxed">{preview.content}</div>
               : <div className="space-y-3 rounded-lg border bg-background p-4 text-sm">
                   <p className="text-muted-foreground">{invites.templates ? "등록된 미리보기 본문이 없어 발송 변수만 표시합니다." : "미리보기 본문을 불러오지 못해 발송 변수만 표시합니다."}</p>
-                  <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">{Object.entries(previewVariables).map(([name, value]) => <div key={name} className="contents"><dt className="text-muted-foreground">{name}</dt><dd className="break-all">{value || "미입력"}</dd></div>)}</dl>
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">{Object.entries(previewVariables).filter(([name]) => name !== "링크명").map(([name, value]) => <div key={name} className="contents"><dt className="text-muted-foreground">{name}</dt><dd className="break-all">{value || "미입력"}</dd></div>)}</dl>
                 </div>}
-            {previewBody && template === "paid_invite" && previewInvite?.linkName && <p className="break-all text-xs text-muted-foreground">입장 링크 · {previewInvite.linkName}</p>}
+            {template === "paid_invite" && (isOpenableInviteLink(previewLink)
+              ? <Button asChild className="w-full bg-[#fee500] text-neutral-900 hover:bg-[#f4dc00]">
+                  <a href={previewLink} target="_blank" rel="noopener noreferrer">입장링크</a>
+                </Button>
+              : <Button disabled className="w-full">입장링크</Button>)}
+
           </> : <p className="text-sm text-muted-foreground">미리보기할 발송 대상이 없습니다.</p>}
         </aside>
         </div>
         <DialogFooter className="flex-col bg-background sm:flex-col">
-          {(invites.error || invites.status || invites.saving) && <p role={invites.error ? "alert" : "status"} className={`text-xs ${invites.error ? "text-destructive" : "text-muted-foreground"}`}>{invites.error || (invites.saving ? "입장정보 저장 중…" : invites.status)}</p>}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-          {template === "paid_invite" && <Button variant="outline" disabled={!invites.loaded || invites.saving} onClick={() => void invites.save()}>입장정보 저장</Button>}
-          <div className="ml-auto flex gap-2">
-            <Button variant="outline" disabled={sending || testing} onClick={() => void changeOpen(false)}>
-              닫기
-            </Button>
-            <Button
-              onClick={sendMessages}
-              disabled={
-                !confirmed ||
-                sending ||
-                testing ||
-                (template === "paid_invite" && !invites.loaded) ||
-                targets.length === 0 ||
-                inviteVariablesMissing
-              }
-            >
-              {sending ? <Loader2 className="animate-spin" /> : <Send />}최종
-              발송
-            </Button>
-          </div>
+          {invites.error && <p role="alert" className="text-xs text-destructive">{invites.error}</p>}
+          <div className="ml-auto grid justify-items-end gap-2">
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <Checkbox checked={confirmed} onCheckedChange={value => setConfirmed(value === true)} />
+              최종 발송 동의
+            </label>
+            <div className="flex gap-2">
+              <Button variant="outline" disabled={sending || testing} onClick={() => void changeOpen(false)}>
+                닫기
+              </Button>
+              <Button
+                onClick={sendMessages}
+                disabled={
+                  !confirmed ||
+                  sending ||
+                  testing ||
+                  (template === "paid_invite" && !invites.loaded) ||
+                  targets.length === 0 ||
+                  inviteVariablesMissing
+                }
+              >
+                {sending ? <Loader2 className="animate-spin" /> : <Send />}최종
+                발송
+              </Button>
+            </div>
           </div>
         </DialogFooter>
       </DialogContent>

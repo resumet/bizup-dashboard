@@ -8,8 +8,18 @@ import { isOpenableInviteLink, optionLabel } from "@/lib/messages/invite";
 import type { useRosterInvites } from "./use-roster-invites";
 
 export function RosterInviteOptionsTable({ optionKeys, invites }: { optionKeys: string[]; invites: ReturnType<typeof useRosterInvites> }) {
-  return <fieldset disabled={!invites.loaded} className="grid min-w-0 gap-2">
-    <legend className="mb-2 text-sm font-medium">옵션별 초대 정보</legend>
+  return <fieldset aria-label="옵션별 초대 정보" disabled={!invites.loaded} className="grid min-w-0 gap-2">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="text-sm font-medium">옵션별 초대 정보</h3>
+      <div className="flex items-center gap-2">
+        <Button type="button" variant="outline" size="sm" disabled={!invites.loaded || invites.saving} onClick={() => void invites.save(true)}>{invites.saving ? "저장 중…" : "저장"}</Button>
+        {invites.courseId && <Button variant="outline" size="sm" asChild>
+          <Link href={`/services/course-operations/${invites.courseId}#course-links`} target="_blank" rel="noopener noreferrer" aria-label="강의 링크 관리 바로가기">
+            <ExternalLink /> 바로가기
+          </Link>
+        </Button>}
+      </div>
+    </div>
     <div className="min-w-0 overflow-x-auto rounded-lg border">
       <table aria-label="옵션별 초대 정보" className="w-full min-w-[30rem] table-fixed text-left text-sm">
         <colgroup><col className="w-[21%]" /><col className="w-[19%]" /><col /><col className="w-16" /><col className="w-14" /></colgroup>
@@ -44,6 +54,5 @@ export function RosterInviteOptionsTable({ optionKeys, invites }: { optionKeys: 
       </table>
     </div>
     {invites.loading && <p role="status" className="text-xs text-muted-foreground">입장정보를 불러오는 중입니다.</p>}
-    {invites.courseId && <Link href={`/services/course-operations/${invites.courseId}`} target="_blank" rel="noreferrer" className="w-fit text-xs underline underline-offset-2">강의 링크 관리</Link>}
   </fieldset>;
 }
