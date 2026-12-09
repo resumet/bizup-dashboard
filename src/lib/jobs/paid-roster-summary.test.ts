@@ -78,6 +78,7 @@ test("현금결제자는 기존 결제자 기준으로 중복 제외하고 복�
     cash(row("6", "01077778888", "기본반", "100000"), "무통장입금"),
   ]);
   assert.equal(summary.cashPayerCount, 2);
+  assert.equal(summary.cashPaymentAmount, 600000);
   assert.equal(summary.payerCount, 4);
   assert.equal(summary.paymentAmount, 800000);
 });
@@ -111,7 +112,26 @@ test("환불 기록이 있는 기존 명단에서 전액환불은 제외하고 �
   partial.values.refundSource = "partial_refund";
   assert.deepEqual(summarizePaidRoster([full, partial]), {
     payerCount: 1, cashPayerCount: 0, paymentAmount: 70000,
+    cashPaymentAmount: 0, refundedPayerCount: 2, refundAmount: 0, missingRefundAmountCount: 2,
     partialRefundPayerCount: 1, partialRefundAmount: 70000,
     options: [{ optionName: "심화반", payerCount: 1 }],
   });
+});
+
+test("전액·부분환불이 겹치는 결제자는 한 명으로 세고 환불액과 남은 현금입금액을 구분한다", () => {
+  const partial = row("1", "01012345678", "A", "70000.50");
+  Object.assign(partial.values, { paymentMethod: "현금입금", partialRefunded: true, refundAmount: "30000.25" });
+  const full = row("2", "01012345678", "B", "90000");
+  Object.assign(full.values, { refundedAt: "2026-12-02", refundAmount: 90000, refundSource: "order_roster_review", paymentMethod: "현금결제" });
+  const excluded = row("3", "01099998888", "B", "100000");
+  Object.assign(excluded.values, { refundedAt: "2026-12-02", refundSource: "before_webinar_payment" });
+  const cancelled = row("4", "01055556666", "B", "50000");
+  Object.assign(cancelled.values, { refundedAt: "2026-12-02", refundSource: "order_roster_review" });
+  const summary = summarizePaidRoster([full, partial, excluded, cancelled]);
+  assert.equal(summary.refundedPayerCount, 1);
+  assert.equal(summary.refundAmount, 120000.25);
+  assert.equal(summary.missingRefundAmountCount, 0);
+  assert.equal(summary.cashPayerCount, 1);
+  assert.equal(summary.cashPaymentAmount, 70000.50);
+  assert.equal(summary.paymentAmount, 70000.50);
 });

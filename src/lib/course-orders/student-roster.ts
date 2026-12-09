@@ -155,7 +155,7 @@ export function isCashPaymentMethod(paymentMethod?: string) {
   return (paymentMethod ?? "")
     .normalize("NFKC")
     .split("/")
-    .some((method) => method.trim() === "현금결제");
+    .some((method) => ["현금결제", "현금입금"].includes(method.trim()));
 }
 
 export function summarizeCashPayments(students: OrderStudent[]) {

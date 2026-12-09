@@ -1,5 +1,7 @@
 "use client";
 import { PaymentMethodBadge } from "@/components/jobs/payment-method";
+import { PaidRosterSummaryCards } from "./paid-roster-summary-cards";
+import { summarizePaidRoster } from "@/lib/jobs/paid-roster-summary";
 import { refundDate } from "@/lib/jobs/refund";
 import {
   buildCourseOptionInviteMap,
@@ -169,6 +171,7 @@ export function RosterDetailClient({
       return row.paymentCompletedAt === paymentCompletedAt ? row : { ...row, paymentCompletedAt };
     });
   }, [editableRows, initialRows, paidRoster]);
+  const paidSummary = useMemo(() => paidRoster ? summarizePaidRoster(allRows) : null, [paidRoster, allRows]);
   const partialRefundRows = useMemo(
     () => paidRoster ? sortRosterRows(allRows.filter(isPartialRefundRosterRow), "paymentDesc") : [],
     [allRows, paidRoster],
@@ -483,6 +486,7 @@ export function RosterDetailClient({
           </div>
         </div>
       )}
+      {paidSummary && <PaidRosterSummaryCards summary={paidSummary} detailed />}
       <Card>
         {!paidRoster && (
           <CardHeader className="border-b">
