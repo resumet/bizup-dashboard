@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LinkActions } from "@/components/course-operations/link-actions";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Loader2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -12,10 +12,13 @@ export function RosterInviteOptionsTable({ optionKeys, invites }: { optionKeys: 
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="text-sm font-medium">옵션별 초대 정보</h3>
       <div className="flex items-center gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={!invites.loaded || invites.saving} onClick={() => void invites.save(true)}>{invites.saving ? "저장 중…" : "저장"}</Button>
-        {invites.courseId && <Button variant="outline" size="sm" asChild>
-          <Link href={`/services/course-operations/${invites.courseId}#course-links`} target="_blank" rel="noopener noreferrer" aria-label="강의 링크 관리 바로가기">
-            <ExternalLink /> 바로가기
+        <Button type="button" variant="outline" size="icon-sm" title="초대 정보 저장" aria-label="초대 정보 저장"
+          aria-busy={invites.saving} disabled={!invites.loaded || invites.saving} onClick={() => void invites.save(true)}>
+          {invites.saving ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Save aria-hidden="true" />}
+        </Button>
+        {invites.courseId && <Button variant="outline" size="icon-sm" asChild>
+          <Link href={`/services/course-operations/${invites.courseId}#course-links`} target="_blank" rel="noopener noreferrer" title="강의 링크 관리 바로가기" aria-label="강의 링크 관리 바로가기">
+            <ExternalLink aria-hidden="true" />
           </Link>
         </Button>}
       </div>

@@ -1147,7 +1147,7 @@ export function MessageDialog({
             : "결제자 안내하기"}
         </Button>
       </DialogTrigger>
-      <DialogContent aria-describedby={undefined} className="h-[min(52rem,calc(100dvh-2rem))] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden sm:max-w-[calc(100vw-2rem)] lg:max-w-[min(58.667rem,calc((100vw-2rem)*2/3))]">
+      <DialogContent aria-describedby={undefined} className="max-h-[min(52rem,calc(100dvh-2rem))] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden sm:max-w-[calc(100vw-2rem)] lg:max-w-[min(58.667rem,calc((100vw-2rem)*2/3))]">
         <DialogHeader>
           <DialogTitle>알림톡 발송</DialogTitle>
         </DialogHeader>
@@ -1300,7 +1300,7 @@ export function MessageDialog({
           </details>
           <ToastNotice message={result} tone="info" onDismiss={() => setResult("")} />
         </div>
-        <aside aria-label="메시지 미리보기" className="min-w-0 space-y-3 rounded-lg border bg-muted/30 p-4 md:overflow-y-auto">
+        <aside aria-label="메시지 미리보기" className="min-w-0 self-start space-y-3 rounded-lg border bg-muted/30 p-4 pb-3 md:max-h-full md:overflow-y-auto">
           {isGroupChatInvite && (
             <Button type="button" size="sm" variant="outline" disabled={!targets.length} onClick={downloadTargetContacts}>
               <Download /> 대상자 CSV 다운로드
@@ -1325,30 +1325,25 @@ export function MessageDialog({
         </div>
         <DialogFooter className="flex-col bg-background sm:flex-col">
           {invites.error && <p role="alert" className="text-xs text-destructive">{invites.error}</p>}
-          <div className="ml-auto grid justify-items-end gap-2">
+          <div className="ml-auto flex items-center gap-3">
             <label className="flex cursor-pointer items-center gap-2 text-sm">
               <Checkbox checked={confirmed} onCheckedChange={value => setConfirmed(value === true)} />
               최종 발송 동의
             </label>
-            <div className="flex gap-2">
-              <Button variant="outline" disabled={sending || testing} onClick={() => void changeOpen(false)}>
-                닫기
-              </Button>
-              <Button
-                onClick={sendMessages}
-                disabled={
-                  !confirmed ||
-                  sending ||
-                  testing ||
-                  (template === "paid_invite" && !invites.loaded) ||
-                  targets.length === 0 ||
-                  inviteVariablesMissing
-                }
-              >
-                {sending ? <Loader2 className="animate-spin" /> : <Send />}최종
-                발송
-              </Button>
-            </div>
+            <Button
+              onClick={sendMessages}
+              disabled={
+                !confirmed ||
+                sending ||
+                testing ||
+                (template === "paid_invite" && !invites.loaded) ||
+                targets.length === 0 ||
+                inviteVariablesMissing
+              }
+            >
+              {sending ? <Loader2 className="animate-spin" /> : <Send />}최종
+              발송
+            </Button>
           </div>
         </DialogFooter>
       </DialogContent>
