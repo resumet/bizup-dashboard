@@ -6,6 +6,7 @@ import type { Applicant } from "@/lib/free-students/model";
 import { authorizeAdPerformanceDashboard, loadAdPerformanceSheetState, loadGoogleWorkbook, persistAdPerformanceSheetState, removeAdPerformanceTrackingFile } from "@/lib/ad-performance/sheet-server";
 import { applyTrackingToSheet } from "@/lib/ad-performance/sheet-update";
 import { authorizeFreeStudents } from "@/lib/free-students/server";
+import { mergeLandingApplicants } from "@/lib/free-students/model";
 import { readApplicantVersion, saveFetchedApplicants } from "@/lib/free-students/sync";
 import { requireWorkTaskContext } from "@/lib/work-tasks/server";
 
@@ -72,13 +73,13 @@ export async function POST(request: Request) {
     if (dashboard.error) throw new Error("광고 성과 설정을 불러오지 못했습니다.");
     const landingUrl = courseContext.course.landing_page_link?.trim() ?? "";
     const googleLandingUrl = courseContext.course.google_landing_page_link?.trim() ?? "";
-    const before = landingUrl ? await readApplicantVersion(courseContext) : null;
-    const { base, googleRows } = await loadAdLandingApplicants(landingUrl, dashboard.data ? googleLandingUrl : "");
-    const freeStudents = base?.rows ? await saveFetchedApplicants(courseContext, base.rows, before) : null;
+    const before = landingUrl || googleLandingUrl ? await readApplicantVersion(courseContext) : null;
+    const { base, googleRows } = await loadAdLandingApplicants(landingUrl, googleLandingUrl);
+    const freeStudents = await saveFetchedApplicants(courseContext, mergeLandingApplicants(base?.rows ?? [], googleRows), before);
     const adPerformance = dashboard.data
       ? await syncAdPerformance({ dashboardId: dashboard.data.id as string, workspaceId: context.workspaceId, userId: context.user.id,
-        applicants: freeStudents?.rows ?? [], googleRows,
-        manualUpdate: { courseId, landingUrl, googleLandingUrl, rosterVersion: freeStudents?.updated_at ?? null, requireOngoing: true } })
+        applicants: base?.rows ?? [], googleRows,
+        manualUpdate: { courseId, landingUrl, googleLandingUrl, rosterVersion: landingUrl ? freeStudents.updated_at : null, requireOngoing: true } })
       : { status: "skipped" as const };
     return Response.json({ course, freeStudents: { count: freeStudents?.rows.length ?? null }, adPerformance }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {

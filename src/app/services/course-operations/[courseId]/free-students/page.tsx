@@ -15,6 +15,6 @@ export default async function FreeStudentsPage({ params }: { params: Promise<{ c
   const liveDay = webinarDay && webinarDay <= toKoreaDate(new Date().toISOString()) ? webinarDay : null;
   return <main className="mx-auto max-w-[1900px] space-y-6 px-5 py-8 lg:px-8">
     <h1 className="text-2xl font-semibold">{context.course.instructor_name ? `${context.course.instructor_name} · ` : ""}{context.course.name} 무료수강생 관리</h1>
-    <FreeStudentsManager courseId={courseId} liveDay={liveDay} landingPageLink={context.course.landing_page_link ?? ""} initialSnapshot={snapshot} />
+    <FreeStudentsManager courseId={courseId} liveDay={liveDay} landingPageLink={context.course.landing_page_link?.trim() || context.course.google_landing_page_link?.trim() || ""} initialSnapshot={snapshot} />
   </main>;
 }

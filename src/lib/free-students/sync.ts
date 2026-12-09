@@ -1,7 +1,7 @@
 import "server-only";
 import { authorizeFreeStudents, FreeStudentsError } from "./server";
-import type { Applicant } from "./model";
-import { fetchApplicants } from "./source";
+import { mergeLandingApplicants, type Applicant } from "./model";
+import { loadAdLandingApplicants } from "@/lib/ad-performance/landing-applicants";
 import { invalidateCourseOperationsList } from "@/lib/course-operations/list-cache";
 
 type Context = Awaited<ReturnType<typeof authorizeFreeStudents>>;
@@ -14,7 +14,8 @@ export async function readApplicantVersion(context: Context): Promise<string | n
 
 export async function syncFreeStudents(context: Context) {
   const before = await readApplicantVersion(context);
-  const rows = await fetchApplicants(context.course.landing_page_link?.trim() ?? "");
+  const { base, googleRows } = await loadAdLandingApplicants(context.course.landing_page_link?.trim() ?? "", context.course.google_landing_page_link?.trim() ?? "");
+  const rows = mergeLandingApplicants(base?.rows ?? [], googleRows);
   return saveFetchedApplicants(context, rows, before);
 }
 
@@ -22,9 +23,9 @@ export async function saveFetchedApplicants(context: Context, rows: Applicant[],
   const { admin, user, course } = context;
   const courseId = course.id;
   const courseLandingPageLink = course.landing_page_link?.trim() ?? "";
-  const currentCourse = await admin.from("courses").select("landing_page_link").eq("id", courseId).single();
-  if (currentCourse.error || (currentCourse.data.landing_page_link?.trim() ?? "") !== courseLandingPageLink) throw new FreeStudentsError("강의 링크가 변경되었습니다. 새로고침 후 다시 가져와 주세요.", 409);
-  const record = { rows, source_url: courseLandingPageLink, updated_by: user.id, updated_at: new Date().toISOString() };
+  const currentCourse = await admin.from("courses").select("landing_page_link,google_landing_page_link").eq("id", courseId).single();
+  if (currentCourse.error || (currentCourse.data.landing_page_link?.trim() ?? "") !== courseLandingPageLink || (currentCourse.data.google_landing_page_link?.trim() ?? "") !== (course.google_landing_page_link?.trim() ?? "")) throw new FreeStudentsError("강의 링크가 변경되었습니다. 새로고침 후 다시 가져와 주세요.", 409);
+  const record = { rows, source_url: courseLandingPageLink || course.google_landing_page_link?.trim() || "", updated_by: user.id, updated_at: new Date().toISOString() };
   const result = before
     ? await admin.from("course_free_students").update(record).eq("course_id", courseId).eq("updated_at", before).select("course_id").maybeSingle()
     : await admin.from("course_free_students").insert({ ...record, course_id: courseId }).select("course_id").single();
@@ -36,9 +37,9 @@ export async function saveFetchedApplicants(context: Context, rows: Applicant[],
 
 export async function clearFreeStudents(context: Awaited<ReturnType<typeof authorizeFreeStudents>>, expectedUpdatedAt: string) {
   const { admin, course } = context;
-  if (course.landing_page_link?.trim()) throw new FreeStudentsError("랜딩 링크가 등록되어 있습니다. 명단 업데이트로 새 명단을 갱신해 주세요.", 409);
-  const currentCourse = await admin.from("courses").select("landing_page_link").eq("id", course.id).single();
-  if (currentCourse.error || currentCourse.data.landing_page_link?.trim()) throw new FreeStudentsError("강의 링크가 변경되었습니다. 새로고침 후 다시 시도해 주세요.", 409);
+  if (course.landing_page_link?.trim() || course.google_landing_page_link?.trim()) throw new FreeStudentsError("랜딩 링크가 등록되어 있습니다. 명단 업데이트로 새 명단을 갱신해 주세요.", 409);
+  const currentCourse = await admin.from("courses").select("landing_page_link,google_landing_page_link").eq("id", course.id).single();
+  if (currentCourse.error || currentCourse.data.landing_page_link?.trim() || currentCourse.data.google_landing_page_link?.trim()) throw new FreeStudentsError("강의 링크가 변경되었습니다. 새로고침 후 다시 시도해 주세요.", 409);
   const result = await admin.from("course_free_students").delete().eq("course_id", course.id).eq("updated_at", expectedUpdatedAt).select("course_id").maybeSingle();
   if (result.error) throw new FreeStudentsError("기존 무료수강생 명단을 삭제하지 못했습니다.", 500);
   if (!result.data) throw new FreeStudentsError("다른 사용자가 명단을 변경했습니다. 새로고침 후 다시 시도해 주세요.", 409);

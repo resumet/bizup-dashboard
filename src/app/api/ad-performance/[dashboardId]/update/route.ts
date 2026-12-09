@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { requireCourseOperationsMembership, requireCourseOperationsUser } from "@/lib/course-operations/server";
 import { authorizeFreeStudents, loadFreeStudents } from "@/lib/free-students/server";
+import { mergeLandingApplicants } from "@/lib/free-students/model";
 import { readApplicantVersion, saveFetchedApplicants } from "@/lib/free-students/sync";
 import { loadAdLandingApplicants } from "@/lib/ad-performance/landing-applicants";
 import { trackingFromApplicants } from "@/lib/ad-performance/applicant-tracking";
@@ -46,7 +47,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ das
     const landingUrl = courseContext.course.landing_page_link?.trim() ?? "";
     const googleLandingUrl = courseContext.course.google_landing_page_link?.trim() ?? "";
     const [state, before] = await Promise.all([
-      loadAdPerformanceSheetState(dashboardId, context.startDate), landingUrl ? readApplicantVersion(courseContext) : null,
+      loadAdPerformanceSheetState(dashboardId, context.startDate), landingUrl || googleLandingUrl ? readApplicantVersion(courseContext) : null,
     ]);
     if (!state) throw new Error("원본 시트를 먼저 연결해 주세요.");
     const current = state;
@@ -59,7 +60,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ das
     const previousSheet = versions?.sheet && versions.day === day && versions.startDate === context.startDate
       && cached?.next_state.spreadsheetId === current.spreadsheetId && cached.next_state.sheetName === current.sheetName
       ? { version: versions.sheet, rows: cached.next_state.sourceRows } : undefined;
-    const previousApplicants = cached && cached.roster_version === before
+    const previousApplicants = !googleLandingUrl && cached && cached.roster_version === before
       && versions?.courseId === courseId && versions.landingUrl === landingUrl ? versions.applicants : undefined;
 
     async function readSheetRows() {
@@ -88,8 +89,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ das
         const snapshot = await loadFreeStudents(admin, courseId);
         if (!snapshot || snapshot.updated_at !== before || snapshot.source_url !== landingUrl) throw new Error("신청자 명단이 변경되었습니다. 업데이트를 다시 눌러 주세요.");
         rows = snapshot.rows;
-      } else if (base) {
-        const savedApplicants = await saveFetchedApplicants(courseContext, rows, before);
+      } else {
+        const savedApplicants = await saveFetchedApplicants(courseContext, mergeLandingApplicants(rows, googleRows), before);
         rosterVersion = savedApplicants.updated_at;
       }
       next = applyTrackingToSheet({ ...current, sourceRows: sheet.rows, trackingFileName: null },
@@ -98,7 +99,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ das
         const preview = createSheetUpdatePreview({ current, next, startDate: context.startDate, dashboardId, actorId: user.id, fileDigest: sourceDigest });
         await storeManualPreview(scope, {
           fingerprint: preview.fingerprint, source_digest: sourceDigest, next_state: next, roster_version: rosterVersion,
-          source_versions: { day, startDate: context.startDate, courseId, landingUrl, sheet: sheet.version, applicants: base?.version, applicantDigest },
+          source_versions: { day, startDate: context.startDate, courseId, landingUrl, sheet: sheet.version, applicants: googleLandingUrl ? undefined : base?.version, applicantDigest },
         });
         const changed = input.action === "confirm";
         return Response.json({ preview, ...(changed && { message: "원본 또는 미리보기가 변경되었습니다. 변경 내역을 다시 확인해 주세요." }) },
@@ -107,7 +108,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ das
     }
     if (landingUrl && !rosterVersion) throw new Error("신청자 명단이 변경되었습니다. 업데이트를 다시 눌러 주세요.");
     const saved = await persistAdPerformanceSheetState({ context, actorId: user.id, expectedVersion: current.version, state: next,
-      manualUpdate: { courseId, landingUrl, googleLandingUrl, rosterVersion, requireOngoing: input.action === "update-ongoing" } });
+      manualUpdate: { courseId, landingUrl, googleLandingUrl, rosterVersion: landingUrl ? rosterVersion : null, requireOngoing: input.action === "update-ongoing" } });
     if (current.tracking?.sourceStoragePath) await removeAdPerformanceTrackingFile(current.tracking.sourceStoragePath);
     const latestMetricDate = adPerformanceDataRows(next.sourceRows, context.startDate, next.tracking)
       .map(row => resolveAdPerformanceSourceDate(row[0], context.startDate))

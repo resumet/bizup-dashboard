@@ -6,6 +6,15 @@ export const applicantColumns = [
 export type Applicant = Record<(typeof applicantColumns)[number][0], string | boolean | null>;
 export type FreeStudentsSnapshot = { rows: Applicant[]; source_url: string; updated_at: string };
 
+export function mergeLandingApplicants(base: Applicant[], google: Applicant[]) {
+  if (!base.length || !google.length) return [...base, ...google];
+  const phone = (row: Applicant) => String(row.phone ?? "").replace(/[^0-9]/g, "");
+  const email = (row: Applicant) => String(row.email ?? "").trim().toLowerCase();
+  const phones = new Set(base.map(phone).filter(Boolean));
+  const emails = new Set(base.map(email).filter(Boolean));
+  return [...base, ...google.filter(row => !phones.has(phone(row)) && !emails.has(email(row)))];
+}
+
 const koreaDateTime = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
 
 export function formatApplicantDateTime(value: Applicant[keyof Applicant]): string {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseApplicants, filterApplicants, applicantValue } from "./model";
+import { parseApplicants, filterApplicants, applicantValue, mergeLandingApplicants } from "./model";
 import { fetchApplicants, resolveFreeCourseId } from "./source";
 import { freeStudentsPhoneSalesCsv, freeStudentsPhoneSalesFilename } from "./phone-sales";
 
@@ -74,4 +74,12 @@ test("로그인 쿠키는 고정된 관리자 원본에만 전송하며 전체 �
     if (oldId === undefined) delete process.env.SYSTEMNOVA_ADMIN_ID; else process.env.SYSTEMNOVA_ADMIN_ID = oldId;
     if (oldPassword === undefined) delete process.env.SYSTEMNOVA_ADMIN_PASSWORD; else process.env.SYSTEMNOVA_ADMIN_PASSWORD = oldPassword;
   }
+});
+
+test("두 랜딩 명단의 중복 연락처를 제외하고 구글 전용 신청자와 연락처가 없는 행을 보존한다", () => {
+  const extra = { ...fixture, phone: null, email: null };
+  const google = [{ ...fixture, phone: "01012345678", email: null }, { ...fixture, phone: null, email: "test@example.test" }, extra];
+  assert.deepEqual(mergeLandingApplicants([fixture], google), [fixture, extra]);
+  assert.deepEqual(mergeLandingApplicants([fixture], []), [fixture]);
+  assert.deepEqual(mergeLandingApplicants([], google), google);
 });
