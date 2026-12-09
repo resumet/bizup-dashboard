@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { RefundProcessingDialog } from "./refund-processing-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -19,13 +20,14 @@ function actualStudent(row: RefundedRow) {
   return { name: row.values.refundStudentName ?? recipient.name, phone: row.values.refundStudentPhone ?? recipient.phone };
 }
 
-export function RefundedRoster({ rows, jobId, onRestored }: {
+export function RefundedRoster({ rows, jobId, onRowSaved }: {
   rows: RefundedRow[];
   jobId?: string;
-  onRestored: (id: string, values: RosterRow["values"]) => void;
+  onRowSaved: (id: string, values: RosterRow["values"]) => void;
 }) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [editing, setEditing] = useState<RefundedRow | null>(null);
   const [target, setTarget] = useState<RefundedRow | null>(null);
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
@@ -51,7 +53,7 @@ export function RefundedRoster({ rows, jobId, onRestored }: {
       const result = await response.json();
       if (!response.ok || !result.enrollment) throw new Error(result.message || "결제자로 복원하지 못했습니다.");
       toast("결제자 명단으로 복원했습니다.");
-      onRestored(target.id, result.enrollment.values);
+      onRowSaved(target.id, result.enrollment.values);
       setTarget(null);
     } catch (error) {
       toast(error instanceof Error ? error.message : "결제자로 복원하지 못했습니다.", { tone: "error" });
@@ -64,7 +66,7 @@ export function RefundedRoster({ rows, jobId, onRestored }: {
   return <details className="rounded-lg border bg-muted/30 p-4">
     <summary className="cursor-pointer font-semibold">환불자 명단 · {rows.length.toLocaleString("ko-KR")}명</summary>
     <Input className="my-3" aria-label="환불자 검색" placeholder="결제자·실수강생 이름, 전화번호, 이메일, 명단명 검색" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} />
-    <Table><TableHeader><TableRow>{["결제자명", "결제자 전화번호", "실수강생명", "실수강생 전화번호", "이메일", "명단", "옵션", "환불금액", "환불일", "비고", "복원"].map((label) => <TableHead key={label}>{label}</TableHead>)}</TableRow></TableHeader>
+    <Table><TableHeader><TableRow>{["결제자명", "결제자 전화번호", "실수강생명", "실수강생 전화번호", "이메일", "명단", "옵션", "환불금액", "환불 기록일", "환불날짜", "비고", "환불 정보", "복원"].map((label) => <TableHead key={label}>{label}</TableHead>)}</TableRow></TableHeader>
       <TableBody>{filtered.slice((current - 1) * 50, current * 50).map((row) => {
         const student = actualStudent(row);
         return <TableRow key={row.id}>
@@ -72,12 +74,17 @@ export function RefundedRoster({ rows, jobId, onRestored }: {
           <TableCell>{student.name || "-"}</TableCell><TableCell>{formatPhone(student.phone || "") || "-"}</TableCell>
           <TableCell>{row.values.email || "-"}</TableCell><TableCell>{row.sourceJobName || row.values.courseName || "-"}</TableCell>
           <TableCell>{row.values.optionName || "-"}</TableCell><TableCell>{refundAmountLabel(row.values)}</TableCell>
-          <TableCell>{formatRefundDate(row.values)}</TableCell><TableCell>{row.memo || "-"}</TableCell>
+          <TableCell>{formatRefundDate(row.values)}</TableCell><TableCell>{row.values.refundProcessing?.date || "—"}</TableCell><TableCell>{row.memo || "-"}</TableCell>
+          <TableCell><Button type="button" variant="outline" size="sm" onClick={() => setEditing(row)}>정보입력</Button></TableCell>
           <TableCell><Button type="button" variant="outline" size="sm" onClick={() => setTarget(row)}>결제자로 복원</Button></TableCell>
         </TableRow>;
       })}</TableBody></Table>
     {!filtered.length ? <p className="py-4 text-sm text-muted-foreground">조회할 환불자가 없습니다.</p> : null}
     {pages > 1 ? <div className="mt-3 flex items-center gap-3"><Button variant="outline" disabled={current === 1} onClick={() => setPage(current - 1)}>이전</Button><span>{current.toLocaleString("ko-KR")} / {pages.toLocaleString("ko-KR")}</span><Button variant="outline" disabled={current === pages} onClick={() => setPage(current + 1)}>다음</Button></div> : null}
+    {editing && (editing.sourceJobId ?? jobId) && <RefundProcessingDialog
+      jobId={(editing.sourceJobId ?? jobId)!} row={editing}
+      onSaved={onRowSaved} onClose={() => setEditing(null)}
+    />}
     <AlertDialog open={Boolean(target)} onOpenChange={open => { if (!open && !inFlight.current) setTarget(null); }}>
       <AlertDialogContent><AlertDialogHeader>
         <AlertDialogTitle>결제자 명단으로 복원할까요?</AlertDialogTitle>

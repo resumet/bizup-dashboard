@@ -1,6 +1,8 @@
 import type { StandardField } from "@/lib/import/contract";
 import type { LinkedStudentValues } from "./linked-student";
 
+import type { RefundProcessingDetails } from "./refund-processing";
+
 export type RosterRow = {
   id: string;
   paymentCompletedAt?: string;
@@ -11,7 +13,7 @@ export type RosterRow = {
   isExtraParticipant: boolean;
   isManuallyAdded: boolean;
   memo: string;
-  values: Record<StandardField, string> & LinkedStudentValues & Partial<Record<"paymentMethod" | "paymentId" | "paymentAmount" | "originalPaymentAmount" | "rs" | "orderRecordKey" | "orderStatus" | "refundStudentName" | "refundStudentPhone" | "refundPaymentAmount" | "refundFraction" | "refundAmount" | "refundApplicationDate" | "refundReason" | "refundReasonDetail" | "refundSource" | "refundedAt" | "refundedBy", string>> & { partialRefunded?: boolean };
+  values: Record<StandardField, string> & LinkedStudentValues & Partial<Record<"paymentMethod" | "paymentId" | "paymentAmount" | "originalPaymentAmount" | "rs" | "orderRecordKey" | "orderStatus" | "refundStudentName" | "refundStudentPhone" | "refundPaymentAmount" | "refundFraction" | "refundAmount" | "refundApplicationDate" | "refundReason" | "refundReasonDetail" | "refundSource" | "refundedAt" | "refundedBy", string>> & { partialRefunded?: boolean; refundProcessing?: RefundProcessingDetails };
 };
 
 export type RosterFilters = {

@@ -746,7 +746,7 @@ export function RosterDetailClient({
         )}
       </Card>
       {paidRoster ? <PartialRefundRoster rows={partialRefundRows} /> : null}
-      <RefundedRoster rows={refundedRows} jobId={jobId} onRestored={(id, values) => {
+      <RefundedRoster rows={refundedRows} jobId={jobId} onRowSaved={(id, values) => {
         setRows(current => current.map(row => row.id === id ? { ...row, groupChatJoined: false, values } : row));
         router.refresh();
       }} />
