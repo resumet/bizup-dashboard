@@ -9,6 +9,7 @@ export function useRosterInvites(jobId: string, defaults: Record<string, InviteV
   const [optionInvites, setOptionInvites] = useState(defaults);
   const [links, setLinks] = useState<CourseInviteLink[]>([]);
   const [courseId, setCourseId] = useState<string | null>(null);
+  const [templates, setTemplates] = useState<{ paid_invite: string; paid_confirm: string; provider: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -22,13 +23,15 @@ export function useRosterInvites(jobId: string, defaults: Record<string, InviteV
 
   async function load() {
     ready.current = false;
+    setTemplates(null);
     setLoading(true); setLoaded(false); setError(""); setStatus("");
     try {
       const response = await fetch(endpoint, { cache: "no-store" });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message);
-      saved.current = body.optionInvites;
-      current.current = { ...defaults, ...body.optionInvites };
+      saved.current = { ...body.courseInvites, ...body.optionInvites };
+      current.current = { ...body.courseInvites, ...defaults, ...body.optionInvites };
+      setTemplates(body.templates ?? null);
       setOptionInvites(current.current);
       setLinks(body.links ?? []);
       setCourseId(body.courseId ?? null);
@@ -70,5 +73,5 @@ export function useRosterInvites(jobId: string, defaults: Record<string, InviteV
     return pending;
   }
 
-  return { optionInvites, links, courseId, loading, loaded, saving, status, error, load, update, save };
+  return { optionInvites, links, courseId, templates, loading, loaded, saving, status, error, load, update, save };
 }

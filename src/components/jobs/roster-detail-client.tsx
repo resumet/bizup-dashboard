@@ -4,7 +4,6 @@ import { refundDate } from "@/lib/jobs/refund";
 import {
   buildInviteClipboardText,
   buildCourseOptionInviteMap,
-  isOpenableInviteLink,
   optionKey,
   optionLabel,
   validateInviteValues,
@@ -14,13 +13,15 @@ import { RefundedRoster } from "@/components/jobs/refunded-roster";
 import { PartialRefundRoster } from "@/components/jobs/partial-refund-roster";
 import { isPartialRefundRosterRow } from "@/lib/jobs/partial-refund";
 import Link from "next/link";
+import { RosterInviteOptionsTable } from "./roster-invite-options-table";
+import { renderMessagePreview } from "@/lib/messages/preview";
+import { normalizeDirectalkVariables } from "@/lib/messages/provider/directalk-values";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useState } from "react";
 import {
   Check,
   ChevronDown,
   Download,
-  ExternalLink,
   History,
   Loader2,
   MessageSquareText,
@@ -995,6 +996,17 @@ export function MessageDialog({
   const targetOptionKeys = [
     ...new Set(targets.map((row) => optionKey(row.values.optionName))),
   ];
+  const allOptionKeys = [...new Set([...rows.map(row => optionKey(row.values.optionName)), ...Object.keys(optionInvites)])];
+  const previewTarget = targets[0];
+  const previewInvite = previewTarget && optionInvites[optionKey(previewTarget.values.optionName)];
+  const previewVariables: Record<string, string> = {
+    고객명: previewTarget?.values.customerName ?? "",
+    강좌명: courseName.trim() || previewTarget?.values.courseName || defaultCourseName,
+    ...(template === "paid_invite" ? { 입장코드: previewInvite?.entryCode.trim() ?? "", 링크명: previewInvite?.linkName.trim() ?? "" } : {}),
+  };
+  const previewBody = template === "paid_invite" ? invites.templates?.paid_invite : invites.templates?.paid_confirm;
+  const preview = renderMessagePreview(previewBody ?? "", invites.templates?.provider === "directalk"
+    ? normalizeDirectalkVariables(previewVariables) : previewVariables);
   const activeTestOption = targetOptionKeys.includes(testOption)
     ? testOption
     : (targetOptionKeys[0] ?? "__no_option");
@@ -1035,14 +1047,6 @@ export function MessageDialog({
     URL.revokeObjectURL(url);
   }
 
-  function updateOptionInvite(
-    key: string,
-    field: keyof InviteValues,
-    value: string,
-  ) {
-    invites.update(key, field, value);
-  }
-
   async function changeOpen(nextOpen: boolean) {
     if (nextOpen) {
       if (isPayerInvite) {
@@ -1074,7 +1078,7 @@ export function MessageDialog({
             selectedIds: selectedRows.map((row) => row.id),
             reviewedIds: isPayerInvite ? targets.map(row => row.id) : undefined,
             onlyGroupChatNonParticipants,
-            courseName: testCourseName,
+            courseName: courseName.trim(),
             optionInvites,
           }),
         },
@@ -1157,14 +1161,15 @@ export function MessageDialog({
             : "결제자 안내하기"}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden sm:max-w-2xl">
+      <DialogContent className="h-[min(52rem,calc(100dvh-2rem))] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden sm:max-w-[min(88rem,calc(100vw-2rem))]">
         <DialogHeader>
           <DialogTitle>알림톡 발송</DialogTitle>
           <DialogDescription>
             발송 대상을 확인해 주세요. 입장정보는 이 명단에 저장되어 다음에도 불러옵니다.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid min-h-0 gap-4 overflow-y-auto overscroll-contain py-4 pr-2">
+        <div className="my-3 grid min-h-0 min-w-0 gap-4 overflow-y-auto md:grid-cols-2 md:overflow-hidden">
+        <div className="grid min-w-0 content-start gap-4 md:overflow-y-auto md:pr-2">
           {isPayerInvite ? <>
             <fieldset className="min-w-0 space-y-2" disabled={sending || testing}>
               <legend className="text-sm font-medium">발송 대상</legend>
@@ -1261,87 +1266,8 @@ export function MessageDialog({
             />
           </div>
           {template === "paid_invite" && (
-            <fieldset disabled={!invites.loaded} className="grid min-w-0 gap-3">
-              <Label>옵션별 초대 정보</Label>
-              {invites.loading && <p role="status" className="text-sm text-muted-foreground">저장된 입장정보를 불러오는 중입니다.</p>}
-              {targetOptionKeys.map((key) => {
-                const values = optionInvites[key] ?? {
-                  entryCode: "",
-                  linkName: "",
-                };
-                const savedLinkMissing = values.linkName && !invites.links.some(link => link.url === values.linkName);
-                const canOpenLink = isOpenableInviteLink(values.linkName);
-                return (
-                  <div key={key} className="grid gap-3 rounded-lg border p-3">
-                    <p className="text-sm font-semibold">{optionLabel(key)}</p>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="grid gap-2">
-                        <Label htmlFor={`entry-code-${key}`}>
-                          입장코드 (4~6글자)
-                        </Label>
-                        <Input
-                          id={`entry-code-${key}`}
-                          value={values.entryCode}
-                          maxLength={100}
-                          onBlur={() => void invites.save()}
-                          onChange={(event) =>
-                            updateOptionInvite(
-                              key,
-                              "entryCode",
-                              event.target.value,
-                            )
-                          }
-                        />
-                      </div>
-                      <div className="grid min-w-0 gap-2">
-                        <Label htmlFor={`link-name-${key}`}>입장 링크</Label>
-                        <div className="flex min-w-0 items-center gap-2">
-                          <Select
-                            value={values.linkName}
-                            disabled={!invites.loaded}
-                            onValueChange={(value) => {
-                              updateOptionInvite(key, "linkName", value);
-                              void invites.save();
-                            }}
-                          >
-                            <SelectTrigger id={`link-name-${key}`} className="min-w-0 flex-1">
-                              <SelectValue placeholder="강의 링크 선택">{values.linkName ? invites.links.find(link => link.url === values.linkName)?.label ?? "저장된 링크 (강의 목록에 없음)" : undefined}</SelectValue>
-                            </SelectTrigger>
-                            <SelectContent position="popper" className="max-w-[calc(100vw-3rem)] sm:max-w-md">
-                              {invites.links.map(link => (
-                                <SelectItem key={link.url} value={link.url} disabled={!isOpenableInviteLink(link.url)} textValue={link.label}>
-                                  <span className="grid min-w-0 gap-1">
-                                    <span className="whitespace-normal break-words font-medium">{link.label}{!isOpenableInviteLink(link.url) ? " (HTTPS 필요)" : ""}</span>
-                                    <span className="break-all whitespace-normal text-xs text-muted-foreground">{link.url}</span>
-                                  </span>
-                                </SelectItem>
-                              ))}
-                              {savedLinkMissing && <SelectItem value={values.linkName} textValue="저장된 링크 (강의 목록에 없음)">저장된 링크 (강의 목록에 없음)</SelectItem>}
-                              {!invites.links.length && !savedLinkMissing && <SelectItem value="__no_course_links" disabled>등록된 강의 링크가 없습니다.</SelectItem>}
-                            </SelectContent>
-                          </Select>
-                          {canOpenLink ? (
-                            <Button variant="outline" className="shrink-0" asChild>
-                              <a href={values.linkName.trim()} target="_blank" rel="noopener noreferrer" aria-label={`${optionLabel(key)} 입장 링크 열어보기`}>
-                                <ExternalLink />열어보기
-                              </a>
-                            </Button>
-                          ) : (
-                            <Button type="button" variant="outline" className="shrink-0" disabled aria-label={`${optionLabel(key)} 입장 링크 열어보기`}>
-                              <ExternalLink />열어보기
-                            </Button>
-                          )}
-                        </div>
-                        {values.linkName && <p className="break-all text-xs text-muted-foreground">선택된 링크: {values.linkName}</p>}
-                        <p className="text-xs text-muted-foreground">
-                          {invites.links.length ? "선택하면 이 명단에 자동 저장됩니다." : "연결된 강의의 링크 관리에 링크를 등록해 주세요."}
-                          {invites.courseId && <> <Link href={`/services/course-operations/${invites.courseId}`} target="_blank" rel="noreferrer" className="underline underline-offset-2">강의 링크 관리</Link></>}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+            <div className="grid min-w-0 gap-2">
+              <RosterInviteOptionsTable optionKeys={allOptionKeys} invites={invites} />
               {inviteErrors.length > 0 && (
                 <Alert variant="destructive">
                   <AlertTitle>초대 정보를 다시 확인해 주세요.</AlertTitle>
@@ -1350,36 +1276,8 @@ export function MessageDialog({
                   </AlertDescription>
                 </Alert>
               )}
-            </fieldset>
-          )}
-          <div className="rounded-lg border bg-muted/35 p-3 text-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-medium">
-                예상 대상 {targets.length.toLocaleString("ko-KR")}명
-              </p>
-              {isGroupChatInvite ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={targets.length === 0}
-                  onClick={downloadTargetContacts}
-                >
-                  <Download /> 대상자 CSV 다운로드
-                </Button>
-              ) : null}
             </div>
-            <p className="mt-1 text-muted-foreground">
-              샘플:{" "}
-              {targets
-                .slice(0, 3)
-                .map(
-                  (row) =>
-                    `${row.values.customerName || "이름 없음"} (${formatPhone(row.normalizedPhone)})`,
-                )
-                .join(", ") || "대상 없음"}
-            </p>
-          </div>
+          )}
           <details className="rounded-lg border border-dashed p-3 text-sm">
             <summary className="cursor-pointer font-medium">테스트 발송 설정</summary>
             <div className="mt-3 grid gap-3">
@@ -1419,6 +1317,38 @@ export function MessageDialog({
             </span>
           </label>
           <ToastNotice message={result} tone="info" onDismiss={() => setResult("")} />
+        </div>
+        <aside aria-label="메시지 미리보기" className="min-w-0 space-y-3 rounded-lg border bg-muted/30 p-4 md:overflow-y-auto">
+          <div className="rounded-lg border bg-muted/35 p-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-medium">
+                예상 대상 {targets.length.toLocaleString("ko-KR")}명
+              </p>
+              {isGroupChatInvite ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={targets.length === 0}
+                  onClick={downloadTargetContacts}
+                >
+                  <Download /> 대상자 CSV 다운로드
+                </Button>
+              ) : null}
+            </div>
+          </div>
+          <h3 className="font-semibold">메시지 미리보기</h3>
+          {previewTarget ? <>
+            <p className="text-sm">{previewTarget.values.customerName} · {formatPhone(previewTarget.normalizedPhone)} · {optionLabel(optionKey(previewTarget.values.optionName))}</p>
+            {invites.loading ? <p role="status">템플릿을 불러오는 중입니다.</p>
+              : previewBody ? <div className="whitespace-pre-wrap break-words rounded-lg border bg-background p-4 text-sm leading-relaxed">{preview.content}</div>
+              : <div className="space-y-3 rounded-lg border bg-background p-4 text-sm">
+                  <p className="text-muted-foreground">{invites.templates ? "등록된 미리보기 본문이 없어 발송 변수만 표시합니다." : "미리보기 본문을 불러오지 못해 발송 변수만 표시합니다."}</p>
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">{Object.entries(previewVariables).map(([name, value]) => <div key={name} className="contents"><dt className="text-muted-foreground">{name}</dt><dd className="break-all">{value || "미입력"}</dd></div>)}</dl>
+                </div>}
+            {previewBody && template === "paid_invite" && previewInvite?.linkName && <p className="break-all text-xs text-muted-foreground">입장 링크 · {previewInvite.linkName}</p>}
+          </> : <p className="text-sm text-muted-foreground">미리보기할 발송 대상이 없습니다.</p>}
+        </aside>
         </div>
         <DialogFooter className="flex-col bg-background sm:flex-col">
           {(invites.error || invites.status || invites.saving) && <p role={invites.error ? "alert" : "status"} className={`text-xs ${invites.error ? "text-destructive" : "text-muted-foreground"}`}>{invites.error || (invites.saving ? "입장정보 저장 중…" : invites.status)}</p>}
