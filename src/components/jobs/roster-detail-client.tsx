@@ -2,7 +2,6 @@
 import { PaymentMethodBadge } from "@/components/jobs/payment-method";
 import { refundDate } from "@/lib/jobs/refund";
 import {
-  buildInviteClipboardText,
   buildCourseOptionInviteMap,
   optionKey,
   optionLabel,
@@ -1268,7 +1267,7 @@ export function MessageDialog({
               )}
             </div>
           )}
-          <details className="rounded-lg border border-dashed p-3 text-sm">
+          <details className="rounded-lg border border-dashed bg-muted p-3 text-sm">
             <summary className="cursor-pointer font-medium">테스트 발송 설정</summary>
             <fieldset disabled={testing || sending} className="mt-3 grid min-w-0 gap-2">
               <div className={template === "paid_invite" ? "grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.4fr)_minmax(0,1fr)] items-end gap-2" : "grid grid-cols-2 gap-2"}>
@@ -1354,14 +1353,6 @@ export function MessageDialog({
           <div className="flex flex-wrap items-center justify-between gap-2">
           {template === "paid_invite" && <Button variant="outline" disabled={!invites.loaded || invites.saving} onClick={() => void invites.save()}>입장정보 저장</Button>}
           <div className="ml-auto flex gap-2">
-            {template === "paid_invite" && <Button variant="outline" disabled={!invites.loaded} onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(buildInviteClipboardText(previewVariables.강좌명, targetOptionKeys, optionInvites));
-                setResult("내용을 복사했습니다.");
-              } catch {
-                setResult("내용을 복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요.");
-              }
-            }}>내용복사</Button>}
             <Button variant="outline" disabled={sending || testing} onClick={() => void changeOpen(false)}>
               닫기
             </Button>
