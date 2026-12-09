@@ -1634,12 +1634,14 @@ export function CourseOperationsEditor({
 
       </Tabs>
 
-      <div className="flex justify-end border-t pt-6">
-        <Button className="min-h-10" onClick={saveCourse} disabled={saving || issuingQrField !== null}>
-          {saving ? <Loader2 className="animate-spin" /> : <Save />}
-          {saving ? "저장 중" : courseId ? "강의 정보 저장" : "강의 만들기"}
-        </Button>
-      </div>
+      {!courseId && (
+        <div className="flex justify-end border-t pt-6">
+          <Button className="min-h-10" onClick={saveCourse} disabled={saving || issuingQrField !== null}>
+            {saving ? <Loader2 className="animate-spin" /> : <Save />}
+            {saving ? "저장 중" : "강의 만들기"}
+          </Button>
+        </div>
+      )}
       </div>
     </>
   );
