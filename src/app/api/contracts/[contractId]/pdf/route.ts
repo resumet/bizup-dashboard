@@ -1,4 +1,5 @@
-import { createInstructorContractPdf, instructorContractPdfFilename } from "@/lib/contracts/instructor-contract-pdf";
+import { attachmentDisposition, instructorContractPdfFilename } from "@/lib/download-filenames";
+import { createInstructorContractPdf } from "@/lib/contracts/instructor-contract-pdf";
 import {
   instructorContractResponseError,
   loadInstructorContract,
@@ -19,7 +20,7 @@ export async function GET(
     return new Response(pdf, {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": "attachment; filename*=UTF-8''" + encodeURIComponent(instructorContractPdfFilename(contract)),
+        "Content-Disposition": attachmentDisposition(instructorContractPdfFilename(contract)),
         "Cache-Control": "private, no-store",
       },
     });

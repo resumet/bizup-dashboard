@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { formatDashboardCohort } from "@/lib/dashboard/course-metadata";
-import { downloadFreeStudentFile } from "./free-students-download";
+import { downloadResponseFile } from "@/lib/download-file";
 
 type RosterCourse = { id: string; name: string; cohort: string | null; instructorName: string; count: number; showInitially: boolean };
 type RosterOptions = { instructorName: string; courses: RosterCourse[] };
@@ -131,7 +131,7 @@ export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: str
         const error = await response.json().catch(() => null);
         throw new Error(error?.message || "명단을 만들지 못했습니다.");
       }
-      await downloadFreeStudentFile(response, "무료수강생명단.xlsx");
+      await downloadResponseFile(response, "무료수강생명단.xlsx");
       if (request.signal.aborted) return;
       const count = response.headers.get("X-Contact-Count");
       toast(count === null ? "명단을 다운로드했습니다." : `명단 ${Number(count).toLocaleString("ko-KR")}건을 다운로드했습니다.`);

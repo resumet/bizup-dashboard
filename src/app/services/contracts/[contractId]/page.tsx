@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { InstructorContractViewer } from "@/components/contracts/instructor-contract-viewer";
 import { ContractInquiries } from "@/components/contracts/contract-inquiries";
 import { listContractInquiries } from "@/lib/contracts/inquiries-server";
+import { instructorContractPdfFilename } from "@/lib/download-filenames";
 import { InstructorContractPrintButton } from "@/components/contracts/instructor-contract-print-button";
 import { instructorContractContact } from "@/lib/contracts/instructor-contract";
 import { InstructorContractContactDialog } from "@/components/contracts/instructor-contract-contact-dialog";
@@ -56,7 +57,7 @@ export default async function InstructorContractDetailPage({
                 <InstructorContractContactDialog contractId={contract.id} contact={instructorContractContact(contract.values)} revision={contract.contactRevision} />
                 <InstructorContractShareDialog contractId={contract.id} />
               </> : null}
-              <InstructorContractPrintButton />
+              <InstructorContractPrintButton filename={instructorContractPdfFilename(contract)} />
             </div>
           </div>
           <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">

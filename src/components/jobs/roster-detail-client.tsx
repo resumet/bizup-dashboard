@@ -8,6 +8,7 @@ import {
   validateInviteValues,
   type InviteValues,
 } from "@/lib/messages/invite";
+import { downloadResponseFile } from "@/lib/download-file";
 import { RefundedRoster } from "@/components/jobs/refunded-roster";
 import { PartialRefundRoster } from "@/components/jobs/partial-refund-roster";
 import { isPartialRefundRosterRow } from "@/lib/jobs/partial-refund";
@@ -369,13 +370,7 @@ export function RosterDetailClient({
         throw new Error(
           (await response.json()).message ?? "엑셀 생성에 실패했습니다.",
         );
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `${jobName}-${scope === "selected" ? "선택" : "필터"}.xlsx`;
-      anchor.click();
-      URL.revokeObjectURL(url);
+      await downloadResponseFile(response, paidRoster ? "유료수강생명단.xlsx" : jobName + ".xlsx");
     } catch (error) {
       toast(error instanceof Error ? error.message : "엑셀 생성에 실패했습니다.", { tone: "error" });
     } finally {

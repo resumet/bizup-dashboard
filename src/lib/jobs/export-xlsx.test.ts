@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import readXlsxFile from "read-excel-file/node";
 
+import { attachmentDisposition, paidRosterXlsxFilename } from "../download-filenames";
 import { buildRosterXlsx } from "./export-xlsx";
 import type { RosterRow } from "./types";
 
@@ -31,4 +32,16 @@ test("필터 결과를 한글 헤더가 포함된 XLSX 파일로 생성한다", 
     "비고",
   ]);
   assert.equal(matrix[1][4], "010-1111-2222");
+});
+
+test("유료수강생 명단 파일명은 강사·강의·기수와 한국 다운로드 날짜를 사용한다", () => {
+  const now = new Date("2026-12-08T15:02:00Z");
+  for (const cohort of ["2", "2기"]) {
+    const filename = paidRosterXlsxFilename({ instructor_name: "김강사", name: "실전/A (특강)", cohort }, now);
+    assert.equal(filename, "김강사-실전_A (특강)-2기-2026-12-09-유료수강생명단.xlsx");
+    const header = attachmentDisposition(filename);
+    assert.ok(header.includes("%28"));
+    assert.equal(decodeURIComponent(header.split("UTF-8''")[1]), filename);
+  }
+  assert.equal(paidRosterXlsxFilename({}, now), "강사명미입력-강의명미입력-기수 미정-2026-12-09-유료수강생명단.xlsx");
 });

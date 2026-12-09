@@ -57,20 +57,6 @@ function wrap(value: string, font: PDFFont, size: number, width: number) {
 
 type ContractPdfInput = Pick<InstructorContractDetail, "title" | "renderedContent">;
 
-function filenameSegment(value: string, fallback: string) {
-  return value.trim().replace(/[\\/:*?"<>|]/gu, "_").replace(/\s+/gu, " ").slice(0, 80) || fallback;
-}
-
-export function instructorContractPdfFilename(contract: Pick<InstructorContractDetail, "values">) {
-  const { values } = contract;
-  const contractDate = filenameSegment(values.contractDate, "계약일자미입력");
-  return [
-    filenameSegment(values.instructorName, "강사명미입력"),
-    filenameSegment(values.lectureName, "강의명미입력"),
-    contractDate,
-  ].join("-") + ".pdf";
-}
-
 export async function createInstructorContractPdf(contract: ContractPdfInput) {
   const document = await PDFDocument.create();
   document.registerFontkit(fontkit);

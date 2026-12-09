@@ -1,3 +1,4 @@
+import { attachmentDisposition, paidRosterXlsxFilename } from "@/lib/download-filenames";
 import { buildRosterXlsx } from "@/lib/jobs/export-xlsx";
 import { filterRosterRows } from "@/lib/jobs/filter";
 import { loadJobRoster } from "@/lib/jobs/server";
@@ -27,9 +28,16 @@ export async function POST(request: Request, { params }: Context) {
     if (exportRows.length === 0) return Response.json({ message: "내보낼 대상이 없습니다." }, { status: 400 });
 
     const buffer = await buildRosterXlsx(exportRows, job.default_course_name || "", job.is_order_roster === true);
-    const filename = `${job.name}-${body.scope === "selected" ? "선택" : "필터"}.xlsx`;
+    let filename = `${job.name}-${body.scope === "selected" ? "선택" : "필터"}.xlsx`;
+    if (job.is_order_roster) {
+      const { data: course, error } = job.course_id
+        ? await supabase.from("courses").select("name,instructor_name,cohort").eq("id", job.course_id).maybeSingle()
+        : { data: null, error: null };
+      if (error) throw new Error("강의 정보를 조회하지 못했습니다.");
+      filename = paidRosterXlsxFilename({ ...course, name: course?.name || job.default_course_name || job.name });
+    }
     await createAdminClient().from("audit_logs").insert({ workspace_id: job.workspace_id, actor_id: user.id, event_type: "course_job.exported", entity_type: "course_job", entity_id: job.id, metadata: { row_count: exportRows.length, scope: body.scope === "selected" ? "selected" : "filtered" } });
-    return new Response(Buffer.from(buffer), { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`, "Cache-Control": "no-store" } });
+    return new Response(Buffer.from(buffer), { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": attachmentDisposition(filename), "Cache-Control": "no-store" } });
   } catch (error) {
     return Response.json({ message: error instanceof Error ? error.message : "엑셀 생성에 실패했습니다." }, { status: 400 });
   }

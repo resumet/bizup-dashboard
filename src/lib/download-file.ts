@@ -1,4 +1,4 @@
-export async function downloadFreeStudentFile(response: Response, fallbackName: string) {
+export async function downloadResponseFile(response: Response, fallbackName: string) {
   const encodedName = response.headers.get("Content-Disposition")?.match(/filename\*=UTF-8''([^;]+)/iu)?.[1];
   const filename = encodedName ? decodeURIComponent(encodedName) : fallbackName;
   const url = URL.createObjectURL(await response.blob());

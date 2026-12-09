@@ -7,10 +7,8 @@ import {
   DEFAULT_INSTRUCTOR_CONTRACT_TEMPLATE,
   renderInstructorContractTemplate,
 } from "./instructor-contract";
-import {
-  createInstructorContractPdf,
-  instructorContractPdfFilename,
-} from "./instructor-contract-pdf";
+import { instructorContractPdfFilename } from "@/lib/download-filenames";
+import { createInstructorContractPdf } from "./instructor-contract-pdf";
 
 test("계약서 PDF는 A4로 생성하고 회사 대표자란에 법인 인감을 포함한다", async () => {
   const renderedContent = renderInstructorContractTemplate(DEFAULT_INSTRUCTOR_CONTRACT_TEMPLATE, {
