@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { FilePlus2, FileText } from "lucide-react";
 
-import { BusinessTripPaymentStatusBadge } from "@/components/business-trip-reports/payment-status-badge";
+import { BusinessTripPaymentStatus } from "@/components/business-trip-reports/payment-status-badge";
 import { tripReportTitle } from "@/lib/business-trip-reports/document";
 import { savedTripByline } from "@/lib/business-trip-reports/model";
 import { Button } from "@/components/ui/button";
@@ -50,7 +50,7 @@ export default async function BusinessTripReportsPage() {
                     <TableRow>
                       <TableHead className="pl-5">제목</TableHead>
                       <TableHead className="w-36">첨부파일</TableHead>
-                      <TableHead className="w-28 pr-5">지급 상태</TableHead>
+                      <TableHead className="w-44 pr-5">지급 상태</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -63,7 +63,7 @@ export default async function BusinessTripReportsPage() {
                           </Link>
                         </TableCell>
                         <TableCell className="max-w-40 truncate text-muted-foreground">{report.fileName ?? "-"}</TableCell>
-                        <TableCell className="pr-5"><BusinessTripPaymentStatusBadge completed={report.paymentCompleted} /></TableCell>
+                        <TableCell className="pr-5"><BusinessTripPaymentStatus report={report} canComplete={context.isSuperAdmin} /></TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

@@ -7,7 +7,7 @@ import { TripPdfDownload } from "@/components/business-trip-reports/pdf-download
 import { TripDocumentView } from "@/components/business-trip-reports/trip-document-view";
 import { receiptUrl, tripReportTitle } from "@/lib/business-trip-reports/document";
 import { savedTripByline } from "@/lib/business-trip-reports/model";
-import { BusinessTripPaymentStatusBadge } from "@/components/business-trip-reports/payment-status-badge";
+import { BusinessTripPaymentStatus } from "@/components/business-trip-reports/payment-status-badge";
 import { BackLink } from "@/components/layout/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -47,7 +47,7 @@ export default async function BusinessTripReportDetailPage({ params }: { params:
                 <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{tripReportTitle}</h1>
                 <p className="text-sm text-muted-foreground">{savedTripByline(report)}</p>
               </div>}
-              <BusinessTripPaymentStatusBadge completed={report.paymentCompleted} />
+              <BusinessTripPaymentStatus report={report} canComplete={context.isSuperAdmin} />
             </div>
           </div>
           <div className="flex flex-wrap gap-2">

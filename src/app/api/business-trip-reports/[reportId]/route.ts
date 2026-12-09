@@ -1,5 +1,5 @@
 import {
-  deleteBusinessTripReportSchema,
+  businessTripReportVersionSchema,
   saveBusinessTripReportSchema,
 } from "@/lib/business-trip-reports/model";
 import {
@@ -26,7 +26,7 @@ export async function DELETE(request: Request, context: RouteContext<"/api/busin
   try {
     assertBusinessTripReportOrigin(request);
     const { reportId } = await context.params;
-    const input = deleteBusinessTripReportSchema.parse(await request.json());
+    const input = businessTripReportVersionSchema.parse(await request.json());
     await deleteBusinessTripReport(await requireBusinessTripReportContext(), reportId, input.version);
     return Response.json({ ok: true }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {

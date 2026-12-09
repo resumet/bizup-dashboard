@@ -321,6 +321,25 @@ export async function updateBusinessTripReport(
   return normalizeReport(context, data as ReportRow);
 }
 
+export async function completeBusinessTripPayment(context: ReportContext, reportId: string, version: number) {
+  assertCanSetPaymentStatus(context, false, true);
+  const now = new Date().toISOString();
+  const { data, error } = await context.admin.from("business_trip_reports")
+    .update({ payment_completed: true, payment_completed_at: now, updated_at: now, version: version + 1 })
+    .eq("workspace_id", context.workspaceId)
+    .eq("id", reportId)
+    .eq("version", version)
+    .eq("payment_completed", false)
+    .select("id")
+    .maybeSingle();
+  if (error) databaseError(error);
+  if (data) return;
+  const current = await reportRow(context, reportId);
+  if (!current.payment_completed) {
+    throw new BusinessTripReportError("다른 변경이 먼저 저장되었습니다. 최신 내용을 확인한 뒤 다시 시도해 주세요.", 409);
+  }
+}
+
 export async function deleteBusinessTripReport(context: ReportContext, reportId: string, version: number) {
   const current = await reportRow(context, reportId);
   assertCanManage(context, current);

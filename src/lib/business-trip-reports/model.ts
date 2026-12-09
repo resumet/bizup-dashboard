@@ -31,7 +31,7 @@ export const finalizeBusinessTripFileSchema = prepareBusinessTripFileSchema.exte
   version: z.number().int().positive(),
 }).strict();
 
-export const deleteBusinessTripReportSchema = z.object({
+export const businessTripReportVersionSchema = z.object({
   version: z.number().int().positive(),
 }).strict();
 
