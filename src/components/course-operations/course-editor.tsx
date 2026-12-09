@@ -256,7 +256,7 @@ export function CourseOperationsEditor({
   initialLoadedSections?: DeferredCourseEditorTab[];
   replayGuideLink?: React.ReactNode;
   paymentGuideLink?: PaymentGuideLink;
-  detailLayout?: { heading: React.ReactNode; notice: React.ReactNode };
+  detailLayout?: { heading: React.ReactNode; notice: React.ReactNode; paidRosterSummary: React.ReactNode };
 }) {
   const router = useRouter();
   const [draft, setDraft] = useState(() => {
@@ -1259,6 +1259,7 @@ export function CourseOperationsEditor({
             </Card>
         </div>
 
+        {detailLayout?.paidRosterSummary}
         {courseId && salesSections}
 
         <Card>

@@ -101,3 +101,17 @@ test("부분환불자는 전체 결제자와 매출에 포함하면서 별도 �
   assert.equal(summary.partialRefundPayerCount, 1);
   assert.equal(summary.partialRefundAmount, 70000);
 });
+
+test("환불 기록이 있는 기존 명단에서 전액환불은 제외하고 부분환불은 남은 매출로 집계한다", () => {
+  const full = row("1", "01012345678", "기본반", "200000");
+  full.values.refundedAt = "2026-12-01";
+  full.values.paymentMethod = "현금결제";
+  const partial = row("2", "01099998888", "심화반", "70000");
+  partial.values.refundedAt = "2026-12-02";
+  partial.values.refundSource = "partial_refund";
+  assert.deepEqual(summarizePaidRoster([full, partial]), {
+    payerCount: 1, cashPayerCount: 0, paymentAmount: 70000,
+    partialRefundPayerCount: 1, partialRefundAmount: 70000,
+    options: [{ optionName: "심화반", payerCount: 1 }],
+  });
+});

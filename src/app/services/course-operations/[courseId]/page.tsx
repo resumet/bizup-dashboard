@@ -1,6 +1,10 @@
+import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
+import { PaidRosterSummaryCards } from "@/components/jobs/paid-roster-summary-cards";
+import { loadJobEnrollmentRows } from "@/lib/jobs/server";
+import { summarizePaidRoster } from "@/lib/jobs/paid-roster-summary";
 import { BackLink } from "@/components/layout/back-link";
 import { CourseOperationsEditor } from "@/components/course-operations/course-editor";
 import { CourseReplayLink, loadCourseReplayGuide } from "@/components/replay-guide/course-link";
@@ -22,6 +26,16 @@ import { getCurrentUser } from "@/lib/supabase/current-user";
 import { createClient } from "@/lib/supabase/server";
 
 type ServerSupabaseClient = Awaited<ReturnType<typeof createClient>>;
+
+async function CoursePaymentSummary({ supabase, courseId }: { supabase: ServerSupabaseClient; courseId: string }) {
+  const { data: job, error } = await supabase.from("course_jobs").select("id,latest_version")
+    .eq("course_id", courseId).eq("is_order_roster", true).maybeSingle();
+  const rows = job ? await loadJobEnrollmentRows(supabase, job.id, job.latest_version, true).catch(() => null) : [];
+  if (error || !rows) {
+    return <p role="alert" className="text-sm text-destructive">유료수강생 결제 요약을 불러오지 못했습니다. 새로고침해 주세요.</p>;
+  }
+  return <PaidRosterSummaryCards summary={summarizePaidRoster(rows)} />;
+}
 
 const COURSE_DETAIL_COLUMNS =
   "id,name,instructor_name,instructor_nickname,cohort,banner_image_path,free_webinar_at,starts_at,landing_page_link,landing_page_qr_link,google_landing_page_link,google_landing_page_qr_link,basic_payment_page_link,free_kakao_room_1_link,free_kakao_room_1_short_link,free_kakao_room_2_link,free_kakao_room_2_short_link,paid_kakao_room_link,paid_kakao_room_entry_code,paid_chat_question_form_link,paid_chat_question_responses_link,communication_room_link,communication_room_short_link,payment_link,inquiry_link,curriculum_link,pre_blog_link_1,pre_blog_link_2,free_gift_link,free_gift_short_link,payment_guide_short_link,replay_guide_link,replay_guide_short_link,course_viewing_link,course_materials_link,free_gift_folder_link,course_canva_link,pre_question_form_link,pre_question_responses_link,custom_links,free_address_book_id,required_tasks,updated_at";
@@ -228,6 +242,11 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
                 </p>
               </div>
             </>,
+            paidRosterSummary: (
+              <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">유료수강생 결제 요약을 불러오는 중입니다.</p>}>
+                <CoursePaymentSummary supabase={supabase} courseId={courseId} />
+              </Suspense>
+            ),
             notice: <ChatAudienceNotice message={chatAudience[courseId]?.alert} />,
           }}
           initialDraft={draft}

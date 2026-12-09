@@ -38,7 +38,6 @@ import { PaidRosterColumnOptions, usePaidRosterColumns, type PaidRosterColumn } 
 import { rosterRecipient } from "@/lib/jobs/linked-student";
 import { resolveRosterMessageTargets } from "@/lib/messages/roster-recipients";
 import { RosterAnalysisCards } from "@/components/jobs/roster-analysis-cards";
-import { PaidRosterSummaryCards } from "@/components/jobs/paid-roster-summary-cards";
 import { DeleteSelectedEnrollmentsButton } from "@/components/jobs/delete-selected-enrollments-button";
 import { EnrollmentMemoInput } from "@/components/jobs/enrollment-memo-input";
 import { ManualEnrollmentDialog } from "@/components/jobs/manual-enrollment-dialog";
@@ -102,7 +101,6 @@ import {
   type MessageHistoryItem,
 } from "@/lib/messages/types";
 import { rosterSourceId } from "@/lib/messages/recipient-source";
-import { summarizePaidRoster } from "@/lib/jobs/paid-roster-summary";
 import {
   rosterSelectionStorageKey,
   serializeRosterSelection,
@@ -206,7 +204,6 @@ export function RosterDetailClient({
   );
   const sourceAnalysis = useMemo(() => analyzeRosterSources(paidSummaryRows), [paidSummaryRows]);
   const optionAnalysis = useMemo(() => analyzeRosterOptions(paidSummaryRows), [paidSummaryRows]);
-  const paidRosterSummary = useMemo(() => summarizePaidRoster(paidSummaryRows), [paidSummaryRows]);
   const selectedRows = sortedRows.filter((row) => selected.has(row.id));
   const allFilteredSelected =
     filteredRows.length > 0 &&
@@ -466,7 +463,6 @@ export function RosterDetailClient({
           </Button>
         </div>
       </div>
-      {paidRoster ? <PaidRosterSummaryCards summary={paidRosterSummary} /> : null}
       <Card>
         <CardHeader className="border-b">
           <div className="flex flex-wrap items-center justify-between gap-3">

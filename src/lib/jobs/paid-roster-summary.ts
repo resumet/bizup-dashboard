@@ -1,5 +1,6 @@
 import type { RosterRow } from "./types";
 import { isCashPaymentMethod } from "@/lib/course-orders/student-roster";
+import { refundDate } from "./refund";
 import { isPartialRefundRosterRow } from "./partial-refund";
 
 export type PaidRosterSummary = {
@@ -31,6 +32,8 @@ export function summarizePaidRoster(rows: RosterRow[]): PaidRosterSummary {
   let partialRefundCents = 0;
 
   for (const row of rows) {
+    const partialRefund = isPartialRefundRosterRow(row);
+    if (!partialRefund && refundDate(row.values)) continue;
     const payer = payerKey(row);
     const optionName = row.values.optionName.trim() || "옵션 없음";
     const amount = Number(row.values.paymentAmount);
@@ -38,7 +41,7 @@ export function summarizePaidRoster(rows: RosterRow[]): PaidRosterSummary {
     payers.add(payer);
     if (isCashPaymentMethod(row.values.paymentMethod)) cashPayers.add(payer);
     paymentCents += Number.isFinite(amount) ? Math.round(amount * 100) : 0;
-    if (isPartialRefundRosterRow(row)) {
+    if (partialRefund) {
       partialRefundPayers.add(payer);
       partialRefundCents += Number.isFinite(amount) ? Math.round(amount * 100) : 0;
     }
