@@ -19,7 +19,10 @@ import { DEFAULT_ROSTER_TEST_RECIPIENT, parseRosterTestRecipient } from "@/lib/m
 import { invitePreviewBody, renderMessagePreview } from "@/lib/messages/preview";
 import { normalizeDirectalkVariables } from "@/lib/messages/provider/directalk-values";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { PaidRosterActionsContext } from "./paid-roster-actions-context";
+import { StudentSettlementReset } from "@/components/course-operations/student-settlement-reset";
+import { useContext, useEffect, useId, useMemo, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -153,6 +156,7 @@ export function RosterDetailClient({
   historyError,
 }: Props) {
   const router = useRouter();
+  const paidActions = useContext(PaidRosterActionsContext);
   const { hiddenColumns, setHiddenColumns } = usePaidRosterColumns(currentUserId);
   const showColumn = (column: PaidRosterColumn) => !paidRoster || !hiddenColumns.includes(column);
   const [editableRows, setRows] = useState(initialRows);
@@ -417,17 +421,42 @@ export function RosterDetailClient({
       </Alert>
     );
 
+  const inviteButton = (
+    <MessageDialog
+      mode={paidRoster ? "payerInvite" : "standard"}
+      jobId={jobId}
+      jobName={jobName}
+      defaultCourseName={defaultCourseName}
+      rows={sortedRows}
+      filteredRows={filteredRows}
+      selectedRows={selectedRows}
+      filters={filters}
+      defaultOptionInvites={linkedOptionInvites}
+      disabled={rows.length === 0}
+    />
+  );
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-start">
-        <div className="min-w-0">
-          <h1 className="text-3xl font-semibold tracking-tight">
-            {paidRoster ? "유료수강생" : <>{jobName}{courseName ? ` (${courseName})` : ""}</>}
-          </h1>
-        </div>
-        <div className="flex flex-wrap gap-2 lg:max-w-[62%] lg:justify-end">
-          {paidRoster && shareCourseId && <CourseRosterShareDialog courseId={shareCourseId} />}
-          {!paidRoster && (
+      {paidRoster ? (
+        paidActions === undefined ? (
+          <div className="flex flex-wrap justify-end gap-2">
+            {shareCourseId && <>
+              <StudentSettlementReset courseId={shareCourseId} courseName={courseName} target="paid-students"
+                onReset={(_, count) => { toast("유료수강생 " + count.toLocaleString("ko-KR") + "명의 명단을 리셋했습니다."); router.refresh(); }} />
+              <CourseRosterShareDialog courseId={shareCourseId} />
+            </>}
+            {inviteButton}
+          </div>
+        ) : paidActions && createPortal(inviteButton, paidActions)
+      ) : (
+        <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-start">
+          <div className="min-w-0">
+            <h1 className="text-3xl font-semibold tracking-tight">
+              {jobName}{courseName ? ` (${courseName})` : ""}
+            </h1>
+          </div>
+          <div className="flex flex-wrap gap-2 lg:max-w-[62%] lg:justify-end">
             <MessageDialog
               key={`group-chat-invite-${linkedOptionInviteVersion}`}
               jobId={jobId}
@@ -441,20 +470,7 @@ export function RosterDetailClient({
               defaultOptionInvites={linkedOptionInvites}
               disabled={!hasLinkedCourse || rows.length === 0}
             />
-          )}
-          <MessageDialog
-            mode={paidRoster ? "payerInvite" : "standard"}
-            jobId={jobId}
-            jobName={jobName}
-            defaultCourseName={defaultCourseName}
-            rows={sortedRows}
-            filteredRows={filteredRows}
-            selectedRows={selectedRows}
-            filters={filters}
-            defaultOptionInvites={linkedOptionInvites}
-            disabled={rows.length === 0}
-          />
-          {!paidRoster && (
+            {inviteButton}
             <Button
               type="button"
               variant="outline"
@@ -464,26 +480,28 @@ export function RosterDetailClient({
               <Send />
               일반 메시지 보내기
             </Button>
-          )}
-        </div>
-      </div>
-      <Card>
-        <CardHeader className="border-b">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <CardTitle>명단 정보 및 필터</CardTitle>
-            <div className="flex flex-wrap gap-2">
-              <Badge variant="outline">
-                전체 {rows.length.toLocaleString("ko-KR")}명
-              </Badge>
-              <Badge variant="secondary">
-                필터 결과 {filteredRows.length.toLocaleString("ko-KR")}명
-              </Badge>
-              <Badge variant={selected.size > 0 ? "default" : "outline"}>
-                선택 {selected.size.toLocaleString("ko-KR")}명
-              </Badge>
-            </div>
           </div>
-        </CardHeader>
+        </div>
+      )}
+      <Card>
+        {!paidRoster && (
+          <CardHeader className="border-b">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <CardTitle>명단 정보 및 필터</CardTitle>
+              <div className="flex flex-wrap gap-2">
+                <Badge variant="outline">
+                  전체 {rows.length.toLocaleString("ko-KR")}명
+                </Badge>
+                <Badge variant="secondary">
+                  필터 결과 {filteredRows.length.toLocaleString("ko-KR")}명
+                </Badge>
+                <Badge variant={selected.size > 0 ? "default" : "outline"}>
+                  선택 {selected.size.toLocaleString("ko-KR")}명
+                </Badge>
+              </div>
+            </div>
+          </CardHeader>
+        )}
         <CardContent className="space-y-4">
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
             <div className="relative">
@@ -596,6 +614,13 @@ export function RosterDetailClient({
         </CardContent>
       </Card>
       <Card className="overflow-hidden">
+        {paidRoster && (
+          <p className="flex flex-wrap gap-x-3 px-4 text-xs tabular-nums text-muted-foreground" aria-live="polite" aria-atomic="true">
+            <span>전체 {rows.length.toLocaleString("ko-KR")}명</span>
+            <span>필터 결과 {filteredRows.length.toLocaleString("ko-KR")}명</span>
+            <span>선택 {selectedRows.length.toLocaleString("ko-KR")}명</span>
+          </p>
+        )}
         <div className="overflow-x-auto">
           <Table aria-label={paidRoster ? "유료수강생 명단" : "수강생 명단"}>
             <TableHeader>

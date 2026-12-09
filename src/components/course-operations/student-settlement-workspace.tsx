@@ -1,6 +1,7 @@
 "use client";
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { PaidRosterActionsContext } from "@/components/jobs/paid-roster-actions-context";
 import { CourseCostManager } from "@/components/course-costs/course-cost-manager";
 import { CourseOrdersManager } from "@/components/course-operations/course-orders-manager";
 import { CourseSettlementManager } from "@/components/course-settlements/course-settlement-manager";
@@ -38,6 +39,7 @@ export function StudentSettlementWorkspace({
 }) {
   const [activeTab, setActiveTab] =
     useState<StudentSettlementTab>(initialTab);
+  const [paidActions, setPaidActions] = useState<HTMLDivElement | null>(null);
   const [courseName, setCourseName] = useState(initialCourseName);
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
@@ -75,7 +77,7 @@ export function StudentSettlementWorkspace({
             정산
           </TabsTrigger>
         </TabsList>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div ref={setPaidActions} className="ml-auto flex shrink-0 items-center gap-2">
           {activeTab === "orders" && <OrderUpdateDialog courseId={courseId} onUpdated={result => {
             setCourseName(result.courseName);
             setInvite(result.paidRosterSync?.invite ?? null);
@@ -102,7 +104,11 @@ export function StudentSettlementWorkspace({
         />
       </TabsContent>
       <TabsContent value="paid-students" className="mt-0">
-        {refreshing ? <p role="status" className="py-12 text-center text-sm text-muted-foreground">유료수강생 명단을 새로고침하는 중입니다.</p> : paidRoster}
+        {refreshing ? <p role="status" className="py-12 text-center text-sm text-muted-foreground">유료수강생 명단을 새로고침하는 중입니다.</p> : (
+          <PaidRosterActionsContext.Provider value={activeTab === "paid-students" ? paidActions : null}>
+            {paidRoster}
+          </PaidRosterActionsContext.Provider>
+        )}
       </TabsContent>
       <TabsContent value="costs" className="mt-0">
         <CourseCostManager courseId={courseId} instructorName={instructorName} />
