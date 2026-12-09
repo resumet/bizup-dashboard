@@ -4,9 +4,8 @@ import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
-import { emptyRefundProcessing } from "@/lib/jobs/refund-processing";
+import { needsRefundAccount, refundProcessingForm, refundTypes } from "@/lib/jobs/refund-processing";
 import type { RosterRow } from "@/lib/jobs/types";
 
 export function RefundProcessingDialog({ jobId, row, onClose, onSaved }: {
@@ -15,7 +14,8 @@ export function RefundProcessingDialog({ jobId, row, onClose, onSaved }: {
   onClose: () => void;
   onSaved: (id: string, values: RosterRow["values"]) => void;
 }) {
-  const [details, setDetails] = useState(row.values.refundProcessing ?? emptyRefundProcessing);
+  const [details, setDetails] = useState(() => refundProcessingForm(row.values.refundProcessing));
+  const needsAccount = needsRefundAccount(details.refundType);
   const inFlight = useRef(false);
   const [saving, setSaving] = useState(false);
 
@@ -29,7 +29,8 @@ export function RefundProcessingDialog({ jobId, row, onClose, onSaved }: {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          refundedAt: row.values.refundedAt, expected: row.values.refundProcessing ?? null, details,
+          refundedAt: row.values.refundedAt, expected: row.values.refundProcessing ?? null,
+          details: needsAccount ? details : { ...details, bank: "", accountNumber: "" },
         }),
       });
       const result = await response.json();
@@ -52,16 +53,26 @@ export function RefundProcessingDialog({ jobId, row, onClose, onSaved }: {
         <fieldset disabled={saving} className="grid gap-4">
           <div className="grid gap-1.5">
             <label htmlFor="refund-processing-reason">환불 사유</label>
-            <Textarea id="refund-processing-reason" maxLength={2000} value={details.reason} onChange={e => setDetails({ ...details, reason: e.target.value })} />
+            <Input id="refund-processing-reason" maxLength={2000} value={details.reason} onChange={e => setDetails({ ...details, reason: e.target.value })} />
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="grid gap-1.5">환불 수단
-              <Input maxLength={100} placeholder="예: 계좌이체" value={details.method} onChange={e => setDetails({ ...details, method: e.target.value })} />
-            </label>
+          <label className="grid gap-1.5">환불타입
+            <select className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
+              value={details.refundType} required={Boolean(details.reason.trim() || details.date)}
+              onChange={e => setDetails({ ...details, refundType: e.target.value as typeof details.refundType })}>
+              <option value="">선택해 주세요</option>
+              {Object.entries(refundTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          {needsAccount && <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-1.5">입금은행
-              <Input maxLength={100} value={details.bank} onChange={e => setDetails({ ...details, bank: e.target.value })} />
+              <Input required maxLength={100} pattern=".*\S.*" value={details.bank} onChange={e => setDetails({ ...details, bank: e.target.value })} />
             </label>
-          </div>
+            <label className="grid gap-1.5">계좌번호
+              <Input required type="text" inputMode="numeric" maxLength={50} autoComplete="off"
+                pattern="(?=.*[0-9])[0-9 \-]+" title="숫자, 공백, 하이픈을 입력할 수 있습니다."
+                value={details.accountNumber} onChange={e => setDetails({ ...details, accountNumber: e.target.value })} />
+            </label>
+          </div>}
           <label className="grid gap-1.5">환불날짜
             <Input type="date" value={details.date} onChange={e => setDetails({ ...details, date: e.target.value })} />
           </label>

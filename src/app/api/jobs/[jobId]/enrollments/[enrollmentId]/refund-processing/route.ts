@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { refundProcessingSchema } from "@/lib/jobs/refund-processing";
+import { refundProcessingSchema, storedRefundProcessingSchema } from "@/lib/jobs/refund-processing";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
 
 const bodySchema = z.object({
   refundedAt: z.string().min(1),
-  expected: refundProcessingSchema.nullable(),
+  expected: storedRefundProcessingSchema.nullable(),
   details: refundProcessingSchema,
 });
 
