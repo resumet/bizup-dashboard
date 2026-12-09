@@ -1,7 +1,7 @@
 "use client";
 import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, RefreshCw, Upload, Users } from "lucide-react";
+import { ChevronDown, Loader2, RefreshCw, Upload, Users } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -318,9 +318,12 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
             <TabsContent value={orderView.key} className="space-y-5">
               {orderView.key === "paid" && <p className="text-sm text-muted-foreground">부분환불이나 분할결제 후에도 실제 결제금액이 남아 있는 주문을 포함합니다.</p>}
               {orderView.key === "awaitingDeposit" && <p className="text-sm text-muted-foreground">주문상태가 입금대기인 항목을 모아 보여줍니다. 분할결제 중 입금대기인 항목이 있는 주문도 포함합니다.</p>}
-          <Card>
-            <CardHeader><CardTitle className="text-base">주문 필터</CardTitle></CardHeader>
-            <CardContent className="space-y-4">
+          <details className="group/filters rounded-xl bg-card text-card-foreground ring-1 ring-foreground/10">
+            <summary className="flex cursor-pointer list-none items-center justify-between rounded-xl p-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+              주문 필터
+              <ChevronDown aria-hidden="true" className="size-4 text-muted-foreground transition-transform group-open/filters:rotate-180" />
+            </summary>
+            <div className="space-y-4 px-4 pb-4 text-sm">
               <Input aria-label="주문 검색" placeholder="회원명·연락처·이메일·주문항목·결제ID 등 검색" value={filters.keyword} onChange={(event) => changeFilters({ ...filters, keyword: event.target.value })} />
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {ORDER_CATEGORY_FILTERS.map(([key, label]) => (
@@ -354,8 +357,8 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
                 </div>
               </details>
               <Button type="button" size="sm" variant="outline" onClick={() => changeFilters(EMPTY_ORDER_FILTERS)}>필터 초기화</Button>
-            </CardContent>
-          </Card>
+            </div>
+          </details>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-muted-foreground">조회 {filtered.length.toLocaleString("ko-KR")}건 / {orderView.scope} {scopedOrders.length.toLocaleString("ko-KR")}건</p>
             {orderView.key === "awaitingDeposit" && <div className="ml-auto flex flex-wrap justify-end gap-2">
