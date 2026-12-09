@@ -14,6 +14,24 @@ export type InstructorContractValues = {
   customValues: Record<string, string>;
 };
 
+export type InstructorContractContact = Pick<InstructorContractValues, "address" | "phone" | "email">;
+
+export function instructorContractContact(values: InstructorContractValues): InstructorContractContact {
+  return {
+    address: values.customValues.address ?? values.address,
+    phone: values.customValues.phone ?? values.phone,
+    email: values.customValues.email ?? values.email,
+  };
+}
+
+export function updateInstructorContractContactValues(values: InstructorContractValues, changes: Partial<InstructorContractContact>) {
+  const customValues = { ...values.customValues };
+  for (const [key, value] of Object.entries(changes)) {
+    if (Object.hasOwn(customValues, key)) customValues[key] = value;
+  }
+  return { ...values, ...changes, customValues };
+}
+
 export type InstructorContractInstructor = Pick<InstructorContractValues, "instructorName" | "address" | "phone" | "email"> & {
   id: string;
   updatedAt: string;

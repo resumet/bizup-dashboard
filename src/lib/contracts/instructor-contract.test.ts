@@ -10,6 +10,8 @@ import {
   getKoreanDateWithWeekday,
   getInstructorContractTemplateVariables,
   renderInstructorContractTemplate,
+  instructorContractContact,
+  updateInstructorContractContactValues,
   type InstructorContractTemplate,
   type InstructorContractValues,
 } from "./instructor-contract";
@@ -211,4 +213,18 @@ test("문서 링크 주소에 있는 변수도 입력값으로 치환한다", ()
   assert.equal(rendered.type, "link");
   if (rendered.type !== "link") return;
   assert.equal(rendered.url, "https://example.com/abc-123");
+});
+
+test("기존 계약서 연락처를 고쳐도 공급사 연락처와 고정된 본문은 보존한다", () => {
+  const source = { ...values, customValues: { phone: values.phone, supplyphone: values.phone } };
+  const template: InstructorContractTemplate = { version: 2, content: [{
+    id: "00000000-0000-4000-8000-000000000001", type: "paragraph",
+    content: "{{강사 전화번호,phone}} | {{supplyphone}} | {{email}} | {{address}}",
+  }] };
+  const next = updateInstructorContractContactValues(source, { phone: "010-9876-5432", address: "변경 주소" });
+  assert.deepEqual(instructorContractContact(next), { phone: "010-9876-5432", email: values.email, address: "변경 주소" });
+  assert.deepEqual(renderInstructorContractTemplate(template, next)[0], {
+    ...template.content[0], content: "010-9876-5432 | 010-1234-5678 | test@example.com | 변경 주소",
+  });
+  assert.equal(source.customValues.phone, values.phone);
 });

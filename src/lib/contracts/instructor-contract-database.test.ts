@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 
 import { PGlite } from "@electric-sql/pglite";
@@ -108,6 +108,9 @@ test("기존 계약서 템플릿을 보존하면서 여러 템플릿과 계약�
         userId,
       ],
     );
+    const contactMigration = (await readdir("supabase/migrations")).find(name => name.endsWith("_snapshot_contract_template_for_contact_edits.sql"));
+    assert.ok(contactMigration);
+    await db.exec(await readFile("supabase/migrations/" + contactMigration, "utf8"));
     await db.query("delete from public.instructor_contract_templates where id = $1", [templateId]);
     const saved = await db.query<{ template_id: string | null; template_name: string; rendered_content: unknown }>(
       "select template_id,template_name,rendered_content from public.instructor_contracts",
@@ -118,6 +121,8 @@ test("기존 계약서 템플릿을 보존하면서 여러 템플릿과 계약�
       rendered_content: [{ id: "00000000-0000-4000-8000-000000000010", type: "paragraph", content: "저장된 전문" }],
     }]);
 
+    assert.deepEqual((await db.query("select template_snapshot,contact_revision from instructor_contracts")).rows,
+      [{ template_snapshot: { version: 2, content: [] }, contact_revision: 0 }]);
     const sharingMigration = await readFile("supabase/migrations/20261202040511_instructor_contract_public_share.sql", "utf8");
     await db.exec(sharingMigration);
     const { rows: [contract] } = await db.query<{ public_code: string; public_enabled: boolean }>(

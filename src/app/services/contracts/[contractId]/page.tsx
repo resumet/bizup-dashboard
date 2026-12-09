@@ -6,6 +6,8 @@ import { InstructorContractViewer } from "@/components/contracts/instructor-cont
 import { ContractInquiries } from "@/components/contracts/contract-inquiries";
 import { listContractInquiries } from "@/lib/contracts/inquiries-server";
 import { InstructorContractPrintButton } from "@/components/contracts/instructor-contract-print-button";
+import { instructorContractContact } from "@/lib/contracts/instructor-contract";
+import { InstructorContractContactDialog } from "@/components/contracts/instructor-contract-contact-dialog";
 import { InstructorContractShareDialog } from "@/components/contracts/instructor-contract-share-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -50,7 +52,10 @@ export default async function InstructorContractDetailPage({
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{contract.title}</h1>
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="secondary">{contract.templateName}</Badge>
-              {context.isAdmin || contract.createdById === context.user.id ? <InstructorContractShareDialog contractId={contract.id} /> : null}
+              {context.isAdmin || contract.createdById === context.user.id ? <>
+                <InstructorContractContactDialog contractId={contract.id} contact={instructorContractContact(contract.values)} revision={contract.contactRevision} />
+                <InstructorContractShareDialog contractId={contract.id} />
+              </> : null}
               <InstructorContractPrintButton />
             </div>
           </div>

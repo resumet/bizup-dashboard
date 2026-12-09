@@ -1,4 +1,5 @@
 import "server-only";
+import { isDeepStrictEqual } from "node:util";
 import { scheduleEditorImageCleanup } from "@/lib/editor-images/cleanup";
 import { isDeletedEditorImageError } from "@/lib/editor-images/conflict";
 
@@ -9,6 +10,8 @@ import {
   BUILT_IN_INSTRUCTOR_CONTRACT_TEMPLATE_ID,
   DEFAULT_INSTRUCTOR_CONTRACT_TEMPLATE,
   renderInstructorContractTemplate,
+  updateInstructorContractContactValues,
+  type InstructorContractContact,
   type InstructorContractDetail,
   type InstructorContractInstructor,
   type InstructorContractParty,
@@ -47,6 +50,7 @@ type ContractListRow = {
 };
 
 type ContractDetailRow = ContractListRow & {
+  contact_revision: number;
   contract_values: unknown;
   rendered_content: unknown;
 };
@@ -64,7 +68,7 @@ type InstructorRow = {
 
 const TEMPLATE_COLUMNS = "id,name,template,created_at,updated_at";
 const CONTRACT_LIST_COLUMNS = "id,title,template_name,instructor_name,lecture_name,created_by_name,created_by,created_at";
-const CONTRACT_DETAIL_COLUMNS = `${CONTRACT_LIST_COLUMNS},contract_values,rendered_content`;
+const CONTRACT_DETAIL_COLUMNS = `${CONTRACT_LIST_COLUMNS},contract_values,rendered_content,contact_revision`;
 const INSTRUCTOR_COLUMNS = "id,name,address,phone,email,updated_at,party_type,details";
 
 export class InstructorContractError extends Error {
@@ -418,6 +422,7 @@ export async function createInstructorContract(
       workspace_id: context.workspaceId,
       template_id: template.id,
       template_name: template.name,
+      template_snapshot: template.template,
       title: contractTitle(values),
       instructor_name: values.instructorName.trim(),
       lecture_name: values.lectureName.trim(),
@@ -438,7 +443,7 @@ export async function createInstructorContract(
   return data as { id: string };
 }
 
-export async function loadInstructorContract(context: ContractContext, contractId: string): Promise<InstructorContractDetail> {
+export async function loadInstructorContract(context: ContractContext, contractId: string): Promise<InstructorContractDetail & { contactRevision: number }> {
   const { data, error } = await context.admin
     .from("instructor_contracts")
     .select(CONTRACT_DETAIL_COLUMNS)
@@ -455,7 +460,44 @@ export async function loadInstructorContract(context: ContractContext, contractI
     ...normalizeContractListItem(row),
     values,
     renderedContent,
+    contactRevision: row.contact_revision,
   };
+}
+
+export async function updateInstructorContractContact(
+  context: ContractContext, contractId: string, revision: number, changes: Partial<InstructorContractContact>,
+) {
+  const table = context.admin.from("instructor_contracts");
+  let read = table.select("template_id,template_snapshot,contact_revision,contract_values,rendered_content")
+    .eq("workspace_id", context.workspaceId).eq("id", contractId);
+  if (!context.isAdmin) read = read.eq("created_by", context.user.id);
+  const { data: row, error } = await read.maybeSingle();
+  if (error) databaseError(error);
+  if (!row) throw new InstructorContractError("수정할 수 있는 계약서를 찾을 수 없습니다.", 404);
+  const conflict = "연락처가 변경되었습니다. 새로고침한 뒤 다시 수정해 주세요.";
+  if (row.contact_revision !== revision) throw new InstructorContractError(conflict, 409);
+  const current = parseInstructorContractValues(row.contract_values);
+  if (!current) throw new InstructorContractError("저장된 계약서 정보를 확인해 주세요.", 422);
+  let template = parseInstructorContractTemplate(row.template_snapshot);
+  if (!template) {
+    // For a legacy document, only use a source that reproduces the original body.
+    const source = await selectedTemplate(context, row.template_id ?? BUILT_IN_INSTRUCTOR_CONTRACT_TEMPLATE_ID);
+    if (!isDeepStrictEqual(renderInstructorContractTemplate(source.template, current), row.rendered_content)) {
+      throw new InstructorContractError("작성 당시의 원문을 확인할 수 없어 연락처를 저장하지 못했습니다.", 409);
+    }
+    template = source.template;
+  }
+  const next = updateInstructorContractContactValues(current, changes);
+  let write = table.update({
+    contract_values: { ...row.contract_values, ...changes, customValues: next.customValues },
+    rendered_content: renderInstructorContractTemplate(template, next),
+    template_snapshot: template,
+    contact_revision: revision + 1,
+  }).eq("workspace_id", context.workspaceId).eq("id", contractId).eq("contact_revision", revision);
+  if (!context.isAdmin) write = write.eq("created_by", context.user.id);
+  const saved = await write.select("id").maybeSingle();
+  if (saved.error) databaseError(saved.error);
+  if (!saved.data) throw new InstructorContractError(conflict, 409);
 }
 
 export async function deleteInstructorContract(context: ContractContext, contractId: string) {
