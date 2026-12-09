@@ -29,12 +29,12 @@ export function InstructorContractContactDialog({ contractId, contact, revision 
         method: "PATCH", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ revision: original.revision, changes }),
       });
-      if (!response.ok) throw new Error((await response.json()).message || "연락처를 저장하지 못했습니다.");
-      toast("강사 연락처를 수정했습니다.");
+      if (!response.ok) throw new Error((await response.json()).message || "강사 정보를 저장하지 못했습니다.");
+      toast("강사 정보를 수정했습니다.");
       setOpen(false);
       router.refresh();
     } catch (error) {
-      toast(error instanceof Error ? error.message : "연락처를 저장하지 못했습니다.", { tone: "error" });
+      toast(error instanceof Error ? error.message : "강사 정보를 저장하지 못했습니다.", { tone: "error" });
     } finally {
       setSaving(false);
     }
@@ -45,11 +45,14 @@ export function InstructorContractContactDialog({ contractId, contact, revision 
     if (next) { setOriginal({ contact, revision }); setDraft(contact); }
     setOpen(next);
   }}>
-    <DialogTrigger asChild><Button variant="outline" size="sm"><Pencil />강사 연락처 수정</Button></DialogTrigger>
+    <DialogTrigger asChild><Button variant="outline" size="sm"><Pencil />강사 정보 수정</Button></DialogTrigger>
     <DialogContent className="sm:max-w-md" aria-describedby={undefined}>
-      <DialogHeader><DialogTitle>강사 연락처 수정</DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle>강사 정보 수정</DialogTitle></DialogHeader>
       <form noValidate onSubmit={save} className="grid gap-4">
         <fieldset className="grid gap-4" disabled={saving}>
+          <label className="grid gap-1.5 text-sm font-medium">강사명
+            <Input value={draft.instructorName} maxLength={200} onChange={event => setDraft({ ...draft, instructorName: event.target.value })} />
+          </label>
           <label className="grid gap-1.5 text-sm font-medium">전화번호
             <Input type="tel" value={draft.phone} maxLength={13} placeholder="010-0000-0000"
               onChange={event => setDraft({ ...draft, phone: normalizeInstructorPhone(event.target.value) })} />

@@ -63,6 +63,7 @@ const SUPPLIER_DETAIL_KEYS = new Set([
 ]);
 
 const contactFields = {
+  instructorName: z.string().trim().min(1, "강사명을 입력해 주세요.").max(200),
   address: z.string().trim().max(500),
   phone: z.string().transform(normalizeInstructorPhone).refine(
     (value) => value === "" || /^010-\d{4}-\d{4}$/u.test(value),
@@ -76,12 +77,11 @@ const contactFields = {
 
 export const editContractContactSchema = z.object({
   revision: z.number().int().nonnegative(),
-  changes: z.object(contactFields).partial().strict().refine(changes => Object.keys(changes).length > 0, "수정할 연락처를 입력해 주세요."),
+  changes: z.object(contactFields).partial().strict().refine(changes => Object.keys(changes).length > 0, "수정할 강사 정보를 입력해 주세요."),
 }).strict();
 
 export const instructorContractInstructorSchema = z.object({
   partyType: z.enum(["instructor", "supplier"]).default("instructor"),
-  instructorName: z.string().trim().min(1, "강사명을 입력해 주세요.").max(200),
   ...contactFields,
   details: z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]*$/u), z.string().max(10_000)).default({}),
 }).superRefine((value, context) => {

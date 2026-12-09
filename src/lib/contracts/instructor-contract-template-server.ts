@@ -474,7 +474,7 @@ export async function updateInstructorContractContact(
   const { data: row, error } = await read.maybeSingle();
   if (error) databaseError(error);
   if (!row) throw new InstructorContractError("수정할 수 있는 계약서를 찾을 수 없습니다.", 404);
-  const conflict = "연락처가 변경되었습니다. 새로고침한 뒤 다시 수정해 주세요.";
+  const conflict = "강사 정보가 변경되었습니다. 새로고침한 뒤 다시 수정해 주세요.";
   if (row.contact_revision !== revision) throw new InstructorContractError(conflict, 409);
   const current = parseInstructorContractValues(row.contract_values);
   if (!current) throw new InstructorContractError("저장된 계약서 정보를 확인해 주세요.", 422);
@@ -483,12 +483,13 @@ export async function updateInstructorContractContact(
     // For a legacy document, only use a source that reproduces the original body.
     const source = await selectedTemplate(context, row.template_id ?? BUILT_IN_INSTRUCTOR_CONTRACT_TEMPLATE_ID);
     if (!isDeepStrictEqual(renderInstructorContractTemplate(source.template, current), row.rendered_content)) {
-      throw new InstructorContractError("작성 당시의 원문을 확인할 수 없어 연락처를 저장하지 못했습니다.", 409);
+      throw new InstructorContractError("작성 당시의 원문을 확인할 수 없어 강사 정보를 저장하지 못했습니다.", 409);
     }
     template = source.template;
   }
   const next = updateInstructorContractContactValues(current, changes);
   let write = table.update({
+    ...(changes.instructorName !== undefined ? { instructor_name: next.instructorName, title: contractTitle(next) } : {}),
     contract_values: { ...row.contract_values, ...changes, customValues: next.customValues },
     rendered_content: renderInstructorContractTemplate(template, next),
     template_snapshot: template,

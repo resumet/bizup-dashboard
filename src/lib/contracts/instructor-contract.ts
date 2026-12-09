@@ -14,10 +14,11 @@ export type InstructorContractValues = {
   customValues: Record<string, string>;
 };
 
-export type InstructorContractContact = Pick<InstructorContractValues, "address" | "phone" | "email">;
+export type InstructorContractContact = Pick<InstructorContractValues, "instructorName" | "address" | "phone" | "email">;
 
 export function instructorContractContact(values: InstructorContractValues): InstructorContractContact {
   return {
+    instructorName: values.customValues.instructorName ?? values.instructorName,
     address: values.customValues.address ?? values.address,
     phone: values.customValues.phone ?? values.phone,
     email: values.customValues.email ?? values.email,
