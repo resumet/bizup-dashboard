@@ -14,6 +14,7 @@ import { PartialRefundRoster } from "@/components/jobs/partial-refund-roster";
 import { isPartialRefundRosterRow } from "@/lib/jobs/partial-refund";
 import Link from "next/link";
 import { RosterInviteOptionsTable } from "./roster-invite-options-table";
+import { DEFAULT_ROSTER_TEST_RECIPIENT, parseRosterTestRecipient } from "@/lib/messages/test-recipient";
 import { renderMessagePreview } from "@/lib/messages/preview";
 import { normalizeDirectalkVariables } from "@/lib/messages/provider/directalk-values";
 import { useRouter } from "next/navigation";
@@ -661,6 +662,7 @@ export function RosterDetailClient({
                             item.id === row.id
                               ? {
                                   ...item,
+                                  groupChatJoined: refundDate(enrollment.values) ? false : item.groupChatJoined,
                                   normalizedPhone: enrollment.normalizedPhone,
                                   values: enrollment.values,
                                 }
@@ -746,7 +748,7 @@ export function RosterDetailClient({
       </Card>
       {paidRoster ? <PartialRefundRoster rows={partialRefundRows} /> : null}
       <RefundedRoster rows={refundedRows} jobId={jobId} onRestored={(id, values) => {
-        setRows(current => current.map(row => row.id === id ? { ...row, values } : row));
+        setRows(current => current.map(row => row.id === id ? { ...row, groupChatJoined: false, values } : row));
         router.refresh();
       }} />
       <RosterAnalysisCards
@@ -973,6 +975,7 @@ export function MessageDialog({
   const [courseName, setCourseName] = useState(defaultCourseName);
   const invites = useRosterInvites(jobId, defaultOptionInvites);
   const { optionInvites } = invites;
+  const [testRecipient, setTestRecipient] = useState(DEFAULT_ROSTER_TEST_RECIPIENT);
   const [testOption, setTestOption] = useState("");
   const [filterNonParticipants, setOnlyGroupChatNonParticipants] =
     useState(isGroupChatInvite);
@@ -996,7 +999,7 @@ export function MessageDialog({
   const targetOptionKeys = [
     ...new Set(targets.map((row) => optionKey(row.values.optionName))),
   ];
-  const allOptionKeys = [...new Set([...rows.map(row => optionKey(row.values.optionName)), ...Object.keys(optionInvites)])];
+  const allOptionKeys = useMemo(() => [...new Set(rows.map(row => optionKey(row.values.optionName)))], [rows]);
   const previewTarget = targets[0];
   const previewInvite = previewTarget && optionInvites[optionKey(previewTarget.values.optionName)];
   const previewVariables: Record<string, string> = {
@@ -1007,9 +1010,9 @@ export function MessageDialog({
   const previewBody = template === "paid_invite" ? invites.templates?.paid_invite : invites.templates?.paid_confirm;
   const preview = renderMessagePreview(previewBody ?? "", invites.templates?.provider === "directalk"
     ? normalizeDirectalkVariables(previewVariables) : previewVariables);
-  const activeTestOption = targetOptionKeys.includes(testOption)
-    ? testOption
-    : (targetOptionKeys[0] ?? "__no_option");
+  const activeTestOption = allOptionKeys.includes(testOption) ? testOption : (targetOptionKeys[0] ?? allOptionKeys[0] ?? "");
+  const testInvite = optionInvites[activeTestOption];
+  const parsedTestRecipient = parseRosterTestRecipient(testRecipient);
   const inviteErrors =
     template === "paid_invite"
       ? targetOptionKeys.flatMap((key) =>
@@ -1021,7 +1024,7 @@ export function MessageDialog({
   const testInviteErrors =
     template === "paid_invite"
       ? validateInviteValues(
-          optionInvites[activeTestOption] ?? {
+          testInvite ?? {
             entryCode: "",
             linkName: "",
           },
@@ -1029,7 +1032,7 @@ export function MessageDialog({
       : [];
   const testCourseName =
     courseName.trim() ||
-    targets.find((row) => optionKey(row.values.optionName) === activeTestOption)
+    rows.find((row) => optionKey(row.values.optionName) === activeTestOption)
       ?.values.courseName ||
     defaultCourseName.trim();
 
@@ -1101,42 +1104,29 @@ export function MessageDialog({
   }
 
   async function sendTestMessage() {
+    if ("error" in parsedTestRecipient) return;
     setTesting(true);
     setResult("");
     try {
       if (template === "paid_invite" && !await invites.save()) return;
-      const testInvite = optionInvites[activeTestOption] ?? {
-        entryCode: "",
-        linkName: "",
-      };
       const response = await fetch(`/api/jobs/${jobId}/messages/test`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           template,
           courseName: testCourseName,
-          entryCode: testInvite.entryCode,
-          linkName: testInvite.linkName,
+          recipient: parsedTestRecipient,
+          optionName: template === "paid_invite" ? optionLabel(activeTestOption) : undefined,
+          entryCode: testInvite?.entryCode,
+          linkName: testInvite?.linkName,
         }),
       });
       const body = await response.json();
       if (!response.ok)
         throw new Error(body.message ?? "테스트 발송 요청에 실패했습니다.");
-      const status = body.ok ? "테스트 발송 성공" : "테스트 발송 실패";
-      const failure = body.ok
-        ? ""
-        : `${body.reason || "실패 사유를 확인할 수 없습니다."}${body.httpStatus ? ` (HTTP ${body.httpStatus}${body.shoongCode ? ` / ${body.shoongCode}` : ""})` : ""}`;
-      setResult(
-        [status, `수신자: ${body.recipient}`, failure]
-          .filter(Boolean)
-          .join("\n"),
-      );
+      toast("테스트 발송을 완료했습니다. 수신자 " + body.recipient);
     } catch (error) {
-      setResult(
-        error instanceof Error
-          ? error.message
-          : "테스트 발송 요청에 실패했습니다.",
-      );
+      toast(error instanceof Error ? error.message : "테스트 발송 요청에 실패했습니다.", { tone: "error" });
     } finally {
       setTesting(false);
     }
@@ -1280,32 +1270,25 @@ export function MessageDialog({
           )}
           <details className="rounded-lg border border-dashed p-3 text-sm">
             <summary className="cursor-pointer font-medium">테스트 발송 설정</summary>
-            <div className="mt-3 grid gap-3">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <Badge variant="secondary">테스트 수신자</Badge>
-                <p className="mt-1 font-medium">권정인 · 010-2378-7490</p>
+            <fieldset disabled={testing || sending} className="mt-3 grid gap-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="grid gap-1.5">테스트 수신자 이름
+                  <Input value={testRecipient.name} maxLength={100} onChange={event => setTestRecipient({ ...testRecipient, name: event.target.value })} />
+                </label>
+                <label className="grid gap-1.5">테스트 수신자 전화번호
+                  <Input type="tel" value={testRecipient.phone} onChange={event => setTestRecipient({ ...testRecipient, phone: event.target.value })} />
+                </label>
               </div>
-              <TestTube2 className="size-5 text-muted-foreground" />
-            </div>
-            {template === "paid_invite" && targetOptionKeys.length > 1 && (
-              <div className="grid gap-2">
-                <Label>테스트에 적용할 옵션</Label>
-                <Select value={activeTestOption} onValueChange={setTestOption}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {targetOptionKeys.map((key) => (
-                      <SelectItem key={key} value={key}>
-                        {optionLabel(key)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
+              {"error" in parsedTestRecipient && <p className="text-xs text-destructive">{parsedTestRecipient.error}</p>}
+              {template === "paid_invite" && <div className="grid gap-2">
+                <Label htmlFor={audienceGroup + "-test-option"}>테스트에 적용할 옵션</Label>
+                <Select value={activeTestOption} onValueChange={setTestOption} disabled={testing || sending || !allOptionKeys.length}>
+                  <SelectTrigger id={audienceGroup + "-test-option"} className="w-full"><SelectValue placeholder="명단에 등록된 옵션이 없습니다." /></SelectTrigger>
+                  <SelectContent>{allOptionKeys.map(key => <SelectItem key={key} value={key}>{optionLabel(key)}</SelectItem>)}</SelectContent>
                 </Select>
-              </div>
-            )}
-            </div>
+                {activeTestOption && <p className="break-all text-xs text-muted-foreground">입장코드 {testInvite?.entryCode || "미입력"} · 입장 링크 {testInvite?.linkName || "미선택"}</p>}
+              </div>}
+            </fieldset>
           </details>
           <label className="flex items-start gap-3 text-sm">
             <Checkbox
@@ -1362,6 +1345,7 @@ export function MessageDialog({
               testing ||
               sending ||
               (template === "paid_invite" && !invites.loaded) ||
+              "error" in parsedTestRecipient ||
               !testCourseName ||
               testInviteErrors.length > 0
             }
@@ -1373,7 +1357,7 @@ export function MessageDialog({
           <div className="flex gap-2">
             {template === "paid_invite" && <Button variant="outline" disabled={!invites.loaded} onClick={async () => {
               try {
-                await navigator.clipboard.writeText(buildInviteClipboardText(testCourseName, targetOptionKeys, optionInvites));
+                await navigator.clipboard.writeText(buildInviteClipboardText(previewVariables.강좌명, targetOptionKeys, optionInvites));
                 setResult("내용을 복사했습니다.");
               } catch {
                 setResult("내용을 복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요.");

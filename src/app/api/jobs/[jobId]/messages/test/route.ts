@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import { loadJobRoster } from "@/lib/jobs/server";
+import { maskOrderStudentPhone } from "@/lib/course-orders/student-roster";
+import { DEFAULT_ROSTER_TEST_RECIPIENT, parseRosterTestRecipient } from "@/lib/messages/test-recipient";
 import { validateInviteValues } from "@/lib/messages/invite";
 import {
   getMessageProvider,
@@ -12,15 +14,11 @@ import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 
-const TEST_RECIPIENT = {
-  name: "권정인",
-  phone: "01023787490",
-  maskedPhone: "010-****-7490",
-} as const;
-
 type Context = { params: Promise<{ jobId: string }> };
 type RequestBody = {
   template?: FixedMessageTemplate;
+  recipient?: unknown;
+  optionName?: string;
   courseName?: string;
   entryCode?: string;
   linkName?: string;
@@ -44,6 +42,9 @@ export async function POST(request: Request, { params }: Context) {
         { status: 400 },
       );
     }
+    const recipient = parseRosterTestRecipient(body.recipient === undefined ? DEFAULT_ROSTER_TEST_RECIPIENT : body.recipient);
+    if ("error" in recipient) return Response.json({ message: recipient.error }, { status: 400 });
+    const maskedPhone = maskOrderStudentPhone(recipient.phone);
     if (body.template === "paid_invite") {
       const errors = validateInviteValues({
         entryCode: body.entryCode ?? "",
@@ -64,10 +65,10 @@ export async function POST(request: Request, { params }: Context) {
 
     const provider = getMessageProvider();
     const result = await provider.sendFixedMessage({
-      phone: TEST_RECIPIENT.phone,
+      phone: recipient.phone,
       template: body.template,
       variables: {
-        customerName: TEST_RECIPIENT.name,
+        customerName: recipient.name,
         courseName,
         entryCode: body.entryCode?.trim(),
         linkName: body.linkName?.trim(),
@@ -88,8 +89,9 @@ export async function POST(request: Request, { params }: Context) {
           template_code: provider.getFixedTemplateCode(body.template),
           provider: result.provider,
           provider_correlation_id: result.correlationId ?? null,
-          recipient_name: TEST_RECIPIENT.name,
-          recipient: TEST_RECIPIENT.maskedPhone,
+          recipient_name: recipient.name,
+          recipient: maskedPhone,
+          option_name: body.template === "paid_invite" && typeof body.optionName === "string" ? body.optionName : null,
           success: result.ok,
           http_status: result.status,
           shoong_code: result.code ?? null,
@@ -104,7 +106,7 @@ export async function POST(request: Request, { params }: Context) {
         {
           ok: false,
           message: result.reason ?? "테스트 발송에 실패했습니다.",
-          recipient: `${TEST_RECIPIENT.name} (${TEST_RECIPIENT.maskedPhone})`,
+          recipient: `${recipient.name} (${maskedPhone})`,
           httpStatus: result.status,
           shoongCode: result.code ?? null,
           provider: result.provider,
@@ -117,7 +119,7 @@ export async function POST(request: Request, { params }: Context) {
 
     return Response.json({
       ok: true,
-      recipient: `${TEST_RECIPIENT.name} (${TEST_RECIPIENT.maskedPhone})`,
+      recipient: `${recipient.name} (${maskedPhone})`,
       httpStatus: result.status,
       shoongCode: result.code ?? null,
       provider: result.provider,

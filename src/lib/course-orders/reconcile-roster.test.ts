@@ -259,6 +259,7 @@ async function installRosterSchema(db: PGlite) {
     "_replace_course_orders_atomically.sql",
     "_remember_course_order_products.sql",
     "_roster_refund_transitions.sql",
+    "_reset_refunded_roster_group_chat.sql",
   ]) {
     const filename = migrations.find(name => name.endsWith(suffix));
     assert.ok(filename, suffix);
@@ -360,7 +361,7 @@ test("선택 반영은 결제항목·가격·옵션을 수정하고 개인 정�
     assert.equal(archived.normalized_values.refundedBy, actor);
     assert.ok(archived.normalized_values.refundSource);
     for (const [key, value] of Object.entries(retained.normalized_values)) {
-      assert.deepEqual(archived.normalized_values[key], value, key);
+      assert.deepEqual(archived.normalized_values[key], key === "groupChatJoined" ? false : value, key);
     }
     assert.deepEqual(archived.original_values, retained.original_values);
     assert.equal(planPaidRoster(afterRemoval, []).changes.length, 0);
@@ -378,7 +379,7 @@ test("선택 반영은 결제항목·가격·옵션을 수정하고 개인 정�
     assert.equal(reactivated.normalized_values.refundedBy, undefined);
     assert.equal(reactivated.normalized_values.refundSource, undefined);
     assert.equal(reactivated.normalized_values.memo, "보존할 메모");
-    assert.equal(reactivated.normalized_values.groupChatJoined, true);
+    assert.equal(reactivated.normalized_values.groupChatJoined, false);
     await db.query("update course_orders set status='전액환불',current_amount=0 where id=$1", [extraId]);
     const nextId = await insert("next", "01099990000");
     const mixedSnapshot = await snapshot();
@@ -625,7 +626,7 @@ test("주문 엑셀을 갱신하면 기존 결제자와 처음 확인된 환불�
     const previous = refunds.find(row => row.normalized_values.orderPaymentId === "one")!;
     assert.equal(previous.normalized_values.memo, "운영 메모");
     assert.equal(previous.normalized_values.studentName, "실제수강자");
-    assert.equal(previous.normalized_values.groupChatJoined, true);
+    assert.equal(previous.normalized_values.groupChatJoined, false);
     assert.equal(refundAmount(previous.normalized_values), 120000);
     const importedDate = new Date(refundDate(previous.normalized_values)!);
     assert.equal(importedDate.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }), "2026-09-26");
@@ -647,7 +648,7 @@ test("주문 엑셀을 갱신하면 기존 결제자와 처음 확인된 환불�
 test("전액 환불·복원은 실수강생, 원래 결제 내역, 명단 집계와 처리 이력을 보존한다", async () => {
   const db = new PGlite();
   const actor = randomUUID(), job = randomUUID(), workspace = randomUUID(), id = randomUUID();
-  const payer = { customerName: "결제자", phone: "01011112222", email: "", paymentAmount: "240000", memo: "참여 기록" };
+  const payer = { customerName: "결제자", phone: "01011112222", email: "", paymentAmount: "240000", memo: "참여 기록", groupChatJoined: true };
   const student = { hasDifferentStudent: true, studentName: "실수강생", studentPhone: "01033334444" };
   try {
     await installRosterSchema(db);
@@ -662,6 +663,7 @@ test("전액 환불·복원은 실수강생, 원래 결제 내역, 명단 집계
     const status = async () => (await db.query("select valid_count,refund_fraction,refund_amount from course_jobs join job_enrollments on job_id=course_jobs.id where job_enrollments.id=$1", [id])).rows[0];
     const refund = { refundFraction: "100%", refundAmount: "240000" };
     const archived = await transition(payer, refund, student);
+    assert.equal(archived.groupChatJoined, false);
     assert.equal(archived.refundStudentName, student.studentName);
     assert.equal(archived.refundStudentPhone, student.studentPhone);
     assert.equal(archived.customerName, payer.customerName);
@@ -669,13 +671,13 @@ test("전액 환불·복원은 실수강생, 원래 결제 내역, 명단 집계
     await assert.rejects(transition(payer, refund, student));
     await assert.rejects(transition(archived, null, null, 2));
     const restored = await transition(archived, null, null);
-    assert.deepEqual(restored, { ...payer, ...student });
+    assert.deepEqual(restored, { ...payer, ...student, groupChatJoined: false });
     assert.deepEqual(await status(), { valid_count: 1, refund_fraction: null, refund_amount: null });
     await assert.rejects(transition(archived, null, null));
     const imported = { ...payer, refundedAt: "2026-12-01", refundSource: "order_roster_review", orderStatus: "전액환불",
       orderRefundArchiveOnly: true, paymentAmount: "0", originalPaymentAmount: payer.paymentAmount, refundAmount: payer.paymentAmount };
     await db.query("update job_enrollments set normalized_values=$1 where id=$2", [imported, id]);
-    assert.deepEqual(await transition(imported, null, null), payer);
+    assert.deepEqual(await transition({ ...imported, groupChatJoined: false }, null, null), { ...payer, groupChatJoined: false });
     assert.equal((await db.query<{ n: number }>("select count(*)::int n from audit_logs where entity_id=$1", [job])).rows[0].n, 3);
   } finally {
     await db.close();
