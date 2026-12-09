@@ -1,10 +1,10 @@
-import type { CourseStatus } from "./course-status";
+import type { ActiveCourseStatus, CourseStatus } from "./course-status";
 
 export const COURSE_LIST_COLLAPSIBLE_STATUS_ORDER = [
   "completed",
   "canceled",
   "on_hold",
-] as const satisfies readonly Exclude<CourseStatus, "ongoing">[];
+] as const satisfies readonly Exclude<CourseStatus, ActiveCourseStatus>[];
 
 export const COURSE_LIST_INITIAL_OPEN_STATUSES = {
   completed: false,

@@ -1,5 +1,6 @@
 "use client";
 
+import { EncoreCourseChip } from "@/components/course-operations/encore-course-chip";
 import Image from "next/image";
 import { ChatAudienceNotice } from "@/components/ad-performance/chat-audience-notice";
 import Link from "next/link";
@@ -15,14 +16,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { CourseListItem } from "@/lib/course-operations/types";
 import { courseBannerUrl } from "@/lib/course-operations/banner";
 import { COURSE_LIST_COLLAPSIBLE_STATUS_ORDER, COURSE_LIST_INITIAL_OPEN_STATUSES, formatCourseWbsProgress } from "@/lib/course-operations/course-list-display";
-import { COURSE_STATUS_LABELS, type CourseStatus } from "@/lib/course-operations/course-status";
+import { COURSE_STATUS_LABELS, type ActiveCourseStatus, type CourseStatus } from "@/lib/course-operations/course-status";
 import { formatWebinarCountdownLabel } from "@/lib/course-operations/webinar-proximity";
 import { COURSE_PAGE_LINKS } from "@/lib/course-operations/course-page-links";
 import { toKoreaDate } from "@/lib/course-operations/schedule";
 import { formatDashboardCohort, formatDashboardWebinarDate } from "@/lib/dashboard/course-metadata";
 
 type ViewMode = "cards" | "list" | "calendar";
-type CollapsibleCourseStatus = Exclude<CourseStatus, "ongoing">;
+type CollapsibleCourseStatus = Exclude<CourseStatus, ActiveCourseStatus>;
 const number = new Intl.NumberFormat("ko-KR");
 const monthColors = [
   "bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200",
@@ -90,7 +91,7 @@ function CourseCards({ courses, todayKoreaDate, subdued = false }: {
       <CardHeader className="gap-2 px-5 py-5 pr-24">
         <CardTitle className="line-clamp-2 text-lg leading-7" title={course.name}>
           <Link href={`/services/course-operations/${course.id}`} className="underline-offset-4 hover:underline">
-            {course.name}
+            <EncoreCourseChip status={course.status} />{course.name}
           </Link>
         </CardTitle>
         <CourseMetadata course={course} today={todayKoreaDate} />
@@ -176,7 +177,7 @@ function CourseTable({ courses, todayKoreaDate, subdued = false }: {
       <TableHeader><TableRow><TableHead>강의명</TableHead><TableHead>웨비나 날짜</TableHead><TableHead>강의 페이지 링크</TableHead><TableHead>WBS 일정</TableHead><TableHead className="text-right">신청자DB숫자</TableHead><TableHead className="text-right">카톡방 인원</TableHead>{!subdued ? <TableHead>광고접수 DB 단가</TableHead> : null}<TableHead className="text-right">관리</TableHead></TableRow></TableHeader>
       <TableBody>{courses.map((course) => <TableRow key={course.id} className={subdued ? "text-muted-foreground" : ""}>
         <TableCell>
-          <Link href={`/services/course-operations/${course.id}`} className="font-medium hover:underline">{course.name}</Link>
+          <Link href={`/services/course-operations/${course.id}`} className="font-medium hover:underline"><EncoreCourseChip status={course.status} />{course.name}</Link>
           <CourseMetadata course={course} today={todayKoreaDate} />
           <ChatAudienceNotice message={course.chatAudienceAlert} />
         </TableCell>

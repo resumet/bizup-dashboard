@@ -1,5 +1,5 @@
 import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
-import { DEFAULT_SELECTABLE_COURSE_STATUS } from "@/lib/course-operations/course-status";
+import { ACTIVE_COURSE_STATUSES } from "@/lib/course-operations/course-status";
 import Link from "next/link";
 import { z } from "zod";
 import { redirect } from "next/navigation";
@@ -35,7 +35,7 @@ export default async function InstructorIntakesPage({ searchParams }: Props) {
         .from("courses")
         .select("id,name,instructor_name,cohort,free_webinar_at")
         .eq("workspace_id", workspaceId)
-        .eq("status", DEFAULT_SELECTABLE_COURSE_STATUS)
+        .in("status", ACTIVE_COURSE_STATUSES)
         .order("updated_at", { ascending: false }),
     ]);
   const rows = error ? [] : (data as IntakeRow[]).map(normalizeIntake);

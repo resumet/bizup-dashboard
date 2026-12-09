@@ -5,7 +5,7 @@ import { z } from "zod";
 import { CoursePhraseActions } from "@/components/tools/course-phrase-editor";
 import { CoursePhrasePreview } from "@/components/tools/course-phrase-preview";
 import { Button } from "@/components/ui/button";
-import { DEFAULT_SELECTABLE_COURSE_STATUS } from "@/lib/course-operations/course-status";
+import { ACTIVE_COURSE_STATUSES } from "@/lib/course-operations/course-status";
 import { requireCourseOperationsMembership } from "@/lib/course-operations/server";
 import { sortByNearestWebinar } from "@/lib/course-operations/webinar-proximity";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
@@ -23,7 +23,7 @@ export default async function CoursePhrasePage({ params }: { params: Promise<{ t
   const [template, courses] = await Promise.all([
     db.from("course_phrase_templates").select("id,title,body,revision").eq("workspace_id", workspace_id).eq("id", templateId).maybeSingle(),
     db.from("courses").select("id,cohort,instructor_name,name,pre_question_form_link,free_webinar_at,starts_at,free_kakao_room_1_link,landing_page_link,basic_payment_page_link,course_viewing_link")
-      .eq("workspace_id", workspace_id).eq("status", DEFAULT_SELECTABLE_COURSE_STATUS).order("name"),
+      .eq("workspace_id", workspace_id).in("status", ACTIVE_COURSE_STATUSES).order("name"),
   ]);
   if (template.error || courses.error) throw new Error("공통문구와 강의를 불러오지 못했습니다.");
   if (!template.data) notFound();

@@ -91,7 +91,7 @@ export async function getCourseListGroup(
 export const getCourseListStatusCounts = unstable_cache(async (workspaceId: string) => {
   const { data, error } = await createAdminClient().rpc("course_operations_status_counts", { p_workspace_id: workspaceId });
   if (error) throw new Error(`강의 상태별 건수 조회 실패 (${error.code}): ${error.message}`);
-  const counts: Record<CourseStatus, number> = { ongoing: 0, completed: 0, canceled: 0, on_hold: 0 };
+  const counts: Record<CourseStatus, number> = { ongoing: 0, encore: 0, completed: 0, canceled: 0, on_hold: 0 };
   for (const row of data as { status: string; course_count: number }[]) {
     if (isCourseStatus(row.status)) counts[row.status] = Number(row.course_count);
   }

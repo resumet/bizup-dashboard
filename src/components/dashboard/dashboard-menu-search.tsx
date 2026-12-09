@@ -1,5 +1,7 @@
 "use client";
 
+import { EncoreCourseChip } from "@/components/course-operations/encore-course-chip";
+import { isActiveCourseStatus } from "@/lib/course-operations/course-status";
 import Link from "next/link";
 import { useDeferredValue, useEffect, useId, useRef, useState } from "react";
 import { ArrowRight, BookOpenCheck, CalendarDays, ChevronDown, Search, X } from "lucide-react";
@@ -165,14 +167,14 @@ export function DashboardMenuSearch({
                 <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-700"><BookOpenCheck className="size-4" aria-hidden="true" /></span>
                 <span className="min-w-0 flex-1">
                   <span className="flex min-w-0 items-center gap-2">
-                    <span className="min-w-0 truncate text-sm font-semibold text-slate-900 group-hover:text-blue-700 group-data-[state=open]:text-blue-700">{course.name}</span>
+                    <span className="min-w-0 truncate text-sm font-semibold text-slate-900 group-hover:text-blue-700 group-data-[state=open]:text-blue-700"><EncoreCourseChip status={course.status} />{course.name}</span>
                     <Badge
                       variant="secondary"
-                      className={course.status === "ongoing"
+                      className={isActiveCourseStatus(course.status)
                         ? "shrink-0 bg-blue-50 text-blue-700"
                         : "shrink-0 bg-slate-100 text-slate-600"}
                     >
-                      {course.status === "ongoing" ? "진행중" : "종료"}
+                      {isActiveCourseStatus(course.status) ? "진행중" : "종료"}
                     </Badge>
                   </span>
                   <span className="mt-0.5 block text-xs text-muted-foreground">{course.instructor || "강사 미정"} · {course.cohort || "기수 미정"} · {course.webinarDate}</span>

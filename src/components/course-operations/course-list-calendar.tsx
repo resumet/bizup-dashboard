@@ -1,5 +1,6 @@
 "use client";
 
+import { EncoreCourseChip } from "@/components/course-operations/encore-course-chip";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
@@ -68,6 +69,7 @@ type CourseCalendarEvent = {
   id: string;
   courseId: string;
   courseName: string;
+  status: CourseListItem["status"];
   instructorName: string;
   date: string;
   label: string;
@@ -111,6 +113,7 @@ function buildEvents(courses: CourseListItem[]) {
         id: `${course.id}-webinar`,
         courseId: course.id,
         courseName: course.name,
+        status: course.status,
         instructorName: course.instructor_name,
         date: webinarDate,
         label: `${course.name} | 무료 웨비나 ${toKoreaTime(course.free_webinar_at)}`,
@@ -122,6 +125,7 @@ function buildEvents(courses: CourseListItem[]) {
         id: `${course.id}-starts`,
         courseId: course.id,
         courseName: course.name,
+        status: course.status,
         instructorName: course.instructor_name,
         date: startsDate,
         label: `${course.name} | 개강일`,
@@ -135,6 +139,7 @@ function buildEvents(courses: CourseListItem[]) {
           id: `${course.id}-${task.key}`,
           courseId: course.id,
           courseName: course.name,
+          status: course.status,
           instructorName: course.instructor_name,
           date: task.dueDate,
           label: `${course.name} | ${task.title}`,
@@ -280,7 +285,7 @@ export function CourseListCalendar({ courses, displayedMonth, onNavigate }: {
                   COURSE_COLORS[index % COURSE_COLORS.length].dot,
                 )}
               />
-              {course.name}
+              <EncoreCourseChip status={course.status} />{course.name}
             </span>
           ))}
         </div>
@@ -343,7 +348,7 @@ export function CourseListCalendar({ courses, displayedMonth, onNavigate }: {
                             event.completed && "line-through opacity-60",
                           )}
                         >
-                          {event.label}
+                          <EncoreCourseChip status={event.status} />{event.label}
                         </button>
                       );
                     })}
@@ -365,7 +370,7 @@ export function CourseListCalendar({ courses, displayedMonth, onNavigate }: {
         <DialogHeader>
           <DialogTitle>{selectedEvent?.eventName}</DialogTitle>
           <DialogDescription>
-            {selectedEvent?.courseName} | {selectedEvent?.instructorName}
+            <EncoreCourseChip status={selectedEvent?.status} />{selectedEvent?.courseName} | {selectedEvent?.instructorName}
           </DialogDescription>
         </DialogHeader>
         <dl className="grid gap-3 rounded-lg border bg-muted/20 p-4">

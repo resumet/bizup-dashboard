@@ -1,3 +1,4 @@
+import { isActiveCourseStatus } from "@/lib/course-operations/course-status";
 import { getCourseNavigationItems } from "@/lib/course-operations/course-menu";
 
 export type InstructorCourseSearchItem = {
@@ -34,7 +35,7 @@ export function getOngoingInstructorNames(
   const names = new Map<string, string>();
 
   for (const course of courses) {
-    if (course.status !== "ongoing") continue;
+    if (!isActiveCourseStatus(course.status)) continue;
     const name = course.instructorName.trim();
     if (!name) continue;
     const key = normalizeSearchValue(name);

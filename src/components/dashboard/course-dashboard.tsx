@@ -1,3 +1,4 @@
+import { EncoreCourseChip } from "@/components/course-operations/encore-course-chip";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import type { loadHomeDashboard } from "@/lib/dashboard/home-data";
@@ -165,7 +166,7 @@ export function CourseDashboard({ data, userName, todayLabel }: {
                             className="group flex w-full items-start gap-3 rounded-xl border border-slate-200 p-3.5 text-left transition-colors hover:border-blue-300 hover:bg-blue-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 data-[state=open]:border-blue-300 data-[state=open]:bg-blue-50/60"
                           >
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-semibold text-slate-900 group-hover:text-blue-700 group-data-[state=open]:text-blue-700">{course.name}</p>
+                              <p className="truncate text-sm font-semibold text-slate-900 group-hover:text-blue-700 group-data-[state=open]:text-blue-700"><EncoreCourseChip status={course.status} />{course.name}</p>
                               <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">
                                 {course.instructor || "강사 미정"} | {course.webinarDate} | {course.cohort || "기수 미정"}
                               </p>

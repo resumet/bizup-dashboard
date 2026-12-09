@@ -1,3 +1,4 @@
+import { isActiveCourseStatus } from "@/lib/course-operations/course-status";
 import type { WbsCourse, WbsScheduleEntry, WbsScheduleItem } from "./types";
 import { webinarDateFromTimestamp } from "./webinar-date";
 
@@ -34,7 +35,7 @@ export function schedulesForItem(
   const entriesByCourse = new Map(entries.map((entry) => [entry.courseId, entry]));
   return courses.filter((course) => {
     const webinarDate = webinarDateFromTimestamp(course.webinarAt);
-    return course.status === "ongoing"
+    return isActiveCourseStatus(course.status)
       && entriesByCourse.has(course.id)
       && (!webinarDate || webinarDate >= today);
   }).map((course) => {

@@ -1,3 +1,4 @@
+import { EncoreCourseChip } from "@/components/course-operations/encore-course-chip";
 import Link from "next/link";
 import { CheckCircle2, ChevronDown, Circle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -16,7 +17,7 @@ export function PreparationStatusTable({ rows }: { rows: DashboardPreparationSta
       <TableCell>
         <DropdownMenu>
           <DropdownMenuTrigger type="button" className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-left hover:underline focus-visible:outline-2 focus-visible:outline-ring">
-            {row.courseName}<ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+            <EncoreCourseChip status={row.status} />{row.courseName}<ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-36">
             <DropdownMenuItem asChild><Link href={`/services/course-wbs?courseId=${encodeURIComponent(row.courseId)}`}>강의별 할일</Link></DropdownMenuItem>

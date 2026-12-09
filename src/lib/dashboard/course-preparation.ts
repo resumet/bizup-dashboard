@@ -1,3 +1,4 @@
+import { isActiveCourseStatus } from "@/lib/course-operations/course-status";
 import { buildWbsAttention, type AttentionCategory } from "@/lib/course-wbs/attention";
 import type { WbsCourse, WbsItem, WbsScheduleEntry, WbsScheduleItem } from "@/lib/course-wbs/types";
 import {
@@ -107,7 +108,7 @@ export function buildDashboardCoursePreparation(
   }
 
   return courses
-    .filter((course) => course.status === "ongoing")
+    .filter((course) => isActiveCourseStatus(course.status))
     .map((course, courseOrder) => {
       const items = entriesByCourse.get(course.id)?.items ?? [];
       const progress = dashboardWbsProgress(items, today);

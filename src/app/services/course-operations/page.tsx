@@ -10,7 +10,8 @@ import { CourseOperationsList } from "@/components/course-operations/course-list
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { getCourseListGroup, getCourseListStatusCounts } from "@/lib/course-operations/list-cache";
-import type { CourseStatus } from "@/lib/course-operations/course-status";
+import { sortByNearestWebinar } from "@/lib/course-operations/webinar-proximity";
+import { ACTIVE_COURSE_STATUSES, type CourseStatus } from "@/lib/course-operations/course-status";
 import { toKoreaDate } from "@/lib/course-operations/schedule";
 import type { CourseListItem } from "@/lib/course-operations/types";
 import { requireCourseOperationsMembership } from "@/lib/course-operations/server";
@@ -25,11 +26,12 @@ export default async function CourseOperationsPage() {
   const todayKoreaDate = toKoreaDate(new Date().toISOString());
 
   let ongoingCourses: CourseListItem[] = [];
-  let statusCounts: Record<CourseStatus, number> = { ongoing: 0, completed: 0, canceled: 0, on_hold: 0 };
+  let statusCounts: Record<CourseStatus, number> = { ongoing: 0, encore: 0, completed: 0, canceled: 0, on_hold: 0 };
   let loadError = "";
   try {
     [ongoingCourses, statusCounts] = await Promise.all([
-      getCourseListGroup(membership.workspace_id, "ongoing", todayKoreaDate),
+      Promise.all(ACTIVE_COURSE_STATUSES.map(status => getCourseListGroup(membership.workspace_id, status, todayKoreaDate)))
+        .then(groups => sortByNearestWebinar(groups.flat(), todayKoreaDate)),
       getCourseListStatusCounts(membership.workspace_id),
     ]);
   } catch (caught) {

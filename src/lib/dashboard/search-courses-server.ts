@@ -1,10 +1,10 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sortByNearestWebinar } from "@/lib/course-operations/webinar-proximity";
-import type { CourseStatus } from "@/lib/course-operations/course-status";
+import { ACTIVE_COURSE_STATUSES, type CourseStatus } from "@/lib/course-operations/course-status";
 import type { DashboardSearchCourseRow } from "./course-metadata";
 
-export async function loadDashboardCourseRows(supabase: SupabaseClient, workspaceId: string, statuses: readonly CourseStatus[] = ["ongoing", "completed"]) {
+export async function loadDashboardCourseRows(supabase: SupabaseClient, workspaceId: string, statuses: readonly CourseStatus[] = [...ACTIVE_COURSE_STATUSES, "completed"]) {
   const pageSize = 500;
   const rows: DashboardSearchCourseRow[] = [];
   for (let offset = 0; ; offset += pageSize) {

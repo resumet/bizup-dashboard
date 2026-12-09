@@ -15,7 +15,8 @@ const expires = Math.floor(Date.now() / 1000) + 3600;
 const claims = [encode({ alg: "HS256", typ: "JWT" }), encode({ sub: user.id, exp: expires, aud: user.aud })].join(".");
 const token = claims + "." + createHmac("sha256", "local-fixture").update(claims).digest("base64url");
 const cookie = { name: "sb-calendar-fixture-auth-token", value: "base64-" + encode({ access_token: token, refresh_token: "fixture", expires_at: expires, user }) };
-const statuses = ["ongoing", "completed", "canceled", "on_hold"];
+const archivedStatuses = ["completed", "canceled", "on_hold"];
+const statuses = ["ongoing", ...archivedStatuses, "encore"];
 const courses = statuses.map(status => ({
   id: randomUUID(), name: "Fixture " + status, status, instructor_name: "Teacher", cohort: "1",
   free_webinar_at: "2026-12-20T05:00:00Z", starts_at: "2026-12-22", updated_at: new Date().toISOString(),
@@ -37,6 +38,18 @@ const fixture = createServer(async (request, response) => {
   if (url.pathname === "/auth/v1/user") return send(user);
   if (resource === "workspace_members") return send([{ workspace_id: workspace, role: "user" }]);
   if (resource === "courses") {
+    const id = url.searchParams.get("id")?.replace(/^eq\./, "");
+    if (id) {
+      const course = courses.find(row => row.id === id);
+      if (request.method === "PATCH" && course) {
+        const chunks = [];
+        for await (const chunk of request) chunks.push(chunk);
+        course.status = JSON.parse(Buffer.concat(chunks).toString()).status;
+        response.statusCode = 204;
+        return response.end();
+      }
+      return send(request.headers.accept?.includes("vnd.pgrst.object") ? course ?? null : course ? [course] : []);
+    }
     const status = url.searchParams.get("status")?.replace(/^eq\./, "");
     const result = courses.filter(course => !status || course.status === status);
     if (url.searchParams.get("select")?.includes("required_tasks")) groupReads.push(status || "all");
@@ -91,9 +104,10 @@ try {
   const html = await initial.text();
   assert.equal(initial.status, 200);
   assert.ok(html.includes(courses[0].name), output);
-  for (const course of courses.filter(course => course.status !== "ongoing")) assert.ok(!html.includes(course.name), "Initial response included " + course.status);
-  assert.deepEqual(groupReads, ["ongoing"]);
-  assert.deepEqual(activityReads, ["ongoing"]);
+  assert.ok(html.includes(courses[4].name));
+  for (const course of courses.filter(course => archivedStatuses.includes(course.status))) assert.ok(!html.includes(course.name), "Initial response included " + course.status);
+  assert.deepEqual([...groupReads].sort(), ["encore", "ongoing"]);
+  assert.deepEqual([...activityReads].sort(), ["encore", "ongoing"]);
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
   await page.context().addCookies([{ ...cookie, url: origin }]);
@@ -125,14 +139,18 @@ try {
   await page.getByRole("button", { name: "카드", exact: true }).click();
   await active.getByRole("link", { name: january.name, exact: true }).waitFor();
   await dec.click();
-  assert.deepEqual(await active.getByRole("link").allTextContents(), [courses[0].name]);
+  assert.equal(await active.getByRole("link").count(), 2);
+  await active.getByRole("link", { name: courses[0].name, exact: true }).waitFor();
+  await active.getByRole("link", { name: /Fixture encore/ }).getByText("(앵콜)", { exact: true }).waitFor();
   await page.getByRole("button", { name: "캘린더", exact: true }).click();
+  await page.getByRole("region", { name: "진행 강의 일정" }).getByText("(앵콜)", { exact: true }).first().waitFor();
   await jan.click();
   await page.getByRole("region", { name: "진행 강의 일정" }).locator("strong").filter({ hasText: "2027년 1월" }).waitFor();
   await jan.click();
   assert.equal(await months.getByRole("button", { pressed: true }).count(), 0);
   await page.getByRole("button", { name: "리스트", exact: true }).click();
-  assert.equal(await active.getByRole("link").count(), 4);
+  assert.equal(await active.getByRole("link").count(), 5);
+  await active.getByRole("link", { name: /Fixture encore/ }).getByText("(앵콜)", { exact: true }).waitFor();
   await active.getByRole("link", { name: unscheduled.name }).waitFor();
   assert.deepEqual(requested, []);
   await toggle("완료");
@@ -149,11 +167,20 @@ try {
   await toggle("보류");
   await section("보류").getByRole("link", { name: courses[3].name }).waitFor();
   assert.deepEqual(requested, ["completed", "canceled", "canceled", "on_hold"]);
-  assert.deepEqual(groupReads.filter(status => status !== "ongoing"), statuses.slice(1));
-  assert.deepEqual(activityReads.filter(status => status !== "ongoing"), statuses.slice(1));
+  assert.deepEqual(groupReads.filter(status => archivedStatuses.includes(status)), archivedStatuses);
+  assert.deepEqual(activityReads.filter(status => archivedStatuses.includes(status)), archivedStatuses);
+  await page.getByRole("button", { name: "리스트", exact: true }).click();
+  await active.getByRole("button", { name: january.name + " 관리 메뉴" }).click();
+  await page.getByRole("menuitem", { name: "상태 변경" }).click();
+  const dialog = page.getByRole("dialog", { name: "강의 상태 변경" });
+  await dialog.getByRole("combobox").click();
+  await page.getByRole("option", { name: "앵콜", exact: true }).click();
+  await dialog.getByRole("button", { name: "저장", exact: true }).click();
+  await active.getByRole("link", { name: /January webinar/ }).getByText("(앵콜)", { exact: true }).waitFor();
+  assert.equal(january.status, "encore");
   const anonymous = await fetch(origin + archivePath + "?status=completed");
   assert.equal(anonymous.status, 401);
-  console.log("PASS Initial response contains only ongoing courses. Archive groups load on open, share results across views, support retry and require authentication.");
+  console.log("PASS Initial response contains ongoing and encore courses with the encore chip. Archive groups load on open, share results across views, support retry and require authentication.");
 } finally {
   await browser?.close();
   app.kill();

@@ -1,5 +1,6 @@
+export const ACTIVE_COURSE_STATUSES = ["ongoing", "encore"] as const;
 export const COURSE_STATUSES = [
-  "ongoing",
+  ...ACTIVE_COURSE_STATUSES,
   "on_hold",
   "completed",
   "canceled",
@@ -7,7 +8,11 @@ export const COURSE_STATUSES = [
 
 export type CourseStatus = (typeof COURSE_STATUSES)[number];
 
-export const DEFAULT_SELECTABLE_COURSE_STATUS: CourseStatus = "ongoing";
+export type ActiveCourseStatus = (typeof ACTIVE_COURSE_STATUSES)[number];
+
+export function isActiveCourseStatus(status: unknown): status is ActiveCourseStatus {
+  return ACTIVE_COURSE_STATUSES.some(value => value === status);
+}
 
 export function isSelectableCourse(course: { status?: string | null }) {
   // Older saved options may not have status; preserve their existing display.
@@ -16,6 +21,7 @@ export function isSelectableCourse(course: { status?: string | null }) {
 
 export const COURSE_STATUS_LABELS: Record<CourseStatus, string> = {
   ongoing: "진행",
+  encore: "앵콜",
   on_hold: "보류",
   completed: "완료",
   canceled: "취소",

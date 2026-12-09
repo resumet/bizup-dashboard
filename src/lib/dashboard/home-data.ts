@@ -1,4 +1,5 @@
 import "server-only";
+import { ACTIVE_COURSE_STATUSES, isActiveCourseStatus, type ActiveCourseStatus } from "@/lib/course-operations/course-status";
 import { loadDashboardMenuSearchKeywordSettings } from "@/lib/admin/menu-search-keywords-storage";
 import { loadBusinessTripDashboardSummary } from "@/lib/business-trip-reports/server";
 import { formatWebinarCountdown } from "@/lib/course-operations/webinar-proximity";
@@ -26,7 +27,7 @@ async function loadOngoingWbsEntries(workspaceId: string) {
     const { data, error } = await admin.from("course_wbs")
       .select("course_id,items,courses!inner(status)")
       .eq("workspace_id", workspaceId)
-      .eq("courses.status", "ongoing")
+      .in("courses.status", ACTIVE_COURSE_STATUSES)
       .order("updated_at", { ascending: false })
       .order("course_id")
       .range(offset, offset + pageSize - 1);
@@ -36,14 +37,18 @@ async function loadOngoingWbsEntries(workspaceId: string) {
   }
 }
 
+function isActiveRow(course: DashboardSearchCourseRow): course is DashboardSearchCourseRow & { status: ActiveCourseStatus } {
+  return isActiveCourseStatus(course.status);
+}
+
 function homeWbs(rows: DashboardSearchCourseRow[], entries: WbsDashboardEntry[], today: string) {
-  const courses = rows.filter((course) => course.status === "ongoing").map((course) => ({
+  const courses = rows.filter(isActiveRow).map((course) => ({
     id: course.id,
     name: course.name,
     cohort: course.cohort ?? "",
     instructorName: course.instructor_name ?? "",
     webinarAt: course.free_webinar_at,
-    status: "ongoing" as const,
+    status: course.status,
   }));
   const byId = new Map(courses.map((course) => [course.id, course]));
   const dashboard = buildWbsDashboard(entries, courses, new Date(`${today}T00:00:00+09:00`));
@@ -101,11 +106,12 @@ export function loadHomeDashboard(context: HomeContext, today: string) {
     search: Promise.all([courseRows.catch(() => []), keywords])
       .then(([rows, customKeywords]) => ({ courses: dashboardSearchCourses(rows), customKeywords })),
     courses: courseRows.then((rows) => rows
-      .filter((course) => course.status === "ongoing")
+      .filter(isActiveRow)
       .slice(0, 4)
       .map((course) => ({
         id: course.id,
         name: course.name,
+        status: course.status,
         instructor: course.instructor_name,
         cohort: formatDashboardCohort(course.cohort),
         webinarDate: formatDashboardWebinarDate(course.free_webinar_at),

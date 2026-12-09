@@ -1,3 +1,4 @@
+import { isActiveCourseStatus } from "@/lib/course-operations/course-status";
 import type { DashboardCourseSearchItem } from "./menu-search";
 
 const webinarDateFormatter = new Intl.DateTimeFormat("ko-KR", {
@@ -18,16 +19,22 @@ export type DashboardSearchCourseRow = {
 };
 
 export function dashboardSearchCourses(orderedCourses: DashboardSearchCourseRow[]): DashboardCourseSearchItem[] {
-  return (["ongoing", "completed"] as const).flatMap((status) =>
-    orderedCourses.filter((course) => course.status === status).map((course) => ({
+  const active: DashboardCourseSearchItem[] = [];
+  const completed: DashboardCourseSearchItem[] = [];
+  for (const course of orderedCourses) {
+    const { status } = course;
+    if (!isActiveCourseStatus(status) && status !== "completed") continue;
+    const group = status === "completed" ? completed : active;
+    group.push({
       id: course.id,
       name: course.name,
       instructor: course.instructor_name,
       cohort: formatDashboardCohort(course.cohort),
       webinarDate: formatDashboardWebinarDate(course.free_webinar_at),
       status,
-    })),
-  );
+    });
+  }
+  return [...active, ...completed];
 }
 
 export function formatDashboardWebinarDate(value: string | null | undefined) {

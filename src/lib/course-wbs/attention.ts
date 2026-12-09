@@ -1,3 +1,4 @@
+import { isActiveCourseStatus } from "@/lib/course-operations/course-status";
 import type { WbsCourse, WbsItem, WbsScheduleEntry, WbsScheduleItem } from "./types";
 import { applyTemplateToCourse, webinarDateFromTimestamp } from "./webinar-date";
 
@@ -21,7 +22,7 @@ export type AttentionTask = { course: WbsCourse; item: WbsScheduleItem; category
 
 export function buildWbsAttention(courses: WbsCourse[], entries: WbsScheduleEntry[], today: string, templateItems: WbsItem[] = []) {
   const entriesByCourse = new Map(entries.map((entry) => [entry.courseId, entry]));
-  const activeCourses = courses.filter((course) => course.status === "ongoing");
+  const activeCourses = courses.filter((course) => isActiveCourseStatus(course.status));
   const tasks = activeCourses.flatMap((course) => (entriesByCourse.get(course.id)?.items ?? []).flatMap((item): AttentionTask[] => {
     if (item.completed) return [];
     const deadline = item.dueDate || item.startDate;

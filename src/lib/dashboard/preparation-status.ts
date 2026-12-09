@@ -1,3 +1,4 @@
+import { isActiveCourseStatus } from "@/lib/course-operations/course-status";
 import type { WbsCourse, WbsScheduleEntry } from "@/lib/course-wbs/types";
 
 export const PREPARATION_STATUS_COLUMNS = [
@@ -15,6 +16,7 @@ export type DashboardPreparationStatus = {
   courseId: string;
   instructorName: string;
   courseName: string;
+  status: WbsCourse["status"];
   completion: Record<PreparationStatusKey, boolean>;
 };
 
@@ -24,12 +26,12 @@ function normalized(value: string) {
 
 export function dashboardPreparationStatuses(courses: WbsCourse[], schedules: WbsScheduleEntry[]): DashboardPreparationStatus[] {
   const schedulesByCourse = new Map(schedules.map((schedule) => [schedule.courseId, schedule.items]));
-  return courses.filter((course) => course.status === "ongoing").map((course) => {
+  return courses.filter((course) => isActiveCourseStatus(course.status)).map((course) => {
     const items = schedulesByCourse.get(course.id) ?? [];
     const completion = Object.fromEntries(PREPARATION_STATUS_COLUMNS.map((column) => [
       column.key,
       items.some((item) => item.completed && column.titles.some((title) => normalized(item.title) === normalized(title))),
     ])) as Record<PreparationStatusKey, boolean>;
-    return { courseId: course.id, instructorName: course.instructorName || "강사 미정", courseName: course.name, completion };
+    return { courseId: course.id, instructorName: course.instructorName || "강사 미정", courseName: course.name, status: course.status, completion };
   });
 }

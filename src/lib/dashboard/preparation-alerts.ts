@@ -1,3 +1,4 @@
+import { isActiveCourseStatus } from "@/lib/course-operations/course-status";
 import type { CourseSummary } from "@/lib/course-operations/types";
 
 export type PreparationAlert = {
@@ -34,7 +35,7 @@ export function buildPreparationAlerts({ today, events, courses, completedKeys }
     const key = `calendar:${event.id}:${type}`;
     if (!completedKeys.has(key)) alerts.push({ key, type, dueDate, title: isInstagram ? "인스타그램 기획 확인" : "광고 촬영 기획 확인", description: `${event.event_date} ${event.title} 일정 전 기획 완료 여부를 확인해 주세요.` });
   }
-  for (const course of courses.filter((course) => course.status === "ongoing")) {
+  for (const course of courses.filter((course) => isActiveCourseStatus(course.status))) {
     const date = webinarDate(course.free_webinar_at);
     if (!date || date < today) continue;
     for (const [type, taskKey, title] of [

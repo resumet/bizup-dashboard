@@ -1,5 +1,5 @@
 import { sortByNearestWebinar } from "@/lib/course-operations/webinar-proximity";
-import { DEFAULT_SELECTABLE_COURSE_STATUS } from "@/lib/course-operations/course-status";
+import { ACTIVE_COURSE_STATUSES } from "@/lib/course-operations/course-status";
 import { NextResponse } from "next/server";
 import { start } from "workflow/api";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -159,7 +159,7 @@ export async function GET(request: Request) {
     const coursesQuery = admin.from("courses")
       .select("id,name,instructor_name,free_webinar_at")
       .eq("workspace_id",workspaceId)
-      .eq("status", DEFAULT_SELECTABLE_COURSE_STATUS)
+      .in("status", ACTIVE_COURSE_STATUSES)
       .order("free_webinar_at",{ascending:false});
     const summaryQuery = reanalysisSummary(admin,workspaceId);
     const [result,batch,requests,emailSettingsResult,coursesResult,reanalysis] = await Promise.all([channelsQuery,batchQuery,requestsQuery,emailSettingsQuery,coursesQuery,summaryQuery]);
