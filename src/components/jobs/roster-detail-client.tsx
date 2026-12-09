@@ -1270,24 +1270,40 @@ export function MessageDialog({
           )}
           <details className="rounded-lg border border-dashed p-3 text-sm">
             <summary className="cursor-pointer font-medium">테스트 발송 설정</summary>
-            <fieldset disabled={testing || sending} className="mt-3 grid gap-3">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="grid gap-1.5">테스트 수신자 이름
+            <fieldset disabled={testing || sending} className="mt-3 grid min-w-0 gap-2">
+              <div className={template === "paid_invite" ? "grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.4fr)_minmax(0,1fr)] items-end gap-2" : "grid grid-cols-2 gap-2"}>
+                <label className="grid min-w-0 gap-1.5"><span><span className="sr-only">테스트 수신자 </span>이름</span>
                   <Input value={testRecipient.name} maxLength={100} onChange={event => setTestRecipient({ ...testRecipient, name: event.target.value })} />
                 </label>
-                <label className="grid gap-1.5">테스트 수신자 전화번호
+                <label className="grid min-w-0 gap-1.5"><span><span className="sr-only">테스트 수신자 </span>전화번호</span>
                   <Input type="tel" value={testRecipient.phone} onChange={event => setTestRecipient({ ...testRecipient, phone: event.target.value })} />
                 </label>
+                {template === "paid_invite" && <div className="grid min-w-0 gap-1.5">
+                  <Label htmlFor={audienceGroup + "-test-option"}><span><span className="sr-only">테스트에 적용할 </span>옵션</span></Label>
+                  <Select value={activeTestOption} onValueChange={setTestOption} disabled={testing || sending || !allOptionKeys.length}>
+                    <SelectTrigger id={audienceGroup + "-test-option"} className="w-full min-w-0"><SelectValue placeholder="옵션 없음" /></SelectTrigger>
+                    <SelectContent>{allOptionKeys.map(key => <SelectItem key={key} value={key}>{optionLabel(key)}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>}
               </div>
               {"error" in parsedTestRecipient && <p className="text-xs text-destructive">{parsedTestRecipient.error}</p>}
-              {template === "paid_invite" && <div className="grid gap-2">
-                <Label htmlFor={audienceGroup + "-test-option"}>테스트에 적용할 옵션</Label>
-                <Select value={activeTestOption} onValueChange={setTestOption} disabled={testing || sending || !allOptionKeys.length}>
-                  <SelectTrigger id={audienceGroup + "-test-option"} className="w-full"><SelectValue placeholder="명단에 등록된 옵션이 없습니다." /></SelectTrigger>
-                  <SelectContent>{allOptionKeys.map(key => <SelectItem key={key} value={key}>{optionLabel(key)}</SelectItem>)}</SelectContent>
-                </Select>
-                {activeTestOption && <p className="break-all text-xs text-muted-foreground">입장코드 {testInvite?.entryCode || "미입력"} · 입장 링크 {testInvite?.linkName || "미선택"}</p>}
-              </div>}
+              <Button
+                type="button"
+                className="justify-self-end"
+                variant="secondary"
+                onClick={sendTestMessage}
+                disabled={
+                  testing ||
+                  sending ||
+                  (template === "paid_invite" && !invites.loaded) ||
+                  "error" in parsedTestRecipient ||
+                  !testCourseName ||
+                  testInviteErrors.length > 0
+                }
+              >
+                {testing ? <Loader2 className="animate-spin" /> : <TestTube2 />}
+                테스트 발송
+              </Button>
             </fieldset>
           </details>
           <label className="flex items-start gap-3 text-sm">
@@ -1336,25 +1352,8 @@ export function MessageDialog({
         <DialogFooter className="flex-col bg-background sm:flex-col">
           {(invites.error || invites.status || invites.saving) && <p role={invites.error ? "alert" : "status"} className={`text-xs ${invites.error ? "text-destructive" : "text-muted-foreground"}`}>{invites.error || (invites.saving ? "입장정보 저장 중…" : invites.status)}</p>}
           <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap gap-2">
           {template === "paid_invite" && <Button variant="outline" disabled={!invites.loaded || invites.saving} onClick={() => void invites.save()}>입장정보 저장</Button>}
-          <Button
-            variant="secondary"
-            onClick={sendTestMessage}
-            disabled={
-              testing ||
-              sending ||
-              (template === "paid_invite" && !invites.loaded) ||
-              "error" in parsedTestRecipient ||
-              !testCourseName ||
-              testInviteErrors.length > 0
-            }
-          >
-            {testing ? <Loader2 className="animate-spin" /> : <TestTube2 />}
-            테스트 발송
-          </Button>
-          </div>
-          <div className="flex gap-2">
+          <div className="ml-auto flex gap-2">
             {template === "paid_invite" && <Button variant="outline" disabled={!invites.loaded} onClick={async () => {
               try {
                 await navigator.clipboard.writeText(buildInviteClipboardText(previewVariables.강좌명, targetOptionKeys, optionInvites));

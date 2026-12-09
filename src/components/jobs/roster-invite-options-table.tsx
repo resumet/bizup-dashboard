@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LinkActions } from "@/components/course-operations/link-actions";
 import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,8 +12,8 @@ export function RosterInviteOptionsTable({ optionKeys, invites }: { optionKeys: 
     <legend className="mb-2 text-sm font-medium">옵션별 초대 정보</legend>
     <div className="min-w-0 overflow-x-auto rounded-lg border">
       <table aria-label="옵션별 초대 정보" className="w-full min-w-[30rem] table-fixed text-left text-sm">
-        <colgroup><col className="w-[14%]" /><col className="w-[17%]" /><col className="w-[28%]" /><col className="w-[28%]" /><col className="w-[13%]" /></colgroup>
-        <thead className="bg-muted text-xs"><tr>{["반 이름", "입장코드", "입장링크 선택", "선택된 링크 정보", "열어보기"].map(title => <th key={title} className="px-2 py-2">{title}</th>)}</tr></thead>
+        <colgroup><col className="w-[21%]" /><col className="w-[19%]" /><col /><col className="w-16" /><col className="w-14" /></colgroup>
+        <thead className="bg-muted text-xs"><tr>{["반 이름", "입장코드", "입장링크 선택", "열어보기", "복사"].map(title => <th key={title} className="px-2 py-2 last:text-center nth-last-2:text-center">{title}</th>)}</tr></thead>
         <tbody>{optionKeys.map(key => {
           const values = invites.optionInvites[key] ?? { entryCode: "", linkName: "" };
           const selectedLink = invites.links.find(link => link.url === values.linkName);
@@ -34,10 +35,10 @@ export function RosterInviteOptionsTable({ optionKeys, invites }: { optionKeys: 
                 {!invites.links.length && !values.linkName && <SelectItem value="__no_course_links" disabled>등록된 강의 링크가 없습니다.</SelectItem>}
               </SelectContent>
             </Select></td>
-            <td className="break-all px-2 py-2 text-xs text-muted-foreground">{values.linkName || "미선택"}</td>
             <td className="text-center">{isOpenableInviteLink(values.linkName)
-              ? <Button variant="outline" size="icon-sm" asChild><a href={values.linkName.trim()} target="_blank" rel="noopener noreferrer" aria-label={label + " 입장 링크 열어보기"}><ExternalLink /></a></Button>
-              : <Button variant="outline" size="icon-sm" disabled aria-label={label + " 입장 링크 열어보기"}><ExternalLink /></Button>}</td>
+              ? <Button variant="outline" size="icon" asChild><a href={values.linkName.trim()} target="_blank" rel="noopener noreferrer" aria-label={label + " 입장 링크 열어보기"}><ExternalLink /></a></Button>
+              : <Button variant="outline" size="icon" disabled aria-label={label + " 입장 링크 열어보기"}><ExternalLink /></Button>}</td>
+            <td className="text-center"><LinkActions action="copy" value={values.linkName} label={label + " 입장 링크"} /></td>
           </tr>;
         })}</tbody>
       </table>
