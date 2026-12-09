@@ -1040,146 +1040,149 @@ export function CourseOperationsEditor({
               </CardContent>
             </Card>
 
-          <Card className="@container min-w-0">
-            <CardHeader>
-              <CardTitle>강의 기본 정보</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-5 @lg:grid-cols-3">
-              <div className="col-span-full grid gap-2">
-                <Label htmlFor="course-name">강의명</Label>
-                <Input
-                  id="course-name"
-                  className="h-10"
-                  placeholder="예: AI 수익화 퍼널 실전 클래스"
-                  maxLength={200}
-                  value={draft.name}
-                  onChange={(event) => updateField("name", event.target.value)}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="instructor-name">강사명</Label>
-                <Input
-                  id="instructor-name"
-                  className="h-10"
-                  maxLength={120}
-                  value={draft.instructorName}
-                  onChange={(event) =>
-                    updateField("instructorName", event.target.value)
-                  }
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="instructor-nickname">강사 닉네임</Label>
-                <Input id="instructor-nickname" className="h-10" maxLength={120}
-                  value={draft.instructorNickname}
-                  onChange={(event) => updateField("instructorNickname", event.target.value)} />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="course-cohort">기수</Label>
-                <Input
-                  id="course-cohort"
-                  className="h-10"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  maxLength={6}
-                  value={draft.cohort}
-                  onChange={(event) => updateField("cohort", event.target.value.replace(/\D/gu, ""))}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="free-webinar-date">무료 웨비나 날짜{webinarWeekday && ` (${webinarWeekday})`}</Label>
-                <Input
-                  id="free-webinar-date"
-                  className="h-10"
-                  type="date"
-                  required
-                  value={draft.freeWebinarAt}
-                  onChange={(event) =>
-                    updateField("freeWebinarAt", event.target.value)
-                  }
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="free-webinar-time">무료 웨비나 시간</Label>
-                <Select
-                  value={draft.freeWebinarTime}
-                  onValueChange={(freeWebinarTime) =>
-                    setDraft((current) => ({ ...current, freeWebinarTime }))
-                  }
-                  required
-                >
-                  <SelectTrigger
-                    id="free-webinar-time"
-                    className="h-10 w-full"
-                  >
-                    <SelectValue placeholder="시간 선택" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {WEBINAR_TIME_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="starts-at">개강일{startWeekday && ` (${startWeekday})`}</Label>
-                <Input
-                  key={`starts-at-${draft.freeWebinarAt}`}
-                  id="starts-at"
-                  className="h-10"
-                  type="date"
-                  required
-                  min={nextKoreaDate(draft.freeWebinarAt) || undefined}
-                  value={draft.startsAt}
-                  onChange={(event) =>
-                    updateField("startsAt", event.target.value)
-                  }
-                />
-              </div>
-              <div className="hidden">
-                <Label htmlFor="course-materials-link">교안 링크</Label>
-                <div className="flex gap-2">
-                  <Input
-                    id="course-materials-link"
-                    className="h-10 min-w-0 flex-1"
-                    type="url"
-                    inputMode="url"
-                    placeholder="https://"
-                    maxLength={2_000}
-                    value={draft.courseMaterialsLink}
-                    onChange={(event) =>
-                      updateField("courseMaterialsLink", event.target.value)
-                    }
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-10"
-                    disabled={!courseMaterialsOpenableLink}
-                    asChild={Boolean(courseMaterialsOpenableLink)}
-                  >
-                    {courseMaterialsOpenableLink ? (
-                      <a
-                        href={courseMaterialsOpenableLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
+            <div className="@container grid min-w-0 gap-4">
+              <Card className="@container min-w-0">
+                <CardHeader>
+                  <CardTitle>강의 기본 정보</CardTitle>
+                </CardHeader>
+                <CardContent className="grid gap-5 @lg:grid-cols-3">
+                  <div className="col-span-full grid gap-2">
+                    <Label htmlFor="course-name">강의명</Label>
+                    <Input
+                      id="course-name"
+                      className="h-10"
+                      placeholder="예: AI 수익화 퍼널 실전 클래스"
+                      maxLength={200}
+                      value={draft.name}
+                      onChange={(event) => updateField("name", event.target.value)}
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="instructor-name">강사명</Label>
+                    <Input
+                      id="instructor-name"
+                      className="h-10"
+                      maxLength={120}
+                      value={draft.instructorName}
+                      onChange={(event) =>
+                        updateField("instructorName", event.target.value)
+                      }
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="instructor-nickname">강사 닉네임</Label>
+                    <Input id="instructor-nickname" className="h-10" maxLength={120}
+                      value={draft.instructorNickname}
+                      onChange={(event) => updateField("instructorNickname", event.target.value)} />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="course-cohort">기수</Label>
+                    <Input
+                      id="course-cohort"
+                      className="h-10"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={6}
+                      value={draft.cohort}
+                      onChange={(event) => updateField("cohort", event.target.value.replace(/\D/gu, ""))}
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="free-webinar-date">무료 웨비나 날짜{webinarWeekday && ` (${webinarWeekday})`}</Label>
+                    <Input
+                      id="free-webinar-date"
+                      className="h-10"
+                      type="date"
+                      required
+                      value={draft.freeWebinarAt}
+                      onChange={(event) =>
+                        updateField("freeWebinarAt", event.target.value)
+                      }
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="free-webinar-time">무료 웨비나 시간</Label>
+                    <Select
+                      value={draft.freeWebinarTime}
+                      onValueChange={(freeWebinarTime) =>
+                        setDraft((current) => ({ ...current, freeWebinarTime }))
+                      }
+                      required
+                    >
+                      <SelectTrigger
+                        id="free-webinar-time"
+                        className="h-10 w-full"
                       >
-                        <ExternalLink />
-                        바로 열기
-                      </a>
-                    ) : (
-                      <span>
-                        <ExternalLink />
-                        바로 열기
-                      </span>
-                    )}
-                  </Button>
-                </div>
-              </div>
-              </CardContent>
-            </Card>
+                        <SelectValue placeholder="시간 선택" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {WEBINAR_TIME_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="starts-at">개강일{startWeekday && ` (${startWeekday})`}</Label>
+                    <Input
+                      key={`starts-at-${draft.freeWebinarAt}`}
+                      id="starts-at"
+                      className="h-10"
+                      type="date"
+                      required
+                      min={nextKoreaDate(draft.freeWebinarAt) || undefined}
+                      value={draft.startsAt}
+                      onChange={(event) =>
+                        updateField("startsAt", event.target.value)
+                      }
+                    />
+                  </div>
+                  <div className="hidden">
+                    <Label htmlFor="course-materials-link">교안 링크</Label>
+                    <div className="flex gap-2">
+                      <Input
+                        id="course-materials-link"
+                        className="h-10 min-w-0 flex-1"
+                        type="url"
+                        inputMode="url"
+                        placeholder="https://"
+                        maxLength={2_000}
+                        value={draft.courseMaterialsLink}
+                        onChange={(event) =>
+                          updateField("courseMaterialsLink", event.target.value)
+                        }
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-10"
+                        disabled={!courseMaterialsOpenableLink}
+                        asChild={Boolean(courseMaterialsOpenableLink)}
+                      >
+                        {courseMaterialsOpenableLink ? (
+                          <a
+                            href={courseMaterialsOpenableLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <ExternalLink />
+                            바로 열기
+                          </a>
+                        ) : (
+                          <span>
+                            <ExternalLink />
+                            바로 열기
+                          </span>
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+              {detailLayout?.paidRosterSummary}
+            </div>
 
             <Card className="hidden">
               <CardHeader>
@@ -1259,7 +1262,6 @@ export function CourseOperationsEditor({
             </Card>
         </div>
 
-        {detailLayout?.paidRosterSummary}
         {courseId && salesSections}
 
         <Card>
