@@ -427,19 +427,21 @@ export function RosterDetailClient({
         </div>
         <div className="flex flex-wrap gap-2 lg:max-w-[62%] lg:justify-end">
           {paidRoster && shareCourseId && <CourseRosterShareDialog courseId={shareCourseId} />}
-          <MessageDialog
-            key={`group-chat-invite-${linkedOptionInviteVersion}`}
-            jobId={jobId}
-            jobName={jobName}
-            defaultCourseName={defaultCourseName}
-            rows={sortedRows}
-            filteredRows={filteredRows}
-            selectedRows={selectedRows}
-            filters={filters}
-            mode="groupChatInvite"
-            defaultOptionInvites={linkedOptionInvites}
-            disabled={!hasLinkedCourse || rows.length === 0}
-          />
+          {!paidRoster && (
+            <MessageDialog
+              key={`group-chat-invite-${linkedOptionInviteVersion}`}
+              jobId={jobId}
+              jobName={jobName}
+              defaultCourseName={defaultCourseName}
+              rows={sortedRows}
+              filteredRows={filteredRows}
+              selectedRows={selectedRows}
+              filters={filters}
+              mode="groupChatInvite"
+              defaultOptionInvites={linkedOptionInvites}
+              disabled={!hasLinkedCourse || rows.length === 0}
+            />
+          )}
           <MessageDialog
             mode={paidRoster ? "payerInvite" : "standard"}
             jobId={jobId}
@@ -452,15 +454,17 @@ export function RosterDetailClient({
             defaultOptionInvites={linkedOptionInvites}
             disabled={rows.length === 0}
           />
-          <Button
-            type="button"
-            variant="outline"
-            disabled={selectedRows.length === 0}
-            onClick={openGeneralMessageAutomation}
-          >
-            <Send />
-            일반 메시지 보내기
-          </Button>
+          {!paidRoster && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={selectedRows.length === 0}
+              onClick={openGeneralMessageAutomation}
+            >
+              <Send />
+              일반 메시지 보내기
+            </Button>
+          )}
         </div>
       </div>
       <Card>
