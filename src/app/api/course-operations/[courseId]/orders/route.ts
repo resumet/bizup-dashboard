@@ -3,11 +3,13 @@ import {
   courseOrderErrorResponse,
   CourseOrderError,
   loadCourseOrders,
+  loadPaidRosterSnapshot,
   readCourseOrderUpload,
   saveCourseOrders,
   syncPaidRosterAfterOrderImport,
 } from "@/lib/course-orders/server";
 import { buildCourseOrderPreview, selectCourseOrders, shortestSelectedCourseName } from "@/lib/course-orders/parse";
+import { buildCourseOrderUpdateReview } from "@/lib/course-orders/update-review";
 import { invalidateCourseOperationsList } from "@/lib/course-operations/list-cache";
 
 export const runtime = "nodejs";
@@ -36,14 +38,16 @@ export async function POST(request: Request, { params }: Context) {
     const { courseId } = await params;
     const { admin, user, course } = await authorizeCourseOrders(courseId);
     const form = await request.formData();
+    const action = form.get("action");
+    if (action !== "preview" && action !== "apply") throw new CourseOrderError("화면을 새로고침한 후 변경 내역을 확인해 주세요.", 409);
     const { rows, fileName } = await readCourseOrderUpload(form);
     const preview = buildCourseOrderPreview(rows, course.name);
     const saved: string[] = course.order_matched_products;
     const savedSet = new Set(saved);
     const matched = preview.products.filter(product => savedSet.has(product.name)).map(product => product.name);
     const provided = form.has("products");
-    if (!provided && (!matched.length || form.get("choose") === "true")) {
-      return Response.json({ needsSelection: true, preview, savedProducts: saved });
+    if (action === "preview" && !provided && (!matched.length || form.get("choose") === "true")) {
+      return Response.json({ phase: "select", preview, savedProducts: saved });
     }
 
     const products = provided ? readProductNames(form, "products") : saved;
@@ -51,6 +55,13 @@ export async function POST(request: Request, { params }: Context) {
     const selected = selectCourseOrders(rows, provided ? products : matched);
     const courseName = provided ? shortestSelectedCourseName(products) : course.name;
     if (provided && (!courseName || courseName.length > 200)) throw new CourseOrderError("선택한 주문항목의 강의명은 1~200자여야 합니다.");
+    if (JSON.stringify(expected) !== JSON.stringify(saved)) throw new CourseOrderError("연결 항목이 변경되었습니다. 파일을 다시 선택해 주세요.", 409);
+    const snapshot = await loadPaidRosterSnapshot(admin, courseId, user.id);
+    const review = buildCourseOrderUpdateReview(snapshot, selected, courseName, products);
+    if (action === "preview") {
+      return Response.json({ phase: "review", review, savedProducts: saved, courseName });
+    }
+    if (form.get("token") !== review.token) throw new CourseOrderError("미리보기 이후 내역이 변경되었습니다. 파일을 다시 선택해 주세요.", 409);
     await saveCourseOrders(admin, courseId, user.id, fileName, selected, {
       expected, products, courseName: provided && courseName !== course.name ? courseName : null,
     });
@@ -72,7 +83,7 @@ export async function POST(request: Request, { params }: Context) {
     }
     return Response.json(
       {
-        needsSelection: false,
+        phase: "applied",
         savedCount: selected.length,
         courseName,
         paidRosterSync,

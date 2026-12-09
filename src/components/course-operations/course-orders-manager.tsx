@@ -1,7 +1,7 @@
 "use client";
 import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, Loader2, RefreshCw, Users } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,17 +9,14 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { filterCourseOrders, hasActualPayment, isAwaitingDeposit, summarizeCourseOrderOverview } from "@/lib/course-orders/filter";
-import { countCompletedOrdersBeforeWebinar, createOrderStudentRoster, formatCourseOrderPhones } from "@/lib/course-orders/student-roster";
-import { PaidRosterChangesDialog } from "./paid-roster-changes-dialog";
+import { countCompletedOrdersBeforeWebinar, formatCourseOrderPhones } from "@/lib/course-orders/student-roster";
 import { DepositMessageDialog, type DepositPanel } from "./deposit-message-dialog";
 import { MessageDialog } from "@/components/jobs/roster-detail-client";
 import { EMPTY_ROSTER_FILTERS, type RosterRow } from "@/lib/jobs/types";
-import type { RosterPreview } from "@/lib/course-orders/reconcile-roster";
 import {
   EMPTY_ORDER_FILTERS, ORDER_CATEGORY_FILTERS,
   type CourseOrder, type CourseOrderFilters, type CourseOrdersResponse,
 } from "@/lib/course-orders/types";
-import { toast } from "@/components/ui/toast";
 
 const money = (value: number) => `${value.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}원`;
 const PAGE_SIZE = 50;
@@ -48,9 +45,9 @@ async function responseData<T>(response: Response): Promise<T> {
   return data as T;
 }
 
-export function CourseOrdersManager({ courseId, courseName, initialInvite, onRosterSaved, onRosterChanged }: {
+export function CourseOrdersManager({ courseId, courseName, initialInvite: newStudentInvite, onRosterSaved }: {
   courseId: string; courseName: string; initialInvite?: { jobId: string; addedRows: RosterRow[] } | null;
-  onRosterSaved?: () => void; onRosterChanged: () => void;
+  onRosterSaved?: () => void;
 }) {
   const [data, setData] = useState<CourseOrdersResponse>({ orders: [], imports: [], webinarDate: "" });
   const [loading, setLoading] = useState(true);
@@ -79,7 +76,6 @@ export function CourseOrdersManager({ courseId, courseName, initialInvite, onRos
   }), [data.orders]);
   const scopedOrders = ordersByView[orderView.key];
   const filtered = useMemo(() => filterCourseOrders(scopedOrders, filters), [scopedOrders, filters]);
-  const students = useMemo(() => createOrderStudentRoster(data.orders, data.webinarDate), [data.orders, data.webinarDate]);
   const beforeWebinarExcludedCount = useMemo(
     () => countCompletedOrdersBeforeWebinar(data.orders, data.webinarDate),
     [data.orders, data.webinarDate],
@@ -95,47 +91,8 @@ export function CourseOrdersManager({ courseId, courseName, initialInvite, onRos
   function changeFilters(next: CourseOrderFilters) { setFilters(next); setPage(1); }
   function refresh() { setLoading(true); setReload((value) => value + 1); }
 
-  const [savingRoster, setSavingRoster] = useState(false);
-  const [rosterPreview, setRosterPreview] = useState<(RosterPreview & { orderIds: string[] }) | null>(null);
-  const [newStudentInvite, setNewStudentInvite] = useState<{ jobId: string; addedRows: RosterRow[] } | null>(initialInvite ?? null);
-  async function saveRoster() {
-    if (savingRoster) return;
-    setSavingRoster(true);
-    try {
-      const orderIds = students.map(student => student.orderId);
-      const result = await responseData<RosterPreview>(await fetch(`/api/course-operations/${courseId}/paid-students`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "preview", orderIds }),
-      }));
-      setRosterPreview({ ...result, orderIds });
-    } catch (reason) { toast(reason instanceof Error ? reason.message : "유료수강생 명단을 조회하지 못했습니다.", { tone: "error" }); }
-    finally { setSavingRoster(false); }
-  }
-
-  async function applyRoster(selectedIds: string[]) {
-    if (!rosterPreview) return;
-    const result = await responseData<{ jobId: string; addedRows: RosterRow[]; addedCount: number; updatedCount: number; removedCount: number; refundedCount: number; inviteError?: string }>(await fetch(`/api/course-operations/${courseId}/paid-students`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "apply", orderIds: rosterPreview.orderIds, token: rosterPreview.token, selectedIds }),
-    }));
-    const otherRemovals = result.removedCount - result.refundedCount;
-    const changes = [
-      result.addedCount && `신규 ${result.addedCount.toLocaleString("ko-KR")}건`,
-      result.updatedCount && `결제정보 갱신 ${result.updatedCount.toLocaleString("ko-KR")}건`,
-      result.refundedCount && `환불자 명단 반영 ${result.refundedCount.toLocaleString("ko-KR")}건`,
-      otherRemovals && `제외 ${otherRemovals.toLocaleString("ko-KR")}건`,
-    ].filter(Boolean);
-    toast(`유료수강생 명단을 갱신했습니다. ${changes.join(" · ")}`);
-    if (result.inviteError) toast(result.inviteError, { tone: "error" });
-    setRosterPreview(null);
-    setNewStudentInvite(result.addedRows.length ? result : null);
-    onRosterChanged();
-    if (!result.addedRows.length) onRosterSaved?.();
-  }
-
   return (
     <div className="space-y-5">
-      {rosterPreview && <PaidRosterChangesDialog preview={rosterPreview} onClose={() => setRosterPreview(null)} onApply={applyRoster} />}
       {newStudentInvite && <Card><CardContent className="flex flex-wrap items-center gap-3 pt-6">
         <p className="text-sm">이번에 신규 추가된 수강생 {newStudentInvite.addedRows.length.toLocaleString("ko-KR")}명에게 카톡방 참여 안내를 보낼 수 있습니다.</p>
         <MessageDialog key={newStudentInvite.addedRows.map(row => row.id).join(",")} jobId={newStudentInvite.jobId} jobName={courseName}
@@ -143,24 +100,14 @@ export function CourseOrdersManager({ courseId, courseName, initialInvite, onRos
           selectedRows={newStudentInvite.addedRows} filters={EMPTY_ROSTER_FILTERS} mode="groupChatInvite" selectedOnly />
         <Button type="button" variant="outline" onClick={onRosterSaved}>유료수강생 명단 보기</Button>
       </CardContent></Card>}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">저장된 주문 내역</h2>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" disabled={loading || savingRoster || Boolean(loadError)} onClick={() => void saveRoster()}>
-            {savingRoster ? <Loader2 className="animate-spin" /> : <Users />}{savingRoster ? "변경 내역 확인 중…" : "유료수강생 업데이트"}
-          </Button>
-          <Button type="button" variant="outline" size="sm" onClick={refresh} disabled={loading}><RefreshCw className={loading ? "animate-spin" : ""} />새로고침</Button>
-        </div>
-      </div>
       {beforeWebinarExcludedCount ? <Alert role="status">
         <AlertTitle>웨비나 이전 결제 제외</AlertTitle>
         <AlertDescription>결제일이 웨비나일({data.webinarDate})보다 이른 결제완료 주문 {beforeWebinarExcludedCount.toLocaleString("ko-KR")}건은 수강생 명단에 포함되지 않습니다.</AlertDescription>
       </Alert> : null}
-      {loadError ? <Alert variant="destructive"><AlertTitle>주문 내역 조회 실패</AlertTitle><AlertDescription>{loadError}</AlertDescription></Alert> : null}
+      {loadError ? <Alert variant="destructive"><AlertTitle>주문 내역 조회 실패</AlertTitle><AlertDescription>{loadError}<Button type="button" size="sm" variant="outline" onClick={refresh} disabled={loading}>다시 시도</Button></AlertDescription></Alert> : null}
       {loading ? <p role="status" className="text-sm text-muted-foreground">주문 내역을 불러오는 중입니다.</p> : !loadError ? (
         <>
           <section aria-label="전체 주문 요약" className="space-y-3">
-            <p className="text-sm text-muted-foreground">이 강의에 저장된 전체 주문 기준입니다.</p>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
               {([
                 ["결제완료", overview.completedCount, "text-emerald-700 dark:text-emerald-400"],
@@ -183,7 +130,6 @@ export function CourseOrdersManager({ courseId, courseName, initialInvite, onRos
                 <CardContent><p className="text-sm text-muted-foreground">{label}</p><p className="mt-2 break-all text-2xl font-semibold tabular-nums">{amount}</p><p className="mt-2 text-xs text-muted-foreground">{description}</p></CardContent>
               </Card>)}
             </div>
-            <p className="text-xs text-muted-foreground">전액환불은 부분환불과 구분해 집계합니다. 분할결제 등으로 여러 상태가 포함된 주문은 상태별 건수에 중복 집계될 수 있습니다.</p>
           </section>
           <Tabs value={orderView.key} onValueChange={(value) => {
             const nextView = ORDER_VIEWS.find(view => view.key === value);

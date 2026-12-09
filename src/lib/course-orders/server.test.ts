@@ -7,6 +7,7 @@ import {
   syncPaidRosterAfterOrderImport,
   toOrderRecord,
 } from "./server";
+import { buildCourseOrderUpdateReview } from "./update-review";
 import type { CourseOrder } from "./types";
 import { COURSE_ORDER_HEADERS, parseCourseOrders } from "./parse";
 
@@ -153,4 +154,25 @@ test("주문 저장 후 기존 유료수강생의 명시적 전액환불을 자�
     targetId: "00000000-0000-4000-8000-000000000030",
     removeIds: [],
   }]);
+});
+
+test("업데이트 미리보기는 실제 교체 키로 신규·변경·제외·유지를 구분하고 이전 완료 시각을 보존한다", () => {
+  const base: CourseOrder = {
+    productName: "강의", optionName: "", memberName: "회원", phone: "", email: "", paymentAmount: 12000,
+    refundAmount: 0, currentAmount: 12000, status: "결제완료", paymentMethod: "카드",
+    rs: "", adMedia: "", inflowType: "", paymentId: "p1", paymentDate: "2026-12-01", refundDate: "", orderId: "",
+  };
+  const split = { ...base, splitOrderNumber: "split", paymentId: "p2 / p3" };
+  const changed = { ...base, currentAmount: 7000, refundAmount: 5000, status: "부분환불" };
+  const previous = [base, split, { ...base, paymentId: "removed" }].map((row, index) => ({
+    ...toOrderRecord(row), id: String(index), payment_completed_at: "2026-12-01T12:00:00",
+  }));
+  const state = { courseName: "강의", webinarDate: "2026-11-30", jobId: null, version: 0, orders: previous, enrollments: [] };
+  const next = [changed, split, { ...base, paymentId: "new" }];
+  const review = buildCourseOrderUpdateReview(state, next, "강의", ["강의"]);
+  assert.deepEqual(review.counts, { 추가: 1, 변경: 1, 제외: 1, 유지: 1 });
+  assert.ok(review.changes[0].changedFields.includes("매출금액 12,000원 → 7,000원"));
+  assert.equal(review.changes[2].orderRef, "removed");
+  assert.deepEqual(review, buildCourseOrderUpdateReview(state, next, "강의", ["강의"]));
+  assert.notEqual(review.token, buildCourseOrderUpdateReview({ ...state, version: 1 }, next, "강의", ["강의"]).token);
 });

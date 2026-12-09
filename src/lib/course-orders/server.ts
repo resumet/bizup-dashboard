@@ -89,11 +89,11 @@ export type PaidRosterImportSyncResult = {
   beforeWebinarExcludedCount: number;
 };
 
-export async function syncPaidRosterAfterOrderImport(
+export async function loadPaidRosterSnapshot(
   admin: ReturnType<typeof createAdminClient>,
   courseId: string,
   userId: string,
-): Promise<PaidRosterImportSyncResult> {
+): Promise<RosterSnapshot> {
   const { data, error } = await admin.rpc("paid_roster_snapshot", {
     p_course_id: courseId,
     p_actor_id: userId,
@@ -112,6 +112,15 @@ export async function syncPaidRosterAfterOrderImport(
   ) {
     throw new CourseOrderError("유료수강생 자동 갱신 대상을 확인하지 못했습니다.", 500);
   }
+  return snapshot;
+}
+
+export async function syncPaidRosterAfterOrderImport(
+  admin: ReturnType<typeof createAdminClient>,
+  courseId: string,
+  userId: string,
+): Promise<PaidRosterImportSyncResult> {
+  const snapshot = await loadPaidRosterSnapshot(admin, courseId, userId);
   const plan = planAutomaticPaidRosterSync(snapshot);
   const summary: PaidRosterImportSyncResult = {
     ...summarizePaidRosterChanges(plan.changes),

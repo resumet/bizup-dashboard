@@ -60,32 +60,32 @@ export function StudentSettlementWorkspace({
       className="gap-6"
     >
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex min-w-0 max-w-full items-center gap-2">
-          <TabsList>
-            <TabsTrigger value="orders" className="h-10">
-              주문내역
-            </TabsTrigger>
-            <TabsTrigger value="paid-students" className="h-10">
-              유료수강생
-            </TabsTrigger>
-            <TabsTrigger value="costs" className="h-10">
-              비용
-            </TabsTrigger>
-            <TabsTrigger value="settlement" className="h-10">
-              정산
-            </TabsTrigger>
-          </TabsList>
+        <TabsList>
+          <TabsTrigger value="orders" className="h-10">
+            주문내역
+          </TabsTrigger>
+          <TabsTrigger value="paid-students" className="h-10">
+            유료수강생
+          </TabsTrigger>
+          <TabsTrigger value="costs" className="h-10">
+            비용
+          </TabsTrigger>
+          <TabsTrigger value="settlement" className="h-10">
+            정산
+          </TabsTrigger>
+        </TabsList>
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <OrderUpdateDialog courseId={courseId} onUpdated={result => {
             setCourseName(result.courseName);
             setInvite(result.paidRosterSync?.invite ?? null);
             setOrdersRevision(current => current + 1);
             startRefresh(() => router.refresh());
           }} />
+          {activeTab === "orders" || activeTab === "paid-students" ? (
+            <StudentSettlementReset key={activeTab} courseId={courseId} courseName={courseName}
+              target={activeTab} disabled={refreshing} onReset={handleReset} />
+          ) : null}
         </div>
-        {activeTab === "orders" || activeTab === "paid-students" ? (
-          <StudentSettlementReset key={activeTab} courseId={courseId} courseName={courseName}
-            target={activeTab} disabled={refreshing} onReset={handleReset} />
-        ) : null}
       </div>
 
       <ToastNotice message={resetNotice} onDismiss={() => setResetNotice("")} />
@@ -97,7 +97,6 @@ export function StudentSettlementWorkspace({
           courseName={courseName}
           initialInvite={invite}
           onRosterSaved={() => setActiveTab("paid-students")}
-          onRosterChanged={() => startRefresh(() => router.refresh())}
         />
       </TabsContent>
       <TabsContent value="paid-students" className="mt-0">
