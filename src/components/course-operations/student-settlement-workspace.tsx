@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { CourseCostManager } from "@/components/course-costs/course-cost-manager";
 import { CourseOrdersManager } from "@/components/course-operations/course-orders-manager";
 import { CourseSettlementManager } from "@/components/course-settlements/course-settlement-manager";
+import { CourseRosterShareDialog } from "./course-roster-share-dialog";
 import { OrderUpdateDialog } from "./order-update-dialog";
 import type { RosterRow } from "@/lib/jobs/types";
 import { StudentSettlementReset } from "./student-settlement-reset";
@@ -59,8 +60,8 @@ export function StudentSettlementWorkspace({
       onValueChange={(value) => setActiveTab(value as StudentSettlementTab)}
       className="gap-6"
     >
-      <div className="flex flex-wrap items-center gap-3">
-        <TabsList>
+      <div className="flex min-w-0 items-center gap-3 overflow-x-auto py-1">
+        <TabsList className="shrink-0">
           <TabsTrigger value="orders" className="h-10">
             주문내역
           </TabsTrigger>
@@ -74,17 +75,18 @@ export function StudentSettlementWorkspace({
             정산
           </TabsTrigger>
         </TabsList>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          <OrderUpdateDialog courseId={courseId} onUpdated={result => {
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {activeTab === "orders" && <OrderUpdateDialog courseId={courseId} onUpdated={result => {
             setCourseName(result.courseName);
             setInvite(result.paidRosterSync?.invite ?? null);
             setOrdersRevision(current => current + 1);
             startRefresh(() => router.refresh());
-          }} />
+          }} />}
           {activeTab === "orders" || activeTab === "paid-students" ? (
             <StudentSettlementReset key={activeTab} courseId={courseId} courseName={courseName}
               target={activeTab} disabled={refreshing} onReset={handleReset} />
           ) : null}
+          {activeTab === "paid-students" && <CourseRosterShareDialog courseId={courseId} />}
         </div>
       </div>
 

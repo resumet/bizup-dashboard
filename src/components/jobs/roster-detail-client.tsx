@@ -15,8 +15,9 @@ import { PartialRefundRoster } from "@/components/jobs/partial-refund-roster";
 import { isPartialRefundRosterRow } from "@/lib/jobs/partial-refund";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
+  Check,
   ChevronDown,
   Download,
   ExternalLink,
@@ -108,7 +109,7 @@ import { toast,ToastNotice } from "@/components/ui/toast";
 
 type Props = {
   paidRoster?: boolean;
-  courseId?: string;
+  shareCourseId?: string;
   jobId: string;
   jobName: string;
   jobVersion: number;
@@ -126,11 +127,17 @@ type Props = {
   historyError?: string;
 };
 type Scope = "all" | "filtered" | "selected";
+const PAYER_AUDIENCES = [
+  { value: "all", label: "전체인원", color: "border-blue-300 bg-blue-50 text-blue-900 peer-checked:border-blue-700 peer-checked:bg-blue-700 peer-checked:text-white" },
+  { value: "selected", label: "선택인원", color: "border-emerald-300 bg-emerald-50 text-emerald-900 peer-checked:border-emerald-700 peer-checked:bg-emerald-700 peer-checked:text-white" },
+  { value: "notJoined", label: "단톡방미참여인원", color: "border-violet-300 bg-violet-50 text-violet-900 peer-checked:border-violet-700 peer-checked:bg-violet-700 peer-checked:text-white" },
+] as const;
+type PayerAudience = (typeof PAYER_AUDIENCES)[number]["value"];
 const EMPTY_OPTION_INVITES: Record<string, InviteValues> = {};
 
 export function RosterDetailClient({
   paidRoster = false,
-  courseId,
+  shareCourseId,
   jobId,
   jobName,
   defaultCourseName,
@@ -426,7 +433,7 @@ export function RosterDetailClient({
           </h1>
         </div>
         <div className="flex flex-wrap gap-2 lg:max-w-[62%] lg:justify-end">
-          {paidRoster && courseId && <CourseRosterShareDialog courseId={courseId} />}
+          {paidRoster && shareCourseId && <CourseRosterShareDialog courseId={shareCourseId} />}
           <MessageDialog
             key={`group-chat-invite-${linkedOptionInviteVersion}`}
             jobId={jobId}
@@ -441,6 +448,7 @@ export function RosterDetailClient({
             disabled={!hasLinkedCourse || rows.length === 0}
           />
           <MessageDialog
+            mode={paidRoster ? "payerInvite" : "standard"}
             jobId={jobId}
             jobName={jobName}
             defaultCourseName={defaultCourseName}
@@ -943,7 +951,7 @@ export function MessageDialog({
   filteredRows: RosterRow[];
   selectedRows: RosterRow[];
   filters: RosterFilters;
-  mode?: "standard" | "groupChatInvite";
+  mode?: "standard" | "groupChatInvite" | "payerInvite";
   defaultOptionInvites?: Record<string, InviteValues>;
   disabled?: boolean;
   sendEndpoint?: string;
@@ -952,29 +960,38 @@ export function MessageDialog({
   const router = useRouter();
   const isGroupChatInvite = mode === "groupChatInvite";
   const [open, setOpen] = useState(false);
-  const [scope, setScope] = useState<Scope>(
+  const isPayerInvite = mode === "payerInvite";
+  const audienceGroup = useId();
+  const [audience, setAudience] = useState<PayerAudience>("all");
+  const [selectedScope, setScope] = useState<Scope>(
     selectedOnly ? "selected" : isGroupChatInvite ? "all" : "filtered",
   );
-  const [template, setTemplate] = useState(
+  const [selectedTemplate, setTemplate] = useState(
     isGroupChatInvite ? "paid_invite" : "paid_confirm",
   );
   const [courseName, setCourseName] = useState(defaultCourseName);
   const invites = useRosterInvites(jobId, defaultOptionInvites);
   const { optionInvites } = invites;
   const [testOption, setTestOption] = useState("");
-  const [onlyGroupChatNonParticipants, setOnlyGroupChatNonParticipants] =
+  const [filterNonParticipants, setOnlyGroupChatNonParticipants] =
     useState(isGroupChatInvite);
   const [confirmed, setConfirmed] = useState(false);
   const [sending, setSending] = useState(false);
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState("");
 
-  const scopeTargets =
-    scope === "all" ? rows : scope === "filtered" ? filteredRows : selectedRows;
-  const targets = resolveRosterMessageTargets(filterGroupChatNonParticipants(
-    scopeTargets,
-    onlyGroupChatNonParticipants,
-  ));
+  const template = isPayerInvite ? "paid_invite" : selectedTemplate;
+  const scope = isPayerInvite ? (audience === "selected" ? "selected" : "all") : selectedScope;
+  const onlyGroupChatNonParticipants = isPayerInvite ? audience === "notJoined" : filterNonParticipants;
+  const scopeTargets = scope === "all" ? rows : scope === "filtered" ? filteredRows : selectedRows;
+  const payerTargets = useMemo(() => isPayerInvite && open ? {
+    all: resolveRosterMessageTargets(rows),
+    selected: resolveRosterMessageTargets(selectedRows),
+    notJoined: resolveRosterMessageTargets(filterGroupChatNonParticipants(rows, true)),
+  } : null, [isPayerInvite, open, rows, selectedRows]);
+  const targets = payerTargets?.[audience] ?? resolveRosterMessageTargets(
+    filterGroupChatNonParticipants(scopeTargets, onlyGroupChatNonParticipants),
+  );
   const targetOptionKeys = [
     ...new Set(targets.map((row) => optionKey(row.values.optionName))),
   ];
@@ -1028,6 +1045,10 @@ export function MessageDialog({
 
   async function changeOpen(nextOpen: boolean) {
     if (nextOpen) {
+      if (isPayerInvite) {
+        setAudience(selectedRows.length ? "selected" : "all");
+        setConfirmed(false);
+      }
       setOpen(true);
       void invites.load();
     } else if (!sending && !testing) {
@@ -1051,6 +1072,7 @@ export function MessageDialog({
             template,
             filters,
             selectedIds: selectedRows.map((row) => row.id),
+            reviewedIds: isPayerInvite ? targets.map(row => row.id) : undefined,
             onlyGroupChatNonParticipants,
             courseName: testCourseName,
             optionInvites,
@@ -1060,6 +1082,7 @@ export function MessageDialog({
       const body = await response.json();
       if (!response.ok)
         throw new Error(body.message ?? "발송 요청에 실패했습니다.");
+      toast("알림톡 발송을 요청했습니다.");
       setConfirmed(false);
       setResult("");
       setOpen(false);
@@ -1142,6 +1165,24 @@ export function MessageDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="grid min-h-0 gap-4 overflow-y-auto overscroll-contain py-4 pr-2">
+          {isPayerInvite ? <>
+            <fieldset className="min-w-0 space-y-2" disabled={sending || testing}>
+              <legend className="text-sm font-medium">발송 대상</legend>
+              <div className="flex flex-wrap gap-2">
+                {PAYER_AUDIENCES.map(({ value, label, color }) => (
+                  <label key={value} className="cursor-pointer">
+                    <input type="radio" name={audienceGroup} value={value} className="peer sr-only"
+                      checked={audience === value} onChange={() => { setAudience(value); setConfirmed(false); }} />
+                    <span className={`inline-flex min-h-9 items-center gap-1 rounded-full border px-3 py-1 text-sm font-medium peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 ${color}`}>
+                      {audience === value && <Check aria-hidden="true" className="size-4" />}
+                      {label} ({(payerTargets?.[value].length ?? 0).toLocaleString("ko-KR")}명)
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <p className="text-sm"><span className="mr-2 text-muted-foreground">템플릿</span>유료강의 결제자 초대</p>
+          </> : <>
           <div className="grid gap-2">
             <Label>발송 대상</Label>
             <Select
@@ -1205,6 +1246,7 @@ export function MessageDialog({
               </SelectContent>
             </Select>
           </div>
+          </>}
           <div className="grid gap-2">
             <Label htmlFor="course-name">
               공통 강좌명{" "}

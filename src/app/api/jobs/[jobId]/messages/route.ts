@@ -30,6 +30,7 @@ type RequestBody = {
   template?: FixedMessageTemplate;
   filters?: Partial<RosterFilters>;
   selectedIds?: string[];
+  reviewedIds?: string[];
   onlyGroupChatNonParticipants?: boolean;
   courseName?: string;
   optionInvites?: Record<string, InviteValues>;
@@ -85,10 +86,19 @@ export async function POST(request: Request, { params }: Context) {
         : body.scope === "filtered"
           ? filterRosterRows(rows, filters)
           : rows.filter((row) => selected.has(row.id));
+    if (body.reviewedIds !== undefined && (!Array.isArray(body.reviewedIds) ||
+      !body.reviewedIds.every(id => typeof id === "string"))) {
+      return Response.json({ message: "확인한 발송 대상을 다시 선택해 주세요." }, { status: 400 });
+    }
+    // Keep the exact rows reviewed in the dialog, even if another enrollment was added since it opened.
+    const reviewed = body.reviewedIds === undefined ? null : new Set(body.reviewedIds);
     const targets = resolveRosterMessageTargets(filterGroupChatNonParticipants(
-      scopeTargets,
+      reviewed ? scopeTargets.filter(row => reviewed.has(row.id)) : scopeTargets,
       body.onlyGroupChatNonParticipants === true,
     ));
+    if (reviewed && targets.length !== reviewed.size) {
+      return Response.json({ message: "발송 대상이 변경되었습니다. 명단을 새로고침하고 다시 확인해 주세요." }, { status: 409 });
+    }
     if (targets.length === 0) {
       return Response.json(
         { message: "발송 대상이 없습니다." },
@@ -168,10 +178,10 @@ export async function POST(request: Request, { params }: Context) {
         messageJobId,
         jobId,
         provider: provider.name,
-        scope: body.scope,
+        scope: reviewed ? "selected" : body.scope,
         template: body.template,
         filters,
-        selectedIds,
+        selectedIds: reviewed ? targets.map(row => row.id) : selectedIds,
         onlyGroupChatNonParticipants:
           body.onlyGroupChatNonParticipants === true,
         courseName: body.courseName?.trim() || "",
