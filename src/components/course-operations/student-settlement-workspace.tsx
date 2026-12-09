@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { CourseCostManager } from "@/components/course-costs/course-cost-manager";
 import { CourseOrdersManager } from "@/components/course-operations/course-orders-manager";
 import { CourseSettlementManager } from "@/components/course-settlements/course-settlement-manager";
+import { OrderUpdateDialog } from "./order-update-dialog";
+import type { RosterRow } from "@/lib/jobs/types";
 import { StudentSettlementReset } from "./student-settlement-reset";
 import type { StudentSettlementResetTarget } from "@/lib/course-operations/student-settlement-reset";
 import {
@@ -39,9 +41,11 @@ export function StudentSettlementWorkspace({
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   const [ordersRevision, setOrdersRevision] = useState(0);
+  const [invite, setInvite] = useState<{ jobId: string; addedRows: RosterRow[] } | null>(null);
   const [resetNotice, setResetNotice] = useState("");
 
   function handleReset(target: StudentSettlementResetTarget, count: number) {
+    setInvite(null);
     if (target === "orders") setOrdersRevision((current) => current + 1);
     setResetNotice(target === "orders"
       ? `주문내역 ${count.toLocaleString("ko-KR")}건을 리셋했습니다.`
@@ -55,21 +59,29 @@ export function StudentSettlementWorkspace({
       onValueChange={(value) => setActiveTab(value as StudentSettlementTab)}
       className="gap-6"
     >
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <TabsList>
-          <TabsTrigger value="orders" className="h-10">
-            주문내역
-          </TabsTrigger>
-          <TabsTrigger value="paid-students" className="h-10">
-            유료수강생
-          </TabsTrigger>
-          <TabsTrigger value="costs" className="h-10">
-            비용
-          </TabsTrigger>
-          <TabsTrigger value="settlement" className="h-10">
-            정산
-          </TabsTrigger>
-        </TabsList>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex min-w-0 max-w-full items-center gap-2">
+          <TabsList>
+            <TabsTrigger value="orders" className="h-10">
+              주문내역
+            </TabsTrigger>
+            <TabsTrigger value="paid-students" className="h-10">
+              유료수강생
+            </TabsTrigger>
+            <TabsTrigger value="costs" className="h-10">
+              비용
+            </TabsTrigger>
+            <TabsTrigger value="settlement" className="h-10">
+              정산
+            </TabsTrigger>
+          </TabsList>
+          <OrderUpdateDialog courseId={courseId} onUpdated={result => {
+            setCourseName(result.courseName);
+            setInvite(result.paidRosterSync?.invite ?? null);
+            setOrdersRevision(current => current + 1);
+            startRefresh(() => router.refresh());
+          }} />
+        </div>
         {activeTab === "orders" || activeTab === "paid-students" ? (
           <StudentSettlementReset key={activeTab} courseId={courseId} courseName={courseName}
             target={activeTab} disabled={refreshing} onReset={handleReset} />
@@ -83,7 +95,7 @@ export function StudentSettlementWorkspace({
           key={ordersRevision}
           courseId={courseId}
           courseName={courseName}
-          onCourseNameChange={setCourseName}
+          initialInvite={invite}
           onRosterSaved={() => setActiveTab("paid-students")}
           onRosterChanged={() => startRefresh(() => router.refresh())}
         />

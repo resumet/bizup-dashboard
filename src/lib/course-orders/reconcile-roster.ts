@@ -326,8 +326,7 @@ export function planPaidRoster(snapshot: RosterSnapshot, orderIds: string[]): Ro
 
 /**
  * Plans the safe subset applied immediately after an order workbook refresh.
- * New payers still require the existing manual roster approval flow. Missing
- * source orders are also left for review because absence alone does not prove a
+ * Missing source orders are left for review because absence alone does not prove a
  * cancellation or full refund.
  */
 export function planAutomaticPaidRosterSync(
@@ -339,7 +338,6 @@ export function planAutomaticPaidRosterSync(
   const plan = planPaidRoster(snapshot, activeOrderIds);
   let skippedRemovalCount = 0;
   const changes = plan.changes.filter((change) => {
-    if (change.kind === "add") return false;
     if (change.kind !== "remove") return true;
     if (change.exclusionReason === "refund" || change.exclusionReason === "before_webinar") return true;
     skippedRemovalCount++;

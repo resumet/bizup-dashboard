@@ -76,9 +76,10 @@ test("새 주문 파일로 교체할 때 저장과 이전 주문 정리를 하�
     rs: "", adMedia: "", inflowType: "", paymentId: "payment", paymentDate: "2026-09-20", refundDate: "", orderId: "order",
   };
 
-  await saveCourseOrders(admin, "00000000-0000-4000-8000-000000000001", "user", "orders.xlsx", [order]);
+  await saveCourseOrders(admin, "00000000-0000-4000-8000-000000000001", "user", "orders.xlsx", [order], { expected: [], products: [order.productName], courseName: "강의" });
 
-  assert.deepEqual(calls, [["rpc", "replace_course_orders", {
+  assert.deepEqual(calls, [["rpc", "replace_matched_course_orders", {
+    p_expected_products: [], p_products: [order.productName], p_course_name: "강의",
     p_course_id: "00000000-0000-4000-8000-000000000001", p_actor_id: "user",
     p_file_name: "orders.xlsx", p_rows: [toOrderRecord(order)],
   }]]);
@@ -138,6 +139,7 @@ test("주문 저장 후 기존 유료수강생의 명시적 전액환불을 자�
   );
 
   assert.deepEqual(result, {
+    addedCount: 0,
     updatedCount: 0,
     removedCount: 1,
     refundedCount: 1,

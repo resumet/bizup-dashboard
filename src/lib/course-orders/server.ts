@@ -1,5 +1,8 @@
 import "server-only";
 
+import type { RosterRow } from "@/lib/jobs/types";
+import { loadJobRoster } from "@/lib/jobs/server";
+import { selectNewStudentInvites } from "./new-student-invites";
 import { createHash } from "node:crypto";
 import { readSheet } from "read-excel-file/node";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -23,7 +26,7 @@ export async function authorizeCourseOrders(courseId: string) {
   if (!user) throw new CourseOrderError("로그인이 필요합니다.", 401);
   if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu.test(courseId)) throw new CourseOrderError("강의 ID가 올바르지 않습니다.");
   const admin = createAdminClient();
-  const { data: course, error } = await admin.from("courses").select("id,name,workspace_id,free_webinar_at").eq("id", courseId).maybeSingle();
+  const { data: course, error } = await admin.from("courses").select("id,name,workspace_id,free_webinar_at,order_matched_products").eq("id", courseId).maybeSingle();
   if (error) throw new CourseOrderError("강의를 조회하지 못했습니다.", 500);
   if (!course) throw new CourseOrderError("강의를 찾을 수 없습니다.", 404);
   const { data: member, error: memberError } = await admin.from("workspace_members").select("user_id").eq("workspace_id", course.workspace_id).eq("user_id", user.id).maybeSingle();
@@ -64,15 +67,21 @@ export function toOrderRecord(row: CourseOrder) {
   };
 }
 
-export async function saveCourseOrders(admin: ReturnType<typeof createAdminClient>, courseId: string, userId: string, fileName: string, rows: CourseOrder[]) {
-  const { data: importId, error } = await admin.rpc("replace_course_orders", {
+export async function saveCourseOrders(admin: ReturnType<typeof createAdminClient>, courseId: string, userId: string, fileName: string, rows: CourseOrder[],
+  matching: { expected: string[]; products: string[]; courseName: string | null }) {
+  const { data: importId, error } = await admin.rpc("replace_matched_course_orders", {
+    p_expected_products: matching.expected, p_products: matching.products, p_course_name: matching.courseName,
     p_course_id: courseId, p_actor_id: userId, p_file_name: fileName, p_rows: rows.map(toOrderRecord),
   });
+  if (error?.code === "40001") throw new CourseOrderError("다른 사용자가 연결 항목을 변경했습니다. 파일을 다시 선택해 주세요.", 409);
   if (error) throw databaseError(error.code);
   if (typeof importId !== "string") throw new CourseOrderError("주문 가져오기 결과를 확인하지 못했습니다.", 500);
 }
 
 export type PaidRosterImportSyncResult = {
+  addedCount: number;
+  invite?: { jobId: string; addedRows: RosterRow[] };
+  inviteWarning?: string;
   updatedCount: number;
   removedCount: number;
   refundedCount: number;
@@ -104,15 +113,14 @@ export async function syncPaidRosterAfterOrderImport(
     throw new CourseOrderError("유료수강생 자동 갱신 대상을 확인하지 못했습니다.", 500);
   }
   const plan = planAutomaticPaidRosterSync(snapshot);
-  const { updatedCount, removedCount, refundedCount } = summarizePaidRosterChanges(plan.changes);
-  const summary = {
-    updatedCount, removedCount, refundedCount,
+  const summary: PaidRosterImportSyncResult = {
+    ...summarizePaidRosterChanges(plan.changes),
     reviewRequiredCount: plan.reviewRequiredCount,
     beforeWebinarExcludedCount: plan.beforeWebinarExcludedCount,
   };
   if (!plan.changes.length) return summary;
   const hasRemovals = plan.changes.some((change) => change.kind === "remove");
-  const { error: syncError } = await admin.rpc(
+  const { data: jobId, error: syncError } = await admin.rpc(
     hasRemovals ? "apply_paid_roster_review" : "apply_paid_roster_changes",
     {
       p_course_id: courseId,
@@ -133,6 +141,15 @@ export async function syncPaidRosterAfterOrderImport(
       `유료수강생 자동 갱신에 실패했습니다. (${syncError.code})`,
       500,
     );
+  }
+  if (summary.addedCount) {
+    try {
+      const { rows } = await loadJobRoster(admin, jobId);
+      const addedRows = selectNewStudentInvites(plan.changes, snapshot.orders, rows);
+      if (addedRows.length) summary.invite = { jobId, addedRows };
+    } catch {
+      summary.inviteWarning = "신규 수강생의 카톡방 안내 대상은 유료수강생 탭에서 확인해 주세요.";
+    }
   }
   return summary;
 }

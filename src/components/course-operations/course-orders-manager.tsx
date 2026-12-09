@@ -1,17 +1,14 @@
 "use client";
 import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, Loader2, RefreshCw, Upload, Users } from "lucide-react";
+import { ChevronDown, Loader2, RefreshCw, Users } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { filterCourseOrders, hasActualPayment, isAwaitingDeposit, summarizeCourseOrderOverview } from "@/lib/course-orders/filter";
-import { shortestSelectedCourseName } from "@/lib/course-orders/parse";
 import { countCompletedOrdersBeforeWebinar, createOrderStudentRoster, formatCourseOrderPhones } from "@/lib/course-orders/student-roster";
 import { PaidRosterChangesDialog } from "./paid-roster-changes-dialog";
 import { DepositMessageDialog, type DepositPanel } from "./deposit-message-dialog";
@@ -20,14 +17,14 @@ import { EMPTY_ROSTER_FILTERS, type RosterRow } from "@/lib/jobs/types";
 import type { RosterPreview } from "@/lib/course-orders/reconcile-roster";
 import {
   EMPTY_ORDER_FILTERS, ORDER_CATEGORY_FILTERS,
-  type CourseOrder, type CourseOrderFilters, type CourseOrderPreview, type CourseOrdersResponse,
+  type CourseOrder, type CourseOrderFilters, type CourseOrdersResponse,
 } from "@/lib/course-orders/types";
 import { toast } from "@/components/ui/toast";
 
 const money = (value: number) => `${value.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}원`;
 const PAGE_SIZE = 50;
 const ORDER_VIEWS = [
-  { key: "all", label: "전체주문", scope: "전체", empty: "저장된 주문 내역이 없습니다. 위에서 주문결제 엑셀을 가져오세요." },
+  { key: "all", label: "전체주문", scope: "전체", empty: "저장된 주문 내역이 없습니다. 주문내역 업데이트에서 엑셀 파일을 선택하세요." },
   { key: "paid", label: "실제결제", scope: "실제결제", empty: "실제 결제금액이 남아 있는 주문이 없습니다." },
   { key: "awaitingDeposit", label: "입금대기", scope: "입금대기", empty: "입금대기인 주문이 없습니다. 입금대기 내역이 포함된 주문결제 엑셀을 가져오면 여기에 표시됩니다." },
 ] as const;
@@ -51,17 +48,13 @@ async function responseData<T>(response: Response): Promise<T> {
   return data as T;
 }
 
-export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, onRosterSaved, onRosterChanged }: {
-  courseId: string; courseName: string; onCourseNameChange?: (name: string) => void;
+export function CourseOrdersManager({ courseId, courseName, initialInvite, onRosterSaved, onRosterChanged }: {
+  courseId: string; courseName: string; initialInvite?: { jobId: string; addedRows: RosterRow[] } | null;
   onRosterSaved?: () => void; onRosterChanged: () => void;
 }) {
   const [data, setData] = useState<CourseOrdersResponse>({ orders: [], imports: [], webinarDate: "" });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<CourseOrderPreview | null>(null);
-  const [products, setProducts] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState(false);
   const [filters, setFilters] = useState<CourseOrderFilters>(EMPTY_ORDER_FILTERS);
   const [orderView, setOrderView] = useState<(typeof ORDER_VIEWS)[number]>(ORDER_VIEWS[0]);
   const [page, setPage] = useState(1);
@@ -95,8 +88,6 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
   const choices = useMemo(() => Object.fromEntries(ORDER_CATEGORY_FILTERS.map(([key]) =>
     [key, [...new Set(scopedOrders.map((row) => row[key]))].sort((a, b) => a.localeCompare(b, "ko-KR"))],
   )), [scopedOrders]);
-  const selectedCount = preview?.products.reduce((sum, product) => sum + (products.has(product.name) ? product.count : 0), 0) ?? 0;
-  const selectedCourseName = shortestSelectedCourseName(products);
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -106,7 +97,7 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
 
   const [savingRoster, setSavingRoster] = useState(false);
   const [rosterPreview, setRosterPreview] = useState<(RosterPreview & { orderIds: string[] }) | null>(null);
-  const [newStudentInvite, setNewStudentInvite] = useState<{ jobId: string; addedRows: RosterRow[] } | null>(null);
+  const [newStudentInvite, setNewStudentInvite] = useState<{ jobId: string; addedRows: RosterRow[] } | null>(initialInvite ?? null);
   async function saveRoster() {
     if (savingRoster) return;
     setSavingRoster(true);
@@ -142,65 +133,6 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
     if (!result.addedRows.length) onRosterSaved?.();
   }
 
-  async function previewFile() {
-    if (!file) return;
-    setBusy(true); setPreview(null);
-    try {
-      const body = new FormData(); body.set("file", file);
-      const result = await responseData<CourseOrderPreview>(await fetch(`${endpoint}/preview`, { method: "POST", body }));
-      setPreview(result);
-      setProducts(new Set(result.products.filter((product) => product.suggested).map((product) => product.name)));
-    } catch (reason) { toast(reason instanceof Error ? reason.message : "엑셀을 분석하지 못했습니다.", { tone: "error" }); }
-    finally { setBusy(false); }
-  }
-
-  async function save() {
-    if (!file || !products.size) return;
-    setBusy(true);
-    try {
-      const body = new FormData(); body.set("file", file); body.set("products", JSON.stringify([...products]));
-      const result = await responseData<{
-        savedCount: number;
-        courseName?: string;
-        warning?: string;
-        paidRosterSync?: {
-          updatedCount: number;
-          removedCount: number;
-          refundedCount: number;
-          reviewRequiredCount: number;
-          beforeWebinarExcludedCount: number;
-        } | null;
-      }>(await fetch(endpoint, { method: "POST", body }));
-      const rosterMessages = result.paidRosterSync ? [
-        result.paidRosterSync.updatedCount
-          ? `기존 유료수강생 ${result.paidRosterSync.updatedCount.toLocaleString("ko-KR")}명 갱신`
-          : "",
-        result.paidRosterSync.refundedCount
-          ? `환불자 명단 반영 ${result.paidRosterSync.refundedCount.toLocaleString("ko-KR")}건`
-          : "",
-        result.paidRosterSync.removedCount > result.paidRosterSync.refundedCount
-          ? `기존 유료수강생 ${(result.paidRosterSync.removedCount - result.paidRosterSync.refundedCount).toLocaleString("ko-KR")}명 제외`
-          : "",
-        result.paidRosterSync.beforeWebinarExcludedCount
-          ? `웨비나 이전 결제 ${result.paidRosterSync.beforeWebinarExcludedCount.toLocaleString("ko-KR")}건 제외`
-          : "",
-        result.paidRosterSync.reviewRequiredCount
-          ? `확인 필요 ${result.paidRosterSync.reviewRequiredCount.toLocaleString("ko-KR")}건 유지`
-          : "",
-      ].filter(Boolean) : [];
-      toast(`주문 ${result.savedCount.toLocaleString("ko-KR")}건을 저장했습니다. ${rosterMessages.join(" · ")}`.trim());
-      if (result.warning) toast(result.warning, { tone: "error" });
-      if (result.courseName) onCourseNameChange?.(result.courseName);
-      if (result.paidRosterSync && (result.paidRosterSync.updatedCount || result.paidRosterSync.removedCount)) {
-        setNewStudentInvite(null);
-      }
-      onRosterChanged();
-      setPreview(null); setProducts(new Set());
-      changeFilters(EMPTY_ORDER_FILTERS); refresh();
-    } catch (reason) { toast(reason instanceof Error ? reason.message : "주문 내역을 저장하지 못했습니다.", { tone: "error" }); }
-    finally { setBusy(false); }
-  }
-
   return (
     <div className="space-y-5">
       {rosterPreview && <PaidRosterChangesDialog preview={rosterPreview} onClose={() => setRosterPreview(null)} onApply={applyRoster} />}
@@ -211,64 +143,13 @@ export function CourseOrdersManager({ courseId, courseName, onCourseNameChange, 
           selectedRows={newStudentInvite.addedRows} filters={EMPTY_ROSTER_FILTERS} mode="groupChatInvite" selectedOnly />
         <Button type="button" variant="outline" onClick={onRosterSaved}>유료수강생 명단 보기</Button>
       </CardContent></Card>}
-      <Card>
-        <CardHeader><CardTitle>주문 내역 가져오기</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="flex-1 space-y-2">
-              <Label htmlFor="course-order-file">주문결제 목록 (.xlsx, 최대 4MB)</Label>
-              <Input id="course-order-file" type="file" accept=".xlsx" disabled={busy} onChange={(event) => {
-                setFile(event.target.files?.[0] ?? null); setPreview(null); setProducts(new Set());
-              }} />
-            </div>
-            <Button type="button" onClick={previewFile} disabled={!file || busy}>
-              {busy ? <Loader2 className="animate-spin" /> : <Upload />}파일 분석
-            </Button>
-          </div>
-          {preview ? (
-            <div className="space-y-3 rounded-lg border p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="font-semibold">이 강의에 연결할 주문항목</h3>
-                  <p className="text-sm text-muted-foreground">분할결제 통합 후 전체 {preview.totalCount.toLocaleString("ko-KR")}건 · 선택 {selectedCount.toLocaleString("ko-KR")}건</p>
-                </div>
-                <Button type="button" variant="outline" size="sm" onClick={() => setProducts(products.size === preview.products.length ? new Set() : new Set(preview.products.map((product) => product.name)))} disabled={busy}>
-                  {products.size === preview.products.length ? "전체 해제" : "전체 선택"}
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground">강의명과 일치하는 항목을 우선 선택했습니다. 예약자용·신규 등 관련 항목을 확인해 추가하거나 해제하세요.</p>
-              {selectedCourseName ? (
-                <p className="rounded-md bg-muted p-3 text-sm">
-                  저장할 강의명: <strong>{selectedCourseName}</strong>
-                  <span className="mt-1 block text-xs text-muted-foreground">선택한 주문항목에서 옵션명을 제외한 가장 짧은 이름을 사용합니다. 저장 시 강의명에 반영됩니다.</span>
-                </p>
-              ) : null}
-              <div className="max-h-80 space-y-2 overflow-y-auto">
-                {preview.products.map((product) => (
-                  <label key={product.name} className="flex cursor-pointer items-start gap-3 rounded-md border p-3">
-                    <Checkbox className="mt-1" checked={products.has(product.name)} disabled={busy} onCheckedChange={(checked) => setProducts((current) => {
-                      const next = new Set(current); if (checked === true) next.add(product.name); else next.delete(product.name); return next;
-                    })} />
-                    <span className="min-w-0 flex-1 break-words text-sm">{product.name}<span className="mt-1 block text-xs text-muted-foreground">옵션: {product.optionName || "옵션 없음"}{product.suggested ? " · 강의명 일치" : ""}</span></span>
-                    <span className="shrink-0 text-sm tabular-nums">{product.count.toLocaleString("ko-KR")}건</span>
-                  </label>
-                ))}
-              </div>
-              <Button type="button" disabled={busy || !selectedCount || loading || Boolean(loadError)} onClick={save}>
-                {busy ? <Loader2 className="animate-spin" /> : null}선택한 {selectedCount.toLocaleString("ko-KR")}건 저장
-              </Button>
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">저장된 주문 내역</h2>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" disabled={loading || busy || savingRoster || Boolean(loadError)} onClick={() => void saveRoster()}>
+          <Button type="button" size="sm" disabled={loading || savingRoster || Boolean(loadError)} onClick={() => void saveRoster()}>
             {savingRoster ? <Loader2 className="animate-spin" /> : <Users />}{savingRoster ? "변경 내역 확인 중…" : "유료수강생 업데이트"}
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={refresh} disabled={loading || busy}><RefreshCw className={loading ? "animate-spin" : ""} />새로고침</Button>
+          <Button type="button" variant="outline" size="sm" onClick={refresh} disabled={loading}><RefreshCw className={loading ? "animate-spin" : ""} />새로고침</Button>
         </div>
       </div>
       {beforeWebinarExcludedCount ? <Alert role="status">

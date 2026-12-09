@@ -177,7 +177,7 @@ test("전액환불·취소·누락 주문은 제외하고 부분환불 주문은
   assert.equal(planPaidRoster(state([order("old", { status: "주문취소", current_amount: 0 }), order("new")], [enrollment("old")]), ["new"]).changes[0].kind, "update");
 });
 
-test("주문 갱신 자동 동기화는 명시적 환불만 제외하고 재결제자는 복원하며 신규·누락 주문은 자동 처리하지 않는다", () => {
+test("주문 갱신 자동 동기화는 신규 결제자를 추가하고 환불·재결제를 반영하며 누락 주문은 확인 대상으로 둔다", () => {
   const cancelled = planAutomaticPaidRosterSync(
     state([refund], [enrollment("old")]),
   );
@@ -222,7 +222,7 @@ test("주문 갱신 자동 동기화는 명시적 환불만 제외하고 재결�
   assert.equal(missing.reviewRequiredCount, 1);
 
   const newPayer = planAutomaticPaidRosterSync(state([order("new")], []));
-  assert.equal(newPayer.changes.length, 0);
+  assert.deepEqual(newPayer.changes.map(change => change.kind), ["add"]);
   assert.equal(newPayer.reviewRequiredCount, 0);
 
   const ambiguousRepurchase = planAutomaticPaidRosterSync(
@@ -257,6 +257,7 @@ async function installRosterSchema(db: PGlite) {
     "_course_order_payment_completed_at.sql",
     "_reconcile_course_order_refunds.sql",
     "_replace_course_orders_atomically.sql",
+    "_remember_course_order_products.sql",
     "_roster_refund_transitions.sql",
   ]) {
     const filename = migrations.find(name => name.endsWith(suffix));
@@ -504,12 +505,12 @@ test("주문 엑셀을 갱신하면 기존 결제자와 처음 확인된 환불�
       assert.equal(input.p_actor_id, actor);
       const params = [input.p_course_id, input.p_actor_id];
       if (name === "paid_roster_snapshot") return { data: await snapshot(String(input.p_course_id)), error: null };
-      assert.ok(["replace_course_orders", "apply_paid_roster_review", "apply_paid_roster_changes"].includes(name), name);
-      const args = name === "replace_course_orders"
-        ? [input.p_file_name, JSON.stringify(input.p_rows)]
+      assert.ok(["replace_matched_course_orders", "apply_paid_roster_review", "apply_paid_roster_changes"].includes(name), name);
+      const args = name === "replace_matched_course_orders"
+        ? [input.p_file_name, JSON.stringify(input.p_rows), input.p_expected_products, input.p_products, input.p_course_name]
         : [JSON.stringify(input.p_snapshot), JSON.stringify(input.p_changes)];
-      const sql = name === "replace_course_orders"
-        ? "select replace_course_orders($1,$2,$3,$4::jsonb) as result"
+      const sql = name === "replace_matched_course_orders"
+        ? "select replace_matched_course_orders($1,$2,$3,$4::jsonb,$5::text[],$6::text[],$7) as result"
         : `select ${name}($1,$2,$3::jsonb,$4::jsonb) as result`;
       return { data: (await db.query<{ result: string }>(sql, [...params, ...args])).rows[0].result, error: null };
     } } as unknown as Parameters<typeof saveCourseOrders>[0];
@@ -525,7 +526,9 @@ test("주문 엑셀을 갱신하면 기존 결제자와 처음 확인된 환불�
       const form = new FormData();
       form.set("file", new File([new Uint8Array(bytes)], "주문.xlsx"));
       const parsed = await readCourseOrderUpload(form);
-      await saveCourseOrders(admin, id, actor, parsed.fileName, parsed.rows);
+      const { rows: [course] } = await db.query<{ order_matched_products: string[] }>("select order_matched_products from courses where id=$1", [id]);
+      const products = [...new Set(parsed.rows.map(row => row.productName))];
+      await saveCourseOrders(admin, id, actor, parsed.fileName, parsed.rows, { expected: course.order_matched_products, products, courseName: null });
     };
     const approve = async (id: string) => {
       const current = await snapshot(id);
@@ -570,7 +573,13 @@ test("주문 엑셀을 갱신하면 기존 결제자와 처음 확인된 환불�
     await addCourse(mixedCourse);
     await upload(mixedCourse, [entry("one", full), secondPurchase]);
     await syncPaidRosterAfterOrderImport(admin, mixedCourse, actor);
-    const firstRefunds = (await snapshot(mixedCourse)).enrollments;
+    await assert.rejects(
+      db.query("select replace_matched_course_orders($1,$2,'stale.xlsx','[]','{}',array['other'],null)", [mixedCourse, actor]),
+      /Order product selection changed/,
+    );
+    const firstRoster = (await snapshot(mixedCourse)).enrollments;
+    assert.equal(firstRoster.length, 2);
+    const firstRefunds = firstRoster.filter(row => refundDate(row.normalized_values));
     assert.equal(firstRefunds.length, 1);
     assert.equal(firstRefunds[0].normalized_values.orderPaymentId, "one");
     assert.ok(refundDate(firstRefunds[0].normalized_values));
