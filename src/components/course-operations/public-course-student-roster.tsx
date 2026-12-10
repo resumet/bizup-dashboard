@@ -14,22 +14,14 @@ import {
   type OrderStudent,
 } from "@/lib/course-orders/student-roster";
 import type { summarizeOrderStudents } from "@/lib/course-orders/student-roster";
+import { rosterPieColor, rosterPieGradient } from "@/lib/course-operations/roster-pie";
 
-const CHART_COLORS = ["#2563eb", "#7c3aed", "#db2777", "#ea580c", "#16a34a", "#0891b2", "#4f46e5", "#ca8a04"];
 const WON_FORMATTER = new Intl.NumberFormat("ko-KR", { style: "currency", currency: "KRW", maximumFractionDigits: 0 });
 
 type ChartItem = { label: string; people: number };
 
 function RosterPieChart({ id, title, description, items }: { id: string; title: string; description: string; items: ChartItem[] }) {
   const total = items.reduce((sum, item) => sum + item.people, 0);
-  let offset = 0;
-  const background = total
-    ? `conic-gradient(${items.map((item, index) => {
-      const start = offset;
-      offset += item.people / total * 100;
-      return `${CHART_COLORS[index % CHART_COLORS.length]} ${start}% ${offset}%`;
-    }).join(", ")})`
-    : "var(--muted)";
 
   return (
     <section className="rounded-xl border bg-card p-5" aria-labelledby={id}>
@@ -40,7 +32,7 @@ function RosterPieChart({ id, title, description, items }: { id: string; title: 
       <div className="grid items-center gap-6 md:grid-cols-[220px_1fr]">
         <div
           className="relative mx-auto aspect-square w-full max-w-[220px] rounded-full"
-          style={{ backgroundImage: background }}
+          style={{ backgroundImage: rosterPieGradient(items, total) }}
           role="img"
           aria-label={`${title} 분포: ${items.map((item) => `${item.label} ${item.people.toLocaleString("ko-KR")}명`).join(", ") || "데이터 없음"}`}
         >
@@ -52,7 +44,7 @@ function RosterPieChart({ id, title, description, items }: { id: string; title: 
         <ul className="grid min-w-0 gap-3">
           {items.map((item, index) => (
             <li key={item.label} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border px-4 py-3">
-              <span className="size-3 rounded-full" style={{ backgroundColor: CHART_COLORS[index % CHART_COLORS.length] }} />
+              <span className="size-3 rounded-full" style={{ backgroundColor: rosterPieColor(index) }} />
               <span className="break-words text-sm leading-5" title={item.label}>{item.label}</span>
               <span className="whitespace-nowrap text-right font-medium tabular-nums">
                 {item.people.toLocaleString("ko-KR")}명
