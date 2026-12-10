@@ -9,7 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { visibleExternalInstagramMaterials } from "@/lib/course-documents/materials";
+import { instagramDmPageTitle, visibleExternalInstagramMaterials } from "@/lib/course-documents/materials";
 import type { CourseDocumentMaterial, CourseDocumentSummary } from "@/lib/course-documents/types";
 
 type Props = {
@@ -65,8 +65,7 @@ export function ExternalDocumentList({ accessToken, initialMaterials, initialDoc
                   </div>
                   <div className="min-w-0 flex-1">
                     <dl className="space-y-2 text-sm">
-                      <div className="grid gap-1 sm:grid-cols-[4.5rem_minmax(0,1fr)] sm:items-start"><dt className="font-medium text-muted-foreground">제목</dt><dd className="flex min-w-0 flex-wrap items-center gap-2"><h2 className="font-semibold">{material.title}</h2><Badge variant={document ? (document.status === "published" ? "default" : "secondary") : "outline"}>{document ? (document.status === "published" ? "공개" : "검수 중") : "작성 전"}</Badge></dd></div>
-                      <div className="grid gap-1 sm:grid-cols-[4.5rem_minmax(0,1fr)]"><dt className="font-medium text-muted-foreground">DM자료</dt><dd className="whitespace-pre-wrap break-words">{material.dmMaterialDescription || "-"}</dd></div>
+                      <div className="grid gap-1 sm:grid-cols-[4.5rem_minmax(0,1fr)] sm:items-start"><dt className="font-medium text-muted-foreground">제목</dt><dd className="flex min-w-0 flex-wrap items-center gap-2"><h2 className="min-w-0 font-semibold whitespace-pre-wrap wrap-anywhere">{instagramDmPageTitle(material.dmMaterialDescription, material.title)}</h2><Badge variant={document ? (document.status === "published" ? "default" : "secondary") : "outline"}>{document ? (document.status === "published" ? "공개" : "검수 중") : "작성 전"}</Badge></dd></div>
                       <div className="grid gap-1 sm:grid-cols-[4.5rem_minmax(0,1fr)]"><dt className="font-medium text-muted-foreground">설명</dt><dd className="whitespace-pre-wrap break-words">{material.additionalDescription || "-"}</dd></div>
                     </dl>
                     {document ? (

@@ -8,7 +8,6 @@ import { isDeletedEditorImageError } from "@/lib/editor-images/conflict";
 import {
   COURSE_DOCUMENT_MATERIAL_LIMIT,
   courseDocumentDmMaterialSchema,
-  courseDocumentDmMaterialUrlSchema,
   courseDocumentInstagramUrlSchema,
   courseDocumentMaterialDateSchema,
   courseDocumentMaterialDescriptionSchema,
@@ -18,6 +17,7 @@ import {
   courseDocumentMaterials,
   courseDocumentMaterialTitleSchema,
 } from "@/lib/course-documents/materials";
+import { instagramUploadLinkInput } from "@/lib/course-documents/instagram-upload-input";
 import type { BlockedPhone, CourseDocumentCourse, CourseDocumentLead, CourseDocumentMaterial } from "@/lib/course-documents/types";
 import { adminCourseDocumentSchema, assertValidKoreanPhone, blockedPhoneSchema } from "@/lib/course-documents/validation";
 
@@ -31,10 +31,10 @@ const materialInputSchema = z.object({
   filmingDate: courseDocumentMaterialDateSchema,
   filmingCompleted: z.boolean(),
   editingCompleted: z.boolean(),
-  uploadCompleted: z.boolean(),
-  uploadedUrl: courseDocumentInstagramUrlSchema,
-  dmMaterial: courseDocumentDmMaterialSchema,
-  dmNotRequired: z.boolean(),
+  uploadCompleted: z.boolean().optional(),
+  uploadedUrl: courseDocumentInstagramUrlSchema.optional(),
+  dmMaterial: courseDocumentDmMaterialSchema.optional(),
+  dmNotRequired: z.boolean().optional(),
   dmMaterialDescription: courseDocumentMaterialDescriptionSchema,
   additionalDescription: courseDocumentMaterialDescriptionSchema,
 }).superRefine((material, context) => {
@@ -67,7 +67,11 @@ const requestSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("save-materials"),
     courseId: z.uuid(),
+    detailsOnly: z.boolean().optional(),
     materials: z.array(materialInputSchema).min(1).max(COURSE_DOCUMENT_MATERIAL_LIMIT),
+  }).refine((input) => input.detailsOnly || input.materials.every((row) => row.uploadCompleted !== undefined
+    && row.uploadedUrl !== undefined && row.dmMaterial !== undefined && row.dmNotRequired !== undefined), {
+    message: "저장할 인스타 자료의 업로드 정보를 확인해 주세요.",
   }),
   z.object({
     action: z.literal("save-material-titles"),
@@ -81,14 +85,7 @@ const requestSchema = z.discriminatedUnion("action", [
       .refine((positions) => new Set(positions).size === positions.length, "중복된 인스타 자료 번호가 있습니다."),
     filmingDate: courseDocumentMaterialDateSchema,
   }),
-  z.object({
-    action: z.literal("save-upload-links"),
-    courseId: z.uuid(),
-    position: courseDocumentMaterialPositionSchema,
-    uploadedUrl: courseDocumentInstagramUrlSchema,
-    dmMaterial: courseDocumentDmMaterialUrlSchema,
-    dmNotRequired: z.boolean(),
-  }),
+  instagramUploadLinkInput,
   z.object({ action: z.literal("save-planning-sheet"), courseId: z.uuid(), url: courseDocumentPlanningSheetUrlSchema }),
   z.object({ action: z.literal("start-document"), courseId: z.uuid(), position: courseDocumentMaterialPositionSchema }),
   z.object({ action: z.literal("save-document"), documentId: z.uuid(), document: adminCourseDocumentSchema }),
@@ -376,24 +373,24 @@ export async function POST(request: Request) {
     }
 
     if (input.action === "save-upload-links") {
-      const { data: course } = await admin
-        .from("courses")
-        .select("id")
-        .eq("id", input.courseId)
+      const { data: setting, error: settingError } = await admin
+        .from("course_document_settings")
+        .select("course_id")
+        .eq("course_id", input.courseId)
         .eq("workspace_id", membership.workspace_id)
+        .gte("instagram_total_count", input.position)
         .maybeSingle();
-      if (!course) throw new Error("NOT_FOUND");
+      if (settingError) throw new Error(`인스타 자료 확인 실패: ${settingError.code}`);
+      if (!setting) throw new Error("NOT_FOUND");
 
       const { data, error } = await admin
         .from("course_instagram_materials")
-        .update({
-          uploaded_url: input.uploadedUrl,
-          dm_material: input.dmMaterial,
-          dm_not_required: input.dmNotRequired,
+        .upsert({
+          course_id: setting.course_id,
+          position: input.position,
+          ...input.columns,
           updated_at: new Date().toISOString(),
-        })
-        .eq("course_id", course.id)
-        .eq("position", input.position)
+        }, { onConflict: "course_id,position", defaultToNull: false })
         .select("position,title,reference_planning_number,document_id,planning_completed,filming_date,filming_completed,editing_completed,upload_date,upload_completed,uploaded_url,dm_material,dm_not_required,dm_material_description,additional_description")
         .single();
       if (error?.code === "PGRST116") throw new Error("NOT_FOUND");
@@ -473,10 +470,12 @@ export async function POST(request: Request) {
           filming_date: material.filmingDate || null,
           filming_completed: material.filmingCompleted,
           editing_completed: material.editingCompleted,
-          upload_completed: material.uploadCompleted,
-          uploaded_url: material.uploadedUrl,
-          dm_material: material.dmMaterial,
-          dm_not_required: material.dmNotRequired,
+          ...(input.detailsOnly ? {} : {
+            upload_completed: material.uploadCompleted,
+            uploaded_url: material.uploadedUrl,
+            dm_material: material.dmMaterial,
+            dm_not_required: material.dmNotRequired,
+          }),
           dm_material_description: material.dmMaterialDescription,
           additional_description: material.additionalDescription,
           updated_at: new Date().toISOString(),

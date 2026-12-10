@@ -25,7 +25,7 @@ import { instagramCourseDetails } from "@/lib/course-documents/course-options";
 import { distinctChipColors } from "@/lib/chip-colors";
 import { instagramProgressSummary, progressPercentage } from "@/lib/course-documents/instagram-progress";
 import { instagramDmMaterialValue } from "@/lib/course-documents/instagram-upload";
-import { instagramBulkFilmingSelectablePositions, mergeInstagramFilmingDates, parseInstagramBulkTitles } from "@/lib/course-documents/materials";
+import { instagramBulkFilmingSelectablePositions, instagramDmPageTitle, mergeInstagramFilmingDates, parseInstagramBulkTitles } from "@/lib/course-documents/materials";
 import type { BlockedPhone, CourseDocumentCourse, CourseDocumentMaterial, CourseDocumentSummary, InstagramEmployee } from "@/lib/course-documents/types";
 import { toast as showToast, ToastNotice } from "@/components/ui/toast";
 
@@ -52,6 +52,8 @@ type InstagramSettingsDraft = {
 
 type ReelsFilter = "all" | "done" | "not-done";
 type DmFilter = "all" | "with-dm" | "without-dm";
+type UploadChanges = Partial<Pick<CourseDocumentMaterial, "uploadedUrl" | "dmNotRequired">>;
+type PendingUpload = { changes: UploadChanges; save: (changes: UploadChanges) => Promise<void> };
 
 function instagramSettingsDraft(course: CourseDocumentCourse): InstagramSettingsDraft {
   return {
@@ -121,7 +123,10 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
   const [planningSheetOpen, setPlanningSheetOpen] = useState(false);
   const [planningSheetUrl, setPlanningSheetUrl] = useState("");
   const [blockedDialogOpen, setBlockedDialogOpen] = useState(false);
-  const uploadSaveTimers = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
+  const uploadTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const queuedUploads = useRef(new Map<string, PendingUpload>());
+  const failedUploads = useRef(new Map<string, PendingUpload>());
+  const uploading = useRef(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [blockedPhone, setBlockedPhone] = useState("");
@@ -177,14 +182,37 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
     return () => { active = false; };
   }, [courseId, endpoint]);
 
-  useEffect(() => () => {
-    Object.values(uploadSaveTimers.current).forEach((timer) => clearTimeout(timer));
+  const flushUploads = useCallback(async () => {
+    clearTimeout(uploadTimer.current);
+    if (uploading.current || !queuedUploads.current.size) return;
+    uploading.current = true;
+    try {
+      for (const [key, pending] of queuedUploads.current) {
+        queuedUploads.current.delete(key);
+        await pending.save(pending.changes);
+      }
+    } finally {
+      uploading.current = false;
+      setSavingUpload(false);
+    }
   }, []);
+
+  useEffect(() => {
+    const flush = () => { void flushUploads(); };
+    const flushWhenHidden = () => { if (document.visibilityState === "hidden") flush(); };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", flushWhenHidden);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", flushWhenHidden);
+      flush();
+    };
+  }, [courseId, flushUploads]);
 
   const selectedCourse = courses.find((course) => course.id === courseId);
 
   async function post(payload: Record<string, unknown>) {
-    const response = await fetch("/api/instagram-management", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    const response = await fetch("/api/instagram-management", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), keepalive: payload.action === "save-upload-links" });
     const body = await response.json() as {
       id?: string;
       setting?: { enabled: boolean; accessToken: string };
@@ -250,55 +278,66 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
       : { editingCompleted: false });
   }
 
-  async function saveUploadedUrl(material: CourseDocumentMaterial, uploadedUrl: string) {
+  async function saveUploadLinks(material: CourseDocumentMaterial, changes: UploadChanges, key: string) {
     if (!selectedCourse) return;
     const document = material.documentId ? selectedCourse.documents.find((item) => item.id === material.documentId) : undefined;
-    const dmMaterialValue = instagramDmMaterialValue(material.dmMaterial, document);
-    const dmMaterial = dmMaterialValue.startsWith("/") ? new URL(dmMaterialValue, window.location.origin).toString() : dmMaterialValue;
-    setSavingUpload(true); setError(""); setNotice("");
+    const publishedPath = !material.dmMaterial.trim() ? instagramDmMaterialValue("", document) : "";
     try {
       const body = await post({
         action: "save-upload-links",
         courseId: selectedCourse.id,
         position: material.position,
-        uploadedUrl,
-        dmMaterial,
-        dmNotRequired: material.dmNotRequired,
+        ...changes,
+        ...(publishedPath ? { dmMaterial: new URL(publishedPath, window.location.origin).toString() } : {}),
       });
       if (!body.material) throw new Error("저장된 업로드 정보를 확인하지 못했습니다.");
       const savedMaterial = body.material;
-      const mergeUploadDetails = (material: CourseDocumentMaterial): CourseDocumentMaterial => ({
-        ...material,
-        planningCompleted: savedMaterial.planningCompleted,
-        filmingCompleted: savedMaterial.filmingCompleted,
-        editingCompleted: savedMaterial.editingCompleted,
-        uploadCompleted: savedMaterial.uploadCompleted,
-        uploadedUrl: savedMaterial.uploadedUrl,
-        dmMaterial: savedMaterial.dmMaterial,
-        dmNotRequired: savedMaterial.dmNotRequired,
-      });
-      setCourses((current) => current.map((course) => course.id === selectedCourse.id ? {
-        ...course,
-        materials: course.materials.map((material) => material.position === savedMaterial.position ? mergeUploadDetails(material) : material),
-      } : course));
+      const before = savedMaterialsByCourse[selectedCourse.id]?.find((item) => item.position === material.position);
+      const mergeUploadDetails = (item: CourseDocumentMaterial, preserveEdits = false): CourseDocumentMaterial => {
+        const progress = (field: "planningCompleted" | "filmingCompleted" | "editingCompleted") =>
+          preserveEdits && !savedMaterial.uploadCompleted && before && item[field] !== before[field] ? item[field] : savedMaterial[field];
+        return {
+          ...item,
+          planningCompleted: progress("planningCompleted"),
+          filmingCompleted: progress("filmingCompleted"),
+          editingCompleted: progress("editingCompleted"),
+          uploadCompleted: savedMaterial.uploadCompleted,
+          uploadedUrl: savedMaterial.uploadedUrl,
+          dmMaterial: savedMaterial.dmMaterial,
+          dmNotRequired: savedMaterial.dmNotRequired,
+        };
+      };
       setSavedMaterialsByCourse((current) => ({
         ...current,
         [selectedCourse.id]: (current[selectedCourse.id] ?? []).map((material) => material.position === savedMaterial.position ? mergeUploadDetails(material) : material),
       }));
-      setNotice(`${savedMaterial.position}번 릴스 주소를 저장했습니다.${savedMaterial.uploadCompleted ? " 업로드 완료로 처리했습니다." : ""}`);
+      if (!queuedUploads.current.has(key)) {
+        setCourses((current) => current.map((course) => course.id === selectedCourse.id ? {
+          ...course,
+          materials: course.materials.map((item) => item.position === savedMaterial.position ? mergeUploadDetails(item, true) : item),
+        } : course));
+        showToast(`${savedMaterial.position}번 릴스 정보를 저장했습니다.${savedMaterial.uploadCompleted ? " 업로드 완료로 처리했습니다." : ""}`);
+      }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "업로드 정보를 저장하지 못했습니다.");
-    } finally {
-      setSavingUpload(false);
+      const pending = queuedUploads.current.get(key);
+      if (pending) pending.changes = { ...changes, ...pending.changes };
+      else {
+        failedUploads.current.set(key, { changes, save: (edits) => saveUploadLinks(material, edits, key) });
+        showToast(caught instanceof Error ? caught.message : "업로드 정보를 저장하지 못했습니다.", { tone: "error" });
+      }
     }
   }
 
-  function updateUploadedUrl(material: CourseDocumentMaterial, uploadedUrl: string) {
-    updateMaterial(material.position, { uploadedUrl });
-    clearTimeout(uploadSaveTimers.current[material.position]);
-    uploadSaveTimers.current[material.position] = setTimeout(() => {
-      void saveUploadedUrl(material, uploadedUrl);
-    }, 500);
+  function updateUploadLinks(material: CourseDocumentMaterial, change: { uploadedUrl: string } | { dmNotRequired: boolean }) {
+    if (!selectedCourse) return;
+    updateMaterial(material.position, change);
+    const key = `${selectedCourse.id}:${material.position}`;
+    const changes = { ...failedUploads.current.get(key)?.changes, ...queuedUploads.current.get(key)?.changes, ...change };
+    failedUploads.current.delete(key);
+    queuedUploads.current.set(key, { changes, save: (edits) => saveUploadLinks(material, edits, key) });
+    setSavingUpload(true);
+    clearTimeout(uploadTimer.current);
+    uploadTimer.current = setTimeout(() => void flushUploads(), 500);
   }
 
   function openBulkTitleDialog() {
@@ -442,7 +481,7 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
   }
 
   async function saveMaterials() {
-    if (!selectedCourse) return;
+    if (!selectedCourse || savingUpload) return;
     const savedMaterials = savedMaterialsByCourse[selectedCourse.id] ?? [];
     const savedByPosition = new Map(savedMaterials.map((material) => [material.position, material]));
     const changedMaterials = selectedCourse.materials.filter((material) => {
@@ -452,9 +491,19 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
     if (!changedMaterials.length) return;
     setSavingMaterials(true); setError(""); setNotice("");
     try {
+      const failedKeys = [...failedUploads.current.keys()].filter((key) => key.startsWith(`${selectedCourse.id}:`));
+      if (failedKeys.length) {
+        for (const key of failedKeys) {
+          queuedUploads.current.set(key, failedUploads.current.get(key)!);
+          failedUploads.current.delete(key);
+        }
+        await flushUploads();
+        if (failedKeys.some((key) => failedUploads.current.has(key))) return;
+      }
       const body = await post({
         action: "save-materials",
         courseId: selectedCourse.id,
+        detailsOnly: true,
         materials: changedMaterials.map((material) => ({
           position: material.position,
           title: material.title,
@@ -463,10 +512,6 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
           filmingDate: material.filmingDate,
           filmingCompleted: material.filmingCompleted,
           editingCompleted: material.editingCompleted,
-          uploadCompleted: material.uploadCompleted,
-          uploadedUrl: material.uploadedUrl,
-          dmMaterial: material.dmMaterial,
-          dmNotRequired: material.dmNotRequired,
           dmMaterialDescription: material.dmMaterialDescription,
           additionalDescription: material.additionalDescription,
         })),
@@ -711,7 +756,7 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
                       <Button variant="outline" disabled={busy} onClick={openPlanningSheet}><FileSpreadsheet />기획시트</Button>
                       <Button variant="outline" disabled={savingBulkTitles || !selectedCourse.materials.length} onClick={openBulkTitleDialog}><ListPlus />제목 일괄입력</Button>
                       <Button variant="outline" disabled={savingMaterials || savingBulkFilmingDate || activeSelectedFilmingPositions.length === 0} onClick={openBulkFilmingDateDialog}><CalendarDays />촬영 일정 일괄 변경{activeSelectedFilmingPositions.length ? ` (${activeSelectedFilmingPositions.length})` : ""}</Button>
-                      <Button disabled={savingMaterials || savingBulkFilmingDate || materialChangeCount === 0} onClick={() => void saveMaterials()}>
+                      <Button disabled={savingMaterials || savingUpload || savingBulkFilmingDate || materialChangeCount === 0} onClick={() => void saveMaterials()}>
                         {savingMaterials ? <Loader2 className="animate-spin" /> : <Save />}
                         {savingMaterials ? "저장 중" : materialChangeCount ? `저장하기 (${materialChangeCount})` : "저장됨"}
                       </Button>
@@ -722,15 +767,15 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
                   return <TableRow key={material.position} className="h-[124px]">
                     <TableCell><div className="flex justify-center"><Checkbox aria-label={`${material.position}번 촬영 일정 변경 선택`} checked={selectedFilmingPositions.has(material.position)} disabled={savingMaterials || savingBulkFilmingDate || material.uploadCompleted} onCheckedChange={(checked) => toggleFilmingSelection(material.position, checked === true)} /></div></TableCell>
                     <TableCell className="text-center font-mono text-sm text-muted-foreground">{String(material.position).padStart(2, "0")}</TableCell>
-                    <TableCell><div className="flex justify-center"><Checkbox aria-label={`${material.position}번 DM 없음`} checked={material.dmNotRequired} disabled={savingMaterials || savingUpload} onCheckedChange={(checked) => updateMaterial(material.position, { dmNotRequired: checked === true })} /></div></TableCell>
+                    <TableCell><div className="flex justify-center"><Checkbox aria-label={`${material.position}번 DM 없음`} checked={material.dmNotRequired} disabled={savingMaterials} onCheckedChange={(checked) => updateUploadLinks(material, { dmNotRequired: checked === true })} /></div></TableCell>
                     <TableCell><Input className="h-8 px-1 text-center font-mono text-xs" aria-label={`${material.position}번 기획번호`} value={material.referencePlanningNumber} inputMode="numeric" maxLength={2} placeholder="00" disabled={savingMaterials} onChange={(event) => updateMaterial(material.position, { referencePlanningNumber: event.target.value.replace(/\D/g, "").slice(0, 2) })} /></TableCell>
                     <TableCell className="overflow-visible align-top whitespace-normal"><div className="grid min-w-0 gap-2 py-1"><Input className="h-8 px-2 text-xs" aria-label={`${material.position}번 자료 제목`} value={material.title} maxLength={200} placeholder="제목" disabled={savingMaterials} onChange={(event) => updateMaterial(material.position, { title: event.target.value, ...(event.target.value.trim() ? { planningCompleted: true } : {}) })} /><Input className="h-8 px-2 text-xs" aria-label={`${material.position}번 DM 자료 설명`} value={material.dmMaterialDescription} maxLength={5000} placeholder="DM 자료 설명" disabled={savingMaterials} onChange={(event) => updateMaterial(material.position, { dmMaterialDescription: event.target.value })} /></div></TableCell>
                     <TableCell><div className="flex justify-center"><Checkbox aria-label={`${material.position}번 기획 완료`} checked={material.planningCompleted} disabled={savingMaterials || material.uploadCompleted} onCheckedChange={(checked) => updateProgress(material.position, "planning", checked === true)} /></div></TableCell>
                     <TableCell><Input className="h-8 px-1 text-xs" type="date" aria-label={`${material.position}번 촬영 일정`} value={material.filmingDate} disabled={savingMaterials || savingBulkFilmingDate} onChange={(event) => updateMaterial(material.position, { filmingDate: event.target.value, ...(event.target.value ? { planningCompleted: true, filmingCompleted: true } : {}) })} /></TableCell>
                     <TableCell><div className="flex justify-center"><Checkbox aria-label={`${material.position}번 촬영 완료`} checked={material.filmingCompleted} disabled={savingMaterials || material.uploadCompleted} onCheckedChange={(checked) => updateProgress(material.position, "filming", checked === true)} /></div></TableCell>
                     <TableCell><div className="flex justify-center"><Checkbox aria-label={`${material.position}번 편집 완료`} checked={material.editingCompleted} disabled={savingMaterials || material.uploadCompleted} onCheckedChange={(checked) => updateProgress(material.position, "editing", checked === true)} /></div></TableCell>
-                    <TableCell><Input className="h-8 px-2 text-xs" type="url" aria-label={`${material.position}번 인스타 릴스 주소`} value={material.uploadedUrl} maxLength={2048} placeholder="https://www.instagram.com/reel/..." disabled={savingMaterials || savingUpload} onChange={(event) => updateUploadedUrl(material, event.target.value)} /></TableCell>
-                    <TableCell><div className="flex justify-center"><button type="button" className="rounded p-1" aria-label={`${material.position}번 업로드 완료 상태. 자동으로 관리됩니다.`} onClick={() => notify("업로드 완료는 콘텐츠 링크와 DM 자료 링크가 저장되면 자동으로 체크됩니다. DM 없음인 경우 콘텐츠 링크만 필요합니다.")}><Checkbox checked={material.uploadCompleted} tabIndex={-1} aria-hidden="true" className="pointer-events-none" /></button></div></TableCell>
+                    <TableCell><Input className="h-8 px-2 text-xs" type="url" aria-label={`${material.position}번 인스타 릴스 주소`} value={material.uploadedUrl} maxLength={2048} placeholder="https://www.instagram.com/reel/..." disabled={savingMaterials} onChange={(event) => updateUploadLinks(material, { uploadedUrl: event.target.value })} /></TableCell>
+                    <TableCell><div className="flex justify-center"><Checkbox checked={material.uploadCompleted} aria-readonly="true" aria-label={`${material.position}번 업로드 완료 상태. 자동으로 관리됩니다.`} onClick={() => notify("업로드 완료는 콘텐츠 링크와 DM 자료 링크가 저장되면 자동으로 체크됩니다. DM 없음인 경우 콘텐츠 링크만 필요합니다.")} /></div></TableCell>
                     <TableCell><Input className="h-8 px-1 text-xs" type="date" aria-label={`${material.position}번 업로드 일정`} value={material.uploadDate} disabled /></TableCell>
                     <TableCell>{document ? <StatusBadge label="작성됨" color="blue" /> : <StatusBadge label="미작성" color="yellow" />}</TableCell>
                     <TableCell>{document ? <StatusBadge label={document.status === "published" ? "공개" : "비공개"} color={document.status === "published" ? "blue" : "yellow"} /> : <span className="text-sm text-muted-foreground">-</span>}</TableCell>
@@ -746,7 +791,7 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
                         <TableHeader><TableRow><TableHead className="w-16 text-center">번호</TableHead><TableHead>제목</TableHead><TableHead>작성 상태</TableHead><TableHead>공개 상태</TableHead><TableHead className="text-right">작업</TableHead></TableRow></TableHeader>
                         <TableBody>{dmPageMaterials.map((material) => {
                           const document = material.documentId ? selectedDocumentsById.get(material.documentId) : undefined;
-                          return <TableRow key={material.position}><TableCell className="text-center font-mono text-muted-foreground">{String(material.position).padStart(2, "0")}</TableCell><TableCell className="font-medium">{material.title}</TableCell><TableCell>{document ? <StatusBadge label="작성됨" color="blue" /> : <StatusBadge label="미작성" color="yellow" />}</TableCell><TableCell>{document ? <StatusBadge label={document.status === "published" ? "공개" : "비공개"} color={document.status === "published" ? "blue" : "yellow"} /> : <span className="text-sm text-muted-foreground">-</span>}</TableCell><TableCell><div className="flex flex-wrap justify-end gap-2">{document ? <><Button type="button" variant="outline" size="sm" disabled>작성</Button><Button variant="outline" size="sm" asChild><a href={`/services/instagram-management/documents/${document.id}`} target="_blank" rel="noopener noreferrer">수정</a></Button><Button type="button" variant={document.status === "published" ? "outline" : "default"} size="sm" disabled={busy} onClick={() => void setDocumentStatus(document)}>{document.status === "published" ? "비공개" : "공개"}</Button><Button variant="outline" size="sm" asChild><a href={document.status === "published" ? `/article/${document.slug}` : `/services/instagram-management/documents/${document.id}?preview=1`} target="_blank" rel="noopener noreferrer">보기</a></Button><Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void deleteDocument(document.id)}>삭제</Button></> : <><Button type="button" size="sm" disabled={busy} onClick={() => void startDocument(material)}>작성</Button><Button type="button" variant="outline" size="sm" disabled>수정</Button><Button type="button" variant="outline" size="sm" disabled>공개</Button><Button type="button" variant="outline" size="sm" disabled>보기</Button><Button type="button" variant="outline" size="sm" disabled>삭제</Button></>}</div></TableCell></TableRow>;
+                          return <TableRow key={material.position}><TableCell className="text-center font-mono text-muted-foreground">{String(material.position).padStart(2, "0")}</TableCell><TableCell className="font-medium whitespace-pre-wrap wrap-anywhere">{instagramDmPageTitle(material.dmMaterialDescription, material.title)}</TableCell><TableCell>{document ? <StatusBadge label="작성됨" color="blue" /> : <StatusBadge label="미작성" color="yellow" />}</TableCell><TableCell>{document ? <StatusBadge label={document.status === "published" ? "공개" : "비공개"} color={document.status === "published" ? "blue" : "yellow"} /> : <span className="text-sm text-muted-foreground">-</span>}</TableCell><TableCell><div className="flex flex-wrap justify-end gap-2">{document ? <><Button type="button" variant="outline" size="sm" disabled>작성</Button><Button variant="outline" size="sm" asChild><a href={`/services/instagram-management/documents/${document.id}`} target="_blank" rel="noopener noreferrer">수정</a></Button><Button type="button" variant={document.status === "published" ? "outline" : "default"} size="sm" disabled={busy} onClick={() => void setDocumentStatus(document)}>{document.status === "published" ? "비공개" : "공개"}</Button><Button variant="outline" size="sm" asChild><a href={document.status === "published" ? `/article/${document.slug}` : `/services/instagram-management/documents/${document.id}?preview=1`} target="_blank" rel="noopener noreferrer">보기</a></Button><Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void deleteDocument(document.id)}>삭제</Button></> : <><Button type="button" size="sm" disabled={busy} onClick={() => void startDocument(material)}>작성</Button><Button type="button" variant="outline" size="sm" disabled>수정</Button><Button type="button" variant="outline" size="sm" disabled>공개</Button><Button type="button" variant="outline" size="sm" disabled>보기</Button><Button type="button" variant="outline" size="sm" disabled>삭제</Button></>}</div></TableCell></TableRow>;
                         })}</TableBody>
                       </Table>
                       {!dmPageMaterials.length ? <div className="flex min-h-32 items-center justify-center text-sm text-muted-foreground">DM이 필요한 릴스가 없습니다.</div> : null}

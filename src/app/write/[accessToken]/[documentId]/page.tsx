@@ -5,7 +5,7 @@ import Link from "next/link";
 import { CourseDocumentEditor } from "@/components/course-documents/document-editor";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { instagramExternalEditorTitle } from "@/lib/course-documents/materials";
+import { instagramDmPageTitle } from "@/lib/course-documents/materials";
 import { getExternalCourse, toDocumentDetail } from "@/lib/course-documents/server";
 import type { CourseDocumentDetail } from "@/lib/course-documents/types";
 
@@ -31,7 +31,7 @@ export default async function ExternalDocumentPage({ params }: Props) {
     if (!data || !materialResult.data) missing = true;
     else {
       document = toDocumentDetail(data);
-      editorTitle = instagramExternalEditorTitle(materialResult.data.dm_material_description, document.title);
+      editorTitle = instagramDmPageTitle(materialResult.data.dm_material_description, document.title);
     }
   } catch (error) { message = error instanceof Error && error.message === "EXTERNAL_DISABLED" ? "현재 외부 문서 작성이 비활성화되어 있습니다." : "외부 작성 페이지를 찾을 수 없습니다."; }
   if (missing) notFound();
