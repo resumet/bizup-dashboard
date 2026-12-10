@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { FieldMcnRoster } from "@/components/course-operations/field-mcn-roster";
 import { verifyCourseRosterShareSignature } from "@/lib/course-orders/public-share";
@@ -25,7 +26,11 @@ export default async function SharedFieldMcnPage({ params }: { params: Promise<{
   const rows = fieldMcnRows(data.rows, data.field_mcn_share_masked !== false);
   if (!rows.length) notFound();
   return <main className="mx-auto max-w-7xl space-y-6 px-5 py-8 lg:px-8">
-    <h1 className="text-2xl font-semibold">{data.courses.name} · 현장속으로 신청자</h1>
+    <header className="space-y-4">
+      <Image src="/brand/bizup-wordmark.png" alt="비즈업클래스" width={1887} height={339}
+        unoptimized loading="eager" className="h-auto w-44 max-w-full sm:w-56 dark:rounded dark:bg-white dark:p-2" />
+      <h1 className="text-2xl font-semibold">{data.courses.name} · 현장속으로 신청자</h1>
+    </header>
     <FieldMcnRoster rows={rows} />
   </main>;
 }
