@@ -108,6 +108,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       { label: "안내 페이지 만들기", href: "/services/guide-pages" },
       { label: "공통문구 제작", href: "/services/tools/links/phrases" },
+      { label: "보고서", href: "/services/reports" },
     ],
   },
 ];

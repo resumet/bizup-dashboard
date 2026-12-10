@@ -1,0 +1,37 @@
+import { FileChartColumnIncreasing } from "lucide-react";
+import Link from "next/link";
+import { BackLink } from "@/components/layout/back-link";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+
+export default function ReportsPage() {
+  return (
+    <main className="min-h-screen">
+      <header className="border-b bg-background">
+        <div className="mx-auto flex h-18 max-w-[1900px] items-center px-5 lg:px-8">
+          <Button variant="ghost" size="sm" asChild>
+            <BackLink href="/" aria-label="대시보드로 돌아가기" />
+          </Button>
+          <div className="mx-3 h-5 w-px bg-border" />
+          <h1 className="font-semibold">보고서</h1>
+        </div>
+      </header>
+      <div className="mx-auto grid max-w-[1900px] gap-4 px-5 py-10 sm:grid-cols-2 lg:px-8 xl:grid-cols-3">
+        <Link
+          href="/services/reports/results"
+          prefetch={false}
+          className="group rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+        >
+          <Card className="h-full transition-colors group-hover:border-primary/35 group-hover:bg-muted/20">
+            <CardContent className="flex min-h-36 items-center gap-4 p-6">
+              <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-indigo-500/10 text-indigo-700 dark:text-indigo-300">
+                <FileChartColumnIncreasing className="size-6" aria-hidden="true" />
+              </span>
+              <h2 className="text-lg font-semibold tracking-tight">결과 보고서</h2>
+            </CardContent>
+          </Card>
+        </Link>
+      </div>
+    </main>
+  );
+}

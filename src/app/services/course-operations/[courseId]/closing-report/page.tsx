@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { List } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import { ClosingReportApplicationDays } from "@/components/course-operations/closing-report-application-days";
 import { ClosingReportYoutube } from "@/components/course-operations/closing-report-youtube";
@@ -37,7 +39,15 @@ export default async function ClosingReportPage({ params }: { params: Promise<{ 
     <main className="mx-auto max-w-7xl space-y-6 px-5 py-8 lg:px-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">{course.name} · 종료 보고서</h1>
-        <CourseHeaderActions courseId={course.id} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/services/reports/results" prefetch={false}>
+              <List aria-hidden="true" />
+              결과 보고서 목록
+            </Link>
+          </Button>
+          <CourseHeaderActions courseId={course.id} />
+        </div>
       </header>
       <section aria-labelledby="top-application-days" className="space-y-4 rounded-xl border bg-card p-5">
         <h2 id="top-application-days" className="text-lg font-semibold">무료강의 신청일별 유료 결제자 수</h2>
