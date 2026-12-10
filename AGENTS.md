@@ -40,7 +40,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Deployment workflow
 
-When the user asks to deploy or apply changes, use the Git-backed production workflow unless they explicitly request a preview or a local-only deployment.
+For every implementation or fix requested by the user, complete the Git-backed production workflow below as part of the task. A separate deployment request is optional. Honor explicit requests for a preview, local-only work, or a deployment hold.
 
 1. Review the deployment-scope changes and run the relevant tests, migration checks, and production build.
 2. Apply and verify any pending Supabase migrations before releasing application code that depends on them.

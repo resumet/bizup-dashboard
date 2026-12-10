@@ -1,0 +1,57 @@
+import type { RosterSnapshot } from "@/lib/course-orders/reconcile-roster";
+import { applicantEmailKey, applicantPhoneKey, coursePayerContacts } from "@/lib/free-students/unpaid";
+
+// Aliases on the same payment identify one payer, including after a contact correction.
+function indexContactAliases(groups: string[][]) {
+  const aliases = new Map<string, Set<string>>();
+  for (const group of groups) {
+    if (!group.length) continue;
+    const members = aliases.get(group[0]) ?? new Set<string>();
+    for (const key of group) {
+      const existing = aliases.get(key);
+      if (existing && existing !== members) {
+        for (const other of existing) {
+          members.add(other);
+          aliases.set(other, members);
+        }
+      }
+      members.add(key);
+      aliases.set(key, members);
+    }
+  }
+  return new Map(Array.from(aliases, ([key, members]) => [key, members.values().next().value ?? key]));
+}
+
+export function buildClosingPayerIndex(snapshot: RosterSnapshot) {
+  const payments = coursePayerContacts(snapshot);
+  const phones = indexContactAliases(payments.map(payment => payment.phones));
+  const emails = indexContactAliases(payments.filter(payment => !payment.phones.length).map(payment => payment.emails));
+  const phoneOwnerByEmail = new Map<string, string | null>();
+  for (const payment of payments) {
+    const phone = phones.get(payment.phones[0]);
+    if (!phone) continue;
+    for (const address of payment.emails) {
+      const email = emails.get(address) ?? address;
+      const previous = phoneOwnerByEmail.get(email);
+      phoneOwnerByEmail.set(email, previous === undefined || previous === phone ? phone : null);
+    }
+  }
+
+  function resolve(rawPhone: unknown, rawEmail: unknown): string | null {
+    const phone = phones.get(applicantPhoneKey(rawPhone));
+    if (phone) return phone;
+    const address = applicantEmailKey(rawEmail);
+    const email = emails.get(address) ?? address;
+    // A shared email cannot identify which of two distinct phone owners paid.
+    if (phoneOwnerByEmail.has(email)) return phoneOwnerByEmail.get(email) ?? null;
+    return emails.get(address) ?? null;
+  }
+
+  const centsByPayer = new Map<string, number>();
+  for (const payment of payments) {
+    const payer = resolve(payment.phones[0], payment.emails[0]);
+    if (payer) centsByPayer.set(payer, (centsByPayer.get(payer) ?? 0) + Math.round(payment.revenue * 100));
+  }
+  const revenueByPayer = new Map(Array.from(centsByPayer, ([payer, cents]) => [payer, cents / 100]));
+  return { resolve, revenueByPayer };
+}

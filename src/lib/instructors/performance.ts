@@ -1,7 +1,7 @@
 import { isPaidCourseOrder } from "@/lib/course-orders/student-roster";
-import type { CourseCostCalculationDetails } from "@/lib/course-costs/types";
-import { appearanceFeeWithVat } from "@/lib/youtube-management/appearance-fees";
 import { normalizeYoutubeRsMatchValue } from "@/lib/course-costs/youtube-rs";
+import { appearanceFeeCharges, legacyYoutubeExpenseChannel, rsFeeCharges, youtubeSourceName, type Expense } from "./youtube-attribution";
+export type { Expense } from "./youtube-attribution";
 
 type Tag = { source: string; medium: string };
 export type ChannelFacts = {
@@ -10,7 +10,6 @@ export type ChannelFacts = {
   orders: { id: string; status: string; payment_amount: number; refund_amount: number; current_amount: number;
     rs: string; inflow_type: string; ad_media: string; lead: [string, string] | null }[];
 };
-export type Expense = { name: string; categoryCode: string; managerName: string; grossAmount: number; calculationDetails?: CourseCostCalculationDetails | null };
 export type AdResult = { spend: number; leads: number };
 type Medium = "유튜브" | "광고" | "기타";
 type Channel = { key: string; name: string; medium: Medium };
@@ -27,7 +26,6 @@ type CourseInput = {
 const normalize = normalizeYoutubeRsMatchValue;
 const unknown = new Set(["", "유입정보없음", "미기재", "미확인", "없음", "unknown"]);
 const adNames: Record<string,string> = { google: "구글", 구글: "구글", meta: "메타", 메타: "메타" };
-
 const isYoutube = (value: string) => ["유튜브", "youtube"].includes(normalize(value));
 
 export function analyzeCourseChannels({ facts, costs, appearances, closed, ads, aliases, ledgerLeads }: CourseInput) {
@@ -49,7 +47,7 @@ export function analyzeCourseChannels({ facts, costs, appearances, closed, ads, 
     return item;
   }
   function youtube(name: string) {
-    if (normalize(name) === "현장속으로자체mcn") name = "현장속으로";
+    name = youtubeSourceName(name);
     if (isYoutube(name)) name = "채널 미확인";
     const canonical = aliases.get(normalize(name)) || known.get(normalize(name)) || name.trim();
     known.set(normalize(name), canonical);
@@ -70,18 +68,17 @@ export function analyzeCourseChannels({ facts, costs, appearances, closed, ads, 
   for (const cost of costs) {
     const detail = cost.calculationDetails;
     if (detail?.kind === "YOUTUBE_APPEARANCE_FEE") {
-      for (const ch of detail.channels.filter(c => c.included && c.appearanceFee !== null)) {
-        const item = youtube(ch.channelName);
+      for (const { channel, amount } of appearanceFeeCharges(detail)) {
+        const item = youtube(channel);
         item.appearance = true;
-        addCost(item, appearanceFeeWithVat(ch.appearanceFee!));
+        addCost(item, amount);
       }
     } else if (detail?.kind === "YOUTUBE_RS") {
-      for (const ch of detail.channels) {
-        const payers = ch.payers.filter(payer => payer.included);
+      for (const { channel, amount, payers } of rsFeeCharges(detail)) {
         if (!payers.length) continue;
-        const item = youtube(ch.channelName);
+        const item = youtube(channel);
         item.appearance = true;
-        addCost(item, payers.reduce((sum, p) => sum + p.feeAmount, 0));
+        addCost(item, amount);
         for (const p of payers) {
           const keys = rsOrders.get(p.orderId) ?? new Set<string>();
           keys.add(item.key);
@@ -90,7 +87,7 @@ export function analyzeCourseChannels({ facts, costs, appearances, closed, ads, 
         }
       }
     } else if (cost.categoryCode === "YOUTUBE_FIXED" || cost.categoryCode === "YOUTUBE_RS" || /유튜브.*(?:출연료|RS)/iu.test(cost.name)) {
-      const explicit = /[（(]([^()（）]+)[)）]\s*$/u.exec(cost.name)?.[1] ?? cost.name.split(" · ")[1];
+      const explicit = legacyYoutubeExpenseChannel(cost.name);
       const channel = explicit || known.get(normalize(cost.managerName)) || aliases.get(normalize(cost.managerName));
       if (channel) {
         const item = youtube(channel);

@@ -69,8 +69,8 @@ test("결제 기록별 원결제자 연락처를 묶고 동반·대신 수강생
     ],
   };
   assert.deepEqual(coursePayerContacts(paid), [
-    { phones: ["01012340000", "01012340001"], emails: ["sale@example.test", "alias@example.test"] },
-    { phones: ["01012340006"], emails: [] },
+    { phones: ["01012340000", "01012340001"], emails: ["sale@example.test", "alias@example.test"], revenue: 100 },
+    { phones: ["01012340006"], emails: [], revenue: 1200 },
   ]);
 });
 
@@ -95,6 +95,6 @@ test("미입금·무효 주문·전액환불을 제외하고 잔액 있는 부�
     ],
   };
   assert.deepEqual(coursePayerContacts(paid), [
-    { phones: ["01012340005"], emails: [] }, { phones: ["01012340006"], emails: [] },
+    { phones: ["01012340005"], emails: [], revenue: 100 }, { phones: ["01012340006"], emails: [], revenue: 200 },
   ]);
 });

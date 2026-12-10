@@ -4,10 +4,10 @@ import { requireCourseDocumentMember } from "@/lib/course-documents/server";
 import { COURSE_STATUS_LABELS, type CourseStatus } from "@/lib/course-operations/course-status";
 import { toKoreaDate } from "@/lib/course-operations/schedule";
 import { sortByNearestWebinar } from "@/lib/course-operations/webinar-proximity";
-import { normalizeYoutubeRsMatchValue } from "@/lib/course-costs/youtube-rs";
 import { loadChannelSuggestions } from "@/lib/youtube-management/server";
-import { sanitizeSettlementStatementDraft } from "@/lib/course-settlements/statement";
-import { analyzeCourseChannels, type ChannelFacts, type Expense } from "./performance";
+import { analyzeCourseChannels, type ChannelFacts } from "./performance";
+import { allPages, courseSettlementCosts, courseYoutubeAppearances } from "./performance-data";
+import { youtubeCatalogAliases } from "./youtube-attribution";
 import { organicChannelGroup } from "@/lib/ad-performance/calculation";
 
 type Context = Awaited<ReturnType<typeof requireCourseDocumentMember>>;
@@ -27,16 +27,6 @@ function hasHistory(course: Course) {
   if (course.status === "completed") return true;
   const date = course.free_webinar_at || course.starts_at;
   return date ? toKoreaDate(date) <= today() : ["ongoing","encore"].includes(course.status);
-}
-
-async function allPages<T>(load: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
-  const rows: T[] = [];
-  for (let from = 0; ; from += 500) {
-    const { data, error } = await load(from,from + 499);
-    if (error) throw new Error("강사 관리 자료를 조회하지 못했습니다.", { cause: error });
-    rows.push(...data ?? []);
-    if (!data || data.length < 500) return rows;
-  }
 }
 
 export async function directoryCourses({ admin, membership }: Context) {
@@ -96,23 +86,6 @@ export async function instructorContact(ctx: Context, key: string, courses: Cour
   } as Contact };
 }
 
-async function settlementCosts(ctx: Context, courseId: string) {
-  const { admin, membership } = ctx;
-  const project = await admin.from("course_settlement_projects").select("id,statement_draft")
-    .eq("workspace_id",membership.workspace_id).eq("course_id", courseId).order("updated_at",{ascending:false}).limit(1).maybeSingle();
-  if (project.error) throw new Error("강의 정산서를 불러오지 못했습니다.");
-  if (project.data) {
-    const id = project.data.id;
-    const snapshots = await allPages<{cost_snapshot: Expense}>((a,b)=>admin.from("settlement_cost_snapshots").select("cost_snapshot").eq("settlement_id",id).order("id").range(a,b));
-    if (snapshots.length) return snapshots.map(row=>row.cost_snapshot);
-    const legacy = sanitizeSettlementStatementDraft(project.data.statement_draft,"");
-    if (legacy.confirmedAt) return legacy.costs.map(cost=>({ name:cost.name, categoryCode:"LEGACY", managerName:cost.manager,grossAmount:cost.amount }));
-  }
-  return allPages<Expense>((a,b)=>admin.from("course_costs")
-    .select("name,categoryCode:category_code,managerName:manager_name,grossAmount:gross_amount,calculationDetails:calculation_details")
-    .eq("course_id",courseId).eq("status","PAID").eq("include_in_settlement",true).is("deleted_at",null).order("id").range(a,b));
-}
-
 async function adResults(ctx: Context, courseId: string) {
   const dashboard = await ctx.admin.from("ad_performance_dashboards").select("id").eq("course_id",courseId)
     .eq("workspace_id",ctx.membership.workspace_id).eq("service_scope","bizup").maybeSingle();
@@ -150,31 +123,22 @@ async function youtubeLedgerLeads(ctx: Context, dashboardId: string) {
 
 export async function instructorPerformance(ctx: Context, courses: Course[]) {
   const channels = await loadChannelSuggestions(ctx.admin,ctx.membership.workspace_id);
-  const catalog = new Map<string,Set<string>>();
-  for (const ch of channels) for (const text of [ch.channelName,ch.alias]) {
-    if (!text) continue;
-    const key = normalizeYoutubeRsMatchValue(text);
-    const names = catalog.get(key) ?? new Set<string>(); names.add(ch.channelName); catalog.set(key,names);
-  }
-  const aliases = new Map([...catalog].filter(([,names])=>names.size===1).map(([key,names])=>[key,[...names][0]]));
+  const aliases = youtubeCatalogAliases(channels, "omit");
   const results = [];
   for (let from=0;from<courses.length;from+=4) {
     const batch = await Promise.all(courses.slice(from,from+4).map(async course=>{
       const id = course.id;
       const [facts, costs, ads, appearances] = await Promise.all([
         ctx.admin.rpc("instructor_channel_facts",{p_workspace_id:ctx.membership.workspace_id,p_course_id:id}),
-        settlementCosts(ctx,id), adResults(ctx,id),
-        allPages<{channel_name:string;video_url:string;upload_date:string|null;filming_date:string|null;filming_confirmed:boolean}>((a,b)=>ctx.admin.from("course_youtube_appearances")
-          .select("channel_name,video_url,upload_date,filming_date,filming_confirmed").eq("course_id",id).eq("request_status","confirmed").order("id").range(a,b)),
+        courseSettlementCosts(ctx.admin,ctx.membership.workspace_id,id), adResults(ctx,id), courseYoutubeAppearances(ctx.admin,id),
       ]);
       if (facts.error || !facts.data) throw new Error("강의 신청·결제 자료를 불러오지 못했습니다.");
       const roster = facts.data as ChannelFacts;
       const ledgerLeads = !roster.hasLeads && ads ? await youtubeLedgerLeads(ctx, ads.dashboardId) : undefined;
       const date = today();
-      const appeared = appearances.filter(ch=>ch.video_url || (ch.upload_date && ch.upload_date <= date) || (ch.filming_confirmed && ch.filming_date && ch.filming_date<=date));
       return { id, name:course.name, cohort:course.cohort, status:COURSE_STATUS_LABELS[course.status], webinar:course.free_webinar_at,
         hasRoster: roster.hasLeads,
-        ...analyzeCourseChannels({ facts:roster,costs,ads:ads?.paid ?? null,ledgerLeads,aliases,appearances:appeared.map(ch=>ch.channel_name),
+        ...analyzeCourseChannels({ facts:roster,costs,ads:ads?.paid ?? null,ledgerLeads,aliases,appearances:appearances.map(ch=>ch.channel_name),
           closed:course.status==="completed" || Boolean(course.free_webinar_at && toKoreaDate(course.free_webinar_at)<date) }) };
     }));
     results.push(...batch);

@@ -1,64 +1,97 @@
-import { formatApplicantDateTime, type Applicant } from "@/lib/free-students/model";
-import { applicantEmailKey, applicantPhoneKey, coursePayerContacts } from "@/lib/free-students/unpaid";
 import type { RosterSnapshot } from "@/lib/course-orders/reconcile-roster";
+import { formatApplicantDateTime, type Applicant } from "@/lib/free-students/model";
+import { applicantEmailKey, applicantPhoneKey } from "@/lib/free-students/unpaid";
+import type { YoutubeChannelCosts } from "@/lib/instructors/youtube-attribution";
+import { buildClosingPayerIndex } from "./closing-report-payers";
 
-// Contacts recorded together on a payment identify the same payer, even after a phone correction.
-function indexContactAliases(groups: string[][]) {
-  const aliases = new Map<string, Set<string>>();
-  for (const group of groups) {
-    if (!group.length) continue;
-    const members = aliases.get(group[0]) ?? new Set<string>();
-    for (const key of group) {
-      const existing = aliases.get(key);
-      if (existing && existing !== members) {
-        for (const other of existing) {
-          members.add(other);
-          aliases.set(other, members);
-        }
-      }
-      members.add(key);
-      aliases.set(key, members);
-    }
-  }
-  return new Map(Array.from(aliases, ([key, members]) => [key, members.values().next().value ?? key]));
+type Application = Pick<Applicant, "phone" | "email" | "appliedAt" | "inflowPath" | "mediaChannel">;
+export type ClosingYoutubeContext = {
+  resolveChannel: (source: string, medium: string) => string | null;
+  costs: ReadonlyMap<string, YoutubeChannelCosts>;
+  unmatchedFees: number;
+};
+
+export type ClosingYoutubeRow = YoutubeChannelCosts & {
+  name: string;
+  applicants: number;
+  payers: number;
+  conversionPercent: number | null;
+  revenue: number;
+  spend: number | null;
+  revenueToSpendPercent: number | null;
+};
+
+function rememberUniqueOwner(owners: Map<string, string | null>, contact: string, owner: string) {
+  const previous = owners.get(contact);
+  owners.set(contact, previous === undefined || previous === owner ? owner : null);
 }
 
-export function topPaidApplicationDays(
-  applicants: readonly Pick<Applicant, "phone" | "email" | "appliedAt">[],
-  payments: RosterSnapshot,
-) {
-  const contacts = coursePayerContacts(payments);
-  const phones = indexContactAliases(contacts.map(payer => payer.phones));
-  const emails = indexContactAliases(contacts.map(payer => payer.emails));
-  // A shared email alone cannot identify which of two distinct payers applied.
+export function summarizeClosingReport(applicants: readonly Application[], payments: RosterSnapshot, youtube: ClosingYoutubeContext | null) {
+  const payers = buildClosingPayerIndex(payments);
   const phoneOwnerByEmail = new Map<string, string | null>();
-  for (const payer of contacts) {
-    const phone = phones.get(payer.phones[0]);
-    const email = emails.get(payer.emails[0]);
-    if (!phone || !email) continue;
-    const existing = phoneOwnerByEmail.get(email);
-    phoneOwnerByEmail.set(email, existing === undefined || existing === phone ? phone : null);
-  }
+  const records = applicants.map(row => {
+    const phone = applicantPhoneKey(row.phone);
+    const email = applicantEmailKey(row.email);
+    const phoneOwner = phone ? payers.resolve(phone, null) ?? phone : null;
+    if (email && phoneOwner) rememberUniqueOwner(phoneOwnerByEmail, email, phoneOwner);
+    return { row, phoneOwner, email };
+  });
 
-  const firstDayByPayer = new Map<string, string>();
-  for (const applicant of applicants) {
-    let payer = phones.get(applicantPhoneKey(applicant.phone));
-    if (!payer) {
-      const email = emails.get(applicantEmailKey(applicant.email));
-      if (!email) continue;
-      const owner = phoneOwnerByEmail.get(email);
-      if (owner === null) continue;
-      payer = owner ?? email;
+  // An email match on one application also identifies earlier applications under the same phone.
+  const payerByPhone = new Map<string, string | null>();
+  for (const { phoneOwner, email } of records) {
+    if (!phoneOwner || !email || phoneOwnerByEmail.get(email) === null) continue;
+    const payer = payers.resolve(null, email);
+    if (payer) rememberUniqueOwner(payerByPhone, phoneOwner, payer);
+  }
+  const days = new Map<string, number>();
+  const firstApplications = new Map<string, { date: string; row: Application; payer: string | null }>();
+  for (const [index, { row, phoneOwner, email }] of records.entries()) {
+    const date = formatApplicantDateTime(row.appliedAt);
+    if (date) days.set(date.slice(0, 10), 0);
+    // A shared address in the free roster cannot tie a different applicant to a payer.
+    const emailOwner = phoneOwnerByEmail.get(email);
+    const owner = phoneOwner ?? emailOwner;
+    const payer = owner ? payers.resolve(owner, null) ?? payerByPhone.get(owner) ?? null
+      : emailOwner === null ? null : payers.resolve(null, email);
+    const person = payer || owner || email || `row:${index}`;
+    const previous = firstApplications.get(person);
+    if (!previous || (date && (!previous.date || date < previous.date))) {
+      firstApplications.set(person, { date, row, payer });
     }
-    const day = formatApplicantDateTime(applicant.appliedAt).slice(0, 10);
-    if (!day) continue;
-    const previous = firstDayByPayer.get(payer);
-    if (!previous || day < previous) firstDayByPayer.set(payer, day);
   }
 
-  const counts = new Map<string, number>();
-  for (const day of firstDayByPayer.values()) counts.set(day, (counts.get(day) ?? 0) + 1);
-  return Array.from(counts, ([day, count]) => ({ day, count }))
-    .sort((a, b) => b.count - a.count || a.day.localeCompare(b.day))
-    .slice(0, 3);
+  const totals = new Map<string, { applicants: number; payers: number; revenueCents: number }>();
+  for (const name of youtube?.costs.keys() ?? []) totals.set(name, { applicants: 0, payers: 0, revenueCents: 0 });
+  for (const { date, row, payer } of firstApplications.values()) {
+    if (date && payer) {
+      const day = date.slice(0, 10);
+      days.set(day, (days.get(day) ?? 0) + 1);
+    }
+    const channel = youtube?.resolveChannel(String(row.inflowPath ?? ""), String(row.mediaChannel ?? ""));
+    if (!channel) continue;
+    const total = totals.get(channel) ?? { applicants: 0, payers: 0, revenueCents: 0 };
+    total.applicants++;
+    if (payer) {
+      total.payers++;
+      total.revenueCents += Math.round((payers.revenueByPayer.get(payer) ?? 0) * 100);
+    }
+    totals.set(channel, total);
+  }
+
+  const channels: ClosingYoutubeRow[] = Array.from(totals, ([name, total]) => {
+    const { appearanceFee, rsFee } = youtube?.costs.get(name) ?? { appearanceFee: null, rsFee: null };
+    const spend = appearanceFee === null && rsFee === null ? null : (appearanceFee ?? 0) + (rsFee ?? 0);
+    const revenue = total.revenueCents / 100;
+    return {
+      name, applicants: total.applicants, payers: total.payers, revenue, appearanceFee, rsFee, spend,
+      conversionPercent: total.applicants ? total.payers / total.applicants * 100 : null,
+      revenueToSpendPercent: spend !== null && spend > 0 && !youtube?.unmatchedFees ? revenue / spend * 100 : null,
+    };
+  });
+  return {
+    days: Array.from(days, ([day, count]) => ({ day, count })).sort((a, b) => b.count - a.count || a.day.localeCompare(b.day)),
+    channels: channels.sort((a, b) => b.applicants - a.applicants || b.payers - a.payers || a.name.localeCompare(b.name, "ko")),
+    unmatchedFees: youtube?.unmatchedFees ?? 0,
+  };
 }

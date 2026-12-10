@@ -63,3 +63,14 @@ test("동일한 유입경로에서 유튜브와 다른 매체를 구분하고 �
   assert.equal(result.rows.find(r => r.name === "채널A")?.leads, 3);
   assert.equal(result.rows.reduce((sum, r) => sum + (r.leads ?? 0), 0), 15);
 });
+
+test("강사 분석의 유입 매체와 RS 대상 없는 채널의 비용 표시는 기존 기준을 유지한다", () => {
+  const result = run({ leads: [{ source: "현장속으로_자체MCN", medium: "채널A", count: 3 }] }, [
+    { ...fixed, categoryCode: "YOUTUBE_RS", calculationDetails: { kind: "YOUTUBE_RS", version: 1, calculatedAt: "", channels: [
+      { appearanceId: "a", channelName: "채널A", channelUrl: "", rsPercent: 10, payers: [] },
+    ] } },
+  ]);
+  const appearance = result.rows.find(row => row.name === "채널A");
+  assert.deepEqual([appearance?.leads, appearance?.spend], [0, null]);
+  assert.equal(result.rows.find(row => row.medium === "기타")?.leads, 3);
+});
