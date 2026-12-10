@@ -73,6 +73,12 @@ test("기타의 보고서 메뉴와 종료 강의의 결과 보고서를 찾을 
   }
 });
 
+test("강의별 매출 검색으로 매출 보고서를 열 수 있다", () => {
+  for (const query of ["매출 보고서", "강의별 매출"]) {
+    assert.equal(filterDashboardMenus(query)[0]?.href, "/services/reports/sales");
+  }
+});
+
 test("새 광고 메뉴명과 기존 검색어를 지원하고 입출금 장부는 관리자로 분류한다", () => {
   assert.deepEqual(filterDashboardMenus("퍼포먼스 광고").map(({ label, href }) => [label, href]), [
     ["내부광고", "/services/ad-performance"], ["외부광고", "/services/external-marketing"],

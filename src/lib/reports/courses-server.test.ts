@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createClient } from "@supabase/supabase-js";
-import { loadResultReportCourses } from "./result-report-index-server";
+import { COURSE_STATUSES } from "@/lib/course-operations/course-status";
+import { loadReportCourses } from "./courses-server";
 
-test("결과 보고서 조회는 소속이 있는 워크스페이스의 완료 강의만 읽으며 미가입자를 등록하지 않는다", async () => {
+test("보고서는 소속 워크스페이스에서 요청한 상태의 강의만 읽으며 미가입자를 등록하지 않는다", async () => {
   const previous = { primary: process.env.PRIMARY_WORKSPACE_ID, intake: process.env.COURSE_INTAKE_WORKSPACE_ID };
   let membershipExists = false;
   const calls: string[] = [];
+  let expectedStatuses: readonly string[] = [];
   const client = createClient("https://fixture.example", "fixture-key", { global: { fetch: async (input, init) => {
     assert.equal(init?.method, "GET");
     const url = new URL(input.toString());
@@ -20,7 +22,7 @@ test("결과 보고서 조회는 소속이 있는 워크스페이스의 완료 �
     }
     assert.equal(table, "courses");
     assert.equal(url.searchParams.get("workspace_id"), "eq.workspace");
-    assert.equal(url.searchParams.get("status"), "in.(completed)");
+    assert.equal(url.searchParams.get("status"), `in.(${expectedStatuses.join(",")})`);
     return Response.json([]);
   } } });
 
@@ -29,11 +31,14 @@ test("결과 보고서 조회는 소속이 있는 워크스페이스의 완료 �
     for (const primary of ["", "workspace"]) {
       process.env.PRIMARY_WORKSPACE_ID = primary;
       membershipExists = false;
-      assert.equal(await loadResultReportCourses(client, "user"), null);
+      assert.equal(await loadReportCourses(client, "user", COURSE_STATUSES), null);
       assert.deepEqual(calls.splice(0), ["workspace_members"]);
       membershipExists = true;
-      assert.deepEqual(await loadResultReportCourses(client, "user"), []);
-      assert.deepEqual(calls.splice(0), ["workspace_members", "courses"]);
+      for (const statuses of [["completed"] as const, COURSE_STATUSES]) {
+        expectedStatuses = statuses;
+        assert.deepEqual(await loadReportCourses(client, "user", statuses), []);
+        assert.deepEqual(calls.splice(0), ["workspace_members", "courses"]);
+      }
     }
   } finally {
     if (previous.primary === undefined) delete process.env.PRIMARY_WORKSPACE_ID;

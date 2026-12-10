@@ -54,6 +54,18 @@ export function legacyYoutubeExpenseChannel(name: string) {
   return /[（(]([^()（）]+)[)）]\s*$/u.exec(name)?.[1] ?? name.split(" · ")[1];
 }
 
+export function youtubeExpenseField(category: string, name: string, detailKind?: string | null): keyof YoutubeChannelCosts | null {
+  if (detailKind === "YOUTUBE_APPEARANCE_FEE") return "appearanceFee";
+  if (detailKind === "YOUTUBE_RS") return "rsFee";
+  if (category === "YOUTUBE_FIXED") return "appearanceFee";
+  if (category === "YOUTUBE_RS") return "rsFee";
+  if (!detailKind && ["", "CUSTOM", "LEGACY", "MIGRATED"].includes(category)) {
+    if (/유튜브.*RS/iu.test(name)) return "rsFee";
+    if (/유튜브.*출연료/u.test(name)) return "appearanceFee";
+  }
+  return null;
+}
+
 export function youtubeSourceName(name: string) {
   return normalize(name) === "현장속으로자체mcn" ? "현장속으로" : name.trim();
 }
@@ -131,12 +143,11 @@ export function courseYoutubeAttribution(
         if (percent !== null || amount > 0) addCost(channel, "rsFee", amount);
       }
     } else {
-      const legacy = !detail && ["", "CUSTOM", "LEGACY"].includes(cost.categoryCode);
-      const isRs = cost.categoryCode === "YOUTUBE_RS" || (legacy && /유튜브.*RS/iu.test(cost.name));
-      if (!isRs && cost.categoryCode !== "YOUTUBE_FIXED" && !(legacy && /유튜브.*출연료/u.test(cost.name))) continue;
+      const field = youtubeExpenseField(cost.categoryCode, cost.name, detail?.kind);
+      if (!field) continue;
       const name = legacyYoutubeExpenseChannel(cost.name);
       const channel = name || knownChannel(cost.managerName);
-      addCost(channel, isRs ? "rsFee" : "appearanceFee", cost.grossAmount);
+      addCost(channel, field, cost.grossAmount);
     }
   }
   return { costs, unmatchedFees, resolveChannel };

@@ -48,10 +48,15 @@ export function buildClosingPayerIndex(snapshot: RosterSnapshot) {
   }
 
   const centsByPayer = new Map<string, number>();
+  let totalCents = 0;
+  let unidentifiedPayments = 0;
   for (const payment of payments) {
     const payer = resolve(payment.phones[0], payment.emails[0]);
-    if (payer) centsByPayer.set(payer, (centsByPayer.get(payer) ?? 0) + Math.round(payment.revenue * 100));
+    const cents = Math.round(payment.revenue * 100);
+    totalCents += cents;
+    if (payer) centsByPayer.set(payer, (centsByPayer.get(payer) ?? 0) + cents);
+    else if (cents > 0) unidentifiedPayments++;
   }
   const revenueByPayer = new Map(Array.from(centsByPayer, ([payer, cents]) => [payer, cents / 100]));
-  return { resolve, revenueByPayer };
+  return { resolve, revenueByPayer, totalRevenue: totalCents / 100, unidentifiedPayments };
 }

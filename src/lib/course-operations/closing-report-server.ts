@@ -6,7 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { loadChannelSuggestions } from "@/lib/youtube-management/server";
 import { summarizeClosingReport } from "./closing-report";
 import { loadClosingYoutubeContext } from "./closing-report-channels";
-import { loadResultReportCourses } from "./result-report-index-server";
+import { loadReportCourses } from "@/lib/reports/courses-server";
 
 export type CourseClosingReportData = ReturnType<typeof summarizeClosingReport> & {
   hasRoster: boolean;
@@ -46,7 +46,7 @@ export async function loadCourseClosingReport(
 const MAX_CONCURRENT_COURSES = 3;
 
 export async function loadCompletedCourseReports(supabase: SupabaseClient, userId: string) {
-  const courses = await loadResultReportCourses(supabase, userId);
+  const courses = await loadReportCourses(supabase, userId, ["completed"]);
   if (!courses?.length) return courses === null ? null : [];
 
   const admin = createAdminClient();
