@@ -1,8 +1,9 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Calculator,
   CheckCircle2,
+  ChevronDown,
   ExternalLink,
   FileSpreadsheet,
   Loader2,
@@ -197,6 +198,16 @@ export function CourseSettlementManager({
   const [fileBusy, setFileBusy] = useState(false);
   const [statementBusy, setStatementBusy] = useState(false);
   const [showStatement, setShowStatement] = useState(false);
+  const [workbookOpen, setWorkbookOpen] = useState(true);
+  const [validationOpen, setValidationOpen] = useState(false);
+  const cumulativeRef = useRef<HTMLDivElement>(null);
+  const statementRef = useRef<HTMLDivElement>(null);
+  const [scrollRequest, setScrollRequest] = useState<{ section: "cumulative" | "statement" } | null>(null);
+  useEffect(() => {
+    if (!scrollRequest) return;
+    const target = scrollRequest.section === "statement" ? statementRef : cumulativeRef;
+    target.current?.scrollIntoView({ block: "start" });
+  }, [scrollRequest]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -236,7 +247,11 @@ export function CourseSettlementManager({
             body: JSON.stringify({ courseId }),
           });
         }
-        if (!cancelled && state) applyState(state);
+        if (!cancelled && state) {
+          applyState(state);
+          setWorkbookOpen(!state.analysis);
+          setValidationOpen(false);
+        }
       } catch (caught) {
         if (!cancelled) {
           setError(
@@ -279,6 +294,7 @@ export function CourseSettlementManager({
       accepted.push(file);
     }
     setPendingFiles(accepted);
+    if (accepted.length) setWorkbookOpen(true);
   }
 
   async function uploadAndAnalyze() {
@@ -299,6 +315,9 @@ export function CourseSettlementManager({
       applyState(state);
       setPendingFiles([]);
       setSelectedVersions([]);
+      setWorkbookOpen(false);
+      setValidationOpen(false);
+      setScrollRequest({ section: "cumulative" });
       toast(
         pendingCount
           ? `${pendingCount.toLocaleString("ko-KR")}개 엑셀의 전체 내역과 '${targetInstructor}' 강사 내역을 검증하고 저장했습니다.`
@@ -493,12 +512,12 @@ export function CourseSettlementManager({
 
       <Card>
         <CardHeader>
-          <CardTitle>정산 엑셀</CardTitle>
-          <CardDescription>
+          <CardTitle><button type="button" className="flex w-full items-center justify-between text-left" aria-expanded={workbookOpen} onClick={() => setWorkbookOpen(!workbookOpen)}>정산 엑셀<ChevronDown className={workbookOpen ? "size-4 rotate-180" : "size-4"}/></button></CardTitle>
+          {workbookOpen && <CardDescription>
             새 엑셀을 검증 및 저장하면 월별 보관 목록에 추가됩니다. 같은 달의 파일은 교체되며, 다른 강의에서는 새 파일을 선택해 적용할 수 있습니다.
-          </CardDescription>
+          </CardDescription>}
         </CardHeader>
-        <CardContent className="space-y-3">
+        {workbookOpen && <CardContent className="space-y-3">
           <fieldset disabled={fileBusy || statementBusy} className="rounded-md border px-3 pb-3">
             <legend className="px-1 text-sm font-medium">월별 노바 정산 엑셀 선택</legend>
             {library.length ? <div className="mt-1 grid max-h-52 gap-1 overflow-y-auto">
@@ -551,18 +570,14 @@ export function CourseSettlementManager({
               저장된 정산 엑셀이 없습니다.
             </p>
           )}
-        </CardContent>
+        </CardContent>}
       </Card>
 
       {analysis ? (
         <>
-          <section className="space-y-4">
-            <div>
-              <h3 className="text-lg font-semibold">엑셀 전체 검증</h3>
-              <p className="mt-1 text-muted-foreground">
-                각 월의 요약 시트와 전체 거래 계산값을 비교합니다.
-              </p>
-            </div>
+          <section className="space-y-4 rounded-xl border p-4">
+            <h3 className="font-semibold"><button type="button" className="flex w-full items-center justify-between text-left" aria-expanded={validationOpen} onClick={() => setValidationOpen(!validationOpen)}>엑셀 전체 검증<ChevronDown className={validationOpen ? "size-4 rotate-180" : "size-4"}/></button></h3>
+            {validationOpen && <>
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               <Metric label="전체 총매출" value={analysis.totals.totalSales} />
               <Metric label="PG 수수료" value={analysis.totals.pgFee} />
@@ -624,9 +639,10 @@ export function CourseSettlementManager({
                 </CardContent>
               </Card>
             ))}
+            </>}
           </section>
 
-          <InstructorSettlementSection
+          <div ref={cumulativeRef} className="scroll-mt-32 lg:scroll-mt-20"><InstructorSettlementSection
             courseId={courseId}
             courseName={courseName}
             instructor={instructor}
@@ -634,18 +650,18 @@ export function CourseSettlementManager({
             analysis={analysis}
             targetInstructor={targetInstructor}
             onPrint={printInstructorReport}
-          />
+          /></div>
 
           {instructor ? (
             <div className="flex justify-end border-t pt-6">
-              <Button size="lg" onClick={() => setShowStatement(true)}>
+              <Button size="lg" onClick={() => { setShowStatement(true); setScrollRequest({ section: "statement" }); }}>
                 <ReceiptText /> 최종 정산하기
               </Button>
             </div>
           ) : null}
 
           {showStatement && instructor ? (
-            <SettlementStatement
+            <div ref={statementRef} className="scroll-mt-32 lg:scroll-mt-20"><SettlementStatement
               instructor={instructor}
               manualCash={manualCash}
               monthlyAnalyses={analysis.monthlyAnalyses}
@@ -660,7 +676,7 @@ export function CourseSettlementManager({
               onConfirm={confirmStatement}
               onReopen={reopenStatement}
               busy={statementBusy}
-            />
+            /></div>
           ) : null}
         </>
       ) : null}
@@ -718,7 +734,7 @@ function InstructorSettlementSection({
           </Button>
         </div>
       </div>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="overflow-x-auto"><div className="grid min-w-[54rem] grid-cols-6 gap-2 [&_[data-slot=card-content]]:px-3 [&_[data-slot=card-content]]:py-2 [&_.text-2xl]:text-base [&_.text-sm]:text-xs">
         <Metric label="누적 총매출" value={instructor.totalSales} />
         <Metric
           label="누적 PG사 수수료"
@@ -731,14 +747,14 @@ function InstructorSettlementSection({
           description={`PG사 수수료 차감 후 매출의 ${novaFeeRate}`}
         />
         <Metric label="부가서비스" value={instructor.additionalServiceFee} />
-        {manualCash.payerCount > 0 ? <Metric label="현금결제" value={manualCash.amount} description={`${manualCash.payerCount.toLocaleString("ko-KR")}명 · 수동 추가`} /> : null}
+        <Metric label="현금결제" value={manualCash.amount} description={`${manualCash.payerCount.toLocaleString("ko-KR")}명 · 수동 추가`} />
         <Metric
           label="누적 최종 정산금"
           value={instructor.finalSettlement + manualCash.amount}
           description="누적 총매출 − PG사 수수료 − 노바 수수료 − 부가서비스 + 수동 추가 현금결제액"
           emphasized
         />
-      </div>
+      </div></div>
       <Card>
         <CardContent className="p-0">
           <Table>

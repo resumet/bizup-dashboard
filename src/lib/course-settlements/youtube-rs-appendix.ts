@@ -54,13 +54,15 @@ export function youtubeChannelCostAppendixHtml(costs: CourseCost[]) {
     const html = rsCostHtml(cost);
     return html ? [html] : [];
   });
-  const costDetails = [...appearanceFeeCosts, ...rsCosts];
-  if (!costDetails.length) return "";
+  if (!appearanceFeeCosts.length && !rsCosts.length) return "";
+  const appearanceBlock = appearanceFeeCosts.length ? `<div class="youtube-appearance-group">${appearanceFeeCosts.join("")}</div>` : "";
 
   return `<style>
 section.youtube-cost-appendix{break-before:page;break-inside:auto}
 .youtube-cost-appendix>h2{margin-top:0}
-.youtube-cost+.youtube-cost{break-before:page}
+.youtube-appearance-group,.youtube-appearance-group .youtube-cost{break-inside:avoid}
+.youtube-cost+.youtube-cost,.youtube-appearance-group+.youtube-cost{margin-top:16px}
+.youtube-cost-heading,.youtube-cost-appendix>h2{break-after:avoid}
 .youtube-cost-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:0 0 14px;padding-bottom:10px;border-bottom:2px solid #1e293b}
 .youtube-cost-heading h3{margin:0;font-size:16px}
 .youtube-cost-heading p{margin:4px 0 0;color:#667085}
@@ -79,6 +81,7 @@ section.youtube-cost-appendix{break-before:page;break-inside:auto}
 .youtube-rs-channel-heading span{color:#667085}
 .youtube-rs-table{width:100%;table-layout:fixed}
 .youtube-rs-table thead{display:table-header-group}
+.youtube-rs-table tfoot{display:table-row-group}
 .youtube-rs-table tr{break-inside:avoid}
 .youtube-rs-table th,.youtube-rs-table td{white-space:normal;overflow-wrap:anywhere}
 .youtube-rs-table th:nth-child(1){width:17%}
@@ -89,7 +92,7 @@ section.youtube-cost-appendix{break-before:page;break-inside:auto}
 .youtube-rs-table .strong{font-weight:700}
 .youtube-rs-grand-total{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:16px;margin-top:12px;padding:10px 12px;background:#f1f5f9;border-radius:8px;text-align:right}
 .youtube-rs-grand-total strong{color:#1d4ed8}
-</style><section class="youtube-cost-appendix"><h2>유튜브 채널 출연료 / RS 비용 상세 내역</h2>${costDetails.join("")}</section>`;
+</style><section class="youtube-cost-appendix"><h2>유튜브 채널 출연료 / RS 비용 상세 내역</h2>${appearanceBlock}${rsCosts.join("")}</section>`;
 }
 
 export const youtubeRsAppendixHtml = youtubeChannelCostAppendixHtml;
