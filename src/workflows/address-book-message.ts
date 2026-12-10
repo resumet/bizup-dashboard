@@ -36,6 +36,7 @@ export type AddressBookMessageWorkflowInput = {
   messageJobId: string;
   bookId: string;
   rosterContacts?: AddressBookContactRow[];
+  webinarRoster?: boolean;
   provider: MessageProviderName;
   templateCode: string;
   sendType: string;
@@ -71,7 +72,15 @@ async function prepareAddressBookRecipients(
   });
 
   const admin = createAdminClient();
-  const allContacts = input.rosterContacts ?? await loadAllAddressBookContacts(admin, input.bookId);
+  let snapshotContacts = input.rosterContacts;
+  if (input.webinarRoster) {
+    const { data, error } = await admin.from("webinar_message_queue").select("contacts").eq("job_id", input.messageJobId).single();
+    if (error || !Array.isArray(data.contacts)) throw new Error("웨비나 발송 명단을 확인하지 못했습니다.");
+    snapshotContacts = data.contacts.map((contact: { name: string; phone: string }) => ({
+      id: contact.phone, normalized_phone: contact.phone, name: contact.name, email: null,
+    }));
+  }
+  const allContacts = snapshotContacts ?? await loadAllAddressBookContacts(admin, input.bookId);
   const keyword = input.keyword.trim().toLocaleLowerCase("ko-KR");
   const selected = new Set(input.selectedIds);
   const contacts = allContacts.filter((contact) =>
@@ -93,7 +102,7 @@ async function prepareAddressBookRecipients(
   const recipients: PreparedRecipient[] = dedupeMessageRecipientsByPhone(
     contacts.map((contact) => ({
       id: deterministicRecipientId(input.messageJobId, contact.id),
-      contactId: input.rosterContacts ? null : contact.id,
+      contactId: snapshotContacts ? null : contact.id,
       name: contact.name ?? "",
       phone: contact.normalized_phone,
     })),
@@ -229,6 +238,7 @@ async function dispatchAddressBookBatch(
               recipient.name,
             ),
             idempotencyKey: `address-book:${input.messageJobId}:${recipient.id}`,
+            retry: input.webinarRoster ? false : undefined,
           });
         } catch (error) {
           result = {
@@ -302,6 +312,7 @@ async function finishAddressBookJob(
   successCount: number,
   failedCount: number,
   pendingCount = 0,
+  clearWebinarSnapshot = false,
 ) {
   "use step";
   const admin = createAdminClient();
@@ -318,6 +329,7 @@ async function finishAddressBookJob(
     })
     .eq("id", messageJobId);
   if (error) throw new Error(`발송 작업 완료 저장 실패: ${error.code}`);
+  if (clearWebinarSnapshot) await admin.from("webinar_message_queue").delete().eq("job_id",messageJobId);
 }
 
 async function failAddressBookJob(messageJobId: string, reason: string) {
@@ -376,6 +388,7 @@ export async function sendAddressBookMessagesWorkflow(
       successCount,
       failedCount,
       pendingCount,
+      input.webinarRoster,
     );
     console.info("[address-message] workflow completed", {
       messageJobId: input.messageJobId,

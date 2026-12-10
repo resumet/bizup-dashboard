@@ -16,12 +16,13 @@ export const shoongMessageProvider: MessageProvider = {
     const result = await sendShoongMessage(phone, template, variables);
     return { provider: "shoong", ...result };
   },
-  async sendCustomMessage({ phone, templateCode, sendType, variables }) {
+  async sendCustomMessage({ phone, templateCode, sendType, variables, retry }) {
     const result = await sendShoongCustomMessage(
       phone,
       templateCode,
       sendType,
       variables,
+      { retry },
     );
     return { provider: "shoong", ...result };
   },

@@ -56,6 +56,7 @@ export type SendCustomMessageInput = {
   sendType: string;
   variables: Record<string, string>;
   idempotencyKey: string;
+  retry?: boolean;
 };
 
 export type FixedMessageBatchRecipient = Pick<
