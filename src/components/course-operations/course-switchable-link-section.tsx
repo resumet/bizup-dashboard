@@ -162,8 +162,8 @@ export function CourseSwitchableLinkSection({
             const differsFromTarget = Boolean(link) && !equalsUrl(target, value);
             const invalid = Boolean(value.trim()) && !openableQuickLink(value);
             return (
-              <div key={slot} className={`grid items-center gap-2 p-3 sm:grid-cols-[8rem_minmax(0,1fr)_auto] ${active ? "bg-emerald-50/75 dark:bg-emerald-950/30" : ""}`}>
-                <label className="flex flex-wrap items-center gap-1.5 font-medium sm:block" htmlFor={`switch-destination-${slot}`}>{label}
+              <div key={slot} className={`grid items-center gap-2 p-3 @min-[31rem]/links:grid-cols-[8rem_minmax(0,1fr)_auto] ${active ? "bg-emerald-50/75 dark:bg-emerald-950/30" : ""}`}>
+                <label className="flex flex-wrap items-center gap-1.5 font-medium @min-[31rem]/links:block" htmlFor={`switch-destination-${slot}`}>{label}
                   {active && <span className="flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400"><Check className="size-3.5" />현재 연결</span>}
                 </label>
                 <div className="min-w-0 space-y-1">
