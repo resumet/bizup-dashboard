@@ -3,6 +3,8 @@ import { CourseHeaderActions } from "@/components/course-operations/course-heade
 import { FreeStudentsRosterDialog } from "./free-students-roster-dialog";
 import { FreeStudentsSummary } from "./free-students-summary";
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import { isFieldMcnApplicant } from "@/lib/free-students/field-mcn";
 import { Loader2, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,6 +51,7 @@ export function FreeStudentsManager({ courseId, liveDay, landingPageLink, initia
       <div className="w-full space-y-2 sm:max-w-sm"><Label htmlFor="free-student-search">명단 검색</Label><Input id="free-student-search" placeholder="이름, 연락처, 유입경로 등 모든 항목 검색" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} /></div>
       <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
         <CourseHeaderActions courseId={courseId} />
+        {snapshot?.rows.some(isFieldMcnApplicant) && <Button variant="outline" asChild><Link href={`/services/course-operations/${courseId}/free-students/field-mcn`}>현장속으로</Link></Button>}
         <FreeStudentsRosterDialog key={courseId} courseId={courseId} disabled={busy} />
         <Button disabled={busy || (!currentLandingPageLink && !snapshot)} onClick={() => currentLandingPageLink ? void importStudents() : setClearOpen(true)}>{busy ? <Loader2 className="animate-spin" /> : <Download />}{busy ? "처리 중" : "명단 업데이트"}</Button>
       </div>
