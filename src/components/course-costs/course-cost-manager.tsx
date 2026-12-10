@@ -13,7 +13,7 @@ import { YoutubeAppearanceFeeDialog } from "@/components/course-costs/youtube-ap
 import { YoutubeRsCostDialog } from "@/components/course-costs/youtube-rs-cost-dialog";
 import { RedlockExcelDialog } from "@/components/course-costs/redlock-excel-dialog";
 import type { RedlockChannelFeeSummary } from "@/lib/course-costs/redlock";
-import { youtubeAppearanceFeeTotals } from "@/lib/course-costs/youtube-appearance-fee";
+import { youtubeAppearanceFeeName, youtubeAppearanceFeeTotals } from "@/lib/course-costs/youtube-appearance-fee";
 import { youtubeRsTotals } from "@/lib/course-costs/youtube-rs";
 import {
   COURSE_COST_DEFAULT_CATEGORIES,
@@ -24,7 +24,7 @@ import {
   type YoutubeAppearanceFeeCostDetails,
   type YoutubeRsCostDetails,
 } from "@/lib/course-costs/types";
-import { ToastNotice } from "@/components/ui/toast";
+import { toast, ToastNotice } from "@/components/ui/toast";
 
 type FixedBurden = Exclude<CourseCostBurden, "UNCLASSIFIED">;
 type CostResponse = { costs: CourseCost[]; locked: boolean };
@@ -164,6 +164,11 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
   }, [courseId]);
 
   const changeCount = dirtyKeys.size + deleted.length;
+  const registeredAppearanceIds = new Set(drafts.flatMap(({ value }) =>
+    value.status !== "CANCELED" && value.calculationDetails?.kind === "YOUTUBE_APPEARANCE_FEE"
+      ? value.calculationDetails.channels.filter(channel => channel.included).map(channel => channel.appearanceId)
+      : [],
+  ));
 
   const summary = useMemo(() => drafts.reduce((result, draft) => {
     if (draft.value.status === "CANCELED") return result;
@@ -251,7 +256,7 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
     const target = youtubeAppearanceFeeTargetKey ? drafts.find((draft) => draft.key === youtubeAppearanceFeeTargetKey) : null;
     const patch: Partial<CourseCostInput> = {
       categoryCode: "YOUTUBE_FIXED",
-      name: "유튜브 출연료",
+      name: youtubeAppearanceFeeName(details),
       managerName: "시스템노바",
       grossAmount,
       status: "PAID",
@@ -260,6 +265,7 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
     };
     if (youtubeAppearanceFeeTargetKey) {
       updateDraft(youtubeAppearanceFeeTargetKey, patch);
+      setYoutubeAppearanceFeeOpen(false);
     } else {
       const key = crypto.randomUUID();
       setDrafts((current) => [...current, {
@@ -270,8 +276,8 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
       }]);
       setDirtyKeys((current) => new Set(current).add(key));
       setNotice("");
+      toast(`${details.channels[0].channelName} 출연료를 추가했습니다. 비용 변경사항을 저장해 주세요.`, { tone: "info" });
     }
-    setYoutubeAppearanceFeeOpen(false);
   }
 
   function applyRedlockChannelFees(items: RedlockChannelFeeSummary[]) {
@@ -491,7 +497,7 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
     </div>
     {youtubeRsOpen ? <YoutubeRsCostDialog courseId={courseId} open initialDetails={youtubeRsInitialDetails} onOpenChange={setYoutubeRsOpen} onConfirm={applyYoutubeRs}/> : null}
     {redlockOpen ? <RedlockExcelDialog courseId={courseId} instructorName={instructorName} open onOpenChange={setRedlockOpen} onApplyChannelFees={applyRedlockChannelFees}/> : null}
-    {youtubeAppearanceFeeOpen ? <YoutubeAppearanceFeeDialog courseId={courseId} open initialDetails={youtubeAppearanceFeeInitialDetails} onOpenChange={setYoutubeAppearanceFeeOpen} onConfirm={applyYoutubeAppearanceFee}/> : null}
+    {youtubeAppearanceFeeOpen ? <YoutubeAppearanceFeeDialog courseId={courseId} open initialDetails={youtubeAppearanceFeeInitialDetails} registeredIds={registeredAppearanceIds} onOpenChange={setYoutubeAppearanceFeeOpen} onConfirm={applyYoutubeAppearanceFee}/> : null}
   </div>;
 }
 

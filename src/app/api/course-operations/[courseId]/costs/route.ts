@@ -27,7 +27,7 @@ export async function POST(request: Request, { params }: Context) {
   try {
     const { admin, courseId, workspaceId, user, locked } = await context(params);
     if (locked) throw new Error("정산이 확정되어 비용을 추가할 수 없습니다. 정산 확정 취소 후 변경해 주세요.");
-    const input = parseCourseCostInput(await request.json());
+    const input = parseCourseCostInput(await request.json(), "create");
     const tax = calculateTax(input.grossAmount, input.taxType);
     const burden = calculateBurden(input.grossAmount, input.burdenType, input.companyShareRate);
     const { data, error } = await admin.from("course_costs").insert({
@@ -56,7 +56,7 @@ export async function PUT(request: Request, { params }: Context) {
     if (rawCreates.length + rawUpdates.length + rawDeletes.length > 500) {
       throw new Error("한 번에 저장할 수 있는 비용 변경은 최대 500건입니다.");
     }
-    const creates = rawCreates.map(courseCostDatabaseValues);
+    const creates = rawCreates.map(raw => courseCostDatabaseValues(raw, "create"));
     const updates = rawUpdates.map((raw) => {
       const item = typeof raw === "object" && raw !== null ? raw as Record<string, unknown> : {};
       const id = typeof item.id === "string" ? item.id : "";

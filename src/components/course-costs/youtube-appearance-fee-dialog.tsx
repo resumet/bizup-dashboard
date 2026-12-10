@@ -5,7 +5,6 @@ import { ExternalLink, Link2Off, Loader2, RefreshCw } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -29,12 +28,14 @@ export function YoutubeAppearanceFeeDialog({
   courseId,
   open,
   initialDetails,
+  registeredIds,
   onOpenChange,
   onConfirm,
 }: {
   courseId: string;
   open: boolean;
   initialDetails: YoutubeAppearanceFeeCostDetails | null;
+  registeredIds: ReadonlySet<string>;
   onOpenChange: (open: boolean) => void;
   onConfirm: (details: YoutubeAppearanceFeeCostDetails) => void;
 }) {
@@ -49,7 +50,15 @@ export function YoutubeAppearanceFeeDialog({
       const response = await fetch(`/api/course-operations/${courseId}/costs/youtube-appearance-fee`, { cache: "no-store" });
       const body = await response.json() as { details?: YoutubeAppearanceFeeCostDetails; message?: string };
       if (!response.ok || !body.details) throw new Error(body.message || "유튜브 출연료 정보를 불러오지 못했습니다.");
-      setDetails(body.details);
+      const latest = body.details;
+      if (initialDetails) {
+        const byId = new Map(latest.channels.map(channel => [channel.appearanceId, channel]));
+        setDetails({ ...initialDetails, channels: initialDetails.channels.map(channel => ({
+          ...(byId.get(channel.appearanceId) ?? channel), included: channel.included,
+        })) });
+      } else {
+        setDetails(latest);
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "유튜브 출연료 정보를 불러오지 못했습니다.");
     } finally {
@@ -92,7 +101,7 @@ export function YoutubeAppearanceFeeDialog({
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-5xl">
       <DialogHeader>
-        <DialogTitle>유튜브 출연료 등록</DialogTitle>
+        <DialogTitle>{initialDetails ? "유튜브 출연료 수정" : "유튜브 출연료 등록"}</DialogTitle>
         <DialogDescription>채널 관리의 출연료를 공급가액으로 보고 부가세 10%를 더해 최종 지급액을 계산합니다.</DialogDescription>
       </DialogHeader>
 
@@ -111,14 +120,13 @@ export function YoutubeAppearanceFeeDialog({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-14 text-center">포함</TableHead>
               <TableHead>강사 출연 유튜브</TableHead>
               <TableHead>연계된 채널 정보</TableHead>
               <TableHead className="w-60 text-right">채널 등록 금액</TableHead>
+              {!initialDetails && <TableHead className="w-24 text-right">비용 등록</TableHead>}
             </TableRow>
           </TableHeader>
-          <TableBody>{details.channels.map((channel, index) => <TableRow key={`${channel.appearanceId}-${index}`} data-state={channel.included ? "selected" : undefined}>
-            <TableCell className="text-center"><Checkbox checked={channel.included} aria-label={`${channel.channelName} 출연료 포함`} onCheckedChange={(checked) => updateChannel(index, { included: checked === true })}/></TableCell>
+          <TableBody>{details.channels.map((channel, index) => (!initialDetails || channel.included) && <TableRow key={channel.appearanceId}>
             <TableCell>
               <p className="font-medium">{channel.channelName}</p>
               {channel.channelUrl ? <a className="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline" href={channel.channelUrl} target="_blank" rel="noreferrer">출연 정보 열기<ExternalLink className="size-3"/></a> : null}
@@ -136,6 +144,7 @@ export function YoutubeAppearanceFeeDialog({
                   inputMode="numeric"
                   aria-label={`${channel.channelName} 공급가액`}
                   placeholder="공급가액 입력"
+                  disabled={loading || (!initialDetails && registeredIds.has(channel.appearanceId))}
                   value={channel.appearanceFee === null ? "" : channel.appearanceFee.toLocaleString("ko-KR")}
                   onChange={(event) => {
                     const digits = event.target.value.replace(/\D/gu, "");
@@ -148,21 +157,28 @@ export function YoutubeAppearanceFeeDialog({
                 VAT {won(Math.round(channel.appearanceFee * 0.1))} · 지급 {won(channel.appearanceFee + Math.round(channel.appearanceFee * 0.1))}
               </p> : null}
             </TableCell>
+            {!initialDetails && <TableCell className="text-right">
+              <Button type="button" size="sm" aria-label={`${channel.channelName} 출연료 등록`}
+                disabled={loading || channel.appearanceFee === null || registeredIds.has(channel.appearanceId)}
+                onClick={() => onConfirm({ ...details, calculatedAt: new Date().toISOString(), channels: [{ ...channel, included: true }] })}>
+                {registeredIds.has(channel.appearanceId) ? "등록됨" : "등록"}
+              </Button>
+            </TableCell>}
           </TableRow>)}</TableBody>
         </Table>
       </div> : null}
 
-      {details ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {initialDetails && details ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-xl border p-4"><p className="text-sm text-muted-foreground">포함된 출연 채널</p><p className="mt-1 text-xl font-semibold tabular-nums">{totals.channelCount.toLocaleString("ko-KR")}개</p></div>
         <div className="rounded-xl border p-4"><p className="text-sm text-muted-foreground">공급가액 합계</p><p className="mt-1 text-xl font-semibold tabular-nums">{won(totals.supplyAmount)}</p></div>
         <div className="rounded-xl border p-4"><p className="text-sm text-muted-foreground">부가세 10%</p><p className="mt-1 text-xl font-semibold tabular-nums">{won(totals.vatAmount)}</p></div>
         <div className="rounded-xl border border-primary/30 bg-primary/5 p-4"><p className="text-sm text-muted-foreground">최종 지급액</p><p className="mt-1 text-xl font-semibold tabular-nums text-primary">{won(totals.finalAmount)}</p></div>
       </div> : null}
-      {missingFee ? <Alert variant="destructive"><AlertTitle>출연료를 입력해 주세요</AlertTitle><AlertDescription>포함한 출연 채널 중 출연료가 비어 있는 항목이 있습니다.</AlertDescription></Alert> : null}
+      {initialDetails && missingFee ? <Alert variant="destructive"><AlertTitle>출연료를 입력해 주세요</AlertTitle><AlertDescription>포함한 출연 채널 중 출연료가 비어 있는 항목이 있습니다.</AlertDescription></Alert> : null}
 
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>취소</Button>
-        <Button type="button" disabled={!details || loading || missingFee || totals.channelCount === 0} onClick={() => details && onConfirm({ ...details, calculatedAt: new Date().toISOString() })}>저장</Button>
+        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{initialDetails ? "취소" : "닫기"}</Button>
+        {initialDetails && <Button type="button" disabled={!details || loading || missingFee || totals.channelCount === 0} onClick={() => details && onConfirm({ ...details, calculatedAt: new Date().toISOString() })}>수정 적용</Button>}
       </DialogFooter>
     </DialogContent>
   </Dialog>;

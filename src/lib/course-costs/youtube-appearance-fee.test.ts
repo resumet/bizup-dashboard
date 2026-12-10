@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseCourseCostInput } from "./calculation";
+import { courseCostDatabaseValues, parseCourseCostInput } from "./calculation";
 import {
   buildYoutubeAppearanceFeeCostDetails,
   parseYoutubeAppearanceFeeCostDetails,
@@ -62,7 +62,7 @@ test("출연료 생성 항목의 이름, 담당자와 금액은 고정하고 사
     calculationDetails: details,
   });
 
-  assert.equal(parsed.name, "유튜브 출연료");
+  assert.equal(parsed.name, "유튜브 출연료 · 초월스토리");
   assert.equal(parsed.managerName, "시스템노바");
   assert.equal(parsed.categoryCode, "YOUTUBE_FIXED");
   assert.equal(parsed.burdenType, "INSTRUCTOR");
@@ -120,4 +120,20 @@ test("같은 회사의 두 채널이 있는 강의는 출연료 등록에서도 
   assert.deepEqual(paired.channels.map(c => c.appearanceFee), [0, 300000]);
   assert.equal(youtubeAppearanceFeeTotals(paired).finalAmount, 330000);
   assert.equal(buildYoutubeAppearanceFeeCostDetails(rows.slice(0, 1), catalog).channels[0].appearanceFee, 300000);
+});
+
+test("새 출연료는 출연 건별로 저장하고 기존 묶음 비용은 그대로 수정할 수 있다", () => {
+  const appearances = ["첫 채널", "둘째 채널"].map((channelName, index) => ({ id: String(index), channelName, channelUrl: "" }));
+  const details = buildYoutubeAppearanceFeeCostDetails(appearances, appearances.map(row => ({
+    ...row, channelId: row.id, appearanceFee: 10000,
+  })));
+  const input = { burdenType: "COMPANY", status: "PLANNED", calculationDetails: details };
+  assert.throws(() => courseCostDatabaseValues(input, "create"), /출연 건별/);
+  assert.equal(courseCostDatabaseValues(input, "update").gross_amount, 22000);
+  for (const channel of details.channels) {
+    const cost = courseCostDatabaseValues({ ...input, calculationDetails: { ...details, channels: [channel] } }, "create");
+    assert.equal(cost.name, `유튜브 출연료 · ${channel.channelName}`);
+    assert.equal(cost.gross_amount, 11000);
+    assert.deepEqual(cost.calculation_details, { ...details, channels: [channel] });
+  }
 });

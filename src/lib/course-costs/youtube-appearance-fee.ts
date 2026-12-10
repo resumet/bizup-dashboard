@@ -71,7 +71,7 @@ export function buildYoutubeAppearanceFeeCostDetails(
     kind: "YOUTUBE_APPEARANCE_FEE",
     version: 1,
     calculatedAt,
-    channels: priced.slice(0, MAX_CHANNELS).map(channel => ({ ...channel, included: channel.appearanceFee !== null })),
+    channels: priced.map(channel => ({ ...channel, included: channel.appearanceFee !== null })),
   };
 }
 
@@ -85,6 +85,12 @@ export function youtubeAppearanceFeeTotals(details: YoutubeAppearanceFeeCostDeta
     totals.finalAmount += finalAmount;
     return totals;
   }, { channelCount: 0, supplyAmount: 0, vatAmount: 0, finalAmount: 0 });
+}
+
+export function youtubeAppearanceFeeName(details: YoutubeAppearanceFeeCostDetails) {
+  return details.channels.length === 1
+    ? `유튜브 출연료 · ${details.channels[0].channelName}`.slice(0, 100)
+    : "유튜브 출연료";
 }
 
 function requiredString(value: unknown, maxLength: number) {
