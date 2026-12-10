@@ -80,6 +80,7 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
     tab === "orders" ||
     tab === "paid-students" ||
     tab === "costs" ||
+    tab === "preliminary" ||
     tab === "settlement"
   ) {
     redirect(

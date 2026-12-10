@@ -19,13 +19,18 @@ export function validateValues(values: SettlementInputs) {
   return values;
 }
 
+export function estimatedSettlementFees(gross: number) {
+  const pg = gross * 75 / 1000;
+  const afterPg = gross - pg;
+  const fee = afterPg * 33 / 1000;
+  return { pg, afterPg, fee };
+}
+
 export function calculate(values: SettlementInputs) {
   validateValues(values);
   const { price, quantity, ad, rs, materials, youtube, venue } = values;
   const gross = price * quantity;
-  const pg = gross * 75 / 1000;
-  const afterPg = gross - pg;
-  const fee = afterPg * 33 / 1000;
+  const { pg, afterPg, fee } = estimatedSettlementFees(gross);
   const settlement = afterPg - fee;
   const shared = ad + rs;
   const remaining = settlement - shared;

@@ -5,6 +5,7 @@ import { PaidRosterActionsContext } from "@/components/jobs/paid-roster-actions-
 import { CourseCostManager } from "@/components/course-costs/course-cost-manager";
 import { CourseOrdersManager } from "@/components/course-operations/course-orders-manager";
 import { CourseSettlementManager } from "@/components/course-settlements/course-settlement-manager";
+import { PreliminarySettlement } from "@/components/course-settlements/preliminary-settlement";
 import { CourseRosterShareDialog } from "./course-roster-share-dialog";
 import { OrderUpdateDialog } from "./order-update-dialog";
 import type { RosterRow } from "@/lib/jobs/types";
@@ -22,6 +23,7 @@ export type StudentSettlementTab =
   | "orders"
   | "paid-students"
   | "costs"
+  | "preliminary"
   | "settlement";
 
 export function StudentSettlementWorkspace({
@@ -73,6 +75,7 @@ export function StudentSettlementWorkspace({
           <TabsTrigger value="costs" className="h-10">
             비용
           </TabsTrigger>
+          <TabsTrigger value="preliminary" className="h-10">예비정산</TabsTrigger>
           <TabsTrigger value="settlement" className="h-10">
             정산
           </TabsTrigger>
@@ -112,6 +115,9 @@ export function StudentSettlementWorkspace({
       </TabsContent>
       <TabsContent value="costs" className="mt-0">
         <CourseCostManager courseId={courseId} instructorName={instructorName} />
+      </TabsContent>
+      <TabsContent value="preliminary" className="mt-0">
+        <PreliminarySettlement key={courseId} courseId={courseId} />
       </TabsContent>
       <TabsContent value="settlement" className="mt-0">
         <CourseSettlementManager

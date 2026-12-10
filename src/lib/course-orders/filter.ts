@@ -53,7 +53,7 @@ export function summarizeCourseOrders(rows: CourseOrder[]) {
   }), { count: 0, paymentAmount: 0, refundAmount: 0, currentAmount: 0 });
 }
 
-export function summarizeCourseOrderOverview(rows: CourseOrder[]) {
+export function summarizeCourseOrderOverview(rows: Pick<CourseOrder, "status" | "currentAmount" | "paymentAmount" | "refundAmount">[]) {
   const summary = { count: rows.length, completedCount: 0, partialRefundCount: 0, awaitingDepositCount: 0, refundedCount: 0,
     currentAmount: 0, partialRefundCurrentAmount: 0, totalRevenueAmount: 0,
     awaitingDepositAmount: 0, refundAmount: 0 };

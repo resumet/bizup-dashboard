@@ -24,6 +24,7 @@ function toManagementTab(tab?: string): StudentSettlementTab {
   if (
     tab === "paid-students" ||
     tab === "costs" ||
+    tab === "preliminary" ||
     tab === "settlement"
   ) {
     return tab;

@@ -17,8 +17,8 @@ export function summarizeManualCash(rows: RosterRow[]): ManualCashSummary {
     try { amount = parsePaymentAmount(row.values.paymentAmount ?? ""); }
     catch { throw new Error("현금결제 수강생의 결제금액을 확인해 주세요."); }
     if (!amount || Number(amount) === 0) continue;
-    const phone = normalizeOrderStudentPhone(row.normalizedPhone || row.values.phone);
-    const email = row.values.email.normalize("NFKC").trim().toLowerCase();
+    const phone = normalizeOrderStudentPhone(row.normalizedPhone || row.values.phone || "");
+    const email = (row.values.email ?? "").normalize("NFKC").trim().toLowerCase();
     payers.add(phone ? `phone:${phone}` : email ? `email:${email}` : `row:${row.id}`);
     cents += Math.round(Number(amount) * 100);
     paymentCount += 1;

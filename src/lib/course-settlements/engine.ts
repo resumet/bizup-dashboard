@@ -134,7 +134,7 @@ export function calculateCostSettlement(input: {
   novaFee: number;
   additionalServiceFee?: number;
   manualCashSales?: number;
-  costs: SettlementCost[];
+  costs: Pick<SettlementCost, "burden" | "amount" | "companyShareAmount" | "instructorShareAmount">[];
   instructorRatioPercent: number;
 }) {
   const costs = input.costs.reduce((totals, cost) => {
