@@ -62,6 +62,44 @@ test("a duplicate ordinary destination requires confirmation with the provider r
   assert.deepEqual(sent[1], { ...sent[0], review_token: token, duplicate_decision: "create_new" });
 });
 
+test("중복 검토는 요청한 목적지의 유효한 주소와 상태를 반환하고 갱신된 검토에도 같은 규칙을 쓴다", async () => {
+  const active = { short_url: shortUrl, name: "안내", course_name: null, status: "active" };
+  const inactive = { ...active, short_url: "https://bizup.im/Old1234", course_name: "이전 강의", status: "inactive" };
+  const expiresAt = "2026-12-11T01:30:00.000Z";
+  for (const code of ["DUPLICATE_DESTINATION", "DUPLICATE_REVIEW_CHANGED"]) {
+    const details = {
+      review_token: "review-token", expires_at: expiresAt, duplicate_groups: [
+        { input_row_ids: ["other"], existing_links: [{ ...active, short_url: "https://bizup.im/Unrelat" }] },
+        { input_row_ids: ["single"], existing_count: 8, existing_links: [
+          active, inactive, active, { ...active, short_url: "https://other.example/Ab3dE7x" }, { ...active, short_url: "https://bizup.im/login" },
+        ] },
+      ],
+    };
+    const request: typeof fetch = async () => Response.json({ error: { code, details } }, { status: 409 });
+    await assert.rejects(createShortLink(input, { request, loadKey }), error => {
+      assert.ok(error instanceof DuplicateDestinationError);
+      assert.deepEqual(error.existingLinks, [
+        { shortUrl, name: "안내", courseName: null, status: "active" },
+        { shortUrl: inactive.short_url, name: "안내", courseName: "이전 강의", status: "inactive" },
+      ]);
+      assert.equal(error.existingCount, 8);
+      assert.equal(error.reviewExpiresAt, expiresAt);
+      return true;
+    });
+  }
+});
+
+test("조회 권한이 없는 키는 중복 건수만 받고 주소 정보는 제공하지 않는다", async () => {
+  const details = { review_token: "opaque", duplicate_groups: [{ input_row_ids: ["single"], existing_count: 3 }] };
+  const request: typeof fetch = async () => Response.json({ error: { code: "DUPLICATE_DESTINATION", details } }, { status: 409 });
+  await assert.rejects(createShortLink(input, { request, loadKey }), error => {
+    assert.ok(error instanceof DuplicateDestinationError);
+    assert.deepEqual(error.existingLinks, []);
+    assert.equal(error.existingCount, 3);
+    return true;
+  });
+});
+
 test("the typed room issues free_chat with a registry lookup and empty live slots", async () => {
   const paths: string[] = [];
   const request: typeof fetch = async (url, options) => {

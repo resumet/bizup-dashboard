@@ -20,7 +20,9 @@
 | 기본 랜딩, 결제페이지, 사후 세일즈, 구글 전용 랜딩, 결제 안내, 무료단톡방2, 소통방 | `POST /api/v1/links`에 강의 UUID, 이름과 목적지 주소를 전송 | 해당 행에 주소가 채워지면 **강의 저장** |
 
 - 무료단톡방1은 저장된 정식 단톡방 주소를 사용한다. 서버는 `GET /api/v1/short-link-types`로 `free_chat`의 전환 슬롯을 확인하고 `chat`을 채운다. 같은 강의에 이미 발급된 경우 `409 LINK_TYPE_EXISTS`의 `error.details.short_url`을 사용한다. 비활성 유형도 기존 링크를 반환할 수 있다.
-- 일반 링크는 진행 중인 강의의 UUID와 `Idempotency-Key`가 필요하다. 새 주소는 응답의 `data.short_url`에 있다. 같은 목적지가 있으면 `409 DUPLICATE_DESTINATION`을 받아 화면에 확인 창을 띄운다. 사용자가 새 발급을 선택하면 10분간 유효한 `review_token`과 `duplicate_decision: "create_new"`를 보내고, 취소하면 해당 행의 입력값을 유지한다.
+- 일반 링크는 진행 중인 강의의 UUID와 `Idempotency-Key`가 필요하다. 새 주소는 응답의 `data.short_url`에 있다.
+- 목적지가 중복되면 확인 창에 공급자가 반환한 최근 짧은 주소를 최대 5개까지 표시한다. API 키에 `links:read` 권한이 있어야 후보를 볼 수 있다. 활성 주소를 선택하면 해당 행에 입력되며 **강의 저장**으로 반영한다.
+- **새로 발급**을 선택하면 공급자가 발급한 10분 유효 `review_token`과 `duplicate_decision: "create_new"`를 전송한다. 공급자가 `DUPLICATE_REVIEW_CHANGED`로 응답하면 갱신된 후보에서 다시 선택한다.
 - 네트워크 오류로 같은 요청을 재시도할 때는 같은 멱등키를 사용한다. 중복 목적지를 확인한 뒤 추가로 발급하는 요청에는 새 멱등키를 사용한다.
 - 저장된 짧은 주소는 계속 복사하거나 열 수 있다. 이미 주소가 있는 행은 발급 버튼이 비활성화된다.
 

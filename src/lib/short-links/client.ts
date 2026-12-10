@@ -1,7 +1,7 @@
 import "server-only";
 import { loadShortUrlApiKey } from "@/lib/admin/short-url-key";
 import { z } from "zod";
-import { courseFieldLinkRequest, reviewTokenSchema, shortLinkTypesSchema, shortLinkResultSchema, type CourseFieldLinkRequest } from "./model";
+import { courseFieldLinkRequest, existingShortLinkSchema, reviewTokenSchema, shortLinkTypesSchema, shortLinkResultSchema, type CourseFieldLinkRequest, type ExistingShortLink } from "./model";
 import { FREE_CHAT_TYPE_KEY } from "./types";
 
 export class ShortLinkError extends Error {
@@ -9,9 +9,43 @@ export class ShortLinkError extends Error {
 }
 
 export class DuplicateDestinationError extends ShortLinkError {
-  constructor(public readonly reviewToken: string) {
-    super("같은 목적지의 짧은 주소가 이미 있습니다.", 409);
+  constructor(
+    public readonly reviewToken: string,
+    public readonly existingLinks: ExistingShortLink[],
+    public readonly existingCount: number | null,
+    public readonly reviewExpiresAt: string | undefined,
+    changed: boolean,
+  ) {
+    super(changed ? "기존 주소 목록이 변경되었습니다. 다시 선택해 주세요." : "같은 목적지의 짧은 주소가 이미 있습니다.", 409);
   }
+}
+
+const duplicateGroup = z.object({
+  input_row_ids: z.array(z.string()).optional(),
+  existing_count: z.number().int().nonnegative().optional(),
+  existing_links: z.array(z.unknown()).optional(),
+});
+
+function duplicateDestination(details: unknown, changed: boolean) {
+  const parsed = z.object({
+    review_token: reviewTokenSchema,
+    expires_at: z.iso.datetime().optional().catch(undefined),
+    duplicate_groups: z.array(duplicateGroup).optional(),
+  }).safeParse(details);
+  if (!parsed.success) return new ShortLinkError("짧은 주소 서비스의 중복 확인 응답이 올바르지 않습니다.");
+  const { review_token, expires_at, duplicate_groups: groups = [] } = parsed.data;
+  const group = groups.find(item => item.input_row_ids?.includes("single"))
+    ?? (groups.length === 1 && !groups[0].input_row_ids ? groups[0] : undefined);
+  const links = new Map<string, ExistingShortLink>();
+  for (const row of group?.existing_links ?? []) {
+    if (!row || typeof row !== "object") continue;
+    const entry = row as Record<string, unknown>;
+    const link = existingShortLinkSchema.safeParse({
+      shortUrl: entry.short_url, name: entry.name, courseName: entry.course_name, status: entry.status,
+    });
+    if (link.success) links.set(link.data.shortUrl, link.data);
+  }
+  return new DuplicateDestinationError(review_token, [...links.values()], group?.existing_count ?? null, expires_at, changed);
 }
 
 const messages: Record<string, string> = {
@@ -104,10 +138,8 @@ export async function createShortLink(input: CourseFieldLinkRequest & { name: st
   }, idempotencyKey);
   const body = await response.json().catch(() => null);
   if (response.status === 201) return issuedLink(body?.data?.short_url, false);
-  if (response.status === 409 && body?.error?.code === "DUPLICATE_DESTINATION") {
-    const token = reviewTokenSchema.safeParse(body.error.details?.review_token);
-    if (!token.success) throw new ShortLinkError("짧은 주소 서비스의 중복 확인 응답이 올바르지 않습니다.");
-    throw new DuplicateDestinationError(token.data);
+  if (response.status === 409 && (body?.error?.code === "DUPLICATE_DESTINATION" || body?.error?.code === "DUPLICATE_REVIEW_CHANGED")) {
+    throw duplicateDestination(body.error.details, body.error.code === "DUPLICATE_REVIEW_CHANGED");
   }
   throw providerError(response.status, body?.error?.code);
 }

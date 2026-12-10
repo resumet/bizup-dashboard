@@ -30,8 +30,20 @@ export const shortLinkResultSchema = z.object({
   })),
   existing: z.boolean(),
 });
+
+export const existingShortLinkSchema = z.object({
+  shortUrl: shortLinkResultSchema.shape.short_url.pipe(z.string().regex(/^https:\/\/bizup\.im\/[0-9A-Za-z]{7}$/)),
+  name: z.string(),
+  courseName: z.string().nullable(),
+  status: z.enum(["active", "inactive"]),
+});
+export type ExistingShortLink = z.infer<typeof existingShortLinkSchema>;
+
 export const shortLinkDuplicateResponseSchema = z.object({
   code: z.literal("DUPLICATE_DESTINATION"),
   message: z.string(),
   reviewToken: reviewTokenSchema,
+  existingLinks: z.array(existingShortLinkSchema).default([]),
+  existingCount: z.number().int().nonnegative().nullable().default(null),
+  reviewExpiresAt: z.iso.datetime().optional(),
 });

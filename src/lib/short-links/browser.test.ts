@@ -24,12 +24,19 @@ test("all course link fields use the authenticated dashboard endpoint with the s
 
 test("a duplicate prompts a decision and only the caller's explicit confirmation sends the review token", async () => {
   const reviewToken = "signed-review-token";
+  const existingLinks = [{ shortUrl: "https://bizup.im/Ab3dE7x", name: "기존 주소", courseName: null, status: "active" }];
   let calls = 0;
   const duplicate: typeof fetch = async () => {
     calls++;
-    return Response.json({ code: "DUPLICATE_DESTINATION", message: "중복 주소", reviewToken }, { status: 409 });
+    return Response.json({ code: "DUPLICATE_DESTINATION", message: "중복 주소", reviewToken, existingLinks, existingCount: 1 }, { status: 409 });
   };
-  await assert.rejects(issueCourseShortLink(input, duplicate), error => error instanceof ShortLinkIssueError && error.reviewToken === reviewToken);
+  await assert.rejects(issueCourseShortLink(input, duplicate), error => {
+    assert.ok(error instanceof ShortLinkIssueError);
+    assert.equal(error.reviewToken, reviewToken);
+    assert.deepEqual(error.existingLinks, existingLinks);
+    assert.equal(error.existingCount, 1);
+    return true;
+  });
   assert.equal(calls, 1);
   const idempotencyKey = "52c88c8f-5e15-474a-aea2-c92345a544ff";
   const confirmed = { ...input, idempotencyKey, reviewToken };

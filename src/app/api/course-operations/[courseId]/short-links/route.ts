@@ -69,7 +69,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
     return Response.json(result, { status: result.existing ? 200 : 201, headers });
   } catch (error) {
     if (error instanceof DuplicateDestinationError) {
-      return Response.json({ code: "DUPLICATE_DESTINATION", reviewToken: error.reviewToken, message: error.message }, { status: 409, headers });
+      return Response.json({
+        code: "DUPLICATE_DESTINATION", message: error.message, reviewToken: error.reviewToken,
+        existingLinks: error.existingLinks, existingCount: error.existingCount, reviewExpiresAt: error.reviewExpiresAt,
+      }, { status: 409, headers });
     }
     return Response.json({ message: error instanceof ShortLinkError ? error.message : "짧은 주소 발급 요청을 처리하지 못했습니다." }, { status: error instanceof ShortLinkError ? error.status : 500, headers });
   }

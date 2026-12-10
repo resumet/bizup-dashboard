@@ -1,7 +1,11 @@
-import { courseFieldLinkRequest, shortLinkDuplicateResponseSchema, shortLinkResultSchema, type CourseFieldLinkRequest } from "./model";
+import { courseFieldLinkRequest, shortLinkDuplicateResponseSchema, shortLinkResultSchema, type CourseFieldLinkRequest, type ExistingShortLink } from "./model";
 
 export class ShortLinkIssueError extends Error {
-  constructor(message: string, readonly status: number, readonly reviewToken?: string) { super(message); }
+  constructor(
+    message: string, readonly status: number, readonly reviewToken?: string,
+    readonly existingLinks: ExistingShortLink[] = [], readonly existingCount: number | null = null,
+    readonly reviewExpiresAt?: string,
+  ) { super(message); }
 }
 
 // All screens call this gateway. Provider access and credentials stay on the server.
@@ -20,7 +24,10 @@ export async function issueCourseShortLink(input: CourseFieldLinkRequest, reques
   if (!response.ok) {
     if (response.status === 409) {
       const duplicate = shortLinkDuplicateResponseSchema.safeParse(result);
-      if (duplicate.success) throw new ShortLinkIssueError(duplicate.data.message, 409, duplicate.data.reviewToken);
+      if (duplicate.success) {
+        const { message, reviewToken, existingLinks, existingCount, reviewExpiresAt } = duplicate.data;
+        throw new ShortLinkIssueError(message, 409, reviewToken, existingLinks, existingCount, reviewExpiresAt);
+      }
     }
     throw new ShortLinkIssueError(typeof result?.message === "string" ? result.message : "짧은 주소를 발급하지 못했습니다.", response.status);
   }

@@ -277,7 +277,7 @@ export function CourseOperationsEditor({
     googleLandingPageLink: initialDraft.googleLandingPageLink,
     googleLandingPageQrLink: initialDraft.googleLandingPageQrLink,
   });
-  const { issueQr, issuingQrField, issuingQrRef, review, confirmReview, cancelReview } = useCourseShortLinkIssuer(
+  const { issueQr, issuingQrField, issuingQrRef, review, selectExistingLink, confirmReview, cancelReview } = useCourseShortLinkIssuer(
     { courseId, draft, paymentGuideLink },
     (field, shortUrl) => setDraft(current => ({ ...current, [field]: shortUrl })),
   );
@@ -922,18 +922,57 @@ export function CourseOperationsEditor({
     <>
       {review && (
         <Dialog open onOpenChange={open => { if (!open) cancelReview(); }}>
-          <DialogContent showCloseButton={issuingQrField === null}>
-            <DialogHeader>
+          <DialogContent showCloseButton={issuingQrField === null} className="flex max-h-[90dvh] flex-col sm:max-w-lg">
+            <DialogHeader className="shrink-0 pr-7">
               <DialogTitle>같은 목적지의 짧은 주소가 있습니다</DialogTitle>
-              <DialogDescription>이 강의에 사용할 짧은 주소를 하나 더 발급할까요?</DialogDescription>
+              <DialogDescription className="sr-only">사용할 기존 주소를 선택하거나 새로 발급할 수 있습니다.</DialogDescription>
             </DialogHeader>
-            <dl className="grid min-w-0 gap-2 text-sm">
-              <div><dt className="text-muted-foreground">링크 항목</dt><dd>{ISSUABLE_COURSE_LINKS[review.request.field].sourceLabel}</dd></div>
-              <div><dt className="text-muted-foreground">목적지 주소</dt><dd className="break-all">{review.request.destination_url}</dd></div>
-            </dl>
-            <DialogFooter>
+            <div className="min-h-0 space-y-4 overflow-y-auto p-1">
+              <dl className="grid min-w-0 gap-2 text-sm">
+                <div><dt className="text-muted-foreground">링크 항목</dt><dd>{ISSUABLE_COURSE_LINKS[review.request.field].sourceLabel}</dd></div>
+                <div><dt className="text-muted-foreground">목적지 주소</dt><dd className="break-all">{review.request.destination_url}</dd></div>
+              </dl>
+              <section aria-labelledby="existing-short-links" className="space-y-2">
+                {review.notice && <p role="status" className="text-sm">{review.notice}</p>}
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                  <h3 id="existing-short-links" className="font-semibold">기존 짧은 주소</h3>
+                  {review.existingCount !== null && (
+                    <span className="text-xs text-muted-foreground">
+                      총 {review.existingCount.toLocaleString("ko-KR")}개
+                      {review.existingLinks.length > 0 && review.existingCount > review.existingLinks.length
+                        && ` 중 ${review.existingLinks.length.toLocaleString("ko-KR")}개 표시`}
+                    </span>
+                  )}
+                </div>
+                {review.existingLinks.length ? (
+                  <ul className="space-y-2">
+                    {review.existingLinks.map(link => (
+                      <li key={link.shortUrl}>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-auto w-full justify-between gap-3 whitespace-normal py-2.5 text-left disabled:opacity-75"
+                          disabled={issuingQrField !== null || link.status !== "active"}
+                          onClick={() => selectExistingLink(link.shortUrl)}
+                        >
+                          <span className="min-w-0">
+                            <span className="block break-words font-medium">{link.name}</span>
+                            <span className="block break-all">{link.shortUrl}</span>
+                            <span className="block break-words text-xs text-muted-foreground">{link.courseName ?? "공용 링크"}</span>
+                          </span>
+                          <span className="shrink-0 text-xs">{link.status === "active" ? "사용" : "비활성"}</span>
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-muted-foreground">표시할 기존 주소가 없습니다. BZUP Link API 키의 링크 조회 권한(links:read)을 확인해 주세요.</p>
+                )}
+              </section>
+            </div>
+            <DialogFooter className="shrink-0">
               <Button type="button" variant="outline" disabled={issuingQrField !== null} onClick={cancelReview}>취소</Button>
-              <Button type="button" disabled={issuingQrField !== null} onClick={confirmReview}>{issuingQrField ? "발급 중" : "새로 발급"}</Button>
+              <Button type="button" variant={review.existingLinks.some(link => link.status === "active") ? "outline" : "default"} disabled={issuingQrField !== null} onClick={confirmReview}>{issuingQrField ? "발급 중" : "새로 발급"}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

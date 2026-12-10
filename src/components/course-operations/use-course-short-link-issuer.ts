@@ -7,11 +7,17 @@ import { isTemporaryFreeChatUrl } from "@/lib/course-operations/course-page-link
 import { openableQuickLink } from "@/lib/course-operations/quick-links";
 import type { CourseOperationsDraft } from "@/lib/course-operations/types";
 import { issueCourseShortLink, ShortLinkIssueError } from "@/lib/short-links/browser";
-import type { CourseFieldLinkRequest } from "@/lib/short-links/model";
+import type { CourseFieldLinkRequest, ExistingShortLink } from "@/lib/short-links/model";
 import { ISSUABLE_COURSE_LINKS, isChatShortLinkField, type IssuableCourseLinkField } from "@/lib/short-links/types";
 
 type EditorLinks = { courseId?: string; draft: CourseOperationsDraft; paymentGuideLink?: PaymentGuideLink };
-type DuplicateReview = { request: CourseFieldLinkRequest; expiresAt: number };
+type DuplicateReview = {
+  request: CourseFieldLinkRequest;
+  expiresAt: number;
+  existingLinks: ExistingShortLink[];
+  existingCount: number | null;
+  notice?: string;
+};
 
 function matchesEditor(request: CourseFieldLinkRequest, editor: EditorLinks | null) {
   if (!editor || editor.courseId !== request.course_id || editor.draft[request.field].trim()) return false;
@@ -55,14 +61,19 @@ export function useCourseShortLinkIssuer(
     return () => window.clearTimeout(timer);
   }, [review]);
 
-  async function submit(request: CourseFieldLinkRequest, expiresAt?: number) {
-    if (issuingQrRef.current || !matchesEditor(request, editor.current) || requests.current.get(request.field) !== request) return;
+  function canApplyRequest(request: CourseFieldLinkRequest, expiresAt?: number) {
+    if (issuingQrRef.current || !matchesEditor(request, editor.current) || requests.current.get(request.field) !== request) return false;
     if (expiresAt !== undefined && expiresAt <= Date.now()) {
       requests.current.delete(request.field);
       setReview(null);
       toast(reviewExpired, { tone: "info" });
-      return;
+      return false;
     }
+    return true;
+  }
+
+  async function submit(request: CourseFieldLinkRequest, expiresAt?: number) {
+    if (!canApplyRequest(request, expiresAt)) return;
     const { field } = request;
     issuingQrRef.current = true;
     setIssuingQrField(field);
@@ -82,7 +93,12 @@ export function useCourseShortLinkIssuer(
       if (error instanceof ShortLinkIssueError && error.reviewToken) {
         const confirmation = { ...request, idempotencyKey: crypto.randomUUID(), reviewToken: error.reviewToken };
         requests.current.set(field, confirmation);
-        setReview({ request: confirmation, expiresAt: Date.now() + 10 * 60_000 });
+        setReview({
+          request: confirmation,
+          expiresAt: error.reviewExpiresAt ? Date.parse(error.reviewExpiresAt) : Date.now() + 10 * 60_000,
+          existingLinks: error.existingLinks, existingCount: error.existingCount,
+          notice: request.reviewToken ? error.message : undefined,
+        });
         return;
       }
       const rejected = error instanceof ShortLinkIssueError && error.status < 500 && error.status !== 429;
@@ -110,9 +126,19 @@ export function useCourseShortLinkIssuer(
     void submit(request);
   }
 
+  function selectExistingLink(shortUrl: string) {
+    if (!review || !canApplyRequest(review.request, review.expiresAt)) return;
+    if (!review.existingLinks.some(link => link.shortUrl === shortUrl && link.status === "active")) return;
+    const field = review.request.field;
+    requests.current.delete(field);
+    onIssued(field, shortUrl);
+    toast("기존 짧은 주소를 입력했습니다. 강의를 저장해 주세요.");
+    setReview(null);
+  }
+
   return {
     issueQr, issuingQrField, issuingQrRef,
-    review,
+    review, selectExistingLink,
     confirmReview: () => { if (review) void submit(review.request, review.expiresAt); },
     cancelReview: () => {
       if (review && !issuingQrRef.current) {
