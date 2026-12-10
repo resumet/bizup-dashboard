@@ -751,8 +751,12 @@ export function CourseOperationsEditor({
       if (!response.ok) {
         throw new Error(body.message ?? "강의 정보를 저장하지 못했습니다.");
       }
+      if (body.youtubeSyncWarning) {
+        toast(body.youtubeSyncWarning, { tone: "error" });
+      } else {
+        toast(courseId ? "강의 정보와 연결 항목을 저장했습니다." : "강의를 만들었습니다.");
+      }
       if (!courseId) {
-        toast("강의를 만들었습니다.");
         router.push(`/services/course-operations/${body.id}`);
         return;
       }
@@ -767,7 +771,6 @@ export function CourseOperationsEditor({
       }
       setBannerSelection(null);
       setBannerRemoved(false);
-      setNotice("강의 정보와 연결 항목을 저장했습니다.");
       router.refresh();
     } catch (caught) {
       setError(

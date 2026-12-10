@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createShortLink, DuplicateDestinationError, ShortLinkError } from "@/lib/short-links/client";
+import { syncCourseYoutubeSlot } from "@/lib/short-links/course-youtube-sync";
 import { courseFieldLinkRequest } from "@/lib/short-links/model";
 import { CHAT_SHORT_LINKS, ISSUABLE_COURSE_LINKS, isChatShortLinkField } from "@/lib/short-links/types";
 import { isTemporaryFreeChatUrl } from "@/lib/course-operations/course-page-links";
@@ -35,7 +36,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
     if (!parsed.success) return Response.json({ message: "발급할 링크와 연결 주소를 확인해 주세요." }, { status: 400, headers });
     const membership = await requireCourseOperationsMembership(user.id);
     const admin = createAdminClient();
-    const { data: course, error } = await admin.from("courses").select("id,name,free_kakao_room_1_link,free_kakao_room_2_link").eq("id", courseId).eq("workspace_id", membership.workspace_id).maybeSingle();
+    const { data: course, error } = await admin.from("courses").select("id,name,free_kakao_room_1_link,free_kakao_room_2_link,course_viewing_link").eq("id", courseId).eq("workspace_id", membership.workspace_id).maybeSingle();
     if (error) throw new Error("course_lookup_failed");
     if (!course) return Response.json({ message: "강의를 찾을 수 없습니다." }, { status: 404, headers });
     const { field, destination_url: requestedUrl, idempotencyKey, reviewToken } = parsed.data;
@@ -57,16 +58,32 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
     const result = await createShortLink({
       course_id: course.id, field, destination_url: destination, name: `${course.name} ${nameLabel}`.slice(0, 120),
       idempotencyKey: idempotencyKey ?? crypto.randomUUID(), reviewToken,
+      ...(field === "freeKakaoRoom1ShortLink" ? { youtubeUrl: course.course_viewing_link || null } : {}),
     });
+    let youtubeSyncWarning: string | undefined;
     if (field === "freeKakaoRoom1ShortLink") {
+      const syncColumns = "course_viewing_link,free_kakao_room_1_short_link,free_chat_youtube_sync_pending";
       const { data: saved, error: saveError } = await admin.from("courses")
-        .update({ free_kakao_room_1_short_link: result.short_url, updated_at: new Date().toISOString() })
+        .update({
+          free_kakao_room_1_short_link: result.short_url, updated_at: new Date().toISOString(),
+          ...(result.existing && course.course_viewing_link ? { free_chat_youtube_sync_pending: true } : {}),
+        })
         .eq("id", course.id).eq("workspace_id", membership.workspace_id)
-        .eq("free_kakao_room_1_link", destination).select("id").maybeSingle();
+        .eq("free_kakao_room_1_link", destination).select(syncColumns).maybeSingle();
       if (saveError) throw new ShortLinkError("단축주소를 발급했지만 강의에 저장하지 못했습니다. 다시 눌러 기존 주소를 저장해 주세요.", 500);
       if (!saved) throw new ShortLinkError("무료단톡방1 주소가 변경되었습니다. 새로고침한 뒤 다시 발급해 주세요.", 409);
+      let syncCourse = saved;
+      // A concurrent live URL save may have finished while the free chat link was still unissued.
+      if (!saved.free_chat_youtube_sync_pending && saved.course_viewing_link !== course.course_viewing_link) {
+        const { data: latest, error: retryError } = await admin.from("courses")
+          .update({ free_chat_youtube_sync_pending: true }).eq("id", course.id).eq("workspace_id", membership.workspace_id)
+          .select(syncColumns).single();
+        if (retryError) throw new ShortLinkError("짧은 주소를 저장했지만 변경된 유튜브 라이브 주소를 확인하지 못했습니다. 발급을 다시 시도해 주세요.", 503);
+        syncCourse = latest;
+      }
+      youtubeSyncWarning = await syncCourseYoutubeSlot(admin, membership.workspace_id, course.id, syncCourse);
     }
-    return Response.json(result, { status: result.existing ? 200 : 201, headers });
+    return Response.json({ ...result, youtubeSyncWarning }, { status: result.existing ? 200 : 201, headers });
   } catch (error) {
     if (error instanceof DuplicateDestinationError) {
       return Response.json({

@@ -8,6 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { parseWebinarInformation } from "@/lib/webinar-information/model";
 import { expirePublicSalesPage } from "@/lib/post-sales/public-cache";
+import { syncCourseYoutubeSlot } from "@/lib/short-links/course-youtube-sync";
 
 export const runtime = "nodejs";
 
@@ -44,12 +45,12 @@ export async function PATCH(
         webinar_youtube_description: information.youtubeDescription,
         webinar_command_deck_url: information.commandDeckUrl,
         webinar_banner_storage_url: information.bannerStorageUrl,
-        ...(writesLiveLink ? { webinar_youtube_live_url: information.youtubeLiveUrl } : {}),
+        ...(writesLiveLink ? { webinar_youtube_live_url: information.youtubeLiveUrl, free_chat_youtube_sync_pending: true } : {}),
         updated_at: new Date().toISOString(),
       })
       .eq("id", courseId)
       .eq("workspace_id", membership.workspace_id)
-      .select("webinar_youtube_live_url,free_gift_link").single();
+      .select("course_viewing_link,free_gift_link,free_kakao_room_1_short_link,free_chat_youtube_sync_pending").single();
     if (error) throw new Error(`웨비나 정보 저장 실패: ${error.code}`);
     if (writesLiveLink) expirePublicSalesPage(savedCourse.free_gift_link);
 
@@ -62,7 +63,8 @@ export async function PATCH(
       metadata: { name: course.name },
     });
     invalidateCourseOperationsList();
-    return Response.json({ information: { ...information, youtubeLiveUrl: savedCourse.webinar_youtube_live_url } });
+    const youtubeSyncWarning = await syncCourseYoutubeSlot(admin, membership.workspace_id, courseId, savedCourse);
+    return Response.json({ information: { ...information, youtubeLiveUrl: savedCourse.course_viewing_link }, youtubeSyncWarning });
   } catch (error) {
     return courseOperationsApiError(error);
   }

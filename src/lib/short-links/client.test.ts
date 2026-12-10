@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createShortLink, DuplicateDestinationError, listShortLinkTypes, ShortLinkError } from "./client";
+import { createShortLink, DuplicateDestinationError, listShortLinkTypes, setFreeChatYoutubeSlot, ShortLinkError } from "./client";
 import { ISSUABLE_COURSE_LINKS, type IssuableCourseLinkField } from "./types";
 
 const input = {
@@ -15,6 +15,7 @@ const chatType = { key: "free_chat", label: "무료단톡방", active: true, slo
   { key: "chat", label: "단톡방" }, { key: "youtube", label: "유튜브" }, { key: "zoom", label: "줌" },
 ] };
 const shortUrl = "https://bizup.im/Ab3dE7x";
+const liveUrl = "https://www.youtube.com/live/abc";
 const loadKey = async () => "fixture-private-key";
 
 test("all seven ordinary course links use the course UUID and the untyped links endpoint", async () => {
@@ -125,6 +126,62 @@ test("inactive free_chat hands the decision to the provider and reuses its exist
   assert.deepEqual(await createShortLink(chat, { loadKey, request: withInactiveType(existing) }), { short_url: shortUrl, existing: true });
   const inactive = Response.json({ error: { code: "LINK_TYPE_INACTIVE" } }, { status: 422 });
   await assert.rejects(createShortLink(chat, { loadKey, request: withInactiveType(inactive) }), /비활성화/);
+});
+
+test("무료단톡방 첫 발급 때 강의에 저장된 유튜브 주소도 넣는다", async () => {
+  const request: typeof fetch = async (_url, options) => {
+    if (options?.method === "GET") return Response.json({ types: [chatType] });
+    assert.equal(options?.method, "POST");
+    assert.deepEqual(JSON.parse(String(options.body)).slot_urls, {
+      chat: chat.destination_url, youtube: liveUrl, zoom: null,
+    });
+    return Response.json({ short_url: shortUrl }, { status: 201 });
+  };
+  assert.deepEqual(await createShortLink({ ...chat, youtubeUrl: liveUrl }, { request, loadKey }), { short_url: shortUrl, existing: false });
+});
+
+test("유튜브 주소 저장·수정·비우기는 슬롯 하나를 PUT하고 현재 연결 대상을 유지한다", async () => {
+  for (const destinationUrl of [liveUrl, "https://youtu.be/second", null]) {
+    let calls = 0;
+    const request: typeof fetch = async (url, options) => {
+      calls++;
+      assert.equal(url, "https://bizup.im/api/v1/short-links/slots");
+      assert.equal(options?.method, "PUT");
+      assert.equal(options?.cache, "no-store");
+      assert.equal(new Headers(options?.headers).get("Authorization"), "Bearer fixture-private-key");
+      assert.deepEqual(JSON.parse(String(options.body)), {
+        course_id: chat.course_id, type_key: "free_chat", slot: "youtube", destination_url: destinationUrl,
+      });
+      return Response.json({ data: {
+        course_id: chat.course_id, type_key: "free_chat", active_slot: "chat",
+        slots: [{ key: "youtube", destination_url: destinationUrl }], changed_fields: [],
+      } });
+    };
+    assert.equal(await setFreeChatYoutubeSlot(chat.course_id, destinationUrl, { request, loadKey }), "updated");
+    assert.equal(calls, 1);
+  }
+});
+
+test("유튜브 갱신은 미발급과 권한·활성 슬롯·잘못된 응답을 구분한다", async () => {
+  const providerFailure = (status: number, code: string) => ({
+    loadKey, request: async () => Response.json({ error: { code } }, { status }),
+  });
+  assert.equal(await setFreeChatYoutubeSlot(chat.course_id, liveUrl, providerFailure(404, "NOT_FOUND")), "not-issued");
+  for (const [status, code, message] of [
+    [404, "ROUTE_MISSING", /요청에 실패/],
+    [503, "NOT_FOUND", /요청에 실패/],
+    [403, "INSUFFICIENT_SCOPE", /links:update/],
+    [409, "SLOT_EMPTY", /연결 대상을 바꾼 후/],
+    [422, "UNKNOWN_SLOT", /라이브 항목/],
+  ] as const) {
+    await assert.rejects(setFreeChatYoutubeSlot(chat.course_id, null, providerFailure(status, code)), message);
+  }
+  for (const data of [null, { course_id: chat.course_id, type_key: "free_chat", slots: [] },
+    { course_id: chat.course_id, type_key: "free_chat", slots: [{ key: "youtube", destination_url: null }] }]) {
+    await assert.rejects(setFreeChatYoutubeSlot(chat.course_id, liveUrl, {
+      loadKey, request: async () => Response.json({ data }),
+    }), /응답에서/);
+  }
 });
 
 test("unavailable registry or missing chat slot stops the typed request before issuance", async () => {

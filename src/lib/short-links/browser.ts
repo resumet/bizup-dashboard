@@ -17,7 +17,9 @@ export async function issueCourseShortLink(input: CourseFieldLinkRequest, reques
   try {
     response = await request(`/api/course-operations/${courseId}/short-links`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body), signal: AbortSignal.timeout(35000),
+      body: JSON.stringify(body),
+      // Free chat issuance also waits for the saved YouTube slot to be synchronized.
+      signal: AbortSignal.timeout(body.field === "freeKakaoRoom1ShortLink" ? 90000 : 35000),
     });
   } catch { throw new Error("짧은 주소 요청에 응답이 없습니다. 잠시 후 다시 시도해 주세요."); }
   const result = await response.json().catch(() => null);

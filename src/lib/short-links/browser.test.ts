@@ -22,6 +22,12 @@ test("all course link fields use the authenticated dashboard endpoint with the s
   }
 });
 
+test("a saved free chat short URL and its YouTube sync warning both reach the editor", async () => {
+  const result = { ...success, existing: true, youtubeSyncWarning: "유튜브 주소 동기화를 다시 시도해 주세요." };
+  const request: typeof fetch = async () => Response.json(result);
+  assert.deepEqual(await issueCourseShortLink({ ...input, field: "freeKakaoRoom1ShortLink" }, request), result);
+});
+
 test("a duplicate prompts a decision and only the caller's explicit confirmation sends the review token", async () => {
   const reviewToken = "signed-review-token";
   const existingLinks = [{ shortUrl: "https://bizup.im/Ab3dE7x", name: "기존 주소", courseName: null, status: "active" }];

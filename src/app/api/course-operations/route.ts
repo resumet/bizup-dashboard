@@ -10,6 +10,7 @@ import { parseCourseOperationsInput } from "@/lib/course-operations/validation";
 import { defaultPaidOptions } from "@/lib/course-operations/pricing";
 import { invalidateCourseOperationsList } from "@/lib/course-operations/list-cache";
 import { expirePublicSalesPage } from "@/lib/post-sales/public-cache";
+import { syncCourseYoutubeSlot } from "@/lib/short-links/course-youtube-sync";
 import {
   readCourseOperationsRequest,
   removeCourseBanner,
@@ -96,6 +97,7 @@ export async function POST(request: Request) {
         free_gift_short_link: input.freeGiftShortLink,
         payment_guide_short_link: input.paymentGuideShortLink,
         course_viewing_link: input.courseViewingLink,
+        free_chat_youtube_sync_pending: Boolean(input.courseViewingLink),
         course_materials_link: input.courseMaterialsLink,
         free_gift_folder_link: input.freeGiftFolderLink,
         course_canva_link: input.courseCanvaLink,
@@ -106,7 +108,7 @@ export async function POST(request: Request) {
         required_tasks: input.requiredTasks,
         created_by: user.id,
       })
-      .select("id")
+      .select("id,course_viewing_link,free_kakao_room_1_short_link,free_chat_youtube_sync_pending")
       .single();
     if (error) throw new Error(`강의 생성 실패: ${error.code}`);
     courseId = course.id;
@@ -161,7 +163,8 @@ export async function POST(request: Request) {
       );
     }
     invalidateCourseOperationsList();
-    return Response.json({ id: course.id }, { status: 201 });
+    const youtubeSyncWarning = await syncCourseYoutubeSlot(admin, membership.workspace_id, course.id, course);
+    return Response.json({ id: course.id, youtubeSyncWarning }, { status: 201 });
   } catch (error) {
     if (uploadedBannerPath) {
       await removeCourseBanner(createAdminClient(), uploadedBannerPath);

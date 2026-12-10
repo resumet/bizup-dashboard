@@ -18,6 +18,7 @@ import { parseCourseOperationsInput } from "@/lib/course-operations/validation";
 import { isTemporaryFreeChatUrl } from "@/lib/course-operations/course-page-links";
 import { invalidateCourseOperationsList } from "@/lib/course-operations/list-cache";
 import { expirePublicSalesPage } from "@/lib/post-sales/public-cache";
+import { syncCourseYoutubeSlot } from "@/lib/short-links/course-youtube-sync";
 import {
   readCourseOperationsRequest,
   removeCourseBanner,
@@ -234,7 +235,7 @@ export async function PATCH(
           ...("freeGiftShortLink" in body ? { free_gift_short_link: input.freeGiftShortLink } : {}),
           ...("paymentGuideShortLink" in body ? { payment_guide_short_link: input.paymentGuideShortLink } : {}),
         } : {}),
-        ...(writesLiveLink ? { course_viewing_link: input.courseViewingLink } : {}),
+        ...(writesLiveLink ? { course_viewing_link: input.courseViewingLink, free_chat_youtube_sync_pending: true } : {}),
         course_materials_link: input.courseMaterialsLink,
         ...(typeof body === "object" && body !== null && "freeGiftFolderLink" in body
           ? { free_gift_folder_link: input.freeGiftFolderLink } : {}),
@@ -251,7 +252,7 @@ export async function PATCH(
       })
       .eq("id", courseId)
       .eq("workspace_id", membership.workspace_id)
-      .select("course_viewing_link,free_gift_link").single();
+      .select("course_viewing_link,free_gift_link,free_kakao_room_1_short_link,free_chat_youtube_sync_pending").single();
     if (error) throw new Error(`강의 저장 실패: ${error.code}`);
     if (writesLiveLink) expirePublicSalesPage(savedCourse.free_gift_link);
 
@@ -271,7 +272,8 @@ export async function PATCH(
       metadata: { name: input.name },
     });
     invalidateCourseOperationsList();
-    return Response.json({ id: courseId, courseViewingLink: savedCourse.course_viewing_link });
+    const youtubeSyncWarning = await syncCourseYoutubeSlot(admin, membership.workspace_id, courseId, savedCourse);
+    return Response.json({ id: courseId, courseViewingLink: savedCourse.course_viewing_link, youtubeSyncWarning });
   } catch (error) {
     if (uncommittedBannerPath) {
       await removeCourseBanner(createAdminClient(), uncommittedBannerPath);

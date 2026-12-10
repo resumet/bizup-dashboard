@@ -29,6 +29,7 @@ export const shortLinkResultSchema = z.object({
     return url.origin === "https://bizup.im" && !url.username && !url.password;
   })),
   existing: z.boolean(),
+  youtubeSyncWarning: z.string().optional(),
 });
 
 export const existingShortLinkSchema = z.object({

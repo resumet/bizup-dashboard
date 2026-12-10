@@ -102,13 +102,18 @@ export function WebinarInformationEditor({
       const result = await response.json().catch(() => ({})) as {
         information?: WebinarInformation;
         message?: string;
+        youtubeSyncWarning?: string;
       };
       if (!response.ok || !result.information) {
         throw new Error(result.message || "웨비나 정보를 저장하지 못했습니다.");
       }
       setDraft(result.information);
       setSavedLiveUrl(result.information.youtubeLiveUrl);
-      toast("저장했습니다.");
+      if (result.youtubeSyncWarning) {
+        toast(result.youtubeSyncWarning, { tone: "error" });
+      } else {
+        toast("저장했습니다.");
+      }
     } catch (saveError) {
       toast(saveError instanceof Error ? saveError.message : "웨비나 정보를 저장하지 못했습니다.", { tone: "error" });
     } finally {
