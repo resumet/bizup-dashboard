@@ -1,4 +1,6 @@
 import "server-only";
+import { readAllPerformanceRows } from "@/lib/ad-performance/bulk-server";
+import { currentSeoulDate } from "@/lib/ad-performance/sheet-workspace";
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { CourseCost, CourseCostAttachment, CourseCostAudit } from "./types";
@@ -69,6 +71,20 @@ export async function loadCourseCosts(
     cashLedgerEntryId: ledgerEntryByCostId.get(item.id as string) ?? null,
     attachments: attachmentItems.filter((attachment) => attachmentCostId.get(attachment.id) === item.id),
   }));
+}
+
+export async function loadInternalAdSpend(admin: ReturnType<typeof createAdminClient>, workspaceId: string, courseId: string) {
+  const { data, error } = await admin.from("ad_performance_dashboards").select("id")
+    .eq("workspace_id", workspaceId).eq("course_id", courseId).eq("service_scope", "bizup").maybeSingle();
+  if (error) throw new Error("연결된 내부광고를 조회하지 못했습니다.");
+  if (!data) return null;
+  const end = currentSeoulDate();
+  const rows = await readAllPerformanceRows<{ google_spend: number; meta_spend: number }>((from, to) =>
+    admin.from("ad_performance_dashboard_metrics").select("google_spend,meta_spend")
+      .eq("dashboard_id", data.id).lt("metric_date", end).order("metric_date").range(from, to));
+  return rows.length ? rows.reduce((sum, row) => ({
+    google: sum.google + Number(row.google_spend), meta: sum.meta + Number(row.meta_spend),
+  }), { google: 0, meta: 0 }) : null;
 }
 
 export function filterSettlementCosts(costs: CourseCost[], _analysis?: unknown) {

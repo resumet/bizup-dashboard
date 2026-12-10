@@ -14,7 +14,8 @@ import { YoutubeRsCostDialog } from "@/components/course-costs/youtube-rs-cost-d
 import { RedlockExcelDialog } from "@/components/course-costs/redlock-excel-dialog";
 import type { RedlockChannelFeeSummary } from "@/lib/course-costs/redlock";
 import { youtubeAppearanceFeeName, youtubeAppearanceFeeTotals } from "@/lib/course-costs/youtube-appearance-fee";
-import { youtubeRsTotals } from "@/lib/course-costs/youtube-rs";
+import { youtubeRsCostName, youtubeRsTotals } from "@/lib/course-costs/youtube-rs";
+import { adCostAmounts, adCostDefaults, type AdCostCode, type InternalAdSpend } from "@/lib/course-costs/internal-ad";
 import {
   COURSE_COST_DEFAULT_CATEGORIES,
   type CourseCost,
@@ -27,7 +28,7 @@ import {
 import { toast, ToastNotice } from "@/components/ui/toast";
 
 type FixedBurden = Exclude<CourseCostBurden, "UNCLASSIFIED">;
-type CostResponse = { costs: CourseCost[]; locked: boolean };
+type CostResponse = { costs: CourseCost[]; locked: boolean; adSpend?: InternalAdSpend | null; adSpendError?: string };
 type CostDraft = { key: string; id: string | null; value: CourseCostInput; attachments: CourseCostAttachment[]; cashLedgerEntryId: string | null };
 type DeletedCost = { id: string; version: number };
 const CASH_LEDGER_CATEGORY_CODES = new Set(["AD_OPERATION", "OFFLINE_VENUE"]);
@@ -121,6 +122,28 @@ function todayInSeoul() {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+function fillAdDrafts(rows: CostDraft[], spend: InternalAdSpend | null, skipped: ReadonlySet<string>, date: string) {
+  const next = [...rows];
+  const amounts = adCostAmounts(rows.map(row => row.value), spend);
+  for (const code of Object.keys(adCostDefaults) as AdCostCode[]) {
+    const amount = amounts[code];
+    if (amount === null || skipped.has(code)) continue;
+    const index = next.findIndex(row => row.value.categoryCode === code && row.value.calculationDetails?.kind === "INTERNAL_AD" && row.value.status !== "CANCELED");
+    if (index >= 0) {
+      const row = next[index];
+      if (row.value.grossAmount !== amount) next[index] = { ...row, value: { ...row.value, grossAmount: amount } };
+    } else if (amount > 0 && !next.some(row => row.value.categoryCode === code && row.value.calculationDetails?.kind === "INTERNAL_AD")) {
+      const item = adCostDefaults[code];
+      next.push({
+        key: `internal-ad-${code}`, id: null, attachments: [], cashLedgerEntryId: null,
+        value: { ...emptyInput(item.burden, code, item.name), grossAmount: amount, managerName: item.managerName,
+          status: "PAID", paidDate: date, calculationDetails: { kind: "INTERNAL_AD", version: 1 } },
+      });
+    }
+  }
+  return next;
+}
+
 async function request(url: string, init?: RequestInit) {
   const response = await fetch(url, { cache: "no-store", ...init });
   const body = await response.json() as CostResponse & { message?: string };
@@ -130,7 +153,15 @@ async function request(url: string, init?: RequestInit) {
 
 export function CourseCostManager({ courseId, instructorName }: { courseId: string; instructorName: string }) {
   const [costs, setCosts] = useState<CourseCost[]>([]);
-  const [drafts, setDrafts] = useState<CostDraft[]>([]);
+  const [baseDrafts, setBaseDrafts] = useState<CostDraft[]>([]);
+  const [adSpend, setAdSpend] = useState<InternalAdSpend | null>(null);
+  const [adSpendError, setAdSpendError] = useState("");
+  const [skippedAds, setSkippedAds] = useState<Set<string>>(() => new Set());
+  const date = todayInSeoul();
+  const drafts = useMemo(() => fillAdDrafts(baseDrafts, adSpend, skippedAds, date), [baseDrafts, adSpend, skippedAds, date]);
+  function setDrafts(change: CostDraft[] | ((current: CostDraft[]) => CostDraft[])) {
+    setBaseDrafts(current => typeof change === "function" ? change(fillAdDrafts(current, adSpend, skippedAds, date)) : change);
+  }
   const [deleted, setDeleted] = useState<DeletedCost[]>([]);
   const [dirtyKeys, setDirtyKeys] = useState<Set<string>>(() => new Set());
   const [locked, setLocked] = useState(false);
@@ -153,7 +184,10 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
     void request(`/api/course-operations/${courseId}/costs`).then((body) => {
       if (cancelled) return;
       setCosts(body.costs);
-      setDrafts(draftsFromCosts(body.costs));
+      setBaseDrafts(draftsFromCosts(body.costs));
+      setAdSpend(body.adSpend ?? null);
+      setAdSpendError(body.adSpendError ?? "");
+      setSkippedAds(new Set(body.adSpendError ? Object.keys(adCostDefaults) : []));
       setDeleted([]);
       setDirtyKeys(new Set());
       setLocked(body.locked);
@@ -163,7 +197,17 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
     return () => { cancelled = true; };
   }, [courseId]);
 
-  const changeCount = dirtyKeys.size + deleted.length;
+  const changedKeys = new Set(dirtyKeys);
+  const savedAmounts = new Map(costs.map(cost => [cost.id, cost.grossAmount]));
+  for (const draft of drafts) {
+    if (draft.value.calculationDetails?.kind === "INTERNAL_AD" && (!draft.id || savedAmounts.get(draft.id) !== draft.value.grossAmount)) changedKeys.add(draft.key);
+  }
+  const changeCount = changedKeys.size + deleted.length;
+  const registeredRsIds = new Set(drafts.flatMap(({ value }) =>
+    value.status !== "CANCELED" && value.calculationDetails?.kind === "YOUTUBE_RS"
+      ? value.calculationDetails.channels.filter(channel => channel.payers.some(payer => payer.included)).map(channel => channel.appearanceId)
+      : [],
+  ));
   const registeredAppearanceIds = new Set(drafts.flatMap(({ value }) =>
     value.status !== "CANCELED" && value.calculationDetails?.kind === "YOUTUBE_APPEARANCE_FEE"
       ? value.calculationDetails.channels.filter(channel => channel.included).map(channel => channel.appearanceId)
@@ -203,6 +247,24 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
   }
 
   function addDraft(burdenType: FixedBurden, categoryCode = "CUSTOM", name = "") {
+    if (Object.hasOwn(adCostDefaults, categoryCode)) {
+      if (skippedAds.has(categoryCode)) {
+        const removed = costs.find(cost => cost.categoryCode === categoryCode &&
+          cost.calculationDetails?.kind === "INTERNAL_AD" && deleted.some(item => item.id === cost.id));
+        if (removed) {
+          setDrafts(current => [...current, ...draftsFromCosts([removed])]);
+          setDeleted(current => current.filter(item => item.id !== removed.id));
+        }
+        setSkippedAds(current => { const next = new Set(current); next.delete(categoryCode); return next; });
+        if (removed || adCostAmounts(drafts.map(row => row.value), adSpend)[categoryCode as AdCostCode]) return;
+      }
+      const linked = drafts.find(row => row.value.categoryCode === categoryCode && row.value.status !== "CANCELED"
+        && row.value.calculationDetails?.kind === "INTERNAL_AD");
+      if (linked) {
+        document.getElementById(`cost-row-${linked.key}`)?.querySelector("input")?.focus();
+        return;
+      }
+    }
     const key = crypto.randomUUID();
     setDrafts((current) => [...current, { key, id: null, value: emptyInput(burdenType, categoryCode, name), attachments: [], cashLedgerEntryId: null }]);
     setDirtyKeys((current) => new Set(current).add(key));
@@ -211,7 +273,10 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
 
   function openYoutubeRsDialog(draft?: CostDraft) {
     setYoutubeRsTargetKey(draft?.key ?? null);
-    setYoutubeRsInitialDetails(draft?.value.calculationDetails?.kind === "YOUTUBE_RS" ? draft.value.calculationDetails : null);
+    const details = draft?.value.calculationDetails;
+    setYoutubeRsInitialDetails(details?.kind === "YOUTUBE_RS" ? {
+      ...details, channels: details.channels.filter(channel => channel.payers.some(payer => payer.included)),
+    } : null);
     setYoutubeRsOpen(true);
   }
 
@@ -228,7 +293,7 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
     const target = youtubeRsTargetKey ? drafts.find((draft) => draft.key === youtubeRsTargetKey) : null;
     const patch: Partial<CourseCostInput> = {
       categoryCode: "YOUTUBE_RS",
-      name: "유튜브 RS",
+      name: youtubeRsCostName(details),
       managerName: "유튜브",
       grossAmount,
       status: "PAID",
@@ -237,6 +302,7 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
     };
     if (youtubeRsTargetKey) {
       updateDraft(youtubeRsTargetKey, patch);
+      setYoutubeRsOpen(false);
     } else {
       const key = crypto.randomUUID();
       setDrafts((current) => [...current, {
@@ -248,7 +314,7 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
       setDirtyKeys((current) => new Set(current).add(key));
       setNotice("");
     }
-    setYoutubeRsOpen(false);
+    if (!youtubeRsTargetKey) toast(`${details.channels[0].channelName} RS 비용을 추가했습니다. 비용 변경사항을 저장해 주세요.`, { tone: "info" });
   }
 
   function applyYoutubeAppearanceFee(details: YoutubeAppearanceFeeCostDetails) {
@@ -372,6 +438,7 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
   }
 
   function removeDraft(draft: CostDraft) {
+    if (draft.value.calculationDetails?.kind === "INTERNAL_AD") setSkippedAds(current => new Set(current).add(draft.value.categoryCode));
     setDrafts((current) => current.filter((item) => item.key !== draft.key));
     setDirtyKeys((current) => {
       const next = new Set(current);
@@ -415,6 +482,7 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
 
   function resetAllInputs() {
     if (!changeCount || !window.confirm("저장하지 않은 모든 비용 변경사항을 초기화할까요?")) return;
+    setSkippedAds(new Set(Object.keys(adCostDefaults)));
     setDrafts(draftsFromCosts(costs));
     setDeleted([]);
     setDirtyKeys(new Set());
@@ -433,7 +501,7 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           creates: drafts.filter((draft) => !draft.id).map((draft) => draft.value),
-          updates: drafts.filter((draft) => draft.id && dirtyKeys.has(draft.key)).map((draft) => ({ id: draft.id, version: draft.value.version, input: draft.value })),
+          updates: drafts.filter((draft) => draft.id && changedKeys.has(draft.key)).map((draft) => ({ id: draft.id, version: draft.value.version, input: draft.value })),
           deletes: deleted,
         }),
       });
@@ -451,6 +519,8 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
     {locked ? <Alert><AlertTriangle/><AlertTitle>정산 확정됨</AlertTitle><AlertDescription>비용 변경사항을 저장하면 기존 정산 결과와 확정 내역이 삭제됩니다. 증빙은 추가할 수 있으며, 삭제는 정산 확정 취소 후 가능합니다.</AlertDescription></Alert> : null}
     {error ? <Alert variant="destructive"><AlertTitle>처리할 수 없습니다</AlertTitle><AlertDescription>{error}</AlertDescription></Alert> : null}
     <ToastNotice message={notice} onDismiss={() => setNotice("")} />
+    {adSpendError && <p role="alert" className="text-sm text-destructive">{adSpendError}</p>}
+    {adSpend && <p className="text-sm text-muted-foreground">내부광고 누적 집행액 · 구글 {money(adSpend.google)} · 메타 {money(adSpend.meta)} · 광고집행비는 합계의 15%에 부가세 10%를 더합니다.</p>}
     <div className="flex flex-wrap items-center justify-end gap-3">
       {changeCount ? <span className="text-sm text-muted-foreground">저장하지 않은 변경 {changeCount.toLocaleString("ko-KR")}건</span> : null}
       <Button type="button" variant="outline" disabled={busy} onClick={() => setRedlockOpen(true)}><FileSpreadsheet/>레드락 엑셀 입력하기</Button>
@@ -495,7 +565,7 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
       {changeCount ? <span className="text-sm text-muted-foreground">저장하지 않은 변경 {changeCount.toLocaleString("ko-KR")}건</span> : null}
       <Button type="button" size="lg" disabled={busy || changeCount === 0} onClick={() => void saveChanges()}>{busy ? <Loader2 className="animate-spin"/> : <Save/>}비용 변경사항 저장</Button>
     </div>
-    {youtubeRsOpen ? <YoutubeRsCostDialog courseId={courseId} open initialDetails={youtubeRsInitialDetails} onOpenChange={setYoutubeRsOpen} onConfirm={applyYoutubeRs}/> : null}
+    {youtubeRsOpen ? <YoutubeRsCostDialog courseId={courseId} open initialDetails={youtubeRsInitialDetails} registeredIds={registeredRsIds} onOpenChange={setYoutubeRsOpen} onConfirm={applyYoutubeRs}/> : null}
     {redlockOpen ? <RedlockExcelDialog courseId={courseId} instructorName={instructorName} open onOpenChange={setRedlockOpen} onApplyChannelFees={applyRedlockChannelFees}/> : null}
     {youtubeAppearanceFeeOpen ? <YoutubeAppearanceFeeDialog courseId={courseId} open initialDetails={youtubeAppearanceFeeInitialDetails} registeredIds={registeredAppearanceIds} onOpenChange={setYoutubeAppearanceFeeOpen} onConfirm={applyYoutubeAppearanceFee}/> : null}
   </div>;
@@ -606,11 +676,11 @@ function CostEditor({ draft, locked, busy, courseId, onChange, onDelete, onEditC
     </Button>
     <Button type="button" size="icon" variant="outline" className="size-10 shrink-0 border-red-300 bg-red-50 text-red-700 hover:bg-red-100 hover:text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300" title="비용 삭제" aria-label={`${draft.value.name || "새 비용"} 삭제`} disabled={busy} onClick={onDelete}><Trash2/></Button>
     {CASH_LEDGER_CATEGORY_CODES.has(draft.value.categoryCode) ? <Button type="button" size="icon" variant="outline" className="size-10 shrink-0 border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300" title={draft.id ? (draft.cashLedgerEntryId ? "입출금 장부 기록을 최신 비용으로 갱신" : "입출금 장부에 기록") : "비용 변경사항을 먼저 저장한 후 장부에 기록할 수 있습니다."} aria-label={`${draft.value.name || "비용"} 입출금 장부에 기록`} disabled={busy || !draft.id} onClick={() => void recordInCashLedger()}><BookOpenCheck className="size-4"/></Button> : null}
-    {draft.value.calculationDetails ? <Button type="button" size="icon" variant="outline" className="size-10 shrink-0" title={`${draft.value.name} 상세 내역 보기 및 수정`} aria-label={`${draft.value.name} 상세 내역 보기 및 수정`} disabled={busy} onClick={onEditCalculation}><PencilLine/></Button> : null}
+    {draft.value.calculationDetails && draft.value.calculationDetails.kind !== "INTERNAL_AD" ? <Button type="button" size="icon" variant="outline" className="size-10 shrink-0" title={`${draft.value.name} 상세 내역 보기 및 수정`} aria-label={`${draft.value.name} 상세 내역 보기 및 수정`} disabled={busy} onClick={onEditCalculation}><PencilLine/></Button> : null}
   </div>;
 
   return <>
-    <div>
+    <div id={`cost-row-${draft.key}`}>
       <CompactCostFields value={draft.value} showLabels={false} actions={actions} onChange={onChange} calculationLocked={Boolean(draft.value.calculationDetails)}/>
       {draft.attachments.length ? <div className="mt-2 flex flex-wrap items-center gap-2">{draft.attachments.map((file) => <span key={file.id} className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs"><Paperclip className="size-3"/>{file.url ? <a href={file.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">{file.originalName}<ExternalLink className="size-3"/></a> : file.originalName}<button type="button" disabled={locked || busy} title={locked ? "정산 확정 취소 후 삭제할 수 있습니다." : "증빙 삭제"} aria-label={`${file.originalName} 삭제`} onClick={() => void request(`/api/course-operations/${courseId}/costs/${draft.id}/attachments/${file.id}`, { method: "DELETE" }).then((body) => onApply(body, "증빙을 삭제했습니다."), (reason: unknown) => onError(reason instanceof Error ? reason.message : "증빙을 삭제하지 못했습니다."))}>×</button></span>)}</div> : null}
     </div>

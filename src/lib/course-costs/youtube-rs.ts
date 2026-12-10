@@ -167,6 +167,10 @@ export function youtubeRsTotals(details: YoutubeRsCostDetails) {
   }, { payerCount: 0, paymentAmount: 0, feeAmount: 0 });
 }
 
+export function youtubeRsCostName(details: YoutubeRsCostDetails) {
+  return details.channels.length === 1 ? `유튜브 RS · ${details.channels[0].channelName}`.slice(0, 100) : "유튜브 RS";
+}
+
 function requiredString(value: unknown, maxLength: number) {
   const result = typeof value === "string" ? value.trim() : "";
   if (!result || result.length > maxLength) throw new Error("유튜브 RS 상세 내역이 올바르지 않습니다.");

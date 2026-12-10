@@ -5,7 +5,8 @@ import type {
 } from "./types";
 import { parseCourseCostCalculationDetails } from "./calculation-details";
 import { youtubeAppearanceFeeName, youtubeAppearanceFeeTotals } from "./youtube-appearance-fee";
-import { youtubeRsTotals } from "./youtube-rs";
+import { youtubeRsCostName, youtubeRsTotals } from "./youtube-rs";
+import { adCostDefaults } from "./internal-ad";
 
 export function calculateTax(grossAmount: number, taxType: CourseCostTaxType) {
   const gross = Number.isSafeInteger(grossAmount) && grossAmount >= 0 ? grossAmount : 0;
@@ -88,6 +89,13 @@ function todayInSeoul() {
 
 function calculationDetailsForOperation(value: unknown, operation: "create" | "update") {
   const details = parseCourseCostCalculationDetails(value);
+  if (operation === "create" && details?.kind === "YOUTUBE_RS") {
+    const channels = details.channels.filter(channel => channel.payers.some(payer => payer.included));
+    if (channels.length !== 1 || channels[0].rsPercent === null) {
+      throw new Error("RS 비율과 결제자를 확인한 뒤 채널별로 등록해 주세요.");
+    }
+    return { ...details, channels };
+  }
   if (operation !== "create" || details?.kind !== "YOUTUBE_APPEARANCE_FEE") return details;
   const channels = details.channels.filter(channel => channel.included);
   if (channels.length !== 1 || channels[0].appearanceFee === null) {
@@ -99,10 +107,13 @@ function calculationDetailsForOperation(value: unknown, operation: "create" | "u
 export function parseCourseCostInput(value: unknown, operation: "create" | "update" = "update"): CourseCostInput {
   const input = typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
   const calculationDetails = calculationDetailsForOperation(input.calculationDetails, operation);
+  if (calculationDetails?.kind === "INTERNAL_AD" && !Object.hasOwn(adCostDefaults, String(input.categoryCode))) {
+    throw new Error("내부광고 연동 비용 항목이 올바르지 않습니다.");
+  }
   const isYoutubeRs = calculationDetails?.kind === "YOUTUBE_RS";
   const isYoutubeAppearanceFee = calculationDetails?.kind === "YOUTUBE_APPEARANCE_FEE";
   const name = isYoutubeRs
-    ? "유튜브 RS"
+    ? youtubeRsCostName(calculationDetails)
     : isYoutubeAppearanceFee
       ? youtubeAppearanceFeeName(calculationDetails)
       : typeof input.name === "string" ? input.name.trim() : "";

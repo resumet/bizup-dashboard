@@ -1,5 +1,5 @@
 import { calculateBurden, calculateTax, courseCostDatabaseValues, parseCourseCostInput } from "@/lib/course-costs/calculation";
-import { authorizeCourseCosts, courseCostError, loadCourseCosts } from "@/lib/course-costs/server";
+import { authorizeCourseCosts, courseCostError, loadCourseCosts, loadInternalAdSpend } from "@/lib/course-costs/server";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -15,9 +15,15 @@ async function context(params: Context["params"]) {
 
 export async function GET(_: Request, { params }: Context) {
   try {
-    const { admin, courseId, locked } = await context(params);
+    const { admin, workspaceId, courseId, locked } = await context(params);
+    const [costs, advertising] = await Promise.all([
+      loadCourseCosts(admin, courseId),
+      loadInternalAdSpend(admin, workspaceId, courseId)
+        .then(adSpend => ({ adSpend, adSpendError: "" }))
+        .catch(() => ({ adSpend: null, adSpendError: "내부광고비를 불러오지 못했습니다. 새로고침 후 다시 확인해 주세요." })),
+    ]);
     return Response.json(
-      { costs: await loadCourseCosts(admin, courseId), locked },
+      { costs, locked, ...advertising },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) { return courseCostError(error); }
@@ -83,6 +89,9 @@ export async function PUT(request: Request, { params }: Context) {
       p_actor_id: user.id,
       p_changes: { creates, updates, deletes },
     });
+    if (error?.code === "23505" && error.message.includes("course_costs_active_internal_ad_key")) {
+      throw new Error("같은 광고비가 먼저 등록되었습니다. 새로고침 후 금액을 확인해 주세요.");
+    }
     if (error) throw new Error(`비용 일괄 저장 실패: ${error.message}`);
     await admin.from("audit_logs").insert({
       workspace_id: workspaceId,

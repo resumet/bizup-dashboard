@@ -30,12 +30,14 @@ export function YoutubeRsCostDialog({
   courseId,
   open,
   initialDetails,
+  registeredIds,
   onOpenChange,
   onConfirm,
 }: {
   courseId: string;
   open: boolean;
   initialDetails: YoutubeRsCostDetails | null;
+  registeredIds: ReadonlySet<string>;
   onOpenChange: (open: boolean) => void;
   onConfirm: (details: YoutubeRsCostDetails) => void;
 }) {
@@ -50,7 +52,9 @@ export function YoutubeRsCostDialog({
       const response = await fetch(`/api/course-operations/${courseId}/costs/youtube-rs`, { cache: "no-store" });
       const body = await response.json() as { details?: YoutubeRsCostDetails; message?: string };
       if (!response.ok || !body.details) throw new Error(body.message || "유튜브 RS 내역을 불러오지 못했습니다.");
-      setDetails(body.details);
+      const latest = body.details;
+      const byId = new Map(latest.channels.map(channel => [channel.appearanceId, channel]));
+      setDetails(initialDetails ? { ...latest, channels: initialDetails.channels.map(channel => byId.get(channel.appearanceId) ?? channel) } : latest);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "유튜브 RS 내역을 불러오지 못했습니다.");
     } finally {
@@ -105,7 +109,7 @@ export function YoutubeRsCostDialog({
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-5xl">
       <DialogHeader>
-        <DialogTitle>유튜브 출연 RS 비용 등록</DialogTitle>
+        <DialogTitle>{initialDetails ? "유튜브 출연 RS 비용 수정" : "유튜브 출연 RS 비용 등록"}</DialogTitle>
         <DialogDescription>강의에 등록된 출연 채널과 결제완료 명단의 RS 값을 비교합니다. 금액은 환불이 반영된 현 결제금액 기준입니다.</DialogDescription>
       </DialogHeader>
 
@@ -132,13 +136,18 @@ export function YoutubeRsCostDialog({
               <h3 className="font-semibold">{channel.channelName}</h3>
               {channel.channelUrl ? <a className="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline" href={channel.channelUrl} target="_blank" rel="noreferrer">채널 열기<ExternalLink className="size-3"/></a> : null}
             </div>
-            <div className="w-36 space-y-1">
+            <div className="ml-auto w-36 space-y-1">
               <Label htmlFor={`youtube-rs-percent-${channelIndex}`}>RS 비율</Label>
               <div className="relative">
                 <Input id={`youtube-rs-percent-${channelIndex}`} className="pr-8 text-right tabular-nums" type="number" min="0" max="100" step="any" value={channel.rsPercent ?? ""} onChange={(event) => updatePercent(channelIndex, event.target.value)}/>
                 <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span>
               </div>
             </div>
+            {!initialDetails && <Button type="button" size="sm" aria-label={`${channel.channelName} RS 등록`}
+              disabled={loading || registeredIds.has(channel.appearanceId) || !channelTotals.count || channel.rsPercent === null}
+              onClick={() => onConfirm({ ...details, channels: [channel], calculatedAt: new Date().toISOString() })}>
+              {registeredIds.has(channel.appearanceId) ? "등록됨" : "등록"}
+            </Button>}
           </div>
           {channel.payers.length ? <>
             <Table>
@@ -159,7 +168,7 @@ export function YoutubeRsCostDialog({
         </section>;
       })}
 
-      {details ? <div className="grid gap-3 sm:grid-cols-3">
+      {initialDetails && details ? <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-xl border p-4"><p className="text-sm text-muted-foreground">총 결제자</p><p className="mt-1 text-xl font-semibold tabular-nums">{totals.payerCount.toLocaleString("ko-KR")}명</p></div>
         <div className="rounded-xl border p-4"><p className="text-sm text-muted-foreground">총 결제금액</p><p className="mt-1 text-xl font-semibold tabular-nums">{won(totals.paymentAmount)}</p></div>
         <div className="rounded-xl border border-primary/30 bg-primary/5 p-4"><p className="text-sm text-muted-foreground">총 RS 수수료</p><p className="mt-1 text-xl font-semibold tabular-nums text-primary">{won(totals.feeAmount)}</p></div>
@@ -167,8 +176,8 @@ export function YoutubeRsCostDialog({
       {missingPercent ? <Alert variant="destructive"><AlertTitle>RS 비율을 입력해 주세요</AlertTitle><AlertDescription>결제자가 포함된 채널의 RS 비율이 설정되지 않았습니다.</AlertDescription></Alert> : null}
 
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>취소</Button>
-        <Button type="button" disabled={!details || loading || missingPercent || totals.payerCount === 0} onClick={() => details && onConfirm({ ...details, calculatedAt: new Date().toISOString() })}>확인</Button>
+        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{initialDetails ? "취소" : "닫기"}</Button>
+        {initialDetails && <Button type="button" disabled={!details || loading || missingPercent || totals.payerCount === 0} onClick={() => details && onConfirm({ ...details, calculatedAt: new Date().toISOString() })}>수정 적용</Button>}
       </DialogFooter>
     </DialogContent>
   </Dialog>;
