@@ -48,7 +48,6 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -234,7 +233,6 @@ export function CourseOperationsEditor({
   currentUserEmail = "",
   loadError,
   deferDetailSections = false,
-  initialLoadedSections = [],
   replayGuideLink,
   paymentGuideLink,
   detailLayout,
@@ -254,8 +252,6 @@ export function CourseOperationsEditor({
   currentUserEmail?: string;
   loadError?: string;
   deferDetailSections?: boolean;
-  /** Deferred sections whose data the server already placed in initialDraft. */
-  initialLoadedSections?: DeferredCourseEditorTab[];
   replayGuideLink?: React.ReactNode;
   paymentGuideLink?: PaymentGuideLink;
   detailLayout?: { heading: React.ReactNode; notice: React.ReactNode; paidRosterSummary: React.ReactNode };
@@ -339,13 +335,12 @@ export function CourseOperationsEditor({
   const [sectionStatuses, setSectionStatuses] = useState<
     Record<DeferredCourseEditorTab, SectionLoadStatus>
   >(() => {
-    const status = (section: DeferredCourseEditorTab): SectionLoadStatus =>
-      !deferDetailSections || initialLoadedSections.includes(section) ? "loaded" : "idle";
+    const status = deferDetailSections ? "idle" : "loaded";
     return {
-      sales: status("sales"),
-      students: status("students"),
-      messages: status("messages"),
-      videos: status("videos"),
+      sales: status,
+      students: status,
+      messages: status,
+      videos: status,
     };
   });
   const [sectionErrors, setSectionErrors] = useState<
@@ -460,9 +455,7 @@ export function CourseOperationsEditor({
   }
 
   useEffect(() => {
-    if (activeTab === "information") {
-      if (courseId) void loadDetailSection("sales");
-    } else if (activeTab === "students") {
+    if (activeTab === "students") {
       void loadDetailSection("students");
     }
     // loadDetailSection is intentionally recreated with the editor state.
@@ -738,7 +731,7 @@ export function CourseOperationsEditor({
           salePrice: option.salePrice.replace(/\D/gu, ""),
         })),
         loadedDetailSections: {
-          sales: sectionStatuses.sales === "loaded",
+          sales: false,
           videos: false,
         },
       };
@@ -835,76 +828,15 @@ export function CourseOperationsEditor({
   const webinarWeekday = formatKoreaWeekday(draft.freeWebinarAt);
   const startWeekday = formatKoreaWeekday(draft.startsAt);
 
-  const salesEventsCard = (
-    <Card className="py-0">
-      <details className="group/events">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-4 font-medium focus-visible:outline-offset-[-3px] [&::-webkit-details-marker]:hidden">
-          판매 이벤트
-          <ChevronDown aria-hidden="true" className="size-4 shrink-0 transition-transform group-open/events:rotate-180" />
-        </summary>
-        <CardContent className="grid gap-5 pb-4 sm:grid-cols-2">
-          <p className="text-sm text-muted-foreground sm:col-span-2">기간, 혜택, 제공 조건을 자유롭게 기록합니다.</p>
-          <div className="grid gap-2">
-            <Label htmlFor="early-bird-event">얼리버드 이벤트</Label>
-            <Textarea
-              id="early-bird-event"
-              className="h-32 min-h-32 max-h-32 resize-none overflow-y-auto field-sizing-fixed"
-              placeholder="예: 9월 1일까지 10만원 할인"
-              maxLength={2_000}
-              value={draft.earlyBirdEvent}
-              onChange={(event) =>
-                updateField("earlyBirdEvent", event.target.value)
-              }
-            />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="first-50-event">선착순 50명 이벤트</Label>
-            <Textarea
-              id="first-50-event"
-              className="h-32 min-h-32 max-h-32 resize-none overflow-y-auto field-sizing-fixed"
-              placeholder="예: 워크북과 1:1 피드백 제공"
-              maxLength={2_000}
-              value={draft.first50Event}
-              onChange={(event) =>
-                updateField("first50Event", event.target.value)
-              }
-            />
-          </div>
-          <div className="grid gap-2 sm:col-span-2">
-            <Label htmlFor="course-differentiation">
-              강의 차별점을 상세하게 기재
-            </Label>
-            <Textarea
-              id="course-differentiation"
-              className="h-48 min-h-48 resize-y field-sizing-fixed"
-              placeholder="다른 강의와 구분되는 특징, 제공 가치와 수강생이 얻게 될 변화를 상세하게 기재해 주세요."
-              maxLength={10_000}
-              value={draft.courseDifferentiation}
-              onChange={(event) =>
-                updateField("courseDifferentiation", event.target.value)
-              }
-            />
-            <p className="text-right text-xs text-muted-foreground">
-              {draft.courseDifferentiation.length.toLocaleString()} / 10,000자
-            </p>
-          </div>
-        </CardContent>
-      </details>
-    </Card>
-  );
-  const salesSections = sectionStatuses.sales === "loaded" ? (
-    <div className="min-w-0 space-y-6">
-      {salesEventsCard}
-      {!courseId && <CourseOptionsEditor options={draft.options} onChange={options => setDraft(current => ({ ...current, options }))} />}
-    </div>
-  ) : (
-    <DeferredSectionState status={sectionStatuses.sales} error={sectionErrors.sales} onRetry={() => retrySection("sales")} />
-  );
-
   const actions = (
     <div className="flex flex-wrap gap-2">
       <CourseShareDialog
-        onOpen={() => void loadDetailSection("videos")}
+        onOpen={() => {
+          void loadDetailSection("sales");
+          void loadDetailSection("videos");
+        }}
+        salesReady={sectionStatuses.sales === "loaded"}
+        salesError={sectionErrors.sales}
         data={{
           name: draft.name,
           instructorName: draft.instructorName,
@@ -1031,7 +963,7 @@ export function CourseOperationsEditor({
             정보
           </TabsTrigger>
           <TabsTrigger value="sales" className="h-10 min-w-0 px-2 md:min-w-28 md:px-5">
-            판매 조건
+            판매 옵션
           </TabsTrigger>
           <TabsTrigger value="students" className="hidden">
             기존 수강생명단
@@ -1311,7 +1243,6 @@ export function CourseOperationsEditor({
                 </Table>
               </CardContent>
             </Card>
-            {courseId && salesSections}
           </section>
 
           <section aria-label="강의 링크" tabIndex={0} className={`@container/links space-y-6 ${informationPaneClass}`}>
@@ -1457,7 +1388,9 @@ export function CourseOperationsEditor({
           ) : null}
         </TabsContent>
 
-        {!courseId && <TabsContent value="sales" className="mt-0">{salesSections}</TabsContent>}
+        {!courseId && <TabsContent value="sales" className="mt-0">
+          <CourseOptionsEditor options={draft.options} onChange={options => setDraft(current => ({ ...current, options }))} />
+        </TabsContent>}
 
         <TabsContent value="students" className="mt-0">
           {sectionStatuses.students !== "loaded" ? (

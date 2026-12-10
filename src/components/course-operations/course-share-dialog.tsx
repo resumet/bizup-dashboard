@@ -59,9 +59,13 @@ async function copyToClipboard(value: string) {
 export function CourseShareDialog({
   data,
   onOpen,
+  salesReady,
+  salesError,
 }: {
   data: CourseShareData;
   onOpen?: () => void;
+  salesReady: boolean;
+  salesError?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [selectedSections, setSelectedSections] =
@@ -69,7 +73,8 @@ export function CourseShareDialog({
   const [sdkReady, setSdkReady] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const summary = buildCourseShareSummary(data, selectedSections);
+  const waitingForSales = !salesReady && (selectedSections.includes("events") || selectedSections.includes("options"));
+  const summary = waitingForSales ? "" : buildCourseShareSummary(data, selectedSections);
   const kakaoSummary = truncateKakaoShareText(summary);
   const summaryWasTruncated = Array.from(summary).length > 200;
 
@@ -229,7 +234,15 @@ export function CourseShareDialog({
             className="h-72 min-h-72 max-h-72 resize-none overflow-y-auto field-sizing-fixed"
             readOnly
             value={summary}
+            aria-busy={waitingForSales && !salesError}
+            placeholder={waitingForSales && !salesError ? "판매 정보를 불러오는 중입니다." : undefined}
           />
+          {waitingForSales && salesError && (
+            <div className="flex items-center gap-2" role="alert">
+              <span className="text-sm text-destructive">{salesError}</span>
+              <Button type="button" variant="outline" size="sm" onClick={onOpen}>다시 시도</Button>
+            </div>
+          )}
           <p className="text-xs text-muted-foreground">
             카카오 텍스트 메시지는 최대 200자입니다. 전체 내용은 문구 복사로 사용할 수
             있습니다.
@@ -252,14 +265,14 @@ export function CourseShareDialog({
           <Button
             type="button"
             variant="outline"
-            disabled={selectedSections.length === 0}
+            disabled={selectedSections.length === 0 || waitingForSales}
             onClick={() => copySummary()}
           >
             <Copy />문구 복사
           </Button>
           <Button
             type="button"
-            disabled={selectedSections.length === 0 || !KAKAO_JAVASCRIPT_KEY}
+            disabled={selectedSections.length === 0 || waitingForSales || !KAKAO_JAVASCRIPT_KEY}
             onClick={shareSummary}
           >
             <Share2 />카톡으로 공유

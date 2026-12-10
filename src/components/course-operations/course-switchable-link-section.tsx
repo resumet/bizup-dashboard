@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowRightLeft, Check, ExternalLink, Link2, Loader2, Save } from "lucide-react";
+import { ArrowRightLeft, Eraser, Link2, Loader2, Save } from "lucide-react";
 import { z } from "zod";
 import { LinkActions } from "@/components/course-operations/link-actions";
-import { CourseLinkFunctions } from "@/components/course-operations/course-link-functions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -89,6 +88,7 @@ export function CourseSwitchableLinkSection({
   async function submit(kind: "save" | "switch" | "issue", slot: FreeChatSlot) {
     if (!state || !courseId || disabled || busyRef.current) return;
     if (kind === "issue" && (slot !== "chat" || !canIssue)) return;
+    if (kind === "switch" && state.link?.activeSlot === slot) return;
     const input = displayedValue(slot).trim();
     const expectedDestinationUrl = state.link?.slots[slot] ?? null;
     busyRef.current = true;
@@ -157,7 +157,15 @@ export function CourseSwitchableLinkSection({
           <Button type="button" variant="outline" disabled={busy || !canIssue} onClick={() => void submit("issue", "chat")}>
             {action === "issue-chat" ? <Loader2 className="animate-spin" /> : <Link2 />}단톡방으로 발급
           </Button>
-          {shortUrl && <LinkActions label="짧은 주소" value={shortUrl} />}
+          <div className="flex items-center gap-1.5">
+            <LinkActions label="짧은 주소" value={shortUrl} />
+            <Button asChild variant="outline" size="icon">
+              <a href="https://developers.kakao.com/tool/debugger/sharing" target="_blank" rel="noopener noreferrer"
+                aria-label="캐시 삭제 (새 탭에서 열기)" title="카카오 공유 캐시 삭제">
+                <Eraser aria-hidden="true" />
+              </a>
+            </Button>
+          </div>
         </div>
         {loadError && (
           <div role="alert" className="flex flex-wrap items-center gap-2 text-sm"><span>{loadError}</span><Button type="button" size="sm" variant="outline" onClick={() => setRetry(value => value + 1)}>다시 조회</Button></div>
@@ -174,7 +182,8 @@ export function CourseSwitchableLinkSection({
             const differsFromTarget = Boolean(link) && !equalsUrl(target, value);
             const invalid = Boolean(value.trim()) && !openableQuickLink(value);
             return (
-              <div key={slot} className={`grid items-center gap-2 p-3 @min-[31rem]/links:grid-cols-[8rem_minmax(0,1fr)_auto] ${active ? "bg-emerald-50/75 dark:bg-emerald-950/30" : ""}`}>
+              <div key={slot} role="group" aria-label={label} aria-current={active || undefined}
+                className={`grid min-w-0 items-center gap-2 p-3 @min-[37rem]/links:grid-cols-[6.5rem_minmax(0,1fr)_auto] ${active ? "bg-emerald-50/75 dark:bg-emerald-950/30" : ""}`}>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <label className="font-medium" htmlFor={`switch-destination-${slot}`}>{label}</label>
                   {slot === "chat" && (
@@ -186,32 +195,26 @@ export function CourseSwitchableLinkSection({
                       임시
                     </label>
                   )}
-                  {slot !== "zoom" && <CourseLinkFunctions label={label}>
-                    <div className="flex items-center gap-2">원본 주소 <LinkActions label={`${label} 원본 주소`} value={value} /></div>
-                    {slot === "chat" && <Button asChild variant="outline" className="justify-start">
-                      <a href="https://developers.kakao.com/tool/debugger/sharing" target="_blank" rel="noopener noreferrer">
-                        <ExternalLink aria-hidden="true" />캐시 삭제<span className="sr-only"> (새 탭에서 열기)</span>
-                      </a>
-                    </Button>}
-                  </CourseLinkFunctions>}
-                  {active && <span className="flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400"><Check className="size-3.5" />현재 연결</span>}
                 </div>
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-1.5">
-                    <Input id={`switch-destination-${slot}`} aria-label={`${label} 원본 주소`} type="url" inputMode="url" maxLength={2000}
+                    <Input id={`switch-destination-${slot}`} aria-label={`${label} 원본 주소`} className="min-w-0 flex-1" type="url" inputMode="url" maxLength={2000}
                       value={value} onChange={event => editDestination(slot, event.target.value)} disabled={busy} placeholder="https://" />
-                    <Button type="button" variant="outline" aria-label={`${label} 주소 저장하기`}
-                      disabled={!state || busy || invalid || temporary || (active && !value.trim()) || (!differsFromLocal && !differsFromTarget)}
-                      onClick={() => void submit("save", slot)}>{action === `save-${slot}` ? <Loader2 className="animate-spin" /> : <Save />}저장하기</Button>
+                    <LinkActions label={`${label} 원본 주소`} value={value} />
                   </div>
                   {active && !value.trim() ? <p className="text-xs text-muted-foreground">다른 대상으로 전환한 후 주소를 비울 수 있습니다.</p>
-                    : target && differsFromTarget ? <p className="break-all text-xs text-muted-foreground">{active ? "현재 연결 주소" : "전환 대상 주소"} · {target}</p>
+                    : target && differsFromTarget ? <p className="break-all text-xs text-muted-foreground">저장된 주소 · {target}</p>
                     : link && !target ? <p className="text-xs text-muted-foreground">주소를 저장하면 전환할 수 있습니다.</p> : null}
                 </div>
-                {link && !active && <Button type="button" variant="outline" size="sm" aria-label={`${label}로 전환`}
-                  disabled={busy || !target || dirty || (editing[slot] && differsFromTarget)} onClick={() => void submit("switch", slot)}>
-                  {action === `switch-${slot}` ? <Loader2 className="animate-spin" /> : <ArrowRightLeft />}전환
-                </Button>}
+                <div className="flex items-center justify-end gap-1.5">
+                  <Button type="button" variant="outline" size="sm" aria-label={`${label} 주소 저장하기`}
+                    disabled={!state || busy || invalid || temporary || (active && !value.trim()) || (!differsFromLocal && !differsFromTarget)}
+                    onClick={() => void submit("save", slot)}>{action === `save-${slot}` ? <Loader2 className="animate-spin" /> : <Save />}저장하기</Button>
+                  {link && <Button type="button" variant="outline" size="sm" aria-label={`${label}로 전환`}
+                    disabled={active || busy || !target || dirty || (editing[slot] && differsFromTarget)} onClick={() => void submit("switch", slot)}>
+                    {action === `switch-${slot}` ? <Loader2 className="animate-spin" /> : <ArrowRightLeft />}전환
+                  </Button>}
+                </div>
               </div>
             );
           })}

@@ -17,7 +17,6 @@ import { courseBannerUrl } from "@/lib/course-operations/banner";
 import { formatCourseDetailSubtitle } from "@/lib/course-operations/course-detail-heading";
 import type { CourseOperationsDraft } from "@/lib/course-operations/types";
 import { normalizeRequiredTasks } from "@/lib/course-operations/required-tasks";
-import { loadSalesSection } from "@/lib/course-operations/detail-sections";
 import {
   configuredCourseOperationsWorkspaceId,
   requireCourseOperationsMembership,
@@ -40,10 +39,8 @@ async function CoursePaymentSummary({ supabase, courseId }: { supabase: ServerSu
 const COURSE_DETAIL_COLUMNS =
   "id,name,instructor_name,instructor_nickname,cohort,banner_image_path,free_webinar_at,starts_at,landing_page_link,landing_page_qr_link,google_landing_page_link,google_landing_page_qr_link,basic_payment_page_link,free_kakao_room_1_link,free_kakao_room_1_short_link,free_kakao_room_2_link,free_kakao_room_2_short_link,paid_kakao_room_link,paid_kakao_room_entry_code,paid_chat_question_form_link,paid_chat_question_responses_link,communication_room_link,communication_room_short_link,payment_link,inquiry_link,curriculum_link,pre_blog_link_1,pre_blog_link_2,free_gift_link,free_gift_short_link,payment_guide_short_link,replay_guide_link,replay_guide_short_link,course_viewing_link,encore_zoom_url,course_materials_link,free_gift_folder_link,course_canva_link,pre_question_form_link,pre_question_responses_link,custom_links,free_address_book_id,required_tasks,updated_at";
 
-// RLS-scoped reads for the detail screen. Sales data is optional: if it
-// fails here, the editor still fetches that section on demand.
 async function loadCourseData(supabase: ServerSupabaseClient, courseId: string) {
-  const [courseResult, linkedJobsResult, linkedProjectsResult, sales] =
+  const [courseResult, linkedJobsResult, linkedProjectsResult] =
     await Promise.all([
       supabase
         .from("courses")
@@ -60,9 +57,8 @@ async function loadCourseData(supabase: ServerSupabaseClient, courseId: string) 
         .select("id")
         .eq("course_id", courseId)
         .limit(1),
-      loadSalesSection(supabase, courseId).catch(() => null),
     ]);
-  return { courseResult, linkedJobsResult, linkedProjectsResult, sales };
+  return { courseResult, linkedJobsResult, linkedProjectsResult };
 }
 
 type Props = {
@@ -123,7 +119,7 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
   const [chatAudience, paymentGuideLink, replayGuide] = workspaceData;
   // A first visit can auto-create the membership concurrently, so RLS may
   // not have matched yet; retry once now that membership exists.
-  const { courseResult, linkedJobsResult, linkedProjectsResult, sales } =
+  const { courseResult, linkedJobsResult, linkedProjectsResult } =
     initialCourseData.courseResult.data || initialCourseData.courseResult.error
       ? initialCourseData
       : await loadCourseData(supabase, courseId);
@@ -148,9 +144,9 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
     cohort: course.cohort ?? "",
     freeWebinarAt: course.free_webinar_at,
     startsAt: course.starts_at,
-    earlyBirdEvent: sales?.earlyBirdEvent ?? "",
-    first50Event: sales?.first50Event ?? "",
-    courseDifferentiation: sales?.courseDifferentiation ?? "",
+    earlyBirdEvent: "",
+    first50Event: "",
+    courseDifferentiation: "",
     landingPageLink: course.landing_page_link,
     googleLandingPageLink: course.google_landing_page_link ?? "",
     googleLandingPageQrLink: course.google_landing_page_qr_link ?? "",
@@ -191,7 +187,7 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
             : [];
         })
       : [],
-    options: sales?.options ?? [],
+    options: [],
     youtubeAppearances: [],
     liveVideos: [],
     rosterJobIds: (linkedJobsResult.data ?? []).map((job) => job.id),
@@ -208,7 +204,7 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
       courseId,
       // eslint-disable-next-line react-hooks/purity -- Server request timing only; does not affect rendered content.
       durationMs: Math.round(performance.now() - renderStartedAt),
-      initialQueries: 9,
+      initialQueries: 7,
       initialRounds: 2,
     }),
   );
@@ -260,7 +256,6 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
               : ""
           }
           deferDetailSections
-          initialLoadedSections={sales ? ["sales"] : []}
           currentUserId={user.id}
           currentUserEmail={user.email ?? "이메일 정보 없음"}
           loadError={loadError}
