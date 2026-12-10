@@ -77,7 +77,7 @@ function CourseFigures({ title, keys, metrics, adSpendSource }: {
 function CourseDetail({ course, metrics, adSpendSource, landingLeadsSource }: CourseDetails) {
   const labelId = `${courseAnchor(course)}-title`;
   return (
-    <article id={courseAnchor(course)} aria-labelledby={labelId} className="min-w-0 scroll-mt-6 space-y-4 rounded-xl border bg-card p-4 sm:p-5">
+    <article id={courseAnchor(course)} aria-labelledby={labelId} className="min-w-0 scroll-mt-36 space-y-4 rounded-xl border bg-card p-4 sm:p-5 lg:scroll-mt-20">
       <header className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
         <h3 id={labelId} className="text-lg font-semibold tracking-tight">{course.name}</h3>
         <dl className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
@@ -132,18 +132,18 @@ function CourseDetail({ course, metrics, adSpendSource, landingLeadsSource }: Co
 
 export function SalesReport({ rows }: { rows: readonly SalesReportRow[] }) {
   if (!rows.length) {
-    return <p className="rounded-xl border border-dashed px-5 py-12 text-center text-sm text-muted-foreground">표시할 강의가 없습니다.</p>;
+    return <p className="rounded-xl border border-dashed px-5 py-12 text-center text-sm text-muted-foreground">아직 완료된 강의가 없습니다.</p>;
   }
   const courses = rows.map(row => ({ ...row, metrics: calculateSalesMetrics(row.metrics) }));
   return (
     <div className="min-w-0 space-y-8">
       <section aria-labelledby="sales-comparison" className="min-w-0 space-y-3">
-        <h2 id="sales-comparison" className="text-xl font-semibold tracking-tight">강의별 매출 비교</h2>
-        <div role="region" aria-labelledby="sales-comparison" tabIndex={0} className="relative overflow-x-auto rounded-xl border bg-card focus-visible:outline-ring">
-          <table aria-labelledby="sales-comparison" className="w-full min-w-max border-separate border-spacing-0 text-sm tabular-nums">
+        <div role="region" aria-labelledby="sales-comparison" tabIndex={0} className="relative max-h-[70dvh] overflow-auto rounded-xl border bg-card focus-visible:outline-ring">
+          <table className="w-full min-w-max border-separate border-spacing-0 text-sm tabular-nums">
+            <caption id="sales-comparison" className="sr-only">강의별 매출 비교</caption>
             <colgroup span={1} />
             {groups.map(group => <colgroup key={group.label} span={group.keys.length} />)}
-            <thead>
+            <thead className="sticky top-0 z-20 bg-card">
               <tr className="bg-muted">
                 <th rowSpan={2} scope="col" className="sticky left-0 z-10 border-r border-b bg-muted p-3 text-left font-semibold">강의</th>
                 {groups.map(group => (
@@ -158,8 +158,12 @@ export function SalesReport({ rows }: { rows: readonly SalesReportRow[] }) {
               {courses.map(({ course, metrics }) => (
                 <tr key={course.id} className="group">
                   <th scope="row" className="sticky left-0 z-10 w-36 max-w-36 border-r border-b bg-card px-3 py-2.5 text-left group-last:border-b-0 sm:w-56 sm:max-w-56">
-                    <a href={`#${courseAnchor(course)}`} className="break-words font-medium text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-current">{course.name}</a>
-                    <span className="mt-1 block text-xs font-normal text-muted-foreground">{[course.instructor_name, formatDashboardCohort(course.cohort)].filter(Boolean).join(" · ")}</span>
+                    <a href={`#${courseAnchor(course)}`} className="group/link block">
+                      <span className="font-medium text-primary underline decoration-primary/40 underline-offset-4 group-hover/link:decoration-current">
+                        {course.instructor_name?.trim() || "강사 미정"} · {formatDashboardCohort(course.cohort)}
+                      </span>
+                      <span title={course.name} className="mt-1 block truncate text-xs font-normal text-muted-foreground">{course.name}</span>
+                    </a>
                   </th>
                   {columns.map(key => (
                     <td key={key} className="border-b px-3 py-2.5 text-right whitespace-nowrap group-last:border-b-0">{metricText(metrics, key)}</td>

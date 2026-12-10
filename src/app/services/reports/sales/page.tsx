@@ -4,7 +4,6 @@ import { Suspense } from "react";
 import { BackLink } from "@/components/layout/back-link";
 import { SalesReport } from "@/components/reports/sales-report";
 import { Button } from "@/components/ui/button";
-import { COURSE_STATUSES } from "@/lib/course-operations/course-status";
 import type { DashboardSearchCourseRow } from "@/lib/dashboard/course-metadata";
 import { loadReportCourses } from "@/lib/reports/courses-server";
 import { loadSalesFinances } from "@/lib/reports/sales-finance";
@@ -69,7 +68,7 @@ export default async function SalesReportPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const client = await createClient();
-  const courses = await loadReportCourses(client, user.id, COURSE_STATUSES);
+  const courses = await loadReportCourses(client, user.id, ["completed"]);
   if (!courses) notFound();
   return (
     <main className="mx-auto min-w-0 max-w-[1900px] space-y-6 px-5 py-8 lg:px-8">
