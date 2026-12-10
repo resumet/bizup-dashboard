@@ -11,22 +11,26 @@ export function closingReportChartDays(days: readonly ApplicationDay[], webinarA
 
   // Do arithmetic on calendar days after converting the webinar timestamp to Korean time.
   const webinar = webinarDay.getTime();
+  const earliest = webinar - 24 * DAY_MS;
   const end = webinar + 2 * DAY_MS;
   const counts = new Map<number, number>();
-  let start = Infinity;
+  let peak = 0;
   for (const { day, count } of days) {
     const date = parseDateOnly(day)?.getTime();
-    if (date === undefined || date > end || count <= 0) continue;
+    if (date === undefined || date < earliest || date > end || count <= 0) continue;
     counts.set(date, count);
-    start = Math.min(start, date);
+    peak = Math.max(peak, count);
   }
+  if (!counts.size) return [];
 
   const series = [];
-  for (let date = start; date <= end; date += DAY_MS) {
+  for (let date = earliest; date <= end; date += DAY_MS) {
+    const count = counts.get(date) ?? 0;
     series.push({
       day: new Date(date).toISOString().slice(0, 10),
       offset: (date - webinar) / DAY_MS,
-      count: counts.get(date) ?? 0,
+      count,
+      isPeak: count === peak,
     });
   }
   return series;
@@ -34,5 +38,5 @@ export function closingReportChartDays(days: readonly ApplicationDay[], webinarA
 
 export function relativeApplicationDayLabel(offset: number) {
   if (offset === 0) return "당일";
-  return `${Math.abs(offset).toLocaleString("ko-KR")}일 ${offset < 0 ? "전" : "후"}`;
+  return `${offset > 0 ? "+" : ""}${Math.abs(offset)}D`;
 }

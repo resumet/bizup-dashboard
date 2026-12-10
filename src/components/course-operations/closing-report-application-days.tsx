@@ -1,3 +1,4 @@
+import { Star } from "lucide-react";
 import { closingReportChartDays, relativeApplicationDayLabel } from "@/lib/course-operations/closing-report-chart";
 
 const dayStyles = {
@@ -12,25 +13,28 @@ export function ClosingReportApplicationDays({ days, webinarAt }: {
 }) {
   const series = closingReportChartDays(days, webinarAt);
   if (!series) return <p className="text-sm text-muted-foreground">웨비나 날짜를 입력하면 신청일별 결제자 수를 확인할 수 있습니다.</p>;
-  if (!series.length) return <p className="text-sm text-muted-foreground">웨비나 2일 후까지 무료강의를 신청한 사람 중 유료 결제자가 없습니다.</p>;
+  if (!series.length) return <p className="text-sm text-muted-foreground">웨비나 24일 전부터 2일 후까지 무료강의를 신청한 사람 중 유료 결제자가 없습니다.</p>;
   const maximum = series.reduce((largest, point) => Math.max(largest, point.count), 1);
 
   return (
     <figure className="min-w-0" aria-label="무료강의 신청일별 유료 결제자 수">
       <div tabIndex={0} role="region" aria-label="일별 결제자 수 막대차트" className="overflow-x-auto rounded-sm focus-visible:outline-2 focus-visible:outline-ring">
-        <ol className="grid auto-cols-[minmax(3.5rem,1fr)] grid-flow-col pt-6 pb-1 text-center text-xs tabular-nums">
-          {series.map(({ day, offset, count }) => {
+        <ol className="grid w-max auto-cols-max grid-flow-col pb-1 text-center text-xs tabular-nums">
+          {series.map(({ day, offset, count, isPeak }) => {
             const style = offset === 0 ? dayStyles.webinar : offset === -1 ? dayStyles.eve : dayStyles.regular;
             const label = relativeApplicationDayLabel(offset);
             const people = `${count.toLocaleString("ko-KR")}명`;
-            const detail = `${day}, 웨비나 ${label}, 유료 결제자 ${people}`;
+            const relativeDay = offset === 0 ? "당일" : `${Math.abs(offset)}일 ${offset < 0 ? "전" : "후"}`;
+            const detail = `${day}, 웨비나 ${relativeDay}, 유료 결제자 ${people}${isPeak ? ", 최다 결제" : ""}`;
             return (
-              <li key={day} title={detail}>
+              <li key={day} title={detail} className="min-w-7">
                 <span className="sr-only">{detail}</span>
-                <div aria-hidden="true" className="flex h-32 items-end justify-center border-b border-border">
-                  <div className={`relative w-3/5 max-w-12 rounded-t-sm ${style.bar}`} style={{ height: `${count / maximum * 100}%` }}>
-                    <span className="absolute bottom-full left-1/2 -translate-x-1/2 whitespace-nowrap pb-1 font-medium">{people}</span>
+                <div aria-hidden="true" className="flex h-40 flex-col items-center justify-end border-b border-border">
+                  <div className="flex shrink-0 flex-col items-center gap-0.5 whitespace-nowrap px-px pb-0.5 text-[11px] leading-4 font-medium">
+                    <span>{people}</span>
+                    {isPeak && <Star className="size-3.5 fill-current text-red-600 dark:text-red-400" />}
                   </div>
+                  <div className={`w-3.5 shrink-0 rounded-t-sm ${style.bar}`} style={{ height: `${count / maximum * 75}%` }} />
                 </div>
                 <time aria-hidden="true" dateTime={day} className={`mt-2 block whitespace-nowrap ${style.label}`}>{label}</time>
               </li>
@@ -38,7 +42,7 @@ export function ClosingReportApplicationDays({ days, webinarAt }: {
           })}
         </ol>
       </div>
-      <figcaption className="mt-2 text-xs text-muted-foreground">날짜는 웨비나 당일을 기준으로 표시합니다. 막대는 해당 날짜에 무료강의를 처음 신청한 사람 중 유료 결제자 수를 나타냅니다.</figcaption>
+      <figcaption className="mt-2 text-xs text-muted-foreground">11D는 웨비나 11일 전, +1D는 1일 후입니다. 막대는 해당 날짜에 처음 무료강의를 신청한 사람 중 유료 결제자 수이며, 빨간 별은 그 수가 가장 많았던 날을 표시합니다.</figcaption>
     </figure>
   );
 }
