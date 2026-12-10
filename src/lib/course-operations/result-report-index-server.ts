@@ -12,5 +12,7 @@ export async function loadResultReportCourses(supabase: SupabaseClient, userId: 
     : memberQuery.eq("workspaces.is_primary", true)).maybeSingle();
   if (error) throw new Error("워크스페이스 권한을 확인하지 못했습니다.", { cause: error });
   if (!membership) return null;
-  return loadDashboardCourseRows(supabase, membership.workspace_id, ["completed"]);
+  const reportWorkspaceId: string = membership.workspace_id;
+  const courses = await loadDashboardCourseRows(supabase, reportWorkspaceId, ["completed"]);
+  return courses.map(course => ({ ...course, workspace_id: reportWorkspaceId }));
 }

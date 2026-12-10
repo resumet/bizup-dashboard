@@ -11,15 +11,17 @@ function percentage(value: number | null) {
   return value === null ? "산정 불가" : `${number.format(value)}%`;
 }
 
-export function ClosingReportYoutube({ channels, unmatchedFees, hasRoster, loadFailed = false }: {
+export function ClosingReportYoutube({ headingId, headingAs: Heading, channels, unmatchedFees, hasRoster, loadFailed = false }: {
+  headingId: string;
+  headingAs: "h2" | "h3";
   channels: readonly ClosingYoutubeRow[];
   unmatchedFees: number;
   hasRoster: boolean;
   loadFailed?: boolean;
 }) {
   return (
-    <section aria-labelledby="closing-report-youtube" className="min-w-0 space-y-4 rounded-xl border bg-card p-5">
-      <h2 id="closing-report-youtube" className="text-lg font-semibold">유튜브 채널별 신청·결제 성과</h2>
+    <section aria-labelledby={headingId} className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5">
+      <Heading id={headingId} className="text-lg font-semibold">유튜브 채널별 신청·결제 성과</Heading>
       {loadFailed ? (
         <p className="text-sm text-muted-foreground">유튜브 채널 성과를 불러오지 못했습니다. 페이지를 새로고침해 다시 시도해 주세요.</p>
       ) : !hasRoster ? (
@@ -28,7 +30,7 @@ export function ClosingReportYoutube({ channels, unmatchedFees, hasRoster, loadF
         <p className="text-sm text-muted-foreground">무료 신청 명단에서 유입 경로가 확인된 유튜브 채널이 없습니다.</p>
       ) : null}
       {channels.length > 0 && (
-        <Table aria-labelledby="closing-report-youtube" className="min-w-max tabular-nums">
+        <Table aria-labelledby={headingId} className="min-w-max tabular-nums">
           <TableHeader>
             <TableRow>
               <TableHead scope="col">채널</TableHead>

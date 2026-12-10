@@ -2,7 +2,7 @@ import { toKoreaDate } from "./schedule";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
-function parseDateOnly(value: string) {
+export function parseDateOnly(value: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(value);
   if (!match) return null;
   const date = new Date(

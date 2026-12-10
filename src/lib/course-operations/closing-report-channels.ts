@@ -15,6 +15,7 @@ type Admin = ReturnType<typeof createAdminClient>;
 
 export async function loadClosingYoutubeContext(
   admin: Admin, workspaceId: string, courseId: string, applicants: readonly Pick<Applicant, "inflowPath" | "mediaChannel">[],
+  catalogPromise = loadChannelSuggestions(admin, workspaceId),
 ) {
   const [expenses, appearances, internal, catalog] = await Promise.all([
     courseSettlementCosts(admin, workspaceId, courseId),
@@ -22,7 +23,7 @@ export async function loadClosingYoutubeContext(
     allPages<InternalAppearance>((from, to) => admin.from("internal_youtube_appearances")
       .select("channel:internal_youtube_channels!inner(name),filming_date,upload_date,published_url")
       .eq("workspace_id", workspaceId).eq("course_id", courseId).order("id").range(from, to).returns<InternalAppearance[]>()),
-    loadChannelSuggestions(admin, workspaceId),
+    catalogPromise,
   ]);
   const today = toKoreaDate(new Date().toISOString());
   const channelNames = [
