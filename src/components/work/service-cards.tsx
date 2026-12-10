@@ -36,6 +36,7 @@ type Service = {
 };
 
 const services: Service[] = [
+  { title: "강사 관리", route: "/services/instructors", icon: UsersRound, iconClass: "bg-sky-500/12 text-sky-700 ring-sky-500/15" },
   {
     title: "강사 정보 받기",
     route: "/services/instructor-intakes",

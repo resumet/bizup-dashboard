@@ -7,6 +7,7 @@ export const WORK_SERVICE_CARD_GROUPS = [
     title:"강의운영",
     items:[
       {route:"/services/course-operations",title:"진행중 강의 보기"},
+      {route:"/services/instructors",title:"강사 관리"},
       {route:"/services/instructor-intakes",title:"강사 정보 받기"},
       {route:"/services/instagram-management",title:"강사 인스타그램 관리"},
       {route:"/services/youtube-management",title:"강사 출연 유튜브 관리"},
