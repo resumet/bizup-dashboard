@@ -1,17 +1,35 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { COURSE_MENU_ITEMS, getCourseMenuItems, getCourseNavigationItems } from "./course-menu";
+import { getCourseMenuItems, getCourseNavigationItems } from "./course-menu";
 
-test("공통 메뉴는 무료수강생·광고성과와 상태·삭제를 포함하고 강의 ID를 안전하게 연결한다", () => {
+test("공통 메뉴는 강의진행·오가닉·수강생만 2단계로 묶고 상태 변경과 삭제를 마지막에 둔다", () => {
   const items = getCourseMenuItems("course/1");
-  assert.deepEqual(items.map(item => item.kind), COURSE_MENU_ITEMS.map(item => item.kind));
-  assert.equal(new Set(items.map(item => item.kind)).size, items.length);
-  assert.equal(new Set(items.map(item => item.label)).size, items.length);
-  assert.equal(items.find(item => item.kind === "free-students")?.href, "/services/course-operations/course%2F1/free-students");
-  assert.equal(items.find(item => item.kind === "ads")?.href, "/services/course-operations/course%2F1/ad-performance");
-  assert.deepEqual(items.filter(item => !item.href).map(item => item.kind), ["status", "delete"]);
-  assert.equal(getCourseNavigationItems("course/1").length, items.length - 2);
+  assert.deepEqual(items.map(item => "children" in item
+    ? [item.label, item.children.map(child => child.label)]
+    : item.label), [
+    "강의 상세보기",
+    ["강의진행", ["강사 정보 받기", "강의 정보", "웨비나 문자/알림톡", "웨비나 정보/결과", "종료 보고서"]],
+    "강의별 해야 할 일",
+    ["오가닉", ["유튜브", "인스타"]],
+    ["수강생", ["무료수강생", "수강생 관리 및 정산"]],
+    "광고성과관리", "상태 변경", "삭제",
+  ]);
+  assert.deepEqual(items.filter(item => "href" in item && item.href === null).map(item => item.kind), ["status", "delete"]);
+});
+
+test("모든 바로가기는 메뉴 순서대로 해당 강의에 연결하고 종료 보고서는 열 때만 조회한다", () => {
+  const links = getCourseNavigationItems("course/1");
+  const detail = "/services/course-operations/course%2F1";
+  assert.deepEqual(links.map(item => [item.kind, item.href]), [
+    ["detail", detail], ["intake", "/services/instructor-intakes?courseId=course%2F1"],
+    ["information", `${detail}/information`], ["webinar-messages", `${detail}/webinar-messages`],
+    ["webinar", "/services/course-webinars/course%2F1"], ["closing-report", `${detail}/closing-report`],
+    ["wbs", "/services/course-wbs?courseId=course%2F1"], ["youtube", "/services/youtube-management/course%2F1"],
+    ["instagram", "/services/instagram-management/course%2F1"], ["free-students", `${detail}/free-students`],
+    ["students", "/services/course-operations/students-settlements/course%2F1"], ["ads", `${detail}/ad-performance`],
+  ]);
+  assert.deepEqual(links.filter(item => item.prefetch === false).map(item => item.kind), ["closing-report"]);
 });
 
 test("검색·목록·상세는 화면별 메뉴 배열 없이 공통 렌더러를 사용한다", async () => {
@@ -24,9 +42,13 @@ test("검색·목록·상세는 화면별 메뉴 배열 없이 공통 렌더러�
     assert.match(source, /<CourseManagementMenu\s/);
     assert.doesNotMatch(source, /<DropdownMenuItem[\s>]/);
   }
-  for (const path of ["course-editor.tsx", "course-header-actions.tsx"]) {
-    const source = await readFile(`src/components/course-operations/${path}`, "utf8");
-    assert.match(source, /<CourseExtraMenu courseId=\{courseId\}/);
+  for (const path of [
+    "src/components/course-operations/course-editor.tsx",
+    "src/components/course-operations/course-header-actions.tsx",
+    "src/components/work/instructor-course-search.tsx",
+  ]) {
+    const source = await readFile(path, "utf8");
+    assert.match(source, /<CourseExtraMenu\s/);
     assert.doesNotMatch(source, /<DropdownMenuItem[\s>]/);
   }
 });

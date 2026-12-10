@@ -3,27 +3,32 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useId, useRef, useState } from "react";
-import { BookOpenCheck, BookUser, Camera, ChartNoAxesCombined, CircleDot, ClipboardList, Loader2, MonitorPlay, Radio, Trash2, UsersRound, type LucideIcon } from "lucide-react";
+import { BookOpenCheck, BookUser, Camera, ChartNoAxesCombined, CircleDot, ClipboardList, FileChartColumn, FolderOpen, Loader2, Megaphone, MonitorPlay, Radio, Trash2, UsersRound, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuSeparator,
+  DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { getCourseMenuItems, type CourseMenuKind } from "@/lib/course-operations/course-menu";
+import { getCourseMenuItems, type CourseMenuKind, type CourseNavigationItem } from "@/lib/course-operations/course-menu";
 import { COURSE_STATUSES, COURSE_STATUS_LABELS, isCourseStatus, type CourseStatus } from "@/lib/course-operations/course-status";
 
-export const courseMenuIcons: Record<CourseMenuKind, LucideIcon> = {
+const courseMenuIcons: Record<CourseMenuKind, LucideIcon> = {
   detail: BookOpenCheck, intake: BookUser, instagram: Camera, youtube: MonitorPlay,
   information: ClipboardList, "webinar-messages": Radio,
-  "internal-youtube": MonitorPlay,
+  progress: FolderOpen, organic: Megaphone, learners: UsersRound,
   webinar: Radio, "free-students": UsersRound, students: UsersRound, wbs: ClipboardList,
-  ads: ChartNoAxesCombined, status: CircleDot, delete: Trash2,
+  "closing-report": FileChartColumn, ads: ChartNoAxesCombined, status: CircleDot, delete: Trash2,
 };
 type Subject = { name: string; status: CourseStatus; canDelete: boolean };
 type Blocker = { id: string; title: string; href: string; status: string; leadCount: number };
 
-export function CourseManagementMenu({ courseId, align = "end", itemClassName, returnToListOnDelete = false }: { courseId: string; align?: "start" | "end"; itemClassName?: string; returnToListOnDelete?: boolean }) {
+export function CourseManagementMenu({ courseId, align = "end", itemClassName, returnToListOnDelete = false, openLinksInNewTab = false }: {
+  courseId: string; align?: "start" | "end"; itemClassName?: string; returnToListOnDelete?: boolean; openLinksInNewTab?: boolean;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const statusId = useId();
@@ -70,14 +75,44 @@ export function CourseManagementMenu({ courseId, align = "end", itemClassName, r
     } catch (caught) { setError(caught instanceof Error ? caught.message : "강의 정보를 변경하지 못했습니다."); }
     finally { setSaving(false); }
   }
+  function renderLink(item: CourseNavigationItem) {
+    const Icon = courseMenuIcons[item.kind];
+    return (
+      <DropdownMenuItem key={item.kind} asChild className={itemClassName}>
+        <Link href={item.href} prefetch={item.prefetch}
+          target={openLinksInNewTab ? "_blank" : undefined} rel={openLinksInNewTab ? "noopener noreferrer" : undefined}>
+          <Icon aria-hidden="true" />{item.label}
+        </Link>
+      </DropdownMenuItem>
+    );
+  }
+
   return <>
-    <DropdownMenuContent align={align} className="min-w-64" onCloseAutoFocus={event => { if (action) event.preventDefault(); }}>
+    <DropdownMenuContent align={align} className="min-w-44" collisionPadding={8} onCloseAutoFocus={event => { if (action) event.preventDefault(); }}>
       {getCourseMenuItems(courseId).map(item => {
         const Icon = courseMenuIcons[item.kind];
+        if ("children" in item) return (
+          <DropdownMenuSub key={item.kind}>
+            <DropdownMenuSubTrigger className={itemClassName}><Icon aria-hidden="true" />{item.label}</DropdownMenuSubTrigger>
+            <DropdownMenuPortal>
+              {/* Overlap the parent by the missing width when neither side fits the submenu. */}
+              <DropdownMenuSubContent
+                collisionPadding={8}
+                className="min-w-44 max-w-[calc(100vw-1rem)] max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto
+                  data-[side=right]:translate-x-[min(0px,calc(var(--radix-dropdown-menu-content-available-width)_-_100%))]
+                  data-[side=left]:translate-x-[max(0px,calc(100%_-_var(--radix-dropdown-menu-content-available-width)))]"
+              >
+                {item.children.map(renderLink)}
+              </DropdownMenuSubContent>
+            </DropdownMenuPortal>
+          </DropdownMenuSub>
+        );
+        if (item.href !== null) return renderLink(item);
         return <Fragment key={item.kind}>
           {item.kind === "status" ? <DropdownMenuSeparator /> : null}
-          {item.href ? <DropdownMenuItem asChild className={itemClassName}><Link href={item.href}><Icon aria-hidden="true" />{item.label}</Link></DropdownMenuItem>
-            : <DropdownMenuItem className={itemClassName} variant={item.kind === "delete" ? "destructive" : "default"} onSelect={() => void open(item.kind as "status" | "delete")}><Icon aria-hidden="true" />{item.label}</DropdownMenuItem>}
+          <DropdownMenuItem className={itemClassName} variant={item.kind === "delete" ? "destructive" : "default"} onSelect={() => void open(item.kind)}>
+            <Icon aria-hidden="true" />{item.label}
+          </DropdownMenuItem>
         </Fragment>;
       })}
     </DropdownMenuContent>

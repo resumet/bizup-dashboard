@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ReconcileEnrollment, ReconcileOrder, RosterSnapshot } from "@/lib/course-orders/reconcile-roster";
 import type { Applicant } from "./model";
-import { unpaidApplicants } from "./unpaid";
+import { coursePayerContacts, unpaidApplicants } from "./unpaid";
 
 const applicant = (index: number): Applicant => ({
   title: "강의", username: "동명이인", phone: `010-1234-${String(index).padStart(4, "0")}`, email: `user${index}@example.test`,
@@ -51,4 +51,50 @@ test("환불 요청만 접수된 유료수강생은 미결제자로 내보내지
     ...snapshot, orders: [order("review", { status: "환불 요청" })],
     enrollments: [enrollment(String(row.phone), { orderRecordKey: "review" })],
   }, ""), []);
+});
+
+test("결제 기록별 원결제자 연락처를 묶고 동반·대신 수강생과 무상 등록을 제외한다", () => {
+  const paid = {
+    ...snapshot,
+    orders: [order("split", {
+      status: "결제완료 / 입금대기", phone: "+82 10 1234 0000 / 010-1234-0001",
+      email: " SALE@example.test / anon ", current_amount: 100,
+    })],
+    enrollments: [
+      enrollment("01012340000", { orderRecordKey: "split", email: "alias@example.test", hasDifferentStudent: true, studentPhone: "01012340002" }),
+      { ...enrollment("01012340003", { orderRecordKey: "split", paymentAmount: "100" }), is_extra_participant: true },
+      { ...enrollment("01012340004", { paymentAmount: "100" }), is_extra_participant: true },
+      enrollment("01012340005", { paymentAmount: "0" }),
+      enrollment("01012340006", { paymentAmount: "1,200", partialRefunded: true, refundedAt: "2026-12-05" }),
+    ],
+  };
+  assert.deepEqual(coursePayerContacts(paid), [
+    { phones: ["01012340000", "01012340001"], emails: ["sale@example.test", "alias@example.test"] },
+    { phones: ["01012340006"], emails: [] },
+  ]);
+});
+
+test("미입금·무효 주문·전액환불을 제외하고 잔액 있는 부분환불과 환불 요청 중인 결제를 반영한다", () => {
+  const paid = {
+    ...snapshot,
+    supersededOrderKeys: ["superseded"],
+    orders: [
+      order("superseded", { phone: "01012340000" }),
+      order("before", { phone: "01012340001", payment_date: "2026-11-30" }),
+      order("pending", { phone: "01012340002", status: "입금대기" }),
+      order("refunded", { phone: "01012340003", refund_amount: 200 }),
+      order("manually-refunded", { phone: "01012340004" }),
+      order("partial", { phone: "01012340005", status: "부분환불", refund_amount: 100 }),
+      order("refund-request", { phone: "01012340006", status: "환불신청" }),
+    ],
+    enrollments: [
+      enrollment("01012340004", { orderRecordKey: "manually-refunded", paymentAmount: "200", refundedAt: "2026-12-05" }),
+      enrollment("01012340003", { orderRecordKey: "refunded", paymentAmount: "200" }),
+      enrollment("01012340000", { orderRecordKey: "superseded", paymentAmount: "200" }),
+      enrollment("01012340006", { orderRecordKey: "refund-request", paymentAmount: "200" }),
+    ],
+  };
+  assert.deepEqual(coursePayerContacts(paid), [
+    { phones: ["01012340005"], emails: [] }, { phones: ["01012340006"], emails: [] },
+  ]);
 });

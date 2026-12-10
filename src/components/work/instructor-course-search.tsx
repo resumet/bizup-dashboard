@@ -1,15 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useDeferredValue, useId, useState } from "react";
-import { ArrowRight, Search, X } from "lucide-react";
-import { courseMenuIcons } from "@/components/course-operations/course-management-menu";
+import { Search, X } from "lucide-react";
+import { CourseExtraMenu } from "@/components/course-operations/course-extra-menu";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   filterCoursesByInstructor,
-  getCourseDestinations,
   getOngoingInstructorNames,
   type InstructorCourseSearchItem,
 } from "@/lib/work/instructor-course-search";
@@ -127,31 +125,7 @@ export function InstructorCourseSearch({
                     무료강의 {course.webinarDate}
                   </p>
 
-                  <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                    {getCourseDestinations(course.id).map(
-                      (destination) => {
-                        const Icon = courseMenuIcons[destination.kind];
-                        return (
-                          <Button
-                            key={destination.href}
-                            variant="outline"
-                            className="h-auto min-h-11 justify-start whitespace-normal px-3 py-2.5 text-left"
-                            asChild
-                          >
-                            <Link
-                              href={destination.href}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              <Icon className="size-4 text-muted-foreground" />
-                              <span>{destination.label}</span>
-                              <ArrowRight className="ml-auto size-4 text-muted-foreground" />
-                            </Link>
-                          </Button>
-                        );
-                      },
-                    )}
-                  </div>
+                  <CourseExtraMenu courseId={course.id} compact openLinksInNewTab className="mt-4" />
                 </article>
               ))}
             </div>

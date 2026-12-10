@@ -1,47 +1,60 @@
-export const COURSE_MENU_ITEMS = [
-  { kind: "detail", label: "강의 상세보기" },
-  { kind: "intake", label: "강사 정보 받기" },
-  { kind: "information", label: "강의 정보 받기" },
-  { kind: "instagram", label: "강사 인스타그램 관리" },
-  { kind: "youtube", label: "강사 출연 유튜브 관리" },
-  { kind: "internal-youtube", label: "자체 유튜브 관리" },
-  { kind: "webinar", label: "웨비나 정보/결과" },
-  { kind: "free-students", label: "무료수강생 관리" },
-  { kind: "webinar-messages", label: "웨비나 문자/알림톡" },
-  { kind: "students", label: "수강생 관리 및 정산" },
-  { kind: "wbs", label: "강의별 해야할일" },
-  { kind: "ads", label: "광고성과 관리" },
-  { kind: "status", label: "상태 변경" },
-  { kind: "delete", label: "삭제" },
-] as const;
-export type CourseMenuKind = typeof COURSE_MENU_ITEMS[number]["kind"];
-export type CourseNavigationKind = Exclude<CourseMenuKind, "status" | "delete">;
+export type CourseNavigationKind =
+  | "detail" | "intake" | "information" | "webinar-messages" | "webinar" | "closing-report"
+  | "wbs" | "youtube" | "instagram" | "free-students" | "students" | "ads";
+
+export type CourseNavigationItem = {
+  kind: CourseNavigationKind;
+  label: string;
+  href: string;
+  prefetch?: false;
+};
+
+type CourseMenuItem = CourseNavigationItem
+  | { kind: "progress" | "organic" | "learners"; label: string; children: CourseNavigationItem[] }
+  | { kind: "status" | "delete"; label: string; href: null };
+
+export type CourseMenuKind = CourseMenuItem["kind"];
 
 export function courseDetailPath(courseId: string) {
   return `/services/course-operations/${encodeURIComponent(courseId)}`;
 }
 
-export function getCourseMenuItems(courseId: string) {
+export function getCourseMenuItems(courseId: string): CourseMenuItem[] {
   const id = encodeURIComponent(courseId);
-  const paths: Record<CourseNavigationKind, string> = {
-    detail: courseDetailPath(courseId),
-    intake: `/services/instructor-intakes?courseId=${id}`,
-    information: `${courseDetailPath(courseId)}/information`,
-    instagram: `/services/instagram-management/${id}`,
-    youtube: `/services/youtube-management/${id}`,
-    "internal-youtube": `/services/internal-youtube?courseId=${id}`,
-    webinar: `/services/course-webinars/${id}`,
-    "free-students": `/services/course-operations/${id}/free-students`,
-    "webinar-messages": `/services/course-operations/${id}/webinar-messages`,
-    students: `/services/course-operations/students-settlements/${id}`,
-    wbs: `/services/course-wbs?courseId=${id}`,
-    ads: `/services/course-operations/${id}/ad-performance`,
-  };
-  return COURSE_MENU_ITEMS.map(item => item.kind === "status" || item.kind === "delete"
-    ? { ...item, href: null }
-    : { ...item, href: paths[item.kind] });
+  const detail = courseDetailPath(courseId);
+  return [
+    { kind: "detail", label: "강의 상세보기", href: detail },
+    {
+      kind: "progress", label: "강의진행", children: [
+        { kind: "intake", label: "강사 정보 받기", href: `/services/instructor-intakes?courseId=${id}` },
+        { kind: "information", label: "강의 정보", href: `${detail}/information` },
+        { kind: "webinar-messages", label: "웨비나 문자/알림톡", href: `${detail}/webinar-messages` },
+        { kind: "webinar", label: "웨비나 정보/결과", href: `/services/course-webinars/${id}` },
+        { kind: "closing-report", label: "종료 보고서", href: `${detail}/closing-report`, prefetch: false },
+      ],
+    },
+    { kind: "wbs", label: "강의별 해야 할 일", href: `/services/course-wbs?courseId=${id}` },
+    {
+      kind: "organic", label: "오가닉", children: [
+        { kind: "youtube", label: "유튜브", href: `/services/youtube-management/${id}` },
+        { kind: "instagram", label: "인스타", href: `/services/instagram-management/${id}` },
+      ],
+    },
+    {
+      kind: "learners", label: "수강생", children: [
+        { kind: "free-students", label: "무료수강생", href: `${detail}/free-students` },
+        { kind: "students", label: "수강생 관리 및 정산", href: `/services/course-operations/students-settlements/${id}` },
+      ],
+    },
+    { kind: "ads", label: "광고성과관리", href: `${detail}/ad-performance` },
+    { kind: "status", label: "상태 변경", href: null },
+    { kind: "delete", label: "삭제", href: null },
+  ];
 }
 
-export function getCourseNavigationItems(courseId: string) {
-  return getCourseMenuItems(courseId).filter(item => item.kind !== "status" && item.kind !== "delete");
+export function getCourseNavigationItems(courseId: string): CourseNavigationItem[] {
+  return getCourseMenuItems(courseId).flatMap(item => {
+    if ("children" in item) return item.children;
+    return item.href === null ? [] : [item];
+  });
 }
