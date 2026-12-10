@@ -149,8 +149,8 @@ export function CourseSwitchableLinkSection({
     <Card>
       <CardHeader className="border-b"><CardTitle>무료단톡방-웨비나 유튜브-앵콜 줌 링크</CardTitle></CardHeader>
       <CardContent className="space-y-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">짧은 주소</span>
+        <section aria-labelledby="free-chat-short-url-title" className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/20 p-3">
+          <h3 id="free-chat-short-url-title" className="font-medium">짧은 주소</h3>
           {shortUrl ? <span className="min-w-0 break-all">{shortUrl}</span> : (
             <span className="text-muted-foreground">{!courseId ? "강의 생성 후 발급" : state ? "미발급" : loadError ? "조회 실패" : "조회 중…"}</span>
           )}
@@ -166,10 +166,10 @@ export function CourseSwitchableLinkSection({
               </a>
             </Button>
           </div>
-        </div>
-        {loadError && (
-          <div role="alert" className="flex flex-wrap items-center gap-2 text-sm"><span>{loadError}</span><Button type="button" size="sm" variant="outline" onClick={() => setRetry(value => value + 1)}>다시 조회</Button></div>
-        )}
+          {loadError && (
+            <div role="alert" className="flex w-full flex-wrap items-center gap-2 text-sm"><span>{loadError}</span><Button type="button" size="sm" variant="outline" onClick={() => setRetry(value => value + 1)}>다시 조회</Button></div>
+          )}
+        </section>
         <div className="divide-y rounded-lg border">
           {freeChatSlotSchema.options.map(slot => {
             const label = labels[slot];
@@ -183,8 +183,8 @@ export function CourseSwitchableLinkSection({
             const invalid = Boolean(value.trim()) && !openableQuickLink(value);
             return (
               <div key={slot} role="group" aria-label={label} aria-current={active || undefined}
-                className={`grid min-w-0 items-center gap-2 p-3 @min-[37rem]/links:grid-cols-[6.5rem_minmax(0,1fr)_auto] ${active ? "bg-emerald-50/75 dark:bg-emerald-950/30" : ""}`}>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                className={`grid min-w-0 items-center gap-2 p-3 @min-[37rem]/links:grid-cols-[minmax(max-content,8.5rem)_minmax(0,1fr)_auto] ${active ? "bg-emerald-50/75 dark:bg-emerald-950/30" : ""}`}>
+                <div className="flex items-center gap-2 whitespace-nowrap">
                   <label className="font-medium" htmlFor={`switch-destination-${slot}`}>{label}</label>
                   {slot === "chat" && (
                     <label className="inline-flex items-center gap-1.5">
