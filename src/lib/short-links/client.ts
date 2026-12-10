@@ -1,5 +1,6 @@
 import "server-only";
 import { loadShortUrlApiKey } from "@/lib/admin/short-url-key";
+import { isTemporaryFreeChatUrl } from "@/lib/course-operations/course-page-links";
 import { z } from "zod";
 import { courseFieldLinkRequest, existingShortLinkSchema, reviewTokenSchema, shortLinkTypesSchema, shortLinkResultSchema, type ExistingShortLink } from "./model";
 import { FREE_CHAT_TYPE_KEY } from "./types";
@@ -202,6 +203,7 @@ export async function createShortLink(input: z.input<typeof issueInput>, depende
   if (!parsed.success) throw new ShortLinkError("강의, 링크 항목, 연결 주소와 이름을 확인해 주세요.", 400);
   const { course_id, field, name, destination_url, idempotencyKey, reviewToken, youtubeUrl, zoomUrl } = parsed.data;
   const freeChat = field === "freeKakaoRoom1ShortLink";
+  if (freeChat && isTemporaryFreeChatUrl(destination_url)) throw new ShortLinkError("무료단톡방1에 정식 주소를 저장한 뒤 발급해 주세요.", 409);
   if (freeChat && reviewToken) throw new ShortLinkError("무료단톡방1 발급 요청에 중복 확인 토큰을 사용할 수 없습니다.", 400);
   const key = await readKey(dependencies);
   if (freeChat) {

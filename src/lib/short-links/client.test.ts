@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { TEMPORARY_FREE_CHAT_URL } from "@/lib/course-operations/course-page-links";
 import { createShortLink, DuplicateDestinationError, getFreeChatState, listShortLinkTypes, setFreeChatSlot, setFreeChatYoutubeSlot, ShortLinkError, switchFreeChatSlot } from "./client";
 import { ISSUABLE_COURSE_LINKS, type IssuableCourseLinkField } from "./types";
 
@@ -105,6 +106,17 @@ test("조회 권한이 없는 키는 중복 건수만 받고 주소 정보는 �
     assert.equal(error.existingCount, 3);
     return true;
   });
+});
+
+test("임시 무료단톡방 주소는 외부 API 호출 전에 발급을 차단한다", async () => {
+  const dependencies = {
+    loadKey: async () => assert.fail("API 키를 조회했습니다."),
+    request: async () => assert.fail("외부 API를 호출했습니다."),
+  };
+  for (const destination_url of [TEMPORARY_FREE_CHAT_URL, `${TEMPORARY_FREE_CHAT_URL}/?ref=copy`, TEMPORARY_FREE_CHAT_URL.replace("https://open", "http://OPEN")]) {
+    await assert.rejects(createShortLink({ ...chat, destination_url }, dependencies),
+      error => error instanceof ShortLinkError && error.status === 409 && error.message.includes("정식 주소"));
+  }
 });
 
 test("the typed room issues free_chat with a registry lookup and empty live slots", async () => {

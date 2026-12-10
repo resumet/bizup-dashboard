@@ -1,7 +1,14 @@
 export const TEMPORARY_FREE_CHAT_URL = "https://open.kakao.com/o/g5PGIRPi";
 
 export function isTemporaryFreeChatUrl(value: string | null | undefined) {
-  return value?.trim().replace(/[?#].*$/u, "").replace(/\/$/u, "") === TEMPORARY_FREE_CHAT_URL;
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+    return `https://${url.host}${url.pathname.replace(/\/$/u, "")}` === TEMPORARY_FREE_CHAT_URL;
+  } catch {
+    return false;
+  }
 }
 
 export const COURSE_PAGE_LINKS = [

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { TEMPORARY_FREE_CHAT_URL } from "@/lib/course-operations/course-page-links";
 import { createClient } from "@supabase/supabase-js";
 import { courseFreeChat } from "./course-free-chat";
 import { ShortLinkError } from "./client";
@@ -68,6 +69,14 @@ test("미발급 강의에 앵콜 줌 주소를 저장하고 전환은 발급 후
   assert.equal(row.encore_zoom_url, zoom);
   await assert.rejects(service.switchTo({ slot: "zoom" }), /먼저 발급/);
   assert.deepEqual(operations, ["expire-list"]);
+});
+
+test("기존 링크의 단톡방 대상이 임시 주소이면 연결 전환을 차단한다", async () => {
+  const { service, operations } = fixture({
+    ...issued, activeSlot: "youtube", slots: { chat: TEMPORARY_FREE_CHAT_URL, youtube, zoom: null },
+  });
+  await assert.rejects(service.switchTo({ slot: "chat" }), /정식 주소/);
+  assert.deepEqual(operations, []);
 });
 
 test("유튜브 주소 저장과 연결 전환은 독립적이고 활성 주소는 삭제할 수 없다", async () => {

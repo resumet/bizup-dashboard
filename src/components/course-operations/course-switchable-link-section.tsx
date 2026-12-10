@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowRightLeft, Check, Link2, Loader2, Save } from "lucide-react";
+import { ArrowRightLeft, Check, ExternalLink, Link2, Loader2, Save } from "lucide-react";
 import { z } from "zod";
 import { LinkActions } from "@/components/course-operations/link-actions";
+import { CourseLinkFunctions } from "@/components/course-operations/course-link-functions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
-import { isTemporaryFreeChatUrl } from "@/lib/course-operations/course-page-links";
+import { isTemporaryFreeChatUrl, TEMPORARY_FREE_CHAT_URL } from "@/lib/course-operations/course-page-links";
 import { openableQuickLink } from "@/lib/course-operations/quick-links";
 import { issueCourseShortLink } from "@/lib/short-links/browser";
 import { freeChatSlotSchema, freeChatStateSchema, type FreeChatSlot } from "@/lib/short-links/free-chat";
@@ -34,10 +36,11 @@ function equalsUrl(first: string | null, second: string | null) {
 }
 
 export function CourseSwitchableLinkSection({
-  courseId, values, refreshVersion, disabled, onChange, onStored, onIssued, onBusyChange,
+  courseId, values, storedShortUrl, refreshVersion, disabled, onChange, onStored, onIssued, onBusyChange,
 }: {
   courseId?: string;
   values: SwitchDestinations;
+  storedShortUrl: string;
   refreshVersion: number;
   disabled: boolean;
   onChange: (slot: FreeChatSlot, value: string) => void;
@@ -52,6 +55,7 @@ export function CourseSwitchableLinkSection({
   const [action, setAction] = useState("");
   const [editing, setEditing] = useState<Partial<Record<FreeChatSlot, boolean>>>({});
   const busyRef = useRef(false);
+  const previousChatUrl = useRef("");
   const issueKey = useRef<{ destination: string; key: string } | null>(null);
   const state = view?.key === viewKey ? view.result : undefined;
   const loadError = view?.key === viewKey ? view.error : undefined;
@@ -60,6 +64,14 @@ export function CourseSwitchableLinkSection({
     if (!editing[slot] && !values[slot] && state && !state.destinations[slot]) return state.link?.slots[slot] ?? "";
     return values[slot];
   }
+
+  function editDestination(slot: FreeChatSlot, value: string) {
+    setEditing(previous => ({ ...previous, [slot]: true }));
+    onChange(slot, value);
+  }
+
+  const chatUrl = openableQuickLink(displayedValue("chat"));
+  const canIssue = Boolean(courseId && state && !state.link && chatUrl && !isTemporaryFreeChatUrl(chatUrl));
 
   useEffect(() => {
     if (!path) return;
@@ -76,6 +88,7 @@ export function CourseSwitchableLinkSection({
 
   async function submit(kind: "save" | "switch" | "issue", slot: FreeChatSlot) {
     if (!state || !courseId || disabled || busyRef.current) return;
+    if (kind === "issue" && (slot !== "chat" || !canIssue)) return;
     const input = displayedValue(slot).trim();
     const expectedDestinationUrl = state.link?.slots[slot] ?? null;
     busyRef.current = true;
@@ -130,26 +143,25 @@ export function CourseSwitchableLinkSection({
   }
 
   const link = state?.link;
+  const shortUrl = link?.shortUrl || storedShortUrl;
   const busy = disabled || Boolean(action);
   return (
     <Card>
-      <CardHeader className="border-b"><CardTitle>변경 링크</CardTitle></CardHeader>
+      <CardHeader className="border-b"><CardTitle>무료단톡방-웨비나 유튜브-앵콜 줌 링크</CardTitle></CardHeader>
       <CardContent className="space-y-4">
-        {link ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="min-w-0 break-all font-medium">{link.shortUrl}</span>
-            <LinkActions label="변경 링크" value={link.shortUrl} />
-          </div>
-        ) : state ? (
-          <Button type="button" variant="outline" disabled={busy || !openableQuickLink(values.chat) || isTemporaryFreeChatUrl(values.chat)}
-            onClick={() => void submit("issue", "chat")}>
-            {action === "issue-chat" ? <Loader2 className="animate-spin" /> : <Link2 />}무료단톡방으로 발급
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium">짧은 주소</span>
+          {shortUrl ? <span className="min-w-0 break-all">{shortUrl}</span> : (
+            <span className="text-muted-foreground">{!courseId ? "강의 생성 후 발급" : state ? "미발급" : loadError ? "조회 실패" : "조회 중…"}</span>
+          )}
+          <Button type="button" variant="outline" disabled={busy || !canIssue} onClick={() => void submit("issue", "chat")}>
+            {action === "issue-chat" ? <Loader2 className="animate-spin" /> : <Link2 />}단톡방으로 발급
           </Button>
-        ) : !courseId ? (
-          <p className="text-sm text-muted-foreground">강의를 만든 후 무료단톡방으로 연결되는 짧은 주소를 발급할 수 있습니다.</p>
-        ) : loadError ? (
+          {shortUrl && <LinkActions label="짧은 주소" value={shortUrl} />}
+        </div>
+        {loadError && (
           <div role="alert" className="flex flex-wrap items-center gap-2 text-sm"><span>{loadError}</span><Button type="button" size="sm" variant="outline" onClick={() => setRetry(value => value + 1)}>다시 조회</Button></div>
-        ) : <p role="status" className="text-sm text-muted-foreground">변경 링크를 불러오는 중입니다.</p>}
+        )}
         <div className="divide-y rounded-lg border">
           {freeChatSlotSchema.options.map(slot => {
             const label = labels[slot];
@@ -163,22 +175,36 @@ export function CourseSwitchableLinkSection({
             const invalid = Boolean(value.trim()) && !openableQuickLink(value);
             return (
               <div key={slot} className={`grid items-center gap-2 p-3 @min-[31rem]/links:grid-cols-[8rem_minmax(0,1fr)_auto] ${active ? "bg-emerald-50/75 dark:bg-emerald-950/30" : ""}`}>
-                <label className="flex flex-wrap items-center gap-1.5 font-medium @min-[31rem]/links:block" htmlFor={`switch-destination-${slot}`}>{label}
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <label className="font-medium" htmlFor={`switch-destination-${slot}`}>{label}</label>
+                  {slot === "chat" && (
+                    <label className="inline-flex items-center gap-1.5">
+                      <Checkbox aria-label="무료단톡방 임시" checked={temporary} disabled={busy} onCheckedChange={checked => {
+                        if (checked === true) previousChatUrl.current = value;
+                        editDestination(slot, checked === true ? TEMPORARY_FREE_CHAT_URL : previousChatUrl.current);
+                      }} />
+                      임시
+                    </label>
+                  )}
+                  {slot !== "zoom" && <CourseLinkFunctions label={label}>
+                    <div className="flex items-center gap-2">원본 주소 <LinkActions label={`${label} 원본 주소`} value={value} /></div>
+                    {slot === "chat" && <Button asChild variant="outline" className="justify-start">
+                      <a href="https://developers.kakao.com/tool/debugger/sharing" target="_blank" rel="noopener noreferrer">
+                        <ExternalLink aria-hidden="true" />캐시 삭제<span className="sr-only"> (새 탭에서 열기)</span>
+                      </a>
+                    </Button>}
+                  </CourseLinkFunctions>}
                   {active && <span className="flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400"><Check className="size-3.5" />현재 연결</span>}
-                </label>
+                </div>
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-1.5">
                     <Input id={`switch-destination-${slot}`} aria-label={`${label} 원본 주소`} type="url" inputMode="url" maxLength={2000}
-                      value={value} onChange={event => {
-                        setEditing(previous => ({ ...previous, [slot]: true }));
-                        onChange(slot, event.target.value);
-                      }} disabled={busy} placeholder="https://" />
+                      value={value} onChange={event => editDestination(slot, event.target.value)} disabled={busy} placeholder="https://" />
                     <Button type="button" variant="outline" aria-label={`${label} 주소 저장하기`}
                       disabled={!state || busy || invalid || temporary || (active && !value.trim()) || (!differsFromLocal && !differsFromTarget)}
                       onClick={() => void submit("save", slot)}>{action === `save-${slot}` ? <Loader2 className="animate-spin" /> : <Save />}저장하기</Button>
                   </div>
-                  {temporary ? <p className="text-xs text-muted-foreground">발급하려면 정식 무료단톡방 주소를 입력해 주세요.</p>
-                    : active && !value.trim() ? <p className="text-xs text-muted-foreground">다른 대상으로 전환한 후 주소를 비울 수 있습니다.</p>
+                  {active && !value.trim() ? <p className="text-xs text-muted-foreground">다른 대상으로 전환한 후 주소를 비울 수 있습니다.</p>
                     : target && differsFromTarget ? <p className="break-all text-xs text-muted-foreground">{active ? "현재 연결 주소" : "전환 대상 주소"} · {target}</p>
                     : link && !target ? <p className="text-xs text-muted-foreground">주소를 저장하면 전환할 수 있습니다.</p> : null}
                 </div>

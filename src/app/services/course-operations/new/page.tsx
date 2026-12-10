@@ -120,7 +120,7 @@ export default async function NewCourseOperationsPage({ searchParams }: Props) {
     youtubeChannelsResult.error?.message;
 
   return (
-    <main className="min-h-screen">
+    <main className="flex min-h-[calc(100dvh-var(--spacing)*29-1px)] flex-col lg:min-h-[calc(100dvh-var(--spacing)*16)]">
       <header className="border-b bg-background">
         <div className="mx-auto flex h-18 max-w-[1900px] items-center px-5 lg:px-8">
           <Button variant="ghost" size="sm" asChild>
@@ -134,7 +134,7 @@ export default async function NewCourseOperationsPage({ searchParams }: Props) {
           </span>
         </div>
       </header>
-      <div className="mx-auto max-w-[1900px] px-5 py-8 lg:px-8">
+      <div className="mx-auto flex w-full max-w-[1900px] flex-1 flex-col px-5 py-8 lg:px-8">
         {scheduleDraft ? (
           <Alert className="mb-6 border-sky-300 bg-sky-50 text-sky-950">
             <AlertTitle>예비 강의 정보를 불러왔습니다</AlertTitle>

@@ -26,7 +26,7 @@ import { CourseLinkTable, CourseLinkTableRow, type CourseLinkAddress } from "./c
 import { CourseLinkFunctions } from "./course-link-functions";
 import { CourseSwitchableLinkSection, type SwitchDestinations } from "./course-switchable-link-section";
 import { paymentGuideAddress, type PaymentGuideLink } from "@/components/post-sales/course-payment-guide-link";
-import { isTemporaryFreeChatUrl, TEMPORARY_FREE_CHAT_URL } from "@/lib/course-operations/course-page-links";
+import { isTemporaryFreeChatUrl } from "@/lib/course-operations/course-page-links";
 import {
   COURSE_LINK_TABLE_ROWS, MORE_LINK_TABLE_ROWS, OTHER_LINKS_GROUP, type CourseLinkTableField,
   type CourseLinkTableRow as LinkRowDefinition,
@@ -166,6 +166,9 @@ function CourseLinkInput({
     </div>
   );
 }
+
+// In the two-column view the remaining viewport height sizes the panes, including when a long card expands.
+const informationPaneClass = "min-w-0 @min-[896px]/editor:self-stretch @min-[896px]/editor:overflow-y-auto @min-[896px]/editor:overscroll-y-contain @min-[896px]/editor:p-px @min-[896px]/editor:[contain:size] @min-[896px]/editor:[scrollbar-width:thin]";
 
 type CourseEditorTab =
   | "information"
@@ -350,7 +353,6 @@ export function CourseOperationsEditor({
   >({});
   const loadingSectionsRef = useRef(new Set<DeferredCourseEditorTab>());
   const bannerInputRef = useRef<HTMLInputElement>(null);
-  const previousFreeChatUrl = useRef("");
   const temporaryFreeChat = isTemporaryFreeChatUrl(draft.freeKakaoRoom1Link);
   function isLinkDisabled(field: CourseLinkTableField["field"]) {
     return temporaryFreeChat && (field === "freeKakaoRoom2Link" || isChatShortLinkField(field));
@@ -611,13 +613,12 @@ export function CourseOperationsEditor({
       id,
       value: draft[field],
       required,
-      disabled: isLinkDisabled(field) || issuing ||
-        (switchBusy && (field === "freeKakaoRoom1Link" || field === "freeKakaoRoom1ShortLink" || field === "courseViewingLink")),
+      disabled: isLinkDisabled(field) || issuing,
       onChange: (value) => updateField(field, value),
     };
   }
 
-  function renderLinkRow({ base, short, parentLabel }: LinkRowDefinition) {
+  function renderLinkRow({ base, short }: LinkRowDefinition) {
     const target = short?.field;
     const issuing = issuingQrField === target;
     let basic: CourseLinkAddress;
@@ -629,31 +630,19 @@ export function CourseOperationsEditor({
     }
     const destination = basic.openDisabled ? "" : getOpenableLink(basic.value);
 
-    let rowAction: React.ReactNode;
-    if (base.field === "freeKakaoRoom1Link") {
-      rowAction = (
-        <a href="https://developers.kakao.com/tool/debugger/sharing" target="_blank" rel="noopener noreferrer">
-          <ExternalLink aria-hidden="true" />캐시 삭제<span className="sr-only"> (새 탭에서 열기)</span>
-        </a>
-      );
-    } else if (base.field === "freeGiftLink" && courseId) {
-      rowAction = (
-        <Link href={`/services/course-operations/${courseId}/post-sales`}>
-          <Plus aria-hidden="true" />세일즈 페이지 만들기
-        </Link>
-      );
-    }
-
     return (
       <CourseLinkTableRow
         key={base.field}
         label={base.label}
-        parentLabel={parentLabel}
         basic={basic}
         short={short && linkAddress(short, issuing)}
-        functions={rowAction && (
+        functions={base.field === "freeGiftLink" && courseId && (
           <CourseLinkFunctions label={base.label}>
-            <Button asChild variant="outline" className="justify-start">{rowAction}</Button>
+            <Button asChild variant="outline" className="justify-start">
+              <Link href={`/services/course-operations/${courseId}/post-sales`}>
+                <Plus aria-hidden="true" />세일즈 페이지 만들기
+              </Link>
+            </Button>
           </CourseLinkFunctions>
         )}
         issue={target && isIssuableCourseLinkField(target) ? {
@@ -662,15 +651,6 @@ export function CourseOperationsEditor({
             || Boolean(draft[target].trim()) || !destination,
           pending: issuing,
         } : undefined}
-        nameAction={base.field === "freeKakaoRoom1Link" && (
-          <label className="inline-flex w-fit items-center gap-2 text-sm font-normal">
-            <Checkbox checked={temporaryFreeChat} disabled={switchBusy || issuingQrField !== null} onCheckedChange={(checked) => {
-              if (checked === true) previousFreeChatUrl.current = draft.freeKakaoRoom1Link || "";
-              updateField("freeKakaoRoom1Link", checked === true ? TEMPORARY_FREE_CHAT_URL : previousFreeChatUrl.current);
-            }} />
-            임시
-          </label>
-        )}
       />
     );
   }
@@ -724,8 +704,8 @@ export function CourseOperationsEditor({
     if (issuingQrRef.current || switchBusy) return;
     if (!courseId && !draft.freeKakaoRoom1Link?.trim()) {
       changeTab("information");
-      toast("무료단톡방1 주소를 입력하거나 임시를 체크해 주세요.", { tone: "error" });
-      requestAnimationFrame(() => document.getElementById("course-link-freeKakaoRoom1Link")?.focus());
+      toast("무료단톡방 주소를 입력하거나 임시를 체크해 주세요.", { tone: "error" });
+      requestAnimationFrame(() => document.getElementById("switch-destination-chat")?.focus());
       return;
     }
     setSaving(true);
@@ -1025,7 +1005,7 @@ export function CourseOperationsEditor({
           </div>
         </header>
       )}
-      <div className={detailLayout ? "mx-auto max-w-[1900px] space-y-6 px-5 pt-8 lg:px-8" : "space-y-6"}>
+      <div className={detailLayout ? "mx-auto flex w-full max-w-[1900px] flex-1 flex-col gap-6 px-5 py-8 lg:px-8" : "flex flex-1 flex-col gap-6"}>
         {detailLayout ? detailLayout.notice : (
           <div className="flex flex-wrap items-end justify-between gap-4">
             {!courseId && <h1 className="text-3xl font-semibold tracking-tight">새 강의 만들기</h1>}
@@ -1044,7 +1024,7 @@ export function CourseOperationsEditor({
       <Tabs
         value={activeTab}
         onValueChange={changeTab}
-        className="@container/editor gap-6"
+        className="@container/editor flex-1 gap-6"
       >
         {!courseId && <TabsList>
           <TabsTrigger value="information" className="h-10 min-w-0 px-2 md:min-w-28 md:px-5">
@@ -1063,9 +1043,9 @@ export function CourseOperationsEditor({
 
         <TabsContent
           value="information"
-          className="mt-0 grid min-w-0 grid-cols-1 items-start gap-6 @min-[896px]/editor:grid-cols-[clamp(424px,34%,32rem)_minmax(0,1fr)]"
+          className="mt-0 grid min-w-0 grid-cols-1 items-start gap-6 @min-[896px]/editor:grid-cols-[clamp(424px,34%,32rem)_minmax(0,1fr)] @min-[896px]/editor:grid-rows-[minmax(14rem,1fr)]"
         >
-          <div className="grid min-w-0 gap-6">
+          <section aria-label="강의 정보" tabIndex={0} className={`grid auto-rows-max content-start gap-6 ${informationPaneClass}`}>
             <Card>
               <CardHeader>
                 <CardTitle>배너 설정</CardTitle>
@@ -1332,13 +1312,14 @@ export function CourseOperationsEditor({
               </CardContent>
             </Card>
             {courseId && salesSections}
-          </div>
+          </section>
 
-          <div className="@container/links min-w-0 space-y-6">
+          <section aria-label="강의 링크" tabIndex={0} className={`@container/links space-y-6 ${informationPaneClass}`}>
             <CourseSwitchableLinkSection
               key={courseId ?? "new"}
               courseId={courseId}
               values={{ chat: draft.freeKakaoRoom1Link, youtube: draft.courseViewingLink, zoom: draft.encoreZoomUrl ?? "" }}
+              storedShortUrl={draft.freeKakaoRoom1ShortLink}
               onChange={(slot, value) => updateField(
                 slot === "chat" ? "freeKakaoRoom1Link" : slot === "youtube" ? "courseViewingLink" : "encoreZoomUrl", value,
               )}
@@ -1352,31 +1333,16 @@ export function CourseOperationsEditor({
               <CardHeader className="border-b">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <CardTitle>링크 관리</CardTitle>
-                  <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-                    <Button asChild variant="outline">
-                      <a href="https://admin.systemnova.co.kr/" target="_blank" rel="noopener noreferrer">
-                        <ExternalLink aria-hidden="true" />비즈업 어드민<span className="sr-only"> (새 탭에서 열기)</span>
-                      </a>
-                    </Button>
-                    <Button asChild variant="outline">
-                      <a href="https://bizup.im/" target="_blank" rel="noopener noreferrer">
-                        <ExternalLink aria-hidden="true" />비즈업 단축링크<span className="sr-only"> (새 탭에서 열기)</span>
-                      </a>
-                    </Button>
-                    <LinkCopyDialog paymentQr={draft.paymentLink} inquiryQr={draft.inquiryLink}
-                      freeGiftLink={draft.freeGiftLink} freeGiftShortLink={draft.freeGiftShortLink}
-                      paymentGuideLink={paymentGuideLink?.url ?? ""} paymentGuideShortLink={draft.paymentGuideShortLink} />
-                  </div>
+                  <LinkCopyDialog paymentQr={draft.paymentLink} inquiryQr={draft.inquiryLink}
+                    freeGiftLink={draft.freeGiftLink} freeGiftShortLink={draft.freeGiftShortLink}
+                    paymentGuideLink={paymentGuideLink?.url ?? ""} paymentGuideShortLink={draft.paymentGuideShortLink} />
                 </div>
               </CardHeader>
               <CardContent className="space-y-8">
-                {(temporaryFreeChat || missingLinks.length > 0) && (
+                {missingLinks.length > 0 && (
                   <Alert variant="destructive" className="border-destructive/40 bg-destructive/5">
                     <AlertTitle>필수 링크 확인</AlertTitle>
-                    <AlertDescription>
-                      {missingLinks.length > 0 && <div>- 미입력 필수 링크: {missingLinks.map(({ label }) => label).join(", ")}</div>}
-                      {temporaryFreeChat && <div>- 단톡방 주소가 임시 주소입니다. 광고 혹은 유튜브 라이브 전에 반드시 정식 단톡방 주소로 바꿔주세요.</div>}
-                    </AlertDescription>
+                    <AlertDescription>미입력 필수 링크: {missingLinks.map(({ label }) => label).join(", ")}</AlertDescription>
                   </Alert>
                 )}
                 <CourseLinkTable label="링크 관리">
@@ -1477,7 +1443,7 @@ export function CourseOperationsEditor({
             </Card>
 
             {courseId ? <CourseLandingUtms key={courseId} courseId={courseId} instructorName={draft.instructorName} /> : null}
-          </div>
+          </section>
 
           {courseId ? (
             <div className="col-span-full min-w-0">

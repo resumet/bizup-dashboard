@@ -214,7 +214,7 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
   );
 
   return (
-    <main className="min-h-screen">
+    <main className="flex min-h-[calc(100dvh-var(--spacing)*29-1px)] flex-col lg:min-h-[calc(100dvh-var(--spacing)*16)]">
       <CourseOperationsEditor
           key={courseId}
           courseId={courseId}
