@@ -28,6 +28,7 @@ export async function PATCH(request: Request, { params }: Context) {
       evidence_types: input.evidenceTypes, other_evidence_type: input.otherEvidenceType, company_share_rate: burden.companyShareRate,
       instructor_share_rate: burden.instructorShareRate, company_share_amount: burden.companyShareAmount,
       instructor_share_amount: burden.instructorShareAmount, include_in_settlement: input.includeInSettlement, note: input.note,
+      ...(input.calculationDetails || before.calculation_details?.kind === "INSTAGRAM_AGENCY" ? { calculation_details: input.calculationDetails } : {}),
       version: before.version + 1, updated_by: user.id, updated_at: new Date().toISOString(),
     }).eq("id", costId).eq("version", before.version).select("id").maybeSingle();
     if (error) throw new Error(`비용 수정 실패: ${error.code}`);

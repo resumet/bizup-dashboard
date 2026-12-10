@@ -2,6 +2,26 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { burdenTypePatch, calculateBurden, calculateTax, courseCostDatabaseValues, parseCourseCostInput } from "./calculation";
 import { COURSE_COST_DEFAULT_CATEGORIES } from "./types";
+import { instagramAgencyCost, INSTAGRAM_AGENCY_DEFAULT_QUANTITY } from "./instagram-agency";
+
+test("인스타그램 대행비는 수량을 저장하고 VAT 포함 단가로 정산액을 다시 계산한다", () => {
+  const base = { categoryCode: "INSTAGRAM_AGENCY", name: "인스타그램 대행비", managerName: "담당자", burdenType: "INSTRUCTOR", status: "PLANNED" };
+  for (const [quantity, gross, supply, vat] of [[INSTAGRAM_AGENCY_DEFAULT_QUANTITY, 3_300_000, 3_000_000, 300_000], [12, 990_000, 900_000, 90_000], [0, 0, 0, 0]]) {
+    const draft = instagramAgencyCost(quantity);
+    assert.equal(draft.grossAmount, gross);
+    for (const mode of ["create", "update"] as const) {
+      const values = courseCostDatabaseValues({ ...base, ...draft, grossAmount: 1 }, mode);
+      assert.deepEqual([values.gross_amount, values.supply_amount, values.vat_amount, values.instructor_share_amount], [gross, supply, vat, gross]);
+      assert.deepEqual(values.calculation_details, { kind: "INSTAGRAM_AGENCY", version: 1, quantity });
+    }
+  }
+  const legacy = courseCostDatabaseValues({ ...base, grossAmount: 150_000 });
+  assert.equal(legacy.gross_amount, 150_000);
+  assert.equal(legacy.calculation_details, undefined);
+  for (const quantity of [-1, 1.5, Number.MAX_SAFE_INTEGER]) {
+    assert.throws(() => courseCostDatabaseValues({ ...base, ...instagramAgencyCost(quantity) }));
+  }
+});
 
 test("기본 비용 항목은 광고 매체를 분리하고 스튜디오와 PD 인건비를 통합한다", () => {
   assert.ok(COURSE_COST_DEFAULT_CATEGORIES.COMPANY.some(([, name]) => name === "스튜디오 (PD인건비) 비용"));

@@ -62,7 +62,8 @@ export type YoutubeAppearanceFeeCostDetails = {
   channels: YoutubeAppearanceFeeChannelDetail[];
 };
 
-export type CourseCostCalculationDetails = YoutubeRsCostDetails | YoutubeAppearanceFeeCostDetails | { kind: "INTERNAL_AD"; version: 1 };
+export type InstagramAgencyCostDetails = { kind: "INSTAGRAM_AGENCY"; version: 1; quantity: number };
+export type CourseCostCalculationDetails = YoutubeRsCostDetails | YoutubeAppearanceFeeCostDetails | InstagramAgencyCostDetails | { kind: "INTERNAL_AD"; version: 1 };
 
 export type CourseCost = {
   id: string;

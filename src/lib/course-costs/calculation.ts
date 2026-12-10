@@ -7,6 +7,7 @@ import { parseCourseCostCalculationDetails } from "./calculation-details";
 import { youtubeAppearanceFeeName, youtubeAppearanceFeeTotals } from "./youtube-appearance-fee";
 import { youtubeRsCostName, youtubeRsTotals } from "./youtube-rs";
 import { adCostDefaults } from "./internal-ad";
+import { instagramAgencyCost } from "./instagram-agency";
 
 export function calculateTax(grossAmount: number, taxType: CourseCostTaxType) {
   const gross = Number.isSafeInteger(grossAmount) && grossAmount >= 0 ? grossAmount : 0;
@@ -107,6 +108,9 @@ function calculationDetailsForOperation(value: unknown, operation: "create" | "u
 export function parseCourseCostInput(value: unknown, operation: "create" | "update" = "update"): CourseCostInput {
   const input = typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
   const calculationDetails = calculationDetailsForOperation(input.calculationDetails, operation);
+  if (calculationDetails?.kind === "INSTAGRAM_AGENCY" && input.categoryCode !== "INSTAGRAM_AGENCY") {
+    throw new Error("인스타그램 대행 수량은 인스타그램 대행비에만 입력할 수 있습니다.");
+  }
   if (calculationDetails?.kind === "INTERNAL_AD" && !Object.hasOwn(adCostDefaults, String(input.categoryCode))) {
     throw new Error("내부광고 연동 비용 항목이 올바르지 않습니다.");
   }
@@ -127,11 +131,10 @@ export function parseCourseCostInput(value: unknown, operation: "create" | "upda
   const requestedStatus = String(input.status);
   const autoCompleted = (isYoutubeRs || isYoutubeAppearanceFee) && requestedStatus === "PLANNED";
   const status = autoCompleted ? "PAID" : requestedStatus;
-  const grossAmount = isYoutubeRs
-    ? youtubeRsTotals(calculationDetails).feeAmount
-    : isYoutubeAppearanceFee
-      ? youtubeAppearanceFeeTotals(calculationDetails).finalAmount
-      : Number(input.grossAmount);
+  let grossAmount = Number(input.grossAmount);
+  if (isYoutubeRs) grossAmount = youtubeRsTotals(calculationDetails).feeAmount;
+  if (isYoutubeAppearanceFee) grossAmount = youtubeAppearanceFeeTotals(calculationDetails).finalAmount;
+  if (calculationDetails?.kind === "INSTAGRAM_AGENCY") grossAmount = instagramAgencyCost(calculationDetails.quantity).grossAmount;
   if (!name || name.length > 100) throw new Error("비용 이름은 1~100자로 입력해 주세요.");
   if (!managerName || managerName.length > 100) throw new Error("담당자를 입력해 주세요.");
   if (!BURDENS.has(requestedBurden)) throw new Error("비용 구분을 확인해 주세요.");

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { burdenTypePatch, calculateBurden, calculateTax } from "@/lib/course-costs/calculation";
@@ -16,6 +17,7 @@ import type { RedlockChannelFeeSummary } from "@/lib/course-costs/redlock";
 import { youtubeAppearanceFeeName, youtubeAppearanceFeeTotals } from "@/lib/course-costs/youtube-appearance-fee";
 import { youtubeRsCostName, youtubeRsTotals } from "@/lib/course-costs/youtube-rs";
 import { adCostAmounts, adCostDefaults, type AdCostCode, type InternalAdSpend } from "@/lib/course-costs/internal-ad";
+import { instagramAgencyCost, INSTAGRAM_AGENCY_DEFAULT_QUANTITY, INSTAGRAM_AGENCY_UNIT_PRICE } from "@/lib/course-costs/instagram-agency";
 import {
   COURSE_COST_DEFAULT_CATEGORIES,
   type CourseCost,
@@ -76,6 +78,7 @@ function emptyInput(burdenType: FixedBurden, categoryCode = "CUSTOM", name = "")
     companyShareRate: burdenType === "COMPANY" ? 100 : burdenType === "SHARED" ? 50 : 0,
     instructorShareRate: burdenType === "INSTRUCTOR" ? 100 : burdenType === "SHARED" ? 50 : 0,
     includeInSettlement: true, note: "", calculationDetails: null,
+    ...(categoryCode === "INSTAGRAM_AGENCY" ? instagramAgencyCost(INSTAGRAM_AGENCY_DEFAULT_QUANTITY) : {}),
   };
 }
 
@@ -676,7 +679,7 @@ function CostEditor({ draft, locked, busy, courseId, onChange, onDelete, onEditC
     </Button>
     <Button type="button" size="icon" variant="outline" className="size-10 shrink-0 border-red-300 bg-red-50 text-red-700 hover:bg-red-100 hover:text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300" title="비용 삭제" aria-label={`${draft.value.name || "새 비용"} 삭제`} disabled={busy} onClick={onDelete}><Trash2/></Button>
     {CASH_LEDGER_CATEGORY_CODES.has(draft.value.categoryCode) ? <Button type="button" size="icon" variant="outline" className="size-10 shrink-0 border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300" title={draft.id ? (draft.cashLedgerEntryId ? "입출금 장부 기록을 최신 비용으로 갱신" : "입출금 장부에 기록") : "비용 변경사항을 먼저 저장한 후 장부에 기록할 수 있습니다."} aria-label={`${draft.value.name || "비용"} 입출금 장부에 기록`} disabled={busy || !draft.id} onClick={() => void recordInCashLedger()}><BookOpenCheck className="size-4"/></Button> : null}
-    {draft.value.calculationDetails && draft.value.calculationDetails.kind !== "INTERNAL_AD" ? <Button type="button" size="icon" variant="outline" className="size-10 shrink-0" title={`${draft.value.name} 상세 내역 보기 및 수정`} aria-label={`${draft.value.name} 상세 내역 보기 및 수정`} disabled={busy} onClick={onEditCalculation}><PencilLine/></Button> : null}
+    {(draft.value.calculationDetails?.kind === "YOUTUBE_RS" || draft.value.calculationDetails?.kind === "YOUTUBE_APPEARANCE_FEE") ? <Button type="button" size="icon" variant="outline" className="size-10 shrink-0" title={`${draft.value.name} 상세 내역 보기 및 수정`} aria-label={`${draft.value.name} 상세 내역 보기 및 수정`} disabled={busy} onClick={onEditCalculation}><PencilLine/></Button> : null}
   </div>;
 
   return <>
@@ -744,11 +747,27 @@ function CompactCostFields({ value, onChange, actions, showLabels = true, calcul
   const tax = calculateTax(value.grossAmount, "TAXABLE");
   const burden = calculateBurden(value.grossAmount, value.burdenType, value.companyShareRate);
   const shared = value.burdenType === "SHARED";
+  const instagramDetails = value.calculationDetails?.kind === "INSTAGRAM_AGENCY" ? value.calculationDetails : null;
+  const identityLocked = calculationLocked && !instagramDetails;
   const labelClass = showLabels ? "" : "xl:sr-only";
   return <div className={COST_ROW_GRID}>
-    <div className="min-w-0 space-y-1"><Label className={labelClass}>이름 *</Label><Input maxLength={100} readOnly={calculationLocked} value={value.name} onChange={(event) => onChange({ name: event.target.value })}/></div>
-    <div className="min-w-0 space-y-1"><Label className={labelClass}>담당자 *</Label><Input maxLength={100} readOnly={calculationLocked} value={value.managerName} onChange={(event) => onChange({ managerName: event.target.value })}/></div>
-    <div className="min-w-0 space-y-1"><Label className={labelClass}>정산금액 *</Label><div className="flex gap-1"><Input className="min-w-0 flex-1" inputMode="numeric" readOnly={calculationLocked} value={value.grossAmount ? value.grossAmount.toLocaleString("ko-KR") : ""} onChange={(event) => onChange({ grossAmount: Number(event.target.value.replace(/\D/gu, "")) })}/>{shared ? <div className="relative w-24 shrink-0"><Input aria-label="회사 부담률" type="number" min="0" max="100" className="pr-6" value={value.companyShareRate} onChange={(event) => { const companyShareRate = Number(event.target.value); onChange({ companyShareRate, instructorShareRate: 100 - companyShareRate }); }}/><span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span></div> : null}</div><p className="truncate px-1 text-[11px] text-muted-foreground">공급 {money(tax.supplyAmount)} · VAT {money(tax.vatAmount)}{shared ? ` · 회사 ${money(burden.companyShareAmount)} · 강사 ${money(burden.instructorShareAmount)}` : ""}</p></div>
+    <div className="min-w-0 space-y-1">
+      <Label className={labelClass}>이름 *</Label><Input maxLength={100} readOnly={identityLocked} value={value.name} onChange={(event) => onChange({ name: event.target.value })}/>
+      {value.categoryCode === "INSTAGRAM_AGENCY" && <div className="mt-2 space-y-1">
+        <label className="flex items-center gap-2 text-sm">수량
+          <GroupedNumberInput className="w-24" aria-label="인스타그램 대행 수량" min={0} step={1}
+            value={instagramDetails?.quantity ?? ""} placeholder="수량 입력"
+            onValueChange={raw => {
+              const calculated = instagramAgencyCost(Number(raw));
+              if (Number.isSafeInteger(calculated.grossAmount)) onChange(calculated);
+            }} />
+          개
+        </label>
+        <p className="text-xs text-muted-foreground">개당 {money(INSTAGRAM_AGENCY_UNIT_PRICE)} (부가세 포함)</p>
+      </div>}
+    </div>
+    <div className="min-w-0 space-y-1"><Label className={labelClass}>담당자 *</Label><Input maxLength={100} readOnly={identityLocked} value={value.managerName} onChange={(event) => onChange({ managerName: event.target.value })}/></div>
+    <div className="min-w-0 space-y-1"><Label className={labelClass}>정산금액 *</Label><div className="flex gap-1"><Input className="min-w-0 flex-1" aria-label="정산금액" inputMode="numeric" readOnly={calculationLocked} value={instagramDetails || value.grossAmount ? value.grossAmount.toLocaleString("ko-KR") : ""} onChange={(event) => onChange({ grossAmount: Number(event.target.value.replace(/\D/gu, "")) })}/>{shared ? <div className="relative w-24 shrink-0"><Input aria-label="회사 부담률" type="number" min="0" max="100" className="pr-6" value={value.companyShareRate} onChange={(event) => { const companyShareRate = Number(event.target.value); onChange({ companyShareRate, instructorShareRate: 100 - companyShareRate }); }}/><span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span></div> : null}</div><p className="truncate px-1 text-[11px] text-muted-foreground">공급 {money(tax.supplyAmount)} · VAT {money(tax.vatAmount)}{shared ? ` · 회사 ${money(burden.companyShareAmount)} · 강사 ${money(burden.instructorShareAmount)}` : ""}</p></div>
     <div className="min-w-0 space-y-1"><Label className={labelClass}>비용상태 *</Label><Select value={value.status} onValueChange={(status: CourseCostInput["status"]) => onChange({ status, paidDate: status === "PLANNED" ? "" : value.paidDate })}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="PLANNED">예정</SelectItem><SelectItem value="PAID">지급완료</SelectItem><SelectItem value="CANCELED">취소</SelectItem></SelectContent></Select></div>
     <div className="min-w-0 space-y-1 overflow-hidden"><Label className={labelClass}>정산일 {value.status === "PAID" ? "*" : ""}</Label><Input className="max-w-full" type="date" disabled={value.status === "PLANNED"} value={value.status === "PLANNED" ? "" : value.paidDate} onChange={(event) => onChange({ paidDate: event.target.value })}/></div>
     {actions ?? <span aria-hidden="true"/>}
