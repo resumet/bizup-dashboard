@@ -1,45 +1,56 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { issueCourseShortLink } from "./browser";
+import { issueCourseShortLink, ShortLinkIssueError } from "./browser";
+import { ISSUABLE_COURSE_LINKS, type IssuableCourseLinkField } from "./types";
 
-test("chat gateway preserves the supplied idempotency key across retries", async () => {
-  const input = { course_id: "e226ccce-8d6c-47bf-92b8-0a8fe9c40cf3", field: "freeKakaoRoom1ShortLink" as const, destination_url: "https://open.kakao.com/o/chat", idempotencyKey: "106805b1-bef2-47b8-8141-c4209eec0361" };
-  const request: typeof fetch = async (_url, options) => {
-    const body = JSON.parse(String(options?.body));
-    assert.equal(body.idempotencyKey, input.idempotencyKey);
-    assert.equal(body.field, input.field);
-    return Response.json({ short_url: "https://bizup.im/chat", existing: false });
-  };
-  await issueCourseShortLink(input, request);
-  await issueCourseShortLink(input, request);
-});
+const input = {
+  course_id: "e226ccce-8d6c-47bf-92b8-0a8fe9c40cf3", field: "communicationRoomShortLink" as const,
+  destination_url: "https://example.com/base", idempotencyKey: "106805b1-bef2-47b8-8141-c4209eec0361",
+};
+const success = { short_url: "https://bizup.im/result", existing: false };
 
-test("shared browser gateway posts to the authenticated local endpoint for every bound key", async () => {
-  for (const typeKey of ["landing", "payment", "aftersales"]) {
-    const input = { course_id: "e226ccce-8d6c-47bf-92b8-0a8fe9c40cf3", type_key: typeKey, destination_url: `https://example.com/${typeKey}`, name: typeKey };
+test("all course link fields use the authenticated dashboard endpoint with the supplied retry key", async () => {
+  for (const field of Object.keys(ISSUABLE_COURSE_LINKS) as IssuableCourseLinkField[]) {
     const request: typeof fetch = async (url, options) => {
       assert.equal(url, `/api/course-operations/${input.course_id}/short-links`);
       assert.equal(new Headers(options?.headers).has("Authorization"), false);
-      assert.deepEqual(JSON.parse(String(options?.body)), { type_key: typeKey, destination_url: input.destination_url, name: typeKey });
-      return Response.json({ short_url: "https://bizup.im/result", existing: true });
+      assert.deepEqual(JSON.parse(String(options?.body)), { field, destination_url: input.destination_url, idempotencyKey: input.idempotencyKey });
+      return Response.json(success, { status: 201 });
     };
-    assert.equal((await issueCourseShortLink(input, request)).existing, true);
+    assert.deepEqual(await issueCourseShortLink({ ...input, field }, request), success);
+    assert.deepEqual(await issueCourseShortLink({ ...input, field }, request), success);
   }
 });
 
-test("registry-label fields reach the server without supplying a provider key", async () => {
-  for (const field of ["googleLandingPageQrLink", "paymentGuideShortLink", "communicationRoomShortLink"] as const) {
-    const input = { course_id: "e226ccce-8d6c-47bf-92b8-0a8fe9c40cf3", field, destination_url: "https://example.com/base" };
-    await issueCourseShortLink(input, async (_url, options) => {
-      assert.deepEqual(JSON.parse(String(options?.body)), { field, destination_url: input.destination_url });
-      return Response.json({ short_url: "https://bizup.im/result", existing: false });
-    });
-  }
+test("a duplicate prompts a decision and only the caller's explicit confirmation sends the review token", async () => {
+  const reviewToken = "signed-review-token";
+  let calls = 0;
+  const duplicate: typeof fetch = async () => {
+    calls++;
+    return Response.json({ code: "DUPLICATE_DESTINATION", message: "중복 주소", reviewToken }, { status: 409 });
+  };
+  await assert.rejects(issueCourseShortLink(input, duplicate), error => error instanceof ShortLinkIssueError && error.reviewToken === reviewToken);
+  assert.equal(calls, 1);
+  const idempotencyKey = "52c88c8f-5e15-474a-aea2-c92345a544ff";
+  const confirmed = { ...input, idempotencyKey, reviewToken };
+  const confirm: typeof fetch = async (_url, options) => {
+    const { course_id: courseId, ...body } = confirmed;
+    assert.equal(courseId, input.course_id);
+    assert.deepEqual(JSON.parse(String(options?.body)), body);
+    return Response.json(success);
+  };
+  await issueCourseShortLink(confirmed, confirm);
+  await issueCourseShortLink(confirmed, confirm);
 });
 
-test("gateway rejects failed and malformed responses instead of overwriting fields", async () => {
-  const input = { course_id: "e226ccce-8d6c-47bf-92b8-0a8fe9c40cf3", type_key: "landing", destination_url: "https://example.com", name: "Landing" };
-  for (const response of [new Response("timeout", { status: 502 }), Response.json({}), Response.json({ short_url: "https://evil.test", existing: false })]) {
-    await assert.rejects(issueCourseShortLink(input, async () => response));
+test("an unrelated conflict, missing review token or foreign short URL cannot complete or confirm issuance", async () => {
+  for (const response of [
+    Response.json({ message: "충돌", reviewToken: "not-a-duplicate" }, { status: 409 }),
+    Response.json({ code: "DUPLICATE_DESTINATION", message: "중복" }, { status: 409 }),
+    new Response("timeout", { status: 502 }), Response.json({}),
+    Response.json({ short_url: "https://evil.test", existing: false }),
+  ]) {
+    await assert.rejects(issueCourseShortLink(input, async () => response),
+      error => error instanceof Error && !(error instanceof ShortLinkIssueError && error.reviewToken));
   }
 });

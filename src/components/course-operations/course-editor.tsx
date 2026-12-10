@@ -31,15 +31,13 @@ import {
   type CourseLinkTableRow as LinkRowDefinition,
 } from "@/lib/course-operations/course-link-table-rows";
 import { openableQuickLink as getOpenableLink } from "@/lib/course-operations/quick-links";
-import {
-  ISSUABLE_COURSE_LINKS, SHORT_LINK_TYPES, isChatShortLinkField, isIssuableCourseLinkField,
-  isShortLinkField, type IssuableCourseLinkField,
-} from "@/lib/short-links/types";
-import { issueCourseShortLink } from "@/lib/short-links/browser";
+import { ISSUABLE_COURSE_LINKS, isChatShortLinkField, isIssuableCourseLinkField } from "@/lib/short-links/types";
+import { useCourseShortLinkIssuer } from "./use-course-short-link-issuer";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Card,
   CardContent,
@@ -279,8 +277,10 @@ export function CourseOperationsEditor({
     googleLandingPageLink: initialDraft.googleLandingPageLink,
     googleLandingPageQrLink: initialDraft.googleLandingPageQrLink,
   });
-  const [issuingQrField, setIssuingQrField] = useState<IssuableCourseLinkField | null>(null);
-  const issuingQrRef = useRef(false);
+  const { issueQr, issuingQrField, issuingQrRef, review, confirmReview, cancelReview } = useCourseShortLinkIssuer(
+    { courseId, draft, paymentGuideLink },
+    (field, shortUrl) => setDraft(current => ({ ...current, [field]: shortUrl })),
+  );
   const [savedBannerUrl, setSavedBannerUrl] = useState(initialBannerUrl);
   const [bannerSelection, setBannerSelection] = useState<{
     file: File;
@@ -494,35 +494,6 @@ export function CourseOperationsEditor({
 
   function retrySection(section: DeferredCourseEditorTab) {
     void loadDetailSection(section);
-  }
-
-  async function issueQr(field: IssuableCourseLinkField, destinationUrl: string) {
-    if (temporaryFreeChat && isChatShortLinkField(field)) return;
-    if (issuingQrRef.current || draft[field].trim()) return;
-    if (!courseId) { toast("강의를 먼저 저장해 주세요.", { tone: "info" }); return; }
-    const config = ISSUABLE_COURSE_LINKS[field];
-    if (!destinationUrl) { toast(`${config.sourceLabel}에 올바른 http/https 주소를 입력해 주세요.`, { tone: "error" }); return; }
-    issuingQrRef.current = true;
-    setIssuingQrField(field);
-    try {
-      const result = await issueCourseShortLink(isShortLinkField(field) ? {
-        course_id: courseId, type_key: SHORT_LINK_TYPES[field].typeKey,
-        destination_url: destinationUrl, name: `${draft.name || "강의"} ${config.label}`.slice(0, 120),
-      } : {
-        course_id: courseId, field, destination_url: destinationUrl, idempotencyKey: crypto.randomUUID(),
-      });
-      setDraft(current => ({ ...current, [field]: result.short_url }));
-      if (field === "freeKakaoRoom1ShortLink") {
-        toast(result.existing ? "기존 무료단톡방1 단축주소를 불러와 저장했습니다. 연결 주소는 변경되지 않습니다." : "무료단톡방1 단축주소를 발급하고 저장했습니다.");
-      } else {
-        toast(result.existing ? "기존 짧은 주소를 입력했습니다. 강의를 저장해 주세요." : "짧은 주소를 발급했습니다. 강의를 저장해 주세요.");
-      }
-    } catch (cause) {
-      toast(cause instanceof Error ? cause.message : "짧은 주소를 발급하지 못했습니다.", { tone: "error" });
-    } finally {
-      issuingQrRef.current = false;
-      setIssuingQrField(null);
-    }
   }
 
   function updateField(
@@ -949,6 +920,24 @@ export function CourseOperationsEditor({
 
   return (
     <>
+      {review && (
+        <Dialog open onOpenChange={open => { if (!open) cancelReview(); }}>
+          <DialogContent showCloseButton={issuingQrField === null}>
+            <DialogHeader>
+              <DialogTitle>같은 목적지의 짧은 주소가 있습니다</DialogTitle>
+              <DialogDescription>이 강의에 사용할 짧은 주소를 하나 더 발급할까요?</DialogDescription>
+            </DialogHeader>
+            <dl className="grid min-w-0 gap-2 text-sm">
+              <div><dt className="text-muted-foreground">링크 항목</dt><dd>{ISSUABLE_COURSE_LINKS[review.request.field].sourceLabel}</dd></div>
+              <div><dt className="text-muted-foreground">목적지 주소</dt><dd className="break-all">{review.request.destination_url}</dd></div>
+            </dl>
+            <DialogFooter>
+              <Button type="button" variant="outline" disabled={issuingQrField !== null} onClick={cancelReview}>취소</Button>
+              <Button type="button" disabled={issuingQrField !== null} onClick={confirmReview}>{issuingQrField ? "발급 중" : "새로 발급"}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
       {detailLayout && (
         <header className="sticky top-[calc(var(--spacing)*29+1px)] z-20 border-b bg-background shadow-sm lg:top-16">
           <div className="mx-auto flex max-w-[1900px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3 lg:px-8">

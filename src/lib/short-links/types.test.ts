@@ -1,19 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FIELD_SHORT_LINKS, SHORT_LINK_TYPES, findShortLinkType, isIssuableCourseLinkField } from "./types";
+import { FREE_CHAT_TYPE_KEY, ISSUABLE_COURSE_LINKS, isChatShortLinkField, isIssuableCourseLinkField } from "./types";
 
-test("UI bindings use unique semantic keys and the correct source fields", () => {
-  const types = Object.values(SHORT_LINK_TYPES).map(item => item.typeKey);
-  assert.equal(new Set(types).size, types.length);
-  for (const type of types) assert.match(type, /^[a-z][a-z0-9_]{0,63}$/);
-  assert.equal(SHORT_LINK_TYPES.landingPageQrLink.typeKey, "landing");
-  assert.equal(SHORT_LINK_TYPES.paymentLink.typeKey, "payment");
-  assert.equal(findShortLinkType("payment")?.sourceField, "basicPaymentPageLink");
-  assert.equal(findShortLinkType("9999"), undefined);
-  assert.equal(SHORT_LINK_TYPES.freeGiftShortLink.typeKey, "aftersales");
-  assert.equal(findShortLinkType("aftersales")?.sourceField, "freeGiftLink");
-  const labels = Object.values(FIELD_SHORT_LINKS).map(item => item.label);
-  assert.equal(new Set(labels).size, labels.length);
-  assert.equal(isIssuableCourseLinkField("paymentGuideShortLink"), true);
+test("강의 링크 관리의 발급 대상 8개가 각각의 원본 주소와 연결된다", () => {
+  assert.deepEqual(Object.fromEntries(Object.entries(ISSUABLE_COURSE_LINKS).map(([field, row]) => [field, row.sourceField])), {
+    landingPageQrLink: "landingPageLink",
+    googleLandingPageQrLink: "googleLandingPageLink",
+    paymentLink: "basicPaymentPageLink",
+    freeGiftShortLink: "freeGiftLink",
+    paymentGuideShortLink: "paymentGuideLink",
+    freeKakaoRoom1ShortLink: "freeKakaoRoom1Link",
+    freeKakaoRoom2ShortLink: "freeKakaoRoom2Link",
+    communicationRoomShortLink: "communicationRoomLink",
+  });
+  assert.equal(FREE_CHAT_TYPE_KEY, "free_chat");
+  assert.equal(isChatShortLinkField("freeKakaoRoom2ShortLink"), true);
+  assert.equal(isIssuableCourseLinkField("youtubeLiveLink"), false);
   assert.equal(isIssuableCourseLinkField("courseViewingLink"), false);
 });

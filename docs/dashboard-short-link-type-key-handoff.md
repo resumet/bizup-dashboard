@@ -1,5 +1,7 @@
 # 대시보드 담당자 전달: 짧은 주소 유형(type_key) 전환
 
+> 2026년 11월 숫자 유형을 폐지할 당시의 전달 문서다. 현재 운영 발급과 기존 주소 처리는 [짧은 주소 발급 API 키](./short-url-api-key.md)를 따른다.
+
 BZUP Link 짧은 주소 API가 숫자 `type`(0000~9999)에서 문자열 `type_key` 방식으로 바뀌었습니다.
 공식 명세: https://bizup.im/docs/api · https://bizup.im/openapi.yaml
 

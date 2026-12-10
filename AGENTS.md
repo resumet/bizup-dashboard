@@ -32,11 +32,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Short-link type registry
 
-- 짧은 주소 유형의 기준은 BZUP Link 서버의 `GET /api/v1/short-link-types`다. 서버 전용 `src/lib/short-links/client.ts`의 `listShortLinkTypes()`로 조회한다. 숫자 `type`과 호환 매핑은 사용하지 않는다.
-- 새 type_key 생성·추가 요청을 받으면 구현 전에 반드시 서버 목록과 `src/lib/short-links/types.ts`의 화면 연결 목록을 확인한다. 이미 등록된 key면 기존 용도를 사용자에게 먼저 알리고, 다른 용도로 재배정하지 않는다. 목록 조회 실패 시 임의의 key를 만들지 않는다. 새 유형은 BZUP Link 운영자에게 등록을 요청한다.
-- 링크 관리 표의 발급 대상은 `ISSUABLE_COURSE_LINKS`에서 관리한다. 기본 랜딩은 `landing`, 결제페이지는 `payment`, 무료단톡방1은 `free_chat`, 사후 세일즈는 `aftersales`를 사용한다. 구글 전용 랜딩·결제 안내·무료단톡방2·소통방은 각자 전용 유형을 사용한다. 유튜브 라이브에는 발급 버튼을 표시하지 않는다.
+- BZUP Link API 2.2.0에서 유형이 있는 링크는 무료단톡방1의 `free_chat` 하나다. 유형의 기준은 서버의 `GET /api/v1/short-link-types`이며, 서버 전용 `src/lib/short-links/client.ts`의 `listShortLinkTypes()`로 조회한다. 숫자 `type`은 폐기됐다. 유형 추가 요청은 서버 목록과 `src/lib/short-links/types.ts`의 화면 연결 목록부터 확인한다. 기존 key의 용도를 안내하고, 새 유형 지원 여부는 BZUP Link 운영자에게 확인한다. [공식 API 안내](https://bizup.im/docs/api)
+- 링크 관리 표의 발급 대상은 `ISSUABLE_COURSE_LINKS`에서 관리한다. 무료단톡방1은 `POST /api/v1/short-links`로 발급한다. 기본 랜딩·결제페이지·사후 세일즈·구글 전용 랜딩·결제 안내·무료단톡방2·소통방은 각자 기존 입력 필드에 연결하고 `POST /api/v1/links`에 강의 UUID와 목적지 주소, 이름, 멱등키를 보내 일반 링크를 발급한다. 구형 브라우저가 보낸 `landing`·`payment`·`aftersales`는 내부에서 해당 행을 식별하는 데만 쓴다. 유튜브 라이브에는 발급 버튼을 표시하지 않는다.
 - 사후 세일즈 공개 시 강의 `free_gift_link`에 원본 주소를 저장한다. 결제 안내 발급에는 공개 중인 결제 안내 페이지 주소를 사용한다.
-- 화면은 공통 `src/lib/short-links/browser.ts`의 `issueCourseShortLink()`를 호출한다. 외부 API 인증·유형 조회·발급·409 처리·오류 변환은 서버 전용 `createShortLink()` 한곳에서 관리한다. 화면별 fetch/외부 API 호출을 복제하지 않는다. 동일 강의·type_key는 하나의 링크다.
+- 화면은 공통 `src/lib/short-links/browser.ts`의 `issueCourseShortLink()`를 사용한다. 외부 API 인증·유형 조회·발급·오류 변환은 서버 전용 `createShortLink()`에서 관리한다. 무료단톡방1은 동일 강의·유형의 기존 주소를 반환하는 `409 LINK_TYPE_EXISTS`를 재사용한다. 일반 링크의 `409 DUPLICATE_DESTINATION`은 사용자에게 확인하고 추가 발급 동의 시에만 확인 토큰을 전송한다.
 
 ## Deployment workflow
 

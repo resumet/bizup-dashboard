@@ -1,10 +1,17 @@
 import "server-only";
 import { loadShortUrlApiKey } from "@/lib/admin/short-url-key";
-import { shortLinkInputSchema, shortLinkTypesSchema, shortLinkResultSchema, type ShortLinkInput } from "./model";
-import { CHAT_SHORT_LINKS, FIELD_SHORT_LINKS, FREE_CHAT_TYPE_KEY, findShortLinkType, type CourseShortLinkRequestField } from "./types";
+import { z } from "zod";
+import { courseFieldLinkRequest, reviewTokenSchema, shortLinkTypesSchema, shortLinkResultSchema, type CourseFieldLinkRequest } from "./model";
+import { FREE_CHAT_TYPE_KEY } from "./types";
 
 export class ShortLinkError extends Error {
   constructor(message: string, public status = 502) { super(message); }
+}
+
+export class DuplicateDestinationError extends ShortLinkError {
+  constructor(public readonly reviewToken: string) {
+    super("같은 목적지의 짧은 주소가 이미 있습니다.", 409);
+  }
 }
 
 const messages: Record<string, string> = {
@@ -31,8 +38,7 @@ async function readKey(dependencies: Dependencies) {
   return key;
 }
 
-type ProviderInput = Omit<ShortLinkInput, "destination_url"> & { destination_url?: string; slot_urls?: { chat: string; youtube: null; zoom: null } };
-async function providerRequest(path: string, key: string, dependencies: Dependencies, body?: ProviderInput, idempotencyKey?: string) {
+async function providerRequest(path: string, key: string, dependencies: Dependencies, body?: Record<string, unknown>, idempotencyKey?: string) {
   try {
     return await dependencies.request(`https://bizup.im/api/v1/${path}`, {
       method: body ? "POST" : "GET",
@@ -45,7 +51,7 @@ async function providerRequest(path: string, key: string, dependencies: Dependen
 
 function providerError(status: number, code: unknown) {
   const message = typeof code === "string" && Object.hasOwn(messages, code) ? messages[code] : "짧은 주소 서비스 요청에 실패했습니다. 잠시 후 다시 시도해 주세요.";
-  return new ShortLinkError(message, status === 429 ? 429 : 502);
+  return new ShortLinkError(message, [409, 422, 429].includes(status) ? status : 502);
 }
 
 async function readTypes(key: string, dependencies: Dependencies) {
@@ -61,52 +67,47 @@ export async function listShortLinkTypes(dependencies = defaultDependencies) {
   return readTypes(await readKey(dependencies), dependencies);
 }
 
-type CourseFieldLinkInput = Omit<ShortLinkInput, "type_key"> & { field: CourseShortLinkRequestField; type_key?: never; idempotencyKey?: string };
-export async function createShortLink(input: ShortLinkInput | CourseFieldLinkInput, dependencies = defaultDependencies) {
-  const payload = "field" in input ? shortLinkInputSchema.omit({ type_key: true }).safeParse({
-    course_id: input.course_id, name: input.name, destination_url: input.destination_url,
-  }) : shortLinkInputSchema.safeParse(input);
-  if (!payload.success) throw new ShortLinkError("강의 UUID, 유형 식별자, 연결 주소와 이름을 확인해 주세요.", 400);
+const issueInput = courseFieldLinkRequest.safeExtend({ name: z.string().trim().min(1).max(120) });
+
+function issuedLink(shortUrl: unknown, existing: boolean) {
+  const result = shortLinkResultSchema.safeParse({ short_url: shortUrl, existing });
+  if (!result.success) throw new ShortLinkError("짧은 주소 서비스의 응답이 올바르지 않습니다.");
+  return result.data;
+}
+
+export async function createShortLink(input: CourseFieldLinkRequest & { name: string }, dependencies = defaultDependencies) {
+  const parsed = issueInput.safeParse(input);
+  if (!parsed.success) throw new ShortLinkError("강의, 링크 항목, 연결 주소와 이름을 확인해 주세요.", 400);
+  const { course_id, field, name, destination_url, idempotencyKey, reviewToken } = parsed.data;
+  const freeChat = field === "freeKakaoRoom1ShortLink";
+  if (freeChat && reviewToken) throw new ShortLinkError("무료단톡방1 발급 요청에 중복 확인 토큰을 사용할 수 없습니다.", 400);
   const key = await readKey(dependencies);
-  const types = await readTypes(key, dependencies);
-  let typeKey: string;
-  const freeChat = "field" in input && input.field === "freeKakaoRoom1ShortLink";
   if (freeChat) {
+    const types = await readTypes(key, dependencies);
     const type = types.find(item => item.key === FREE_CHAT_TYPE_KEY);
     if (!type) throw new ShortLinkError(messages.UNKNOWN_LINK_TYPE, 422);
     if (!type.slots?.some(slot => slot.key === "chat")) throw new ShortLinkError("BZUP Link의 free_chat 전환형 유형에 chat 슬롯이 없습니다. 관리자에게 문의해 주세요.", 422);
-    typeKey = type.key;
-  } else if ("field" in input) {
-    const { label } = FIELD_SHORT_LINKS[input.field];
-    const matches = types.filter(item => item.label === label);
-    if (matches.length !== 1 || !matches[0].active || matches[0].slots?.length || findShortLinkType(matches[0].key)) {
-      throw new ShortLinkError(`BZUP Link 운영자에게 ‘${label}’ 전용 유형을 단일 주소 유형으로 하나만 등록하고 활성화해 달라고 요청해 주세요.`, 422);
-    }
-    typeKey = matches[0].key;
-  } else {
-    const type = types.find(item => item.key === input.type_key);
-    if (!type) throw new ShortLinkError(messages.UNKNOWN_LINK_TYPE, 422);
-    if (type.key === FREE_CHAT_TYPE_KEY || Object.values(CHAT_SHORT_LINKS).some(chat => chat.label === type.label)) {
-      throw new ShortLinkError("무료단톡방의 단축주소 발급 버튼을 사용해 주세요.", 400);
-    }
-    if (!findShortLinkType(type.key) && Object.values(FIELD_SHORT_LINKS).some(field => field.label === type.label)) {
-      throw new ShortLinkError("해당 링크 행의 단축주소 발급 버튼을 사용해 주세요.", 400);
-    }
-    if (type.slots?.length) throw new ShortLinkError("전환형 유형은 단일 주소로 발급할 수 없습니다.", 422);
-    typeKey = type.key;
+
+    // The provider returns an existing course link even after this type becomes inactive.
+    const response = await providerRequest("short-links", key, dependencies, {
+      course_id, type_key: type.key, name, slot_urls: { chat: destination_url, youtube: null, zoom: null },
+    }, idempotencyKey);
+    const body = await response.json().catch(() => null);
+    if (response.status === 201) return issuedLink(body?.short_url, false);
+    if (response.status === 409 && body?.error?.code === "LINK_TYPE_EXISTS") return issuedLink(body.error.details?.short_url, true);
+    throw providerError(response.status, body?.error?.code);
   }
-  // Inactive types may have an existing link: the provider decides between 409 and 422.
-  const providerInput: ProviderInput = freeChat ? {
-    course_id: payload.data.course_id, type_key: typeKey, name: payload.data.name,
-    slot_urls: { chat: payload.data.destination_url, youtube: null, zoom: null },
-  } : { ...payload.data, type_key: typeKey };
-  const response = await providerRequest("short-links", key, dependencies, providerInput, "field" in input ? input.idempotencyKey : undefined);
+
+  const response = await providerRequest("links", key, dependencies, {
+    course_id, name, destination_url, external_ref: `bizup-dashboard:${course_id}:${field}`,
+    ...(reviewToken ? { review_token: reviewToken, duplicate_decision: "create_new" } : {}),
+  }, idempotencyKey);
   const body = await response.json().catch(() => null);
-  const existing = response.status === 409 && body?.error?.code === "LINK_TYPE_EXISTS";
-  if (response.status === 201 || existing) {
-    const result = shortLinkResultSchema.safeParse({ short_url: existing ? body?.error?.details?.short_url : body?.short_url, existing });
-    if (!result.success) throw new ShortLinkError("짧은 주소 서비스의 응답이 올바르지 않습니다.");
-    return result.data;
+  if (response.status === 201) return issuedLink(body?.data?.short_url, false);
+  if (response.status === 409 && body?.error?.code === "DUPLICATE_DESTINATION") {
+    const token = reviewTokenSchema.safeParse(body.error.details?.review_token);
+    if (!token.success) throw new ShortLinkError("짧은 주소 서비스의 중복 확인 응답이 올바르지 않습니다.");
+    throw new DuplicateDestinationError(token.data);
   }
   throw providerError(response.status, body?.error?.code);
 }

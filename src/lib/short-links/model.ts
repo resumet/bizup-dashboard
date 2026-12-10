@@ -1,16 +1,22 @@
 import { z } from "zod";
-import { FIELD_SHORT_LINKS, type CourseShortLinkRequestField } from "./types";
+import { ISSUABLE_COURSE_LINKS, type IssuableCourseLinkField } from "./types";
 
 export const typeKeySchema = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/);
-export const shortLinkInputSchema = z.object({
+const validUrl = z.string().trim().url().max(2000);
+export const reviewTokenSchema = z.string().min(1).max(8192).refine(
+  value => Array.from(value).every(char => char.charCodeAt(0) >= 32 && char.charCodeAt(0) !== 127),
+);
+export const courseFieldLinkRequest = z.object({
   course_id: z.string().uuid(),
-  type_key: typeKeySchema,
-  destination_url: z.string().trim().url().max(2000).refine(value => {
+  field: z.enum(Object.keys(ISSUABLE_COURSE_LINKS) as IssuableCourseLinkField[]),
+  destination_url: validUrl.pipe(z.string().refine(value => {
     const url = new URL(value);
     return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password;
-  }),
-  name: z.string().trim().min(1).max(120),
+  })),
+  idempotencyKey: z.string().uuid(),
+  reviewToken: reviewTokenSchema.optional(),
 }).strict();
+export type CourseFieldLinkRequest = z.input<typeof courseFieldLinkRequest>;
 
 export const shortLinkTypesSchema = z.object({ types: z.array(z.object({
   key: typeKeySchema, label: z.string().min(1).max(120), active: z.boolean(),
@@ -18,16 +24,14 @@ export const shortLinkTypesSchema = z.object({ types: z.array(z.object({
 })) }).refine(({ types }) => new Set(types.map(item => item.key)).size === types.length);
 
 export const shortLinkResultSchema = z.object({
-  short_url: z.string().url().refine(value => {
+  short_url: validUrl.pipe(z.string().refine(value => {
     const url = new URL(value);
     return url.origin === "https://bizup.im" && !url.username && !url.password;
-  }),
+  })),
   existing: z.boolean(),
 });
-export type ShortLinkInput = z.input<typeof shortLinkInputSchema>;
-
-export const courseFieldLinkRequest = shortLinkInputSchema.pick({ course_id: true, destination_url: true }).extend({
-  field: z.enum(Object.keys(FIELD_SHORT_LINKS) as CourseShortLinkRequestField[]),
-  idempotencyKey: z.string().uuid().optional(),
+export const shortLinkDuplicateResponseSchema = z.object({
+  code: z.literal("DUPLICATE_DESTINATION"),
+  message: z.string(),
+  reviewToken: reviewTokenSchema,
 });
-export type CourseFieldLinkRequest = z.input<typeof courseFieldLinkRequest>;
