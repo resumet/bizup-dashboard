@@ -588,7 +588,7 @@ export function CourseOperationsEditor({
     };
   }
 
-  function renderLinkRow({ base, short }: LinkRowDefinition) {
+  function renderLinkRow({ base, short, parentLabel }: LinkRowDefinition) {
     const target = short?.field;
     const issuing = issuingQrField === target;
     let basic: CourseLinkAddress;
@@ -619,6 +619,7 @@ export function CourseOperationsEditor({
       <CourseLinkTableRow
         key={base.field}
         label={base.label}
+        parentLabel={parentLabel}
         basic={basic}
         short={short && linkAddress(short, issuing)}
         functions={rowAction && (

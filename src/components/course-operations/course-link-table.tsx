@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Link2, Loader2 } from "lucide-react";
+import { CornerDownRight, Link2, Loader2 } from "lucide-react";
 import { LinkActions } from "@/components/course-operations/link-actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -85,6 +85,7 @@ function AddressCells({ address, label }: { address?: CourseLinkAddress; label: 
 
 type CourseLinkTableRowProps = {
   label: string;
+  parentLabel?: string;
   nameContent?: ReactNode;
   nameAction?: ReactNode;
   basic: CourseLinkAddress;
@@ -93,14 +94,20 @@ type CourseLinkTableRowProps = {
   functions?: ReactNode;
 };
 
-export function CourseLinkTableRow({ label, nameContent, nameAction, basic, short, issue, functions }: CourseLinkTableRowProps) {
+export function CourseLinkTableRow({ label, parentLabel, nameContent, nameAction, basic, short, issue, functions }: CourseLinkTableRowProps) {
   const issueLabel = `${label} 짧은 주소 ${issue?.pending ? "발급 중" : "발급"}`;
   return (
     <TableRow data-link-row="">
       <th scope="row" className="px-2 py-2 text-left align-middle font-medium">
         <div className={nameAction ? "flex items-center gap-2 whitespace-nowrap" : "min-w-0"}>
           {nameContent ?? (
-            <label htmlFor={basic.id} className="break-keep">
+            <label htmlFor={basic.id} className={parentLabel ? "flex items-center gap-1.5 break-keep pl-3 font-normal" : "break-keep"}>
+              {parentLabel && (
+                <>
+                  <CornerDownRight aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                  <span className="sr-only">{parentLabel} 하위 항목 </span>
+                </>
+              )}
               {label}
               {(basic.required || short?.required) && <span aria-hidden="true" className="ml-1 text-destructive">*</span>}
             </label>

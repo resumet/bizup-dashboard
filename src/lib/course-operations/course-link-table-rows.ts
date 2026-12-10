@@ -18,6 +18,7 @@ export type CourseLinkTableBase = CourseLinkTableField | {
 export type CourseLinkTableRow = {
   base: CourseLinkTableBase;
   short?: CourseLinkTableField;
+  parentLabel?: string;
 };
 
 function issuableRow(shortField: IssuableCourseLinkField, required = false): CourseLinkTableRow {
@@ -34,9 +35,12 @@ type CourseLinkTableGroup = { title: string; rows: readonly CourseLinkTableRow[]
 
 export const COURSE_LINK_TABLE_ROWS: readonly CourseLinkTableRow[] = [
   issuableRow("freeKakaoRoom1ShortLink", true),
+  {
+    base: { field: "courseViewingLink", label: "유튜브 라이브 링크" },
+    parentLabel: ISSUABLE_COURSE_LINKS.freeKakaoRoom1ShortLink.sourceLabel,
+  },
   issuableRow("landingPageQrLink", true),
   issuableRow("paymentLink", true),
-  { base: { field: "courseViewingLink", label: "유튜브 라이브 링크" } },
   issuableRow("freeGiftShortLink"),
   issuableRow("paymentGuideShortLink"),
 ];
