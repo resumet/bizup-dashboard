@@ -35,3 +35,31 @@ test("광고 정산과 광고 원장 중복을 제외하고 무료 명단을 우
   assert.deepEqual([meta.spend,meta.leads,meta.orders,meta.revenue],[60000,5,1,200000]);
   assert.equal(result.rows.find(r=>r.name==="구글")!.canCompare,false);
 });
+
+test("무료 명단이 없으면 내부광고 유튜브 DB를 출연 채널 및 별칭과 연결한다", () => {
+  const input = {
+    facts: { hasLeads: false, hasOrders: true, leads: [], orders: [] },
+    ads: null, costs: [], closed: true, appearances: ["정식 채널", "기록 없는 채널"],
+    aliases: new Map([["별칭", "정식 채널"]]),
+    ledgerLeads: new Map([["별칭", 12], ["정식채널", 3], ["실제 0건", 0], ["유튜브", 4]]),
+  };
+  const result = analyzeCourseChannels(input);
+  assert.deepEqual(result.rows.map(r => [r.name, r.leads]), [
+    ["정식 채널", 15], ["기록 없는 채널", null], ["실제 0건", 0], ["채널 미확인", 4],
+  ]);
+  const roster = analyzeCourseChannels({ ...input, facts: { ...input.facts, hasLeads: true,
+    leads: [{source: "별칭", medium: "유튜브", count: 8}] } });
+  assert.deepEqual(roster.rows.map(r => [r.name, r.leads]), [["정식 채널", 8], ["기록 없는 채널", 0]]);
+  assert.equal(summarizeChannels([roster, result]).find(r => r.name === "정식 채널")?.leads, 23);
+});
+
+test("동일한 유입경로에서 유튜브와 다른 매체를 구분하고 채널명이 매체 칸에 있어도 집계한다", () => {
+  const result = run({ leads: [
+    {source: "현장속으로_자체MCN", medium: "유튜브", count: 5},
+    {source: "현장속으로_자체MCN", medium: "현장속으로_메타", count: 7},
+    {source: "유튜브", medium: "채널A", count: 3},
+  ] });
+  assert.equal(result.rows.find(r => r.name === "현장속으로")?.leads, 5);
+  assert.equal(result.rows.find(r => r.name === "채널A")?.leads, 3);
+  assert.equal(result.rows.reduce((sum, r) => sum + (r.leads ?? 0), 0), 15);
+});

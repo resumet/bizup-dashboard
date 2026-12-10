@@ -1,5 +1,12 @@
 import type { AdPerformanceDailyMetric, AdPerformanceOrganicChannel, AdPerformanceSummary } from "./types";
 
+export function organicChannelGroup(channel: string) {
+  const name = channel.normalize("NFKC").replace(/\s/gu, "").toLowerCase();
+  if (["인스타", "인스타그램", "instagram"].includes(name)) return "instagram";
+  if (["경로불명", "unknown"].includes(name)) return "unknown";
+  return "youtube";
+}
+
 export function summarizeOrganicChannels(metrics: AdPerformanceDailyMetric[], channels: AdPerformanceOrganicChannel[]) {
   const names = new Map(channels.map((channel) => [channel.id, channel.name]));
   let total = 0;
@@ -7,10 +14,10 @@ export function summarizeOrganicChannels(metrics: AdPerformanceDailyMetric[], ch
   let unknown = 0;
   for (const metric of metrics) {
     for (const [id, count] of Object.entries(metric.organicLeads)) {
-      const name = (names.get(id) ?? id).normalize("NFKC").replace(/\s/gu, "").toLowerCase();
+      const group = organicChannelGroup(names.get(id) ?? id);
       total += count;
-      if (["인스타", "인스타그램", "instagram"].includes(name)) instagram += count;
-      else if (["경로불명", "unknown"].includes(name)) unknown += count;
+      if (group === "instagram") instagram += count;
+      else if (group === "unknown") unknown += count;
     }
   }
   // Youtube includes every remaining source, including individually named channels.

@@ -59,7 +59,7 @@ export default async function InstructorPage({params}:{params:Promise<{courseId:
       {ranked.length>0 && <p className="text-sm">최고 {ranked.filter(r=>r.multiple===high).map(r=>r.name).join(", ")} {format(high??null,"배",2)}
         {low!==high && <> · 최저 {ranked.filter(r=>r.multiple===low).map(r=>r.name).join(", ")} {format(low??null,"배",2)}</>}</p>}
       <PerformanceTable rows={summary}/>
-      <p className="text-xs leading-relaxed text-muted-foreground">DB는 무료 신청 건수, 결제는 환불을 차감한 유효 주문 기준입니다. 결제는 RS 정산·주문 유입 정보 순으로 연결하고, 정보가 없으면 같은 강의에서 연락처가 한 유입경로에만 연결된 신청을 사용합니다. 유튜브 투입비는 출연료와 RS 지급액, 구글·메타는 매체 광고비입니다. —는 자료 부족 또는 계산 불가입니다.</p>
+      <p className="text-xs leading-relaxed text-muted-foreground">유입 DB는 강의별 무료수강생 명단을 기준으로 집계합니다. 명단이 없으면 내부광고 장부에 기록된 채널별 DB를 사용합니다. 0건은 확인된 유입이 0건인 경우이며, —는 자료 부족 또는 계산 불가입니다. 결제는 환불을 차감한 유효 주문 기준입니다. RS 정산·주문 유입 정보 순으로 연결하고, 정보가 없으면 같은 강의에서 연락처가 한 유입경로에만 연결된 신청을 사용합니다. 유튜브 투입비는 출연료와 RS 지급액, 구글·메타는 매체 광고비입니다.</p>
       {(unknown>0 || unmatched>0) && <p className="text-sm text-muted-foreground">유입 미확인 결제 {format(unknown,"건")} · 채널 미배정 유튜브 비용 {format(unmatched,"원")}</p>}
     </section>
     <ChannelPlan options={ranked.map(r=>({key:r.key,name:r.name,medium:r.medium,multiple:r.multiple!,spend:r.comparableSpend,courses:r.comparableCourses}))}/>
@@ -71,7 +71,9 @@ export default async function InstructorPage({params}:{params:Promise<{courseId:
         <div className="flex flex-wrap gap-4 text-sm"><Link className="underline" href={`/services/youtube-management/${course.id}`}>유튜브 출연 내역</Link>
           <Link className="underline" href={`/services/course-operations/${course.id}/settlements`}>정산 내역</Link></div>
         <p className="text-sm">출연 채널 · {course.rows.filter(r=>r.appearance).map(r=>r.name).join(", ") || "확인된 출연 내역 없음"}</p>
-        <details><summary className="cursor-pointer text-sm">강의별 성과 보기</summary><div className="mt-3"><PerformanceTable rows={course.rows}/></div></details>
+        <details><summary className="cursor-pointer text-sm">강의별 성과 보기</summary><div className="mt-3"><PerformanceTable rows={course.rows}/></div>
+          {!course.hasRoster && <p className="mt-2 text-xs text-muted-foreground">무료수강생 명단을 가져오면 이 강의의 신청 내역으로 유입 DB를 집계합니다. <Link className="underline" href={`/services/course-operations/${course.id}/free-students`}>무료수강생 명단 열기</Link></p>}
+        </details>
       </article>)}
     </section>
   </main>;

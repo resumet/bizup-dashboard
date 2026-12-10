@@ -21,13 +21,16 @@ export type ChannelResult = Channel & {
 type CourseInput = {
   facts: ChannelFacts; costs: Expense[]; appearances: string[]; closed: boolean;
   ads: { google: AdResult; meta: AdResult } | null;
+  ledgerLeads?: ReadonlyMap<string, number>;
   aliases: Map<string, string>; // Unique catalog names and aliases, normalized for exact matching.
 };
 const normalize = normalizeYoutubeRsMatchValue;
 const unknown = new Set(["", "유입정보없음", "미기재", "미확인", "없음", "unknown"]);
 const adNames: Record<string,string> = { google: "구글", 구글: "구글", meta: "메타", 메타: "메타" };
 
-export function analyzeCourseChannels({ facts, costs, appearances, closed, ads, aliases }: CourseInput) {
+const isYoutube = (value: string) => ["유튜브", "youtube"].includes(normalize(value));
+
+export function analyzeCourseChannels({ facts, costs, appearances, closed, ads, aliases, ledgerLeads }: CourseInput) {
   const rows = new Map<string, ChannelResult>();
   const known = new Map<string,string>();
   const rsOrders = new Map<string,Set<string>>();
@@ -46,6 +49,8 @@ export function analyzeCourseChannels({ facts, costs, appearances, closed, ads, 
     return item;
   }
   function youtube(name: string) {
+    if (normalize(name) === "현장속으로자체mcn") name = "현장속으로";
+    if (isYoutube(name)) name = "채널 미확인";
     const canonical = aliases.get(normalize(name)) || known.get(normalize(name)) || name.trim();
     known.set(normalize(name), canonical);
     known.set(normalize(canonical), canonical);
@@ -54,7 +59,13 @@ export function analyzeCourseChannels({ facts, costs, appearances, closed, ads, 
   function addCost(item: ChannelResult, amount: number) { item.spend = (item.spend ?? 0) + amount; }
   for (const name of appearances) youtube(name).appearance = true;
   for (const tag of facts.leads) {
-    if (["유튜브","youtube"].includes(normalize(tag.medium)) && !unknown.has(normalize(tag.source))) youtube(tag.source);
+    if (isYoutube(tag.medium) && !unknown.has(normalize(tag.source))) youtube(tag.source);
+  }
+  if (!facts.hasLeads && ledgerLeads) {
+    for (const [channel, count] of ledgerLeads) {
+      const item = youtube(channel);
+      item.leads = (item.leads ?? 0) + count;
+    }
   }
   for (const cost of costs) {
     const detail = cost.calculationDetails;
@@ -101,7 +112,9 @@ export function analyzeCourseChannels({ facts, costs, appearances, closed, ads, 
     const s = normalize(source), m = normalize(medium), r = normalize(rs);
     if (known.has(r) || aliases.has(r)) return youtube(rs);
     if (Object.hasOwn(adNames,m)) return row(adNames[m], "광고");
-    if (known.has(s) || aliases.has(s) || (["유튜브","youtube"].includes(m) && !unknown.has(s))) return youtube(source);
+    if (isYoutube(medium)) return youtube(unknown.has(s) ? "채널 미확인" : source);
+    if (isYoutube(source)) return youtube(unknown.has(m) ? "채널 미확인" : medium);
+    if (unknown.has(m) && (known.has(s) || aliases.has(s))) return youtube(source);
     if (unknown.has(s) && unknown.has(m)) return null;
     return row([source, medium].filter(v => !unknown.has(normalize(v))).join(" · "), "기타");
   }

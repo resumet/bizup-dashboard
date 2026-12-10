@@ -8,6 +8,7 @@ import { normalizeYoutubeRsMatchValue } from "@/lib/course-costs/youtube-rs";
 import { loadChannelSuggestions } from "@/lib/youtube-management/server";
 import { sanitizeSettlementStatementDraft } from "@/lib/course-settlements/statement";
 import { analyzeCourseChannels, type ChannelFacts, type Expense } from "./performance";
+import { organicChannelGroup } from "@/lib/ad-performance/calculation";
 
 type Context = Awaited<ReturnType<typeof requireCourseDocumentMember>>;
 type Course = { id: string; name: string; instructor_name: string; instructor_nickname: string; cohort: string; status: CourseStatus; free_webinar_at: string | null; starts_at: string | null };
@@ -121,13 +122,30 @@ async function adResults(ctx: Context, courseId: string) {
   const metrics = await allPages<{google_spend:number;meta_spend:number;google_landing_leads:number;meta_landing_leads:number}>((a,b)=>ctx.admin
     .from("ad_performance_dashboard_metrics").select("google_spend,meta_spend,google_landing_leads,meta_landing_leads")
     .eq("dashboard_id",id).lt("metric_date",today()).order("metric_date").range(a,b));
-  if (!metrics.length) return null;
+  if (!metrics.length) return { dashboardId: id, paid: null };
   const data = { google:{spend:0,leads:0},meta:{spend:0,leads:0} };
   for (const m of metrics) {
     data.google.spend += Number(m.google_spend); data.meta.spend += Number(m.meta_spend);
     data.google.leads += Number(m.google_landing_leads); data.meta.leads += Number(m.meta_landing_leads);
   }
-  return data;
+  return { dashboardId: id, paid: data };
+}
+
+async function youtubeLedgerLeads(ctx: Context, dashboardId: string) {
+  const [channels, dailyCounts] = await Promise.all([
+    allPages<{ id: string; name: string }>((from, to) => ctx.admin.from("ad_performance_organic_channels")
+      .select("id,name").eq("dashboard_id", dashboardId).order("id").range(from, to)),
+    allPages<{ channel_id: string; lead_count: number }>((from, to) => ctx.admin.from("ad_performance_organic_metric_values")
+      .select("channel_id,lead_count").eq("dashboard_id", dashboardId).lt("metric_date", today())
+      .order("metric_date").order("channel_id").range(from, to)),
+  ]);
+  const names = new Map(channels.filter(ch => organicChannelGroup(ch.name) === "youtube").map(ch => [ch.id, ch.name]));
+  const totals = new Map<string, number>();
+  for (const day of dailyCounts) {
+    const name = names.get(day.channel_id);
+    if (name) totals.set(name, (totals.get(name) ?? 0) + Number(day.lead_count));
+  }
+  return totals;
 }
 
 export async function instructorPerformance(ctx: Context, courses: Course[]) {
@@ -150,10 +168,13 @@ export async function instructorPerformance(ctx: Context, courses: Course[]) {
           .select("channel_name,video_url,upload_date,filming_date,filming_confirmed").eq("course_id",id).eq("request_status","confirmed").order("id").range(a,b)),
       ]);
       if (facts.error || !facts.data) throw new Error("강의 신청·결제 자료를 불러오지 못했습니다.");
+      const roster = facts.data as ChannelFacts;
+      const ledgerLeads = !roster.hasLeads && ads ? await youtubeLedgerLeads(ctx, ads.dashboardId) : undefined;
       const date = today();
       const appeared = appearances.filter(ch=>ch.video_url || (ch.upload_date && ch.upload_date <= date) || (ch.filming_confirmed && ch.filming_date && ch.filming_date<=date));
       return { id, name:course.name, cohort:course.cohort, status:COURSE_STATUS_LABELS[course.status], webinar:course.free_webinar_at,
-        ...analyzeCourseChannels({ facts:facts.data as ChannelFacts,costs,ads,aliases,appearances:appeared.map(ch=>ch.channel_name),
+        hasRoster: roster.hasLeads,
+        ...analyzeCourseChannels({ facts:roster,costs,ads:ads?.paid ?? null,ledgerLeads,aliases,appearances:appeared.map(ch=>ch.channel_name),
           closed:course.status==="completed" || Boolean(course.free_webinar_at && toKoreaDate(course.free_webinar_at)<date) }) };
     }));
     results.push(...batch);
