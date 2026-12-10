@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { createShortLink, DuplicateDestinationError, ShortLinkError } from "@/lib/short-links/client";
 import { syncCourseYoutubeSlot } from "@/lib/short-links/course-youtube-sync";
+import { courseFreeChat } from "@/lib/short-links/course-free-chat";
 import { courseFieldLinkRequest } from "@/lib/short-links/model";
 import { CHAT_SHORT_LINKS, ISSUABLE_COURSE_LINKS, isChatShortLinkField } from "@/lib/short-links/types";
 import { isTemporaryFreeChatUrl } from "@/lib/course-operations/course-page-links";
+import { invalidateCourseOperationsList } from "@/lib/course-operations/list-cache";
 import { requireCourseOperationsMembership } from "@/lib/course-operations/server";
 import { loadPaymentGuideLink } from "@/lib/post-sales/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -36,7 +38,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
     if (!parsed.success) return Response.json({ message: "발급할 링크와 연결 주소를 확인해 주세요." }, { status: 400, headers });
     const membership = await requireCourseOperationsMembership(user.id);
     const admin = createAdminClient();
-    const { data: course, error } = await admin.from("courses").select("id,name,free_kakao_room_1_link,free_kakao_room_2_link,course_viewing_link").eq("id", courseId).eq("workspace_id", membership.workspace_id).maybeSingle();
+    const { data: course, error } = await admin.from("courses").select("id,name,free_kakao_room_1_link,free_kakao_room_2_link,course_viewing_link,encore_zoom_url").eq("id", courseId).eq("workspace_id", membership.workspace_id).maybeSingle();
     if (error) throw new Error("course_lookup_failed");
     if (!course) return Response.json({ message: "강의를 찾을 수 없습니다." }, { status: 404, headers });
     const { field, destination_url: requestedUrl, idempotencyKey, reviewToken } = parsed.data;
@@ -58,11 +60,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
     const result = await createShortLink({
       course_id: course.id, field, destination_url: destination, name: `${course.name} ${nameLabel}`.slice(0, 120),
       idempotencyKey: idempotencyKey ?? crypto.randomUUID(), reviewToken,
-      ...(field === "freeKakaoRoom1ShortLink" ? { youtubeUrl: course.course_viewing_link || null } : {}),
+      ...(field === "freeKakaoRoom1ShortLink" ? { youtubeUrl: course.course_viewing_link || null, zoomUrl: course.encore_zoom_url || null } : {}),
     });
     let youtubeSyncWarning: string | undefined;
+    let zoomSyncWarning: string | undefined;
     if (field === "freeKakaoRoom1ShortLink") {
-      const syncColumns = "course_viewing_link,free_kakao_room_1_short_link,free_chat_youtube_sync_pending";
+      const syncColumns = "course_viewing_link,encore_zoom_url,free_kakao_room_1_short_link,free_chat_youtube_sync_pending";
       const { data: saved, error: saveError } = await admin.from("courses")
         .update({
           free_kakao_room_1_short_link: result.short_url, updated_at: new Date().toISOString(),
@@ -82,8 +85,24 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
         syncCourse = latest;
       }
       youtubeSyncWarning = await syncCourseYoutubeSlot(admin, membership.workspace_id, course.id, syncCourse);
+      const zoomChangedDuringIssue = syncCourse.encore_zoom_url !== course.encore_zoom_url;
+      if (zoomChangedDuringIssue || (result.existing && syncCourse.encore_zoom_url)) {
+        try {
+          const changeLink = courseFreeChat(admin, membership.workspace_id, course.id, invalidateCourseOperationsList);
+          const latest = await changeLink.get();
+          if (latest.link && (!latest.link.slots.zoom || (!result.existing && zoomChangedDuringIssue))) {
+            await changeLink.save({
+              slot: "zoom", destinationUrl: latest.destinations.zoom || null,
+              expectedCourseDestinationUrl: latest.destinations.zoom || null, expectedDestinationUrl: latest.link.slots.zoom,
+            });
+          }
+        } catch {
+          zoomSyncWarning = "짧은 주소를 연결했습니다. 변경 링크에서 앵콜 줌 주소를 확인하고 저장해 주세요.";
+        }
+      }
     }
-    return Response.json({ ...result, youtubeSyncWarning }, { status: result.existing ? 200 : 201, headers });
+    const syncWarning = [youtubeSyncWarning, zoomSyncWarning].filter(Boolean).join(" ") || undefined;
+    return Response.json({ ...result, youtubeSyncWarning, syncWarning }, { status: result.existing ? 200 : 201, headers });
   } catch (error) {
     if (error instanceof DuplicateDestinationError) {
       return Response.json({

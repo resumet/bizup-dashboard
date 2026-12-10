@@ -287,6 +287,9 @@ test("무료선물 폴더와 질문폼·응답지 주소는 각각 입력하거�
 });
 
 test("강의 링크는 비어 있거나 HTTP·HTTPS 주소여야 한다", () => {
+  assert.equal(parseCourseOperationsInput(validInput).encoreZoomUrl, "");
+  assert.equal(parseCourseOperationsInput({ ...validInput, encoreZoomUrl: " https://zoom.us/j/123?pwd=abc " }).encoreZoomUrl, "https://zoom.us/j/123?pwd=abc");
+  assert.throws(() => parseCourseOperationsInput({ ...validInput, encoreZoomUrl: "잘못된 줌 주소" }), /앵콜 줌 주소/);
   assert.equal(
     parseCourseOperationsInput({ ...validInput, paymentLink: "" }).paymentLink,
     "",

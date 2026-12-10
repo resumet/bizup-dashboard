@@ -82,6 +82,7 @@ export type CourseOperationsDraft = {
   paymentGuideShortLink: string;
   replayGuideShortLink: string;
   courseViewingLink: string;
+  encoreZoomUrl: string;
   courseMaterialsLink: string;
   freeGiftFolderLink: string;
   courseCanvaLink: string;

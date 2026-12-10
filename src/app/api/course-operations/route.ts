@@ -97,6 +97,7 @@ export async function POST(request: Request) {
         free_gift_short_link: input.freeGiftShortLink,
         payment_guide_short_link: input.paymentGuideShortLink,
         course_viewing_link: input.courseViewingLink,
+        encore_zoom_url: input.encoreZoomUrl,
         free_chat_youtube_sync_pending: Boolean(input.courseViewingLink),
         course_materials_link: input.courseMaterialsLink,
         free_gift_folder_link: input.freeGiftFolderLink,

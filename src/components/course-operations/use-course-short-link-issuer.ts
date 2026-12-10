@@ -82,8 +82,9 @@ export function useCourseShortLinkIssuer(
       if (requests.current.get(field) !== request || !matchesEditor(request, editor.current)) return;
       requests.current.delete(field);
       onIssued(field, result.short_url);
-      if (result.youtubeSyncWarning) {
-        toast(result.youtubeSyncWarning, { tone: "error" });
+      const warning = result.syncWarning ?? result.youtubeSyncWarning;
+      if (warning) {
+        toast(warning, { tone: "error" });
       } else if (field === "freeKakaoRoom1ShortLink") {
         toast(result.existing ? "기존 무료단톡방1 단축주소를 불러와 저장했습니다." : "무료단톡방1 단축주소를 발급하고 저장했습니다.");
       } else {

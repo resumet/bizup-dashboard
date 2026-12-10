@@ -1,8 +1,9 @@
 import "server-only";
 import { loadShortUrlApiKey } from "@/lib/admin/short-url-key";
 import { z } from "zod";
-import { courseFieldLinkRequest, existingShortLinkSchema, reviewTokenSchema, shortLinkTypesSchema, shortLinkResultSchema, type CourseFieldLinkRequest, type ExistingShortLink } from "./model";
+import { courseFieldLinkRequest, existingShortLinkSchema, reviewTokenSchema, shortLinkTypesSchema, shortLinkResultSchema, type ExistingShortLink } from "./model";
 import { FREE_CHAT_TYPE_KEY } from "./types";
+import { freeChatSlotSchema, freeChatStateSchema, type FreeChatSlot, type FreeChatState } from "./free-chat";
 
 export class ShortLinkError extends Error {
   constructor(message: string, public status = 502) { super(message); }
@@ -64,8 +65,8 @@ const messages: Record<string, string> = {
 const slotMessages: Record<string, string> = {
   ...messages,
   INSUFFICIENT_SCOPE: "BIZUP.im API 키에 주소 수정 권한(links:update)이 필요합니다.",
-  SLOT_EMPTY: "현재 무료단톡방1이 유튜브 라이브로 연결되어 있습니다. BIZUP.im에서 연결 대상을 바꾼 후 주소를 삭제해 주세요.",
-  UNKNOWN_SLOT: "BIZUP.im의 무료단톡방1에 유튜브 라이브 항목이 없습니다.",
+  SLOT_EMPTY: "현재 연결 중인 주소입니다. 연결 대상을 바꾼 후 주소를 삭제해 주세요.",
+  UNKNOWN_SLOT: "BIZUP.im의 무료단톡방1에 요청한 연결 항목이 없습니다.",
   LINK_NOT_SWITCHABLE: "BIZUP.im의 무료단톡방1이 전환형 링크인지 확인해 주세요.",
 };
 type Dependencies = { request: typeof fetch; loadKey: () => Promise<string | null> };
@@ -110,13 +111,16 @@ export async function listShortLinkTypes(dependencies = defaultDependencies) {
   return readTypes(await readKey(dependencies), dependencies);
 }
 
-const youtubeDestination = courseFieldLinkRequest.shape.destination_url.nullable();
-const slotInput = z.object({ course_id: courseFieldLinkRequest.shape.course_id, destination_url: youtubeDestination });
-const slotState = z.object({
+const slotDestination = courseFieldLinkRequest.shape.destination_url.nullable();
+const providerFreeChatState = z.object({
   data: z.object({
     course_id: courseFieldLinkRequest.shape.course_id,
     type_key: z.literal(FREE_CHAT_TYPE_KEY),
-    slots: z.array(z.object({ key: z.string(), destination_url: youtubeDestination })),
+    short_url: shortLinkResultSchema.shape.short_url,
+    active_slot: freeChatSlotSchema,
+    switchable: z.literal(true),
+    slots: z.array(z.object({ key: z.string(), destination_url: slotDestination }))
+      .refine(slots => new Set(slots.map(slot => slot.key)).size === slots.length),
   }),
 });
 
@@ -124,25 +128,68 @@ function urlHref(value: string | null) {
   return value === null ? null : new URL(value).href;
 }
 
-export async function setFreeChatYoutubeSlot(courseId: string, destinationUrl: string | null, dependencies = defaultDependencies): Promise<"updated" | "not-issued"> {
-  const input = slotInput.safeParse({ course_id: courseId, destination_url: destinationUrl });
-  if (!input.success) throw new ShortLinkError("강의 또는 유튜브 라이브 주소를 확인해 주세요.", 400);
-  const response = await providerRequest("short-links/slots", await readKey(dependencies), dependencies, {
-    method: "PUT", body: { ...input.data, type_key: FREE_CHAT_TYPE_KEY, slot: "youtube" },
-  });
+async function requestFreeChatState(courseId: string, dependencies: Dependencies, path: string, write?: ProviderWrite): Promise<FreeChatState> {
+  if (!courseFieldLinkRequest.shape.course_id.safeParse(courseId).success) throw new ShortLinkError("강의 UUID를 확인해 주세요.", 400);
+  const response = await providerRequest(path, await readKey(dependencies), dependencies, write);
   const body = await response.json().catch(() => null);
-  if (response.status === 404 && body?.error?.code === "NOT_FOUND") return "not-issued";
-  if (response.status !== 200) throw providerError(response.status, body?.error?.code, slotMessages);
-  const state = slotState.safeParse(body);
-  const slot = state.success && state.data.data.course_id.toLowerCase() === courseId.toLowerCase()
-    && state.data.data.slots.find(item => item.key === "youtube");
-  if (!slot || urlHref(slot.destination_url) !== urlHref(input.data.destination_url)) {
-    throw new ShortLinkError("BIZUP.im 응답에서 저장된 유튜브 라이브 주소를 확인할 수 없습니다.");
+  if (response.status === 404 && body?.error?.code === "NOT_FOUND") {
+    throw new ShortLinkError("BIZUP.im에서 이 강의의 무료단톡방1 짧은 주소를 찾을 수 없습니다.", 404);
   }
-  return "updated";
+  if (response.status !== 200) {
+    const errorMessages = { ...slotMessages };
+    if (!write) errorMessages.INSUFFICIENT_SCOPE = "BIZUP.im API 키에 주소 조회 권한(links:read)이 필요합니다.";
+    if (write?.method === "POST") errorMessages.SLOT_EMPTY = "전환할 항목에 연결 주소를 먼저 저장해 주세요.";
+    throw providerError(response.status, body?.error?.code, errorMessages);
+  }
+  const parsed = providerFreeChatState.safeParse(body);
+  const invalid = "BIZUP.im 응답에서 무료단톡방1의 연결 상태를 확인할 수 없습니다.";
+  if (!parsed.success || parsed.data.data.course_id.toLowerCase() !== courseId.toLowerCase()) throw new ShortLinkError(invalid);
+  const { short_url, active_slot, slots } = parsed.data.data;
+  const state = freeChatStateSchema.safeParse({
+    shortUrl: short_url, activeSlot: active_slot,
+    slots: Object.fromEntries(slots.filter(item => freeChatSlotSchema.safeParse(item.key).success).map(item => [item.key, item.destination_url])),
+  });
+  if (!state.success) throw new ShortLinkError(invalid);
+  return state.data;
 }
 
-const issueInput = courseFieldLinkRequest.safeExtend({ name: z.string().trim().min(1).max(120), youtubeUrl: youtubeDestination.optional() });
+export function getFreeChatState(courseId: string, dependencies = defaultDependencies) {
+  const params = new URLSearchParams({ course_id: courseId, type_key: FREE_CHAT_TYPE_KEY });
+  return requestFreeChatState(courseId, dependencies, `short-links?${params}`);
+}
+
+export async function setFreeChatSlot(courseId: string, slot: FreeChatSlot, destinationUrl: string | null, dependencies = defaultDependencies) {
+  const destination = slotDestination.safeParse(destinationUrl);
+  if (!freeChatSlotSchema.safeParse(slot).success || !destination.success) throw new ShortLinkError("연결 항목과 주소를 확인해 주세요.", 400);
+  const state = await requestFreeChatState(courseId, dependencies, "short-links/slots", {
+    method: "PUT", body: { course_id: courseId, type_key: FREE_CHAT_TYPE_KEY, slot, destination_url: destination.data },
+  });
+  if (urlHref(state.slots[slot]) !== urlHref(destination.data)) throw new ShortLinkError("BIZUP.im 응답에서 저장된 연결 주소를 확인할 수 없습니다.");
+  return state;
+}
+
+export async function switchFreeChatSlot(courseId: string, slot: FreeChatSlot, dependencies = defaultDependencies) {
+  if (!freeChatSlotSchema.safeParse(slot).success) throw new ShortLinkError("전환할 연결 항목을 확인해 주세요.", 400);
+  const state = await requestFreeChatState(courseId, dependencies, "short-links/switch", {
+    method: "POST", body: { course_id: courseId, type_key: FREE_CHAT_TYPE_KEY, slot },
+  });
+  if (state.activeSlot !== slot) throw new ShortLinkError("BIZUP.im 응답에서 연결 대상 전환을 확인할 수 없습니다.");
+  return state;
+}
+
+export async function setFreeChatYoutubeSlot(courseId: string, destinationUrl: string | null, dependencies = defaultDependencies): Promise<"updated" | "not-issued"> {
+  try {
+    await setFreeChatSlot(courseId, "youtube", destinationUrl, dependencies);
+    return "updated";
+  } catch (error) {
+    if (error instanceof ShortLinkError && error.status === 404) return "not-issued";
+    throw error;
+  }
+}
+
+const issueInput = courseFieldLinkRequest.safeExtend({
+  name: z.string().trim().min(1).max(120), youtubeUrl: slotDestination.optional(), zoomUrl: slotDestination.optional(),
+});
 
 function issuedLink(shortUrl: unknown, existing: boolean) {
   const result = shortLinkResultSchema.safeParse({ short_url: shortUrl, existing });
@@ -150,10 +197,10 @@ function issuedLink(shortUrl: unknown, existing: boolean) {
   return result.data;
 }
 
-export async function createShortLink(input: CourseFieldLinkRequest & { name: string; youtubeUrl?: string | null }, dependencies = defaultDependencies) {
+export async function createShortLink(input: z.input<typeof issueInput>, dependencies = defaultDependencies) {
   const parsed = issueInput.safeParse(input);
   if (!parsed.success) throw new ShortLinkError("강의, 링크 항목, 연결 주소와 이름을 확인해 주세요.", 400);
-  const { course_id, field, name, destination_url, idempotencyKey, reviewToken, youtubeUrl } = parsed.data;
+  const { course_id, field, name, destination_url, idempotencyKey, reviewToken, youtubeUrl, zoomUrl } = parsed.data;
   const freeChat = field === "freeKakaoRoom1ShortLink";
   if (freeChat && reviewToken) throw new ShortLinkError("무료단톡방1 발급 요청에 중복 확인 토큰을 사용할 수 없습니다.", 400);
   const key = await readKey(dependencies);
@@ -166,7 +213,7 @@ export async function createShortLink(input: CourseFieldLinkRequest & { name: st
     // The provider returns an existing course link even after this type becomes inactive.
     const response = await providerRequest("short-links", key, dependencies, {
       method: "POST", idempotencyKey,
-      body: { course_id, type_key: type.key, name, slot_urls: { chat: destination_url, youtube: youtubeUrl ?? null, zoom: null } },
+      body: { course_id, type_key: type.key, name, slot_urls: { chat: destination_url, youtube: youtubeUrl ?? null, zoom: zoomUrl ?? null } },
     });
     const body = await response.json().catch(() => null);
     if (response.status === 201) return issuedLink(body?.short_url, false);

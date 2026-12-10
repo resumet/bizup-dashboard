@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createShortLink, DuplicateDestinationError, listShortLinkTypes, setFreeChatYoutubeSlot, ShortLinkError } from "./client";
+import { createShortLink, DuplicateDestinationError, getFreeChatState, listShortLinkTypes, setFreeChatSlot, setFreeChatYoutubeSlot, ShortLinkError, switchFreeChatSlot } from "./client";
 import { ISSUABLE_COURSE_LINKS, type IssuableCourseLinkField } from "./types";
 
 const input = {
@@ -16,6 +16,12 @@ const chatType = { key: "free_chat", label: "무료단톡방", active: true, slo
 ] };
 const shortUrl = "https://bizup.im/Ab3dE7x";
 const liveUrl = "https://www.youtube.com/live/abc";
+const zoomUrl = "https://zoom.us/j/1234567890?pwd=sample";
+const slots = { chat: chat.destination_url, youtube: liveUrl, zoom: zoomUrl };
+const providerState = {
+  course_id: chat.course_id, type_key: "free_chat", short_url: shortUrl, switchable: true,
+  active_slot: "chat", slots: Object.entries(slots).map(([key, destination_url]) => ({ key, destination_url })),
+};
 const loadKey = async () => "fixture-private-key";
 
 test("all seven ordinary course links use the course UUID and the untyped links endpoint", async () => {
@@ -128,16 +134,16 @@ test("inactive free_chat hands the decision to the provider and reuses its exist
   await assert.rejects(createShortLink(chat, { loadKey, request: withInactiveType(inactive) }), /비활성화/);
 });
 
-test("무료단톡방 첫 발급 때 강의에 저장된 유튜브 주소도 넣는다", async () => {
+test("무료단톡방 첫 발급 때 강의에 저장된 유튜브와 Zoom 주소를 넣는다", async () => {
   const request: typeof fetch = async (_url, options) => {
     if (options?.method === "GET") return Response.json({ types: [chatType] });
     assert.equal(options?.method, "POST");
     assert.deepEqual(JSON.parse(String(options.body)).slot_urls, {
-      chat: chat.destination_url, youtube: liveUrl, zoom: null,
+      chat: chat.destination_url, youtube: liveUrl, zoom: zoomUrl,
     });
     return Response.json({ short_url: shortUrl }, { status: 201 });
   };
-  assert.deepEqual(await createShortLink({ ...chat, youtubeUrl: liveUrl }, { request, loadKey }), { short_url: shortUrl, existing: false });
+  assert.deepEqual(await createShortLink({ ...chat, youtubeUrl: liveUrl, zoomUrl }, { request, loadKey }), { short_url: shortUrl, existing: false });
 });
 
 test("유튜브 주소 저장·수정·비우기는 슬롯 하나를 PUT하고 현재 연결 대상을 유지한다", async () => {
@@ -153,8 +159,8 @@ test("유튜브 주소 저장·수정·비우기는 슬롯 하나를 PUT하고 �
         course_id: chat.course_id, type_key: "free_chat", slot: "youtube", destination_url: destinationUrl,
       });
       return Response.json({ data: {
-        course_id: chat.course_id, type_key: "free_chat", active_slot: "chat",
-        slots: [{ key: "youtube", destination_url: destinationUrl }], changed_fields: [],
+        ...providerState,
+        slots: providerState.slots.map(slot => slot.key === "youtube" ? { ...slot, destination_url: destinationUrl } : slot),
       } });
     };
     assert.equal(await setFreeChatYoutubeSlot(chat.course_id, destinationUrl, { request, loadKey }), "updated");
@@ -172,7 +178,7 @@ test("유튜브 갱신은 미발급과 권한·활성 슬롯·잘못된 응답�
     [503, "NOT_FOUND", /요청에 실패/],
     [403, "INSUFFICIENT_SCOPE", /links:update/],
     [409, "SLOT_EMPTY", /연결 대상을 바꾼 후/],
-    [422, "UNKNOWN_SLOT", /라이브 항목/],
+    [422, "UNKNOWN_SLOT", /연결 항목/],
   ] as const) {
     await assert.rejects(setFreeChatYoutubeSlot(chat.course_id, null, providerFailure(status, code)), message);
   }
@@ -182,6 +188,57 @@ test("유튜브 갱신은 미발급과 권한·활성 슬롯·잘못된 응답�
       loadKey, request: async () => Response.json({ data }),
     }), /응답에서/);
   }
+});
+
+test("무료단톡방 상태 조회는 강의와 유형으로 GET하고 세 대상과 현재 연결을 제공한다", async () => {
+  const request: typeof fetch = async (url, options) => {
+    const target = new URL(String(url));
+    assert.equal(target.origin + target.pathname, "https://bizup.im/api/v1/short-links");
+    assert.deepEqual(Object.fromEntries(target.searchParams), { course_id: chat.course_id, type_key: "free_chat" });
+    assert.equal(options?.method, "GET");
+    assert.equal(options.body, undefined);
+    assert.equal(new Headers(options.headers).get("Authorization"), "Bearer fixture-private-key");
+    assert.equal(options.cache, "no-store");
+    return Response.json({ data: providerState });
+  };
+  assert.deepEqual(await getFreeChatState(chat.course_id, { request, loadKey }), { shortUrl, activeSlot: "chat", slots });
+});
+
+test("세 대상 각각의 주소 저장과 연결 전환은 한 번의 지정된 요청으로 처리한다", async () => {
+  for (const slot of ["chat", "youtube", "zoom"] as const) {
+    const request: typeof fetch = async (url, options) => {
+      const body = JSON.parse(String(options?.body));
+      const target = { course_id: chat.course_id, type_key: "free_chat", slot };
+      if (options?.method === "PUT") {
+        assert.equal(url, "https://bizup.im/api/v1/short-links/slots");
+        assert.deepEqual(body, { ...target, destination_url: slots[slot] });
+        return Response.json({ data: providerState });
+      }
+      assert.equal(options?.method, "POST");
+      assert.equal(url, "https://bizup.im/api/v1/short-links/switch");
+      assert.deepEqual(body, target);
+      return Response.json({ data: { ...providerState, active_slot: slot } });
+    };
+    assert.deepEqual(await setFreeChatSlot(chat.course_id, slot, slots[slot], { request, loadKey }), { shortUrl, activeSlot: "chat", slots });
+    assert.deepEqual(await switchFreeChatSlot(chat.course_id, slot, { request, loadKey }), { shortUrl, activeSlot: slot, slots });
+  }
+});
+
+test("다른 강의·잘못된 주소·불완전한 슬롯·실패한 전환을 성공 응답으로 처리하지 않는다", async () => {
+  const withState = (state: unknown) => ({ loadKey, request: async () => Response.json({ data: state }) });
+  for (const change of [
+    { course_id: input.idempotencyKey }, { type_key: "other" }, { switchable: false }, { short_url: "https://external.test/a" },
+    { slots: providerState.slots.slice(0, 2) }, { slots: [...providerState.slots, providerState.slots[0]] },
+    { slots: providerState.slots.map(item => item.key === "chat" ? { ...item, destination_url: null } : item) },
+  ]) {
+    await assert.rejects(getFreeChatState(chat.course_id, withState({ ...providerState, ...change })), ShortLinkError);
+  }
+  await assert.rejects(switchFreeChatSlot(chat.course_id, "zoom", withState(providerState)), /전환을 확인/);
+  await assert.rejects(setFreeChatSlot(chat.course_id, "zoom", null, withState(providerState)), /저장된 연결 주소/);
+  const failure = (status: number, code: string) => ({ loadKey, request: async () => Response.json({ error: { code } }, { status }) });
+  await assert.rejects(getFreeChatState(chat.course_id, failure(403, "INSUFFICIENT_SCOPE")), /links:read/);
+  await assert.rejects(switchFreeChatSlot(chat.course_id, "zoom", failure(409, "SLOT_EMPTY")), /먼저 저장/);
+  await assert.rejects(getFreeChatState(chat.course_id, failure(404, "NOT_FOUND")), e => e instanceof ShortLinkError && e.status === 404);
 });
 
 test("unavailable registry or missing chat slot stops the typed request before issuance", async () => {

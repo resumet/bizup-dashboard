@@ -2,7 +2,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -24,6 +24,7 @@ import { CourseExtraMenu } from "@/components/course-operations/course-extra-men
 import { LinkCopyDialog } from "@/components/course-operations/link-copy-dialog";
 import { CourseLinkTable, CourseLinkTableRow, type CourseLinkAddress } from "./course-link-table";
 import { CourseLinkFunctions } from "./course-link-functions";
+import { CourseSwitchableLinkSection, type SwitchDestinations } from "./course-switchable-link-section";
 import { paymentGuideAddress, type PaymentGuideLink } from "@/components/post-sales/course-payment-guide-link";
 import { isTemporaryFreeChatUrl, TEMPORARY_FREE_CHAT_URL } from "@/lib/course-operations/course-page-links";
 import {
@@ -272,14 +273,41 @@ export function CourseOperationsEditor({
     };
   });
   const [saving, setSaving] = useState(false);
-  const savedLiveUrl = useRef(initialDraft.courseViewingLink);
+  const savedSwitchDestinations = useRef<SwitchDestinations>({
+    chat: initialDraft.freeKakaoRoom1Link, youtube: initialDraft.courseViewingLink, zoom: initialDraft.encoreZoomUrl ?? "",
+  });
+  const savedChatShortUrl = useRef(initialDraft.freeKakaoRoom1ShortLink);
+  const [switchVersion, setSwitchVersion] = useState(0);
+  const [switchBusy, setSwitchBusy] = useState(false);
+  const acceptSwitchDestinations = useCallback((next: SwitchDestinations, submitted: Partial<SwitchDestinations> = {}) => {
+    const previous = savedSwitchDestinations.current;
+    savedSwitchDestinations.current = next;
+    setDraft(current => {
+      const merge = (slot: keyof SwitchDestinations, value: string) =>
+        value === previous[slot] || value === submitted[slot] ? next[slot] : value;
+      return {
+        ...current,
+        freeKakaoRoom1Link: merge("chat", current.freeKakaoRoom1Link),
+        courseViewingLink: merge("youtube", current.courseViewingLink),
+        encoreZoomUrl: merge("zoom", current.encoreZoomUrl ?? ""),
+      };
+    });
+  }, []);
+  function acceptIssuedChatLink(shortUrl: string) {
+    savedChatShortUrl.current = shortUrl;
+    setDraft(current => ({ ...current, freeKakaoRoom1ShortLink: shortUrl }));
+    setSwitchVersion(value => value + 1);
+  }
   const savedGoogleLanding = useRef({
     googleLandingPageLink: initialDraft.googleLandingPageLink,
     googleLandingPageQrLink: initialDraft.googleLandingPageQrLink,
   });
   const { issueQr, issuingQrField, issuingQrRef, review, selectExistingLink, confirmReview, cancelReview } = useCourseShortLinkIssuer(
     { courseId, draft, paymentGuideLink },
-    (field, shortUrl) => setDraft(current => ({ ...current, [field]: shortUrl })),
+    (field, shortUrl) => {
+      if (field === "freeKakaoRoom1ShortLink") acceptIssuedChatLink(shortUrl);
+      else setDraft(current => ({ ...current, [field]: shortUrl }));
+    },
   );
   const [savedBannerUrl, setSavedBannerUrl] = useState(initialBannerUrl);
   const [bannerSelection, setBannerSelection] = useState<{
@@ -583,7 +611,8 @@ export function CourseOperationsEditor({
       id,
       value: draft[field],
       required,
-      disabled: isLinkDisabled(field) || issuing,
+      disabled: isLinkDisabled(field) || issuing ||
+        (switchBusy && (field === "freeKakaoRoom1Link" || field === "freeKakaoRoom1ShortLink" || field === "courseViewingLink")),
       onChange: (value) => updateField(field, value),
     };
   }
@@ -629,13 +658,13 @@ export function CourseOperationsEditor({
         )}
         issue={target && isIssuableCourseLinkField(target) ? {
           onClick: () => void issueQr(target, destination),
-          disabled: !courseId || saving || issuingQrField !== null || isLinkDisabled(target)
+          disabled: !courseId || saving || switchBusy || issuingQrField !== null || isLinkDisabled(target)
             || Boolean(draft[target].trim()) || !destination,
           pending: issuing,
         } : undefined}
         nameAction={base.field === "freeKakaoRoom1Link" && (
           <label className="inline-flex w-fit items-center gap-2 text-sm font-normal">
-            <Checkbox checked={temporaryFreeChat} disabled={issuingQrField !== null} onCheckedChange={(checked) => {
+            <Checkbox checked={temporaryFreeChat} disabled={switchBusy || issuingQrField !== null} onCheckedChange={(checked) => {
               if (checked === true) previousFreeChatUrl.current = draft.freeKakaoRoom1Link || "";
               updateField("freeKakaoRoom1Link", checked === true ? TEMPORARY_FREE_CHAT_URL : previousFreeChatUrl.current);
             }} />
@@ -692,7 +721,7 @@ export function CourseOperationsEditor({
   }
 
   async function saveCourse() {
-    if (issuingQrRef.current) return;
+    if (issuingQrRef.current || switchBusy) return;
     if (!courseId && !draft.freeKakaoRoom1Link?.trim()) {
       changeTab("information");
       toast("무료단톡방1 주소를 입력하거나 임시를 체크해 주세요.", { tone: "error" });
@@ -707,7 +736,10 @@ export function CourseOperationsEditor({
       const saved = savedGoogleLanding.current;
       const payload = {
         ...draft,
-        courseViewingLink: !courseId || draft.courseViewingLink !== savedLiveUrl.current ? draft.courseViewingLink : undefined,
+        freeKakaoRoom1Link: !courseId || draft.freeKakaoRoom1Link !== savedSwitchDestinations.current.chat ? draft.freeKakaoRoom1Link : undefined,
+        freeKakaoRoom1ShortLink: !courseId || draft.freeKakaoRoom1ShortLink !== savedChatShortUrl.current ? draft.freeKakaoRoom1ShortLink : undefined,
+        courseViewingLink: !courseId || draft.courseViewingLink !== savedSwitchDestinations.current.youtube ? draft.courseViewingLink : undefined,
+        encoreZoomUrl: !courseId || draft.encoreZoomUrl !== savedSwitchDestinations.current.zoom ? draft.encoreZoomUrl : undefined,
         googleLandingPageLink: !courseId || saved.googleLandingPageLink !== googleLandingPageLink
           ? googleLandingPageLink : undefined,
         googleLandingPageQrLink: !courseId || saved.googleLandingPageQrLink !== googleLandingPageQrLink
@@ -761,9 +793,13 @@ export function CourseOperationsEditor({
         return;
       }
       savedGoogleLanding.current = { googleLandingPageLink, googleLandingPageQrLink };
-      savedLiveUrl.current = body.courseViewingLink;
-      setDraft(current => current.courseViewingLink === draft.courseViewingLink
-        ? { ...current, courseViewingLink: body.courseViewingLink } : current);
+      acceptSwitchDestinations({
+        chat: body.freeKakaoRoom1Link, youtube: body.courseViewingLink, zoom: body.encoreZoomUrl,
+      }, { chat: draft.freeKakaoRoom1Link, youtube: draft.courseViewingLink, zoom: draft.encoreZoomUrl });
+      savedChatShortUrl.current = body.freeKakaoRoom1ShortLink;
+      setDraft(current => current.freeKakaoRoom1ShortLink === draft.freeKakaoRoom1ShortLink
+        ? { ...current, freeKakaoRoom1ShortLink: body.freeKakaoRoom1ShortLink } : current);
+      setSwitchVersion(value => value + 1);
       if (bannerSelection) {
         setSavedBannerUrl(courseBannerUrl(courseId, new Date().toISOString()));
       } else if (bannerRemoved) {
@@ -914,7 +950,7 @@ export function CourseOperationsEditor({
           liveVideos: draft.liveVideos,
         }}
       />
-      <Button className="min-h-10" onClick={saveCourse} disabled={saving || issuingQrField !== null}>
+      <Button className="min-h-10" onClick={saveCourse} disabled={saving || switchBusy || issuingQrField !== null}>
         {saving ? <Loader2 className="animate-spin" /> : <Save />}
         {saving ? "저장 중" : courseId ? "변경사항 저장" : "강의 만들기"}
       </Button>
@@ -1296,6 +1332,19 @@ export function CourseOperationsEditor({
 
         {courseId && salesSections}
 
+        <CourseSwitchableLinkSection
+          key={courseId ?? "new"}
+          courseId={courseId}
+          values={{ chat: draft.freeKakaoRoom1Link, youtube: draft.courseViewingLink, zoom: draft.encoreZoomUrl ?? "" }}
+          onChange={(slot, value) => updateField(
+            slot === "chat" ? "freeKakaoRoom1Link" : slot === "youtube" ? "courseViewingLink" : "encoreZoomUrl", value,
+          )}
+          disabled={saving || issuingQrField !== null}
+          refreshVersion={switchVersion}
+          onStored={acceptSwitchDestinations}
+          onIssued={acceptIssuedChatLink}
+          onBusyChange={setSwitchBusy}
+        />
         <Card id="course-links" className="scroll-mt-44">
           <CardHeader className="border-b">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1668,7 +1717,7 @@ export function CourseOperationsEditor({
 
       {!courseId && (
         <div className="flex justify-end border-t pt-6">
-          <Button className="min-h-10" onClick={saveCourse} disabled={saving || issuingQrField !== null}>
+          <Button className="min-h-10" onClick={saveCourse} disabled={saving || switchBusy || issuingQrField !== null}>
             {saving ? <Loader2 className="animate-spin" /> : <Save />}
             {saving ? "저장 중" : "강의 만들기"}
           </Button>

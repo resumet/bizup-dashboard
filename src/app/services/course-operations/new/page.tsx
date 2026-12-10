@@ -53,6 +53,7 @@ const EMPTY_DRAFT: CourseOperationsDraft = {
   paymentGuideShortLink: "",
   replayGuideShortLink: "",
   courseViewingLink: "",
+  encoreZoomUrl: "",
   courseMaterialsLink: "",
   freeGiftFolderLink: "",
   courseCanvaLink: "",

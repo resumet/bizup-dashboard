@@ -30,6 +30,7 @@ export const shortLinkResultSchema = z.object({
   })),
   existing: z.boolean(),
   youtubeSyncWarning: z.string().optional(),
+  syncWarning: z.string().optional(),
 });
 
 export const existingShortLinkSchema = z.object({

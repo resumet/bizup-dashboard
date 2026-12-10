@@ -19,6 +19,7 @@ import { isTemporaryFreeChatUrl } from "@/lib/course-operations/course-page-link
 import { invalidateCourseOperationsList } from "@/lib/course-operations/list-cache";
 import { expirePublicSalesPage } from "@/lib/post-sales/public-cache";
 import { syncCourseYoutubeSlot } from "@/lib/short-links/course-youtube-sync";
+import { courseFreeChat } from "@/lib/short-links/course-free-chat";
 import {
   readCourseOperationsRequest,
   removeCourseBanner,
@@ -146,9 +147,6 @@ export async function PATCH(
       readCourseOperationsRequest(request),
     ]);
     const { body, banner } = requestData;
-    const input = parseCourseOperationsInput(body, {
-      ignoreYoutubeAppearances: true,
-    });
     const loadedDetailSections =
       typeof body === "object" && body !== null
         ? (body as Record<string, unknown>).loadedDetailSections
@@ -161,12 +159,17 @@ export async function PATCH(
     const admin = createAdminClient();
     const { data: course, error: courseError } = await admin
       .from("courses")
-      .select("id,banner_image_path")
+      .select("id,banner_image_path,free_kakao_room_1_link,free_kakao_room_1_short_link,encore_zoom_url")
       .eq("id", courseId)
       .eq("workspace_id", membership.workspace_id)
       .maybeSingle();
     if (courseError) throw new Error(`강의 조회 실패: ${courseError.code}`);
     if (!course) throw new Error("NOT_FOUND");
+    const writesChatLink = typeof body === "object" && body !== null && "freeKakaoRoom1Link" in body;
+    const input = parseCourseOperationsInput(
+      typeof body === "object" && body !== null && !writesChatLink ? { ...body, freeKakaoRoom1Link: course.free_kakao_room_1_link } : body,
+      { ignoreYoutubeAppearances: true },
+    );
 
     if (banner.file) {
       uncommittedBannerPath = await uploadCourseBanner(
@@ -181,6 +184,15 @@ export async function PATCH(
 
     await assertLinkableItems(membership.workspace_id, input, courseId);
     const writesLiveLink = typeof body === "object" && body !== null && "courseViewingLink" in body;
+    const writesZoom = typeof body === "object" && body !== null && "encoreZoomUrl" in body;
+    const synchronizeChat = Boolean(writesChatLink && course.free_kakao_room_1_short_link
+      && input.freeKakaoRoom1Link !== course.free_kakao_room_1_link && !isTemporaryFreeChatUrl(input.freeKakaoRoom1Link));
+    const synchronizeZoom = Boolean(writesZoom && course.free_kakao_room_1_short_link && input.encoreZoomUrl !== course.encore_zoom_url);
+    if (synchronizeChat || synchronizeZoom) {
+      const changeLink = courseFreeChat(admin, membership.workspace_id, courseId, invalidateCourseOperationsList);
+      if (synchronizeChat) await changeLink.save({ slot: "chat", destinationUrl: input.freeKakaoRoom1Link || null, expectedCourseDestinationUrl: course.free_kakao_room_1_link || null });
+      if (synchronizeZoom) await changeLink.save({ slot: "zoom", destinationUrl: input.encoreZoomUrl || null, expectedCourseDestinationUrl: course.encore_zoom_url || null });
+    }
     const { data: savedCourse, error } = await admin
       .from("courses")
       .update({
@@ -207,7 +219,7 @@ export async function PATCH(
           ? { basic_payment_page_link: input.basicPaymentPageLink } : {}),
         ...(typeof body === "object" && body !== null && "landingPageQrLink" in body
           ? { landing_page_qr_link: input.landingPageQrLink } : {}),
-        free_kakao_room_1_link: input.freeKakaoRoom1Link,
+        ...(writesChatLink && !synchronizeChat ? { free_kakao_room_1_link: input.freeKakaoRoom1Link } : {}),
         ...(!isTemporaryFreeChatUrl(input.freeKakaoRoom1Link) && typeof body === "object" && body !== null ? {
           ...("freeKakaoRoom1ShortLink" in body ? { free_kakao_room_1_short_link: input.freeKakaoRoom1ShortLink } : {}),
           ...("freeKakaoRoom2Link" in body ? { free_kakao_room_2_link: input.freeKakaoRoom2Link } : {}),
@@ -236,6 +248,7 @@ export async function PATCH(
           ...("paymentGuideShortLink" in body ? { payment_guide_short_link: input.paymentGuideShortLink } : {}),
         } : {}),
         ...(writesLiveLink ? { course_viewing_link: input.courseViewingLink, free_chat_youtube_sync_pending: true } : {}),
+        ...(writesZoom && !synchronizeZoom ? { encore_zoom_url: input.encoreZoomUrl } : {}),
         course_materials_link: input.courseMaterialsLink,
         ...(typeof body === "object" && body !== null && "freeGiftFolderLink" in body
           ? { free_gift_folder_link: input.freeGiftFolderLink } : {}),
@@ -252,7 +265,7 @@ export async function PATCH(
       })
       .eq("id", courseId)
       .eq("workspace_id", membership.workspace_id)
-      .select("course_viewing_link,free_gift_link,free_kakao_room_1_short_link,free_chat_youtube_sync_pending").single();
+      .select("course_viewing_link,encore_zoom_url,free_gift_link,free_kakao_room_1_link,free_kakao_room_1_short_link,free_chat_youtube_sync_pending").single();
     if (error) throw new Error(`강의 저장 실패: ${error.code}`);
     if (writesLiveLink) expirePublicSalesPage(savedCourse.free_gift_link);
 
@@ -273,7 +286,10 @@ export async function PATCH(
     });
     invalidateCourseOperationsList();
     const youtubeSyncWarning = await syncCourseYoutubeSlot(admin, membership.workspace_id, courseId, savedCourse);
-    return Response.json({ id: courseId, courseViewingLink: savedCourse.course_viewing_link, youtubeSyncWarning });
+    return Response.json({
+      id: courseId, courseViewingLink: savedCourse.course_viewing_link, encoreZoomUrl: savedCourse.encore_zoom_url,
+      freeKakaoRoom1Link: savedCourse.free_kakao_room_1_link, freeKakaoRoom1ShortLink: savedCourse.free_kakao_room_1_short_link, youtubeSyncWarning,
+    });
   } catch (error) {
     if (uncommittedBannerPath) {
       await removeCourseBanner(createAdminClient(), uncommittedBannerPath);
