@@ -979,10 +979,10 @@ export function CourseOperationsEditor({
         >
           <section aria-label="강의 정보" tabIndex={0} className={`grid auto-rows-max content-start gap-6 ${informationPaneClass}`}>
             <Card>
-              <CardHeader>
+              {!courseId && <CardHeader>
                 <CardTitle>배너 설정</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
+              </CardHeader>}
+              <CardContent className="grid grid-cols-[minmax(0,400px)_auto] items-center justify-start gap-3">
                 <div className="relative aspect-video w-full max-w-[400px] overflow-hidden rounded-md bg-muted">
                   {bannerPreviewUrl ? (
                     <Image
@@ -1008,7 +1008,7 @@ export function CourseOperationsEditor({
                   hidden
                   onChange={(event) => selectBanner(event.currentTarget.files?.[0])}
                 />
-                <div role="group" aria-label="배너 작업" className="flex flex-wrap gap-2">
+                <div role="group" aria-label="배너 작업" className="flex flex-col gap-1.5">
                   <Button type="button" size="sm" variant="outline" disabled={creatingTemporaryBanner} onClick={createTemporaryBanner}>
                     {creatingTemporaryBanner ? <Loader2 className="animate-spin" /> : <ImagePlus />}
                     임시
@@ -1025,9 +1025,9 @@ export function CourseOperationsEditor({
 
             <div className="@container grid min-w-0 gap-4">
               <Card className="@container min-w-0">
-                <CardHeader>
+                {!courseId && <CardHeader>
                   <CardTitle>강의 기본 정보</CardTitle>
-                </CardHeader>
+                </CardHeader>}
                 <CardContent className="grid items-end gap-x-2 gap-y-5 @min-[416px]:grid-cols-3 @lg:gap-x-5">
                   <div className="col-span-full grid gap-2">
                     <Label htmlFor="course-name">강의명</Label>
@@ -1267,7 +1267,7 @@ export function CourseOperationsEditor({
               <CardHeader className="flex min-h-9 flex-row items-center border-b py-1 [.border-b]:pb-1">
                 <CardTitle>링크 관리</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-8">
+              <CardContent className="space-y-3 [&_[data-link-row]>td]:py-1 [&_[data-link-row]>th]:py-1 [&_[data-size=icon]]:size-8 [&_input[type=url]]:h-8">
                 {missingLinks.length > 0 && (
                   <Alert variant="destructive" className="border-destructive/40 bg-destructive/5">
                     <AlertTitle>필수 링크 확인</AlertTitle>
