@@ -242,6 +242,8 @@ export async function PATCH(
         pre_blog_link_1: input.preBlogLink1,
         pre_blog_link_2: input.preBlogLink2,
         ...(typeof body === "object" && body !== null ? {
+          ...("paidKakaoRoom2Link" in body ? { paid_kakao_room_2_link: input.paidKakaoRoom2Link } : {}),
+          ...("paidKakaoRoom2EntryCode" in body ? { paid_kakao_room_2_entry_code: input.paidKakaoRoom2EntryCode } : {}),
           ...("communicationRoomShortLink" in body ? { communication_room_short_link: input.communicationRoomShortLink } : {}),
           ...("replayGuideShortLink" in body ? { replay_guide_short_link: input.replayGuideShortLink } : {}),
           ...("freeGiftShortLink" in body ? { free_gift_short_link: input.freeGiftShortLink } : {}),

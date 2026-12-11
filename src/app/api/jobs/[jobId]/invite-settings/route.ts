@@ -46,7 +46,7 @@ export async function GET(_: Request, { params }: Context) {
   const [settings, course, options, templates] = await Promise.all([
     admin.from("course_job_invites").select("option_name,entry_code,link_name").eq("job_id", jobId),
     authorized.course_id ? admin.from("courses")
-      .select("id,paid_kakao_room_link,landing_page_link,free_kakao_room_1_link,free_kakao_room_2_link,communication_room_link,payment_link,inquiry_link,curriculum_link,free_gift_link,course_viewing_link,course_materials_link,custom_links")
+      .select("id,paid_kakao_room_link,paid_kakao_room_2_link,landing_page_link,free_kakao_room_1_link,free_kakao_room_2_link,communication_room_link,payment_link,inquiry_link,curriculum_link,free_gift_link,course_viewing_link,course_materials_link,custom_links")
       .eq("id", authorized.course_id).eq("workspace_id", authorized.workspace_id).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     authorized.course_id ? admin.from("course_options").select("name,entry_code,group_chat_link").eq("course_id", authorized.course_id).order("sort_order")

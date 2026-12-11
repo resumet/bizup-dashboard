@@ -2,6 +2,7 @@ export type CourseInviteLink = { label: string; url: string };
 
 const COURSE_LINKS = [
   ["paid_kakao_room_link", "유료수강생단톡방"],
+  ["paid_kakao_room_2_link", "(추가)유료수강생 단톡방"],
   ["landing_page_link", "기본 랜딩페이지"],
   ["free_kakao_room_1_link", "무료카톡방 1번"],
   ["free_kakao_room_2_link", "무료카톡방 2번"],

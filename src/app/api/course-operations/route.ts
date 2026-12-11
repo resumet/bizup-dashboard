@@ -84,6 +84,8 @@ export async function POST(request: Request) {
         free_kakao_room_2_short_link: input.freeKakaoRoom2ShortLink,
         paid_kakao_room_link: input.paidKakaoRoomLink,
         paid_kakao_room_entry_code: input.paidKakaoRoomEntryCode,
+        paid_kakao_room_2_link: input.paidKakaoRoom2Link,
+        paid_kakao_room_2_entry_code: input.paidKakaoRoom2EntryCode,
         paid_chat_question_form_link: input.paidChatQuestionFormLink,
         paid_chat_question_responses_link: input.paidChatQuestionResponsesLink,
         communication_room_link: input.communicationRoomLink,

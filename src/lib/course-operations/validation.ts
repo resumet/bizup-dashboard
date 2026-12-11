@@ -186,6 +186,8 @@ export function parseCourseOperationsInput(
     freeKakaoRoom2ShortLink: temporaryChat ? "" : url(input.freeKakaoRoom2ShortLink, "무료단톡방2 단축주소", false),
     paidKakaoRoomLink: url(input.paidKakaoRoomLink, "유료수강생단톡방 링크", false),
     paidKakaoRoomEntryCode: parseEntryCode(input.paidKakaoRoomEntryCode, "유료수강생 단톡방 입장코드"),
+    paidKakaoRoom2Link: url(input.paidKakaoRoom2Link, "(추가)유료수강생 단톡방 주소", false),
+    paidKakaoRoom2EntryCode: parseEntryCode(input.paidKakaoRoom2EntryCode, "추가 단톡방 입장코드"),
     paidChatQuestionFormLink: url(input.paidChatQuestionFormLink, "유료수강생 단톡방 질문폼 주소", false),
     paidChatQuestionResponsesLink: url(input.paidChatQuestionResponsesLink, "유료수강생 단톡방 응답지 주소", false),
     communicationRoomLink: url(input.communicationRoomLink, "소통방 링크", false),

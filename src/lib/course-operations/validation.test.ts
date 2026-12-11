@@ -96,6 +96,20 @@ test("유료수강생 단톡방 입장코드는 선택값이고 판매 옵션 �
   }
 });
 
+test("추가 유료 단톡방 주소와 코드는 기본 방과 독립적으로 입력하거나 비울 수 있다", () => {
+  const fields = { ...validInput, paidKakaoRoomEntryCode: "9876", paidKakaoRoom2Link: "https://open.kakao.com/o/second", paidKakaoRoom2EntryCode: "0012" };
+  const parsed = parseCourseOperationsInput(fields);
+  assert.equal(parsed.paidKakaoRoom2Link, fields.paidKakaoRoom2Link);
+  assert.equal(parsed.paidKakaoRoom2EntryCode, "0012");
+  assert.equal(parsed.paidKakaoRoomEntryCode, "9876");
+  for (const values of [validInput, { ...fields, paidKakaoRoom2Link: "", paidKakaoRoom2EntryCode: "" }]) {
+    const empty = parseCourseOperationsInput(values);
+    assert.deepEqual([empty.paidKakaoRoom2Link, empty.paidKakaoRoom2EntryCode], ["", ""]);
+  }
+  assert.throws(() => parseCourseOperationsInput({ ...fields, paidKakaoRoom2Link: "file:///room" }), /단톡방 주소/u);
+  assert.throws(() => parseCourseOperationsInput({ ...fields, paidKakaoRoom2EntryCode: "123" }), /입장코드/u);
+});
+
 test("저장한 무료단톡방1이 임시 주소인 동안만 경고를 표시한다", () => {
   assert.ok(isTemporaryFreeChatUrl(TEMPORARY_FREE_CHAT_URL));
   assert.ok(isTemporaryFreeChatUrl(`${TEMPORARY_FREE_CHAT_URL}/?ref=copy`));

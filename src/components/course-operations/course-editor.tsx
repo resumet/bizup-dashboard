@@ -109,6 +109,7 @@ import { toast, ToastNotice } from "@/components/ui/toast";
 
 type CourseLinkFieldKey =
   | "paidKakaoRoomLink"
+  | "paidKakaoRoom2Link"
   | "paidChatQuestionFormLink"
   | "paidChatQuestionResponsesLink"
   | "replayGuideShortLink";
@@ -1351,15 +1352,20 @@ export function CourseOperationsEditor({
                 <CardTitle>유료수강생용 링크</CardTitle>
               </CardHeader>
               <CardContent className="space-y-5">
-                <div className="grid gap-4 @min-[32rem]/links:grid-cols-[minmax(0,1fr)_10rem]">
-                  <CourseLinkInput field="paidKakaoRoomLink" label="유료수강생 단톡방 주소" value={draft.paidKakaoRoomLink} onChange={updateField} />
+                {([
+                  ["paidKakaoRoomLink", "유료수강생 단톡방 주소", "paidKakaoRoomEntryCode", "입장코드", "paid-chat-entry-code"],
+                  ["paidKakaoRoom2Link", "(추가)유료수강생 단톡방 주소", "paidKakaoRoom2EntryCode", "추가 단톡방 입장코드", "paid-chat-2-entry-code"],
+                ] as const).map(([linkField, linkLabel, codeField, codeLabel, codeId]) => (
+                <div key={linkField} className="grid gap-4 @min-[32rem]/links:grid-cols-[minmax(0,1fr)_10rem]">
+                  <CourseLinkInput field={linkField} label={linkLabel} value={draft[linkField]} onChange={updateField} />
                   <div className="grid gap-2">
-                    <Label htmlFor="paid-chat-entry-code">입장코드</Label>
-                    <Input id="paid-chat-entry-code" className="h-10" type="text" maxLength={6}
-                      placeholder="4~6글자" value={draft.paidKakaoRoomEntryCode}
-                      onChange={(event) => updateField("paidKakaoRoomEntryCode", event.target.value)} />
+                    <Label htmlFor={codeId}>{codeLabel}</Label>
+                    <Input id={codeId} className="h-10" type="text" maxLength={6}
+                      placeholder="4~6글자" value={draft[codeField]}
+                      onChange={(event) => updateField(codeField, event.target.value)} />
                   </div>
                 </div>
+                ))}
                 <div className="grid gap-4 @min-[32rem]/links:grid-cols-2">
                   <CourseLinkInput field="paidChatQuestionFormLink" label="유료수강생 단톡방 질문폼 주소" value={draft.paidChatQuestionFormLink} onChange={updateField} />
                   <CourseLinkInput field="paidChatQuestionResponsesLink" label="응답지 주소" value={draft.paidChatQuestionResponsesLink} onChange={updateField} />
