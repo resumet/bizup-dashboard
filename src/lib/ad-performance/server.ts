@@ -36,6 +36,7 @@ type OrganicChannelRow = { id: string; name: string; sort_order: number };
 type OrganicValueRow = { channel_id: string; metric_date: string; lead_count: number | string };
 
 type CourseRow = {
+  cohort?: string | null;
   free_kakao_room_1_link?: string | null;
   free_kakao_room_2_link?: string | null;
   status?: string | null;
@@ -67,6 +68,7 @@ function toCourse(row: CourseRow): AdPerformanceCourse {
   return {
     id: row.id,
     name: row.name,
+    cohort: row.cohort,
     instructorName: row.instructor_name,
     status: row.status,
     startsAt: row.starts_at,
@@ -185,7 +187,7 @@ export async function loadAdPerformanceDashboard(
   const dashboard = dashboardResult.data as DashboardRow;
   const exclusiveEndDate = currentSeoulDate();
   const [coursesResult, linkedDashboardsResult, metricsResult, channelsResult, organicValuesResult, sheetState] = await Promise.all([
-    admin.from("courses").select("id,name,status,instructor_name,starts_at,free_webinar_at,free_kakao_room_1_link,free_kakao_room_2_link").eq("workspace_id", workspaceId).order("starts_at", { ascending: false }),
+    admin.from("courses").select("id,name,cohort,status,instructor_name,starts_at,free_webinar_at,free_kakao_room_1_link,free_kakao_room_2_link").eq("workspace_id", workspaceId).order("starts_at", { ascending: false }),
     admin.from("ad_performance_dashboards").select("course_id").eq("workspace_id", workspaceId).neq("id", dashboardId),
     admin.from("ad_performance_dashboard_metrics").select(metricColumns).eq("dashboard_id", dashboardId).order("metric_date", { ascending: true }),
     admin.from("ad_performance_organic_channels").select("id,name,sort_order").eq("dashboard_id", dashboardId).order("sort_order", { ascending: true }).order("created_at", { ascending: true }),

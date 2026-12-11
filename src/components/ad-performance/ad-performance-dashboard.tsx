@@ -1,6 +1,7 @@
 "use client";
 import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import { isSelectableCourse } from "@/lib/course-operations/course-status";
+import { formatDashboardCohort } from "@/lib/dashboard/course-metadata";
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -32,16 +33,23 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { AdPerformanceDashboardData } from "@/lib/ad-performance/types";
+import type { AdPerformanceCourse, AdPerformanceDashboardData } from "@/lib/ad-performance/types";
 import { ToastNotice } from "@/components/ui/toast";
 import { toKoreaDate } from "@/lib/course-operations/schedule";
 import { formatWebinarDate, getWebinarDayDifference } from "@/lib/course-operations/webinar-proximity";
 
 const number = new Intl.NumberFormat("ko-KR");
+
+function courseOptionLabel(course: AdPerformanceCourse) {
+  return `(${formatDashboardCohort(course.cohort)}) ${course.name} · ${course.instructorName || "강사 미지정"}`;
+}
 
 function parseCount(value: string) {
   const parsed = Number(value.replace(/\D/gu, ""));
@@ -84,6 +92,10 @@ export function AdPerformanceDashboard({
   const days = getWebinarDayDifference(course?.freeWebinarAt ?? "", toKoreaDate(new Date().toISOString()));
   const dDay = days === null ? "D-Day 미정" : days === 0 ? "D-Day" : days > 0 ? `D-${days}` : `D+${Math.abs(days)}`;
   const draftCourse = initialData.courses.find((item) => item.id === draftCourseId);
+  const courseGroups = [
+    { label: "진행 강의", courses: initialData.courses.filter(isSelectableCourse) },
+    { label: "완료된 강의", courses: initialData.courses.filter(item => item.status === "completed") },
+  ].filter(group => group.courses.length > 0);
 
   async function saveSettings() {
     if (!draftCourseId) {
@@ -198,7 +210,7 @@ export function AdPerformanceDashboard({
       </div>
 
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-md">
           <DialogHeader>
             <DialogTitle>광고 사전설정</DialogTitle>
             <DialogDescription className="sr-only">
@@ -216,18 +228,24 @@ export function AdPerformanceDashboard({
 
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>강의</Label>
+              <Label htmlFor="ad-settings-course">강의</Label>
               <Select value={draftCourseId} onValueChange={setDraftCourseId}>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder={initialData.courses.some(isSelectableCourse) ? "강의를 선택하세요" : "선택할 강의가 없습니다"}>
-                    {draftCourse ? `${draftCourse.name} · ${draftCourse.instructorName || "강사 미지정"}` : undefined}
+                <SelectTrigger id="ad-settings-course" className="min-w-0" title={draftCourse && courseOptionLabel(draftCourse)}>
+                  <SelectValue placeholder={courseGroups.length ? "강의를 선택하세요" : "선택할 강의가 없습니다"}>
+                    {draftCourse && <span className="truncate">{courseOptionLabel(draftCourse)}</span>}
                   </SelectValue>
                 </SelectTrigger>
-                <SelectContent>
-                  {initialData.courses.filter(isSelectableCourse).map((item) => (
-                    <SelectItem key={item.id} value={item.id}>
-                      {item.name} · {item.instructorName || "강사 미지정"}
-                    </SelectItem>
+                <SelectContent position="popper" className="w-(--radix-select-trigger-width) min-w-0 [&_[data-radix-select-viewport]]:min-w-0">
+                  {courseGroups.map((group, index) => (
+                    <SelectGroup key={group.label}>
+                      {index > 0 && <SelectSeparator />}
+                      <SelectLabel>{group.label}</SelectLabel>
+                      {group.courses.map(item => (
+                        <SelectItem key={item.id} value={item.id} className="whitespace-normal [overflow-wrap:anywhere]">
+                          {courseOptionLabel(item)}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
                   ))}
                 </SelectContent>
               </Select>

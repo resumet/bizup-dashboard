@@ -73,6 +73,7 @@ export type AdPerformanceDashboardData = {
 };
 
 export type AdPerformanceCourse = {
+  cohort?: string | null;
   freeKakaoRoom1Link?: string;
   freeKakaoRoom2Link?: string;
   freeWebinarAt?: string;
