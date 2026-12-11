@@ -1259,15 +1259,13 @@ export function CourseOperationsEditor({
               onStored={acceptSwitchDestinations}
               onIssued={acceptIssuedChatLink}
               onBusyChange={setSwitchBusy}
-            />
-            <Card id="course-links" className="scroll-mt-44">
-              <CardHeader className="border-b">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <CardTitle>링크 관리</CardTitle>
-                  <LinkCopyDialog paymentQr={draft.paymentLink} inquiryQr={draft.inquiryLink}
+              headerAction={<LinkCopyDialog paymentQr={draft.paymentLink} inquiryQr={draft.inquiryLink}
                     freeGiftLink={draft.freeGiftLink} freeGiftShortLink={draft.freeGiftShortLink}
-                    paymentGuideLink={paymentGuideLink?.url ?? ""} paymentGuideShortLink={draft.paymentGuideShortLink} />
-                </div>
+                    paymentGuideLink={paymentGuideLink?.url ?? ""} paymentGuideShortLink={draft.paymentGuideShortLink} />}
+            />
+            <Card id="course-links" size="sm" className="scroll-mt-44 gap-2 pt-0">
+              <CardHeader className="flex min-h-9 flex-row items-center border-b py-1 [.border-b]:pb-1">
+                <CardTitle>링크 관리</CardTitle>
               </CardHeader>
               <CardContent className="space-y-8">
                 {missingLinks.length > 0 && (

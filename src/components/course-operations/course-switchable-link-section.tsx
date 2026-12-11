@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRightLeft, Eraser, Link2, Loader2, Save } from "lucide-react";
 import { z } from "zod";
 import { LinkActions } from "@/components/course-operations/link-actions";
@@ -17,6 +17,8 @@ import { freeChatSlotSchema, freeChatStateSchema, type FreeChatSlot } from "@/li
 export type SwitchDestinations = Record<FreeChatSlot, string>;
 
 const labels: Record<FreeChatSlot, string> = { chat: "무료단톡방", youtube: "유튜브 라이브", zoom: "앵콜 줌" };
+const linkRow = "grid min-w-0 grid-cols-[7.5rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 px-2 py-1 @min-[34rem]/links:grid-cols-[7.5rem_minmax(0,1fr)_auto]";
+const rowActions = "col-span-2 flex flex-wrap items-center justify-end gap-1 @min-[34rem]/links:col-span-1";
 const resultSchema = z.object({ link: freeChatStateSchema.nullable(), destinations: z.record(freeChatSlotSchema, z.string()) });
 type Result = z.infer<typeof resultSchema>;
 
@@ -35,9 +37,10 @@ function equalsUrl(first: string | null, second: string | null) {
 }
 
 export function CourseSwitchableLinkSection({
-  courseId, values, storedShortUrl, refreshVersion, disabled, onChange, onStored, onIssued, onBusyChange,
+  courseId, values, storedShortUrl, refreshVersion, disabled, onChange, onStored, onIssued, onBusyChange, headerAction,
 }: {
   courseId?: string;
+  headerAction: ReactNode;
   values: SwitchDestinations;
   storedShortUrl: string;
   refreshVersion: number;
@@ -146,18 +149,17 @@ export function CourseSwitchableLinkSection({
   const shortUrl = link?.shortUrl || storedShortUrl;
   const busy = disabled || Boolean(action);
   return (
-    <Card>
-      <CardHeader className="border-b"><CardTitle>무료단톡방-웨비나 유튜브-앵콜 줌 링크</CardTitle></CardHeader>
-      <CardContent className="space-y-4">
-        <section aria-labelledby="free-chat-short-url-title" className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/20 p-3">
-          <h3 id="free-chat-short-url-title" className="font-medium">짧은 주소</h3>
-          {shortUrl ? <span className="min-w-0 break-all">{shortUrl}</span> : (
-            <span className="text-muted-foreground">{!courseId ? "강의 생성 후 발급" : state ? "미발급" : loadError ? "조회 실패" : "조회 중…"}</span>
-          )}
-          <Button type="button" variant="outline" disabled={busy || !canIssue} onClick={() => void submit("issue", "chat")}>
-            {action === "issue-chat" ? <Loader2 className="animate-spin" /> : <Link2 />}단톡방으로 발급
-          </Button>
-          <div className="flex items-center gap-1.5">
+    <Card size="sm" className="gap-2 pt-0">
+      <CardHeader className="flex min-h-9 flex-row items-center justify-between gap-2 border-b py-1 [.border-b]:pb-1"><CardTitle>무료단톡방-웨비나 유튜브-앵콜 줌 링크</CardTitle>{headerAction}</CardHeader>
+      <CardContent className="space-y-1.5 [&_[data-size=icon]]:size-8 [&_input[type=url]]:h-8">
+        <section aria-labelledby="free-chat-short-url-title" className={`${linkRow} rounded-lg border bg-muted/20`}>
+          <label id="free-chat-short-url-title" htmlFor="free-chat-short-url" className="font-medium">짧은 주소</label>
+          <Input id="free-chat-short-url" type="url" className="w-full min-w-0" value={shortUrl} readOnly
+            placeholder={!courseId ? "강의 생성 후 발급" : state ? "미발급" : loadError ? "조회 실패" : "조회 중…"} />
+          <div className={rowActions}>
+            <Button type="button" size="xs" variant="outline" disabled={busy || !canIssue} onClick={() => void submit("issue", "chat")}>
+              {action === "issue-chat" ? <Loader2 className="animate-spin" /> : <Link2 />}단톡방으로 발급
+            </Button>
             <LinkActions label="짧은 주소" value={shortUrl} />
             <Button asChild variant="outline" size="icon">
               <a href="https://developers.kakao.com/tool/debugger/sharing" target="_blank" rel="noopener noreferrer"
@@ -167,7 +169,7 @@ export function CourseSwitchableLinkSection({
             </Button>
           </div>
           {loadError && (
-            <div role="alert" className="flex w-full flex-wrap items-center gap-2 text-sm"><span>{loadError}</span><Button type="button" size="sm" variant="outline" onClick={() => setRetry(value => value + 1)}>다시 조회</Button></div>
+            <div role="alert" className="col-span-full flex flex-wrap items-center gap-2 text-sm"><span>{loadError}</span><Button type="button" size="sm" variant="outline" onClick={() => setRetry(value => value + 1)}>다시 조회</Button></div>
           )}
         </section>
         <div className="divide-y rounded-lg border">
@@ -183,7 +185,7 @@ export function CourseSwitchableLinkSection({
             const invalid = Boolean(value.trim()) && !openableQuickLink(value);
             return (
               <div key={slot} role="group" aria-label={label} aria-current={active || undefined}
-                className={`grid min-w-0 items-center gap-2 p-3 @min-[37rem]/links:grid-cols-[minmax(max-content,8.5rem)_minmax(0,1fr)_auto] ${active ? "bg-emerald-50/75 dark:bg-emerald-950/30" : ""}`}>
+                className={`${linkRow} ${active ? "bg-emerald-50/75 dark:bg-emerald-950/30" : ""}`}>
                 <div className="flex items-center gap-2 whitespace-nowrap">
                   <label className="font-medium" htmlFor={`switch-destination-${slot}`}>{label}</label>
                   {slot === "chat" && (
@@ -197,20 +199,18 @@ export function CourseSwitchableLinkSection({
                   )}
                 </div>
                 <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-1.5">
-                    <Input id={`switch-destination-${slot}`} aria-label={`${label} 원본 주소`} className="min-w-0 flex-1" type="url" inputMode="url" maxLength={2000}
+                    <Input id={`switch-destination-${slot}`} aria-label={`${label} 원본 주소`} className="min-w-0 w-full" type="url" inputMode="url" maxLength={2000}
                       value={value} onChange={event => editDestination(slot, event.target.value)} disabled={busy} placeholder="https://" />
-                    <LinkActions label={`${label} 원본 주소`} value={value} />
-                  </div>
                   {active && !value.trim() ? <p className="text-xs text-muted-foreground">다른 대상으로 전환한 후 주소를 비울 수 있습니다.</p>
                     : target && differsFromTarget ? <p className="break-all text-xs text-muted-foreground">저장된 주소 · {target}</p>
                     : link && !target ? <p className="text-xs text-muted-foreground">주소를 저장하면 전환할 수 있습니다.</p> : null}
                 </div>
-                <div className="flex items-center justify-end gap-1.5">
-                  <Button type="button" variant="outline" size="sm" aria-label={`${label} 주소 저장하기`}
+                <div className={rowActions}>
+                  <LinkActions label={`${label} 원본 주소`} value={value} />
+                  <Button type="button" variant="outline" size="xs" aria-label={`${label} 주소 저장하기`}
                     disabled={!state || busy || invalid || temporary || (active && !value.trim()) || (!differsFromLocal && !differsFromTarget)}
                     onClick={() => void submit("save", slot)}>{action === `save-${slot}` ? <Loader2 className="animate-spin" /> : <Save />}저장하기</Button>
-                  {link && <Button type="button" variant="outline" size="sm" aria-label={`${label}로 전환`}
+                  {link && <Button type="button" variant="outline" size="xs" aria-label={`${label}로 전환`}
                     disabled={active || busy || !target || dirty || (editing[slot] && differsFromTarget)} onClick={() => void submit("switch", slot)}>
                     {action === `switch-${slot}` ? <Loader2 className="animate-spin" /> : <ArrowRightLeft />}전환
                   </Button>}

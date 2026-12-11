@@ -6,13 +6,14 @@ import { slots } from "@/lib/webinar-messages/model";
 import { sendAddressBookMessagesWorkflow } from "@/workflows/address-book-message";
 
 type Context = { params: Promise<{ courseId: string }> };
-const channel = z.enum(["text","talk"]);
+const channel = z.literal("talk");
 const slot = z.string().refine(value => slots.some(s => s.id === value));
 const revision = z.number().int().nonnegative();
 const date = z.iso.datetime({ offset: true }).nullable();
 const input = z.discriminatedUnion("action", [
   z.object({ action: z.literal("schedule"), session: z.enum(["webinar","encore1","encore2"]), revision,
-    start: date, end: date, link: z.union([z.literal(""), z.url({ protocol: /^https?$/ }).max(2048)]) }),
+    start: date }),
+  z.object({ action: z.literal("saveText"), slot, revision, body: z.string().max(30000) }),
   z.object({ action: z.literal("save"), slot, channel, revision, template: z.string().min(1),
     variables: z.record(z.string().max(150),z.string().trim().max(3000)) }),
   z.object({ action: z.literal("preview"), slot, channel }),
@@ -34,15 +35,18 @@ export async function POST(request: Request, { params }: Context) {
     const parsed = input.safeParse(await request.json().catch(() => null));
     if (!parsed.success) throw new FreeStudentsError("일정, 링크 및 입력값을 확인해 주세요.");
     const body = parsed.data;
-    if (body.action === "schedule" || body.action === "save") {
+    if (body.action === "schedule" || body.action === "save" || body.action === "saveText") {
       let write;
       if (body.action === "schedule") {
-        const starts = body.session === "webinar" ? course.free_webinar_at : body.start;
-        if (body.end && (!starts || Date.parse(body.end) < Date.parse(starts))) throw new FreeStudentsError("종료 일시는 시작 일시 이후로 입력해 주세요.");
-        const values = { starts_at: body.session === "webinar" ? null : starts, ends_at: body.end, live_link: body.link, revision: body.revision + 1 };
+        const values = { starts_at: body.session === "webinar" ? null : body.start, ends_at: null, revision: body.revision + 1 };
         const db = admin.from("webinar_message_sessions");
         write = body.revision ? db.update(values).eq("course_id",course.id).eq("session_key",body.session).eq("revision",body.revision)
           : db.insert({ ...values, course_id: course.id, session_key: body.session });
+      } else if (body.action === "saveText") {
+        const db = admin.from("webinar_message_drafts");
+        const values = { text_body: body.body, template_id: null, variables: {}, revision: body.revision + 1 };
+        write = body.revision ? db.update(values).eq("course_id",course.id).eq("slot",body.slot).eq("channel","text").eq("revision",body.revision)
+          : db.insert({...values, course_id:course.id, slot:body.slot, channel:"text"});
       } else {
         const [templates, history] = await Promise.all([registeredTemplates(access), dispatches(access)]);
         if (history.some(job => job.webinar_slot === body.slot && job.webinar_channel === body.channel)) throw new FreeStudentsError("이미 발송을 요청한 항목입니다.",409);

@@ -4,15 +4,14 @@ import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { localInput, plannedTime, slots, messageValues, previewMessage } from "./model";
 
-const schedule={ starts_at:"2026-12-16T17:15:00Z",ends_at:null,live_link:"https://example.test/live", revision:1 };
-test("세 회차의 20개 시점은 한국 날짜와 실제 시작·종료 시각을 사용한다",()=>{
+const schedule={ starts_at:"2026-12-16T17:15:00Z",live_link:"https://example.test/live", revision:1 };
+test("세 회차의 20개 시점은 한국 날짜를 사용하고 종료 직후는 수동으로 확인한다",()=>{
   assert.deepEqual(["webinar","encore1","encore2"].map(s=>slots.filter(v=>v.session===s).length),[8,7,5]);
   assert.equal(new Set(slots.map(s=>s.id)).size,20);
   assert.equal(localInput(plannedTime("morning",schedule)),"2026-12-17T10:00");
   assert.equal(localInput(plannedTime("six",schedule)),"2026-12-16T20:15");
   assert.equal(localInput(plannedTime("last",schedule)),"2026-12-17T04:45");
   assert.equal(plannedTime("end",schedule),null);
-  assert.equal(plannedTime("end",{...schedule,ends_at:"2026-12-17T01:00:00Z"}),"2026-12-17T01:00:00Z");
   assert.equal(plannedTime("hour",{...schedule,starts_at:null}),null);
 });
 test("저장한 시점별 값과 회차 정보를 적용하고 이름은 수신자별로 치환한다",()=>{
@@ -50,6 +49,13 @@ test("발송 예약은 명단 및 문구 변경을 감지하고 회차·시점·
     await db.query("insert into webinar_message_drafts(course_id,slot,channel,template_id) values($1,'webinar.ten','talk','talk')",[c]);
     await db.query("select reserve_webinar_message($1,'webinar.ten','talk',$2,1,0,'2026-12-10Z','shoong',$3)",[c,actor,'[{"phone":"01000000000","name":"테스트"}]']);
     assert.equal((await db.query("select * from webinar_message_queue")).rows.length,2);
+    await db.exec("reset role");
+    const change = (await readdir("supabase/migrations")).find(f => f.endsWith("_webinar_text_drafts.sql"))!;
+    await db.exec(await readFile("supabase/migrations/"+change,"utf8"));
+    const body = "모바일 안내\n다음 줄";
+    await db.query("insert into webinar_message_drafts(course_id,slot,channel,text_body) values($1,'encore2.end','text',$2)", [c,body]);
+    assert.equal((await db.query<{text_body:string}>("select text_body from webinar_message_drafts where slot='encore2.end'")).rows[0].text_body,body);
+    await assert.rejects(db.query("insert into webinar_message_drafts(course_id,slot,channel,text_body) values($1,'encore2.end','talk',$2)", [c,body]), /check constraint/);
     await db.exec("reset role;set role authenticated");
     await assert.rejects(db.query("select * from webinar_message_queue"),/permission denied/);
   } finally { await db.close(); }

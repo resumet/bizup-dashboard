@@ -19,7 +19,8 @@ const agenda: Record<Session, Moment[]> = {
 export const slots = (Object.keys(sessions) as Session[]).flatMap(session => agenda[session].map(moment => ({
   id: session + "." + moment, session, moment, label: moments[moment][0],
 })));
-export type Schedule = { starts_at: string | null; ends_at: string | null; live_link: string; revision: number };
+export type Schedule = { starts_at: string | null; live_link: string; revision: number };
+export type TextDraft = { body: string; revision: number };
 export type Template = { id: string; name: string; code: string; type: string; keys: string[]; body: string };
 export type Draft = { template_id: string; variables: Record<string,string>; revision: number };
 export type Dispatch = { webinar_slot: string; webinar_channel: Channel; status: string; requested_count: number; success_count: number; failed_count: number; created_at: string };
@@ -31,21 +32,16 @@ export function localInput(iso: string | null) {
 }
 export function plannedTime(moment: Moment, schedule: Schedule) {
   const offset = moments[moment][1];
-  if (offset === "end") return schedule.ends_at;
+  if (offset === "end") return null;
   if (!schedule.starts_at) return null;
   if (offset === "morning") return localInput(schedule.starts_at).slice(0,10) + "T10:00:00+09:00";
   return new Date(Date.parse(schedule.starts_at) + offset * 60000).toISOString();
 }
-export function suggestedCode(session: Session, moment: Moment, channel: Channel) {
-  if (channel === "talk") {
+export function suggestedTalkCode(session: Session, moment: Moment) {
     if (moment === "ten" && session !== "webinar") return session === "encore1" ? "10minutes_before_1st_encore" : "10minutes_before_2nd_encore";
     if (moment === "start") return "inform_live_start";
     if (["six","hour","ten","morning"].includes(moment)) return "remind_2";
     if (moment !== "end") return "dedicated_entry_link_guide_2";
-  } else {
-    if (["start","half","later","last"].includes(moment)) return "special_invite_code";
-    if (session === "encore2" && ["hour","ten"].includes(moment)) return "2nd_encore_invite_message";
-  }
   return "";
 }
 export type CourseInfo = { id: string; name: string; instructor_name: string; freeChatLink?: string };

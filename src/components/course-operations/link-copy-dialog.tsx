@@ -21,7 +21,7 @@ export function LinkCopyDialog({ paymentQr, inquiryQr, freeGiftLink, freeGiftSho
     { title: "유튜브 전용 문구", text: links.map(([label, url]) => `✅ ${label} ${url}`).join("  ") },
     { title: "줌 전용 문구", text: links.map(([label, url]) => `✅ ${label}\n${url}`).join("\n\n") },
   ];
-  return <Dialog><DialogTrigger asChild><Button type="button" variant="outline" size="icon" aria-label="링크 문구 복사" title="링크 문구 복사"><Copy /></Button></DialogTrigger>
+  return <Dialog><DialogTrigger asChild><Button type="button" variant="outline" size="icon-xs" aria-label="링크 문구 복사" title="링크 문구 복사"><Copy /></Button></DialogTrigger>
     <DialogContent aria-describedby={undefined} className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
       <DialogHeader><DialogTitle>링크 문구 복사</DialogTitle></DialogHeader>
       <div className="grid gap-5 sm:grid-cols-2">

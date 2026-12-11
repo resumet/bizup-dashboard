@@ -4,7 +4,8 @@ import { authorizeFreeStudents, FreeStudentsError, loadFreeStudents } from "@/li
 import { normalizePhoneForStorage } from "@/lib/import/roster";
 import { getPhoneSendError } from "@/lib/messages/phone";
 import { getMessageProvider } from "@/lib/messages/provider";
-import { messageValues, previewMessage, slots, type Channel, type Dispatch, type Draft, type Schedule, type Session, type Template } from "./model";
+import { getFreeChatState } from "@/lib/short-links/client";
+import { messageValues, previewMessage, slots, type Dispatch, type Draft, type Schedule, type Session, type Template, type TextDraft } from "./model";
 
 export type Access = Awaited<ReturnType<typeof authorizeFreeStudents>>;
 export async function registeredTemplates({ admin, course }: Access) {
@@ -29,17 +30,22 @@ export async function dispatches({ admin, course }: Access) {
 }
 export async function loadPlanner(access: Access) {
   const { admin, course } = access;
-  const [settings, drafts, templates, history, snapshot] = await Promise.all([
-    admin.from("webinar_message_sessions").select("session_key,starts_at,ends_at,live_link,revision").eq("course_id",course.id),
-    admin.from("webinar_message_drafts").select("slot,channel,template_id,variables,revision").eq("course_id",course.id),
+  const local = { chat: course.free_kakao_room_1_link, youtube: course.course_viewing_link, zoom: course.encore_zoom_url };
+  const [settings, drafts, templates, history, snapshot, remote] = await Promise.all([
+    admin.from("webinar_message_sessions").select("session_key,starts_at,live_link,revision").eq("course_id",course.id),
+    admin.from("webinar_message_drafts").select("slot,channel,template_id,text_body,variables,revision").eq("course_id",course.id),
     registeredTemplates(access), dispatches(access), loadFreeStudents(admin, course.id),
+    course.free_kakao_room_1_short_link && Object.values(local).some(value => !value)
+      ? getFreeChatState(course.id).catch(() => null) : null,
   ]);
   if (settings.error || drafts.error) throw new FreeStudentsError("웨비나 메시지 설정을 불러오지 못했습니다.", 500);
   const schedules = {} as Record<Session, Schedule>;
+  const links = { short: remote?.shortUrl || course.free_kakao_room_1_short_link || "", chat: local.chat || remote?.slots.chat || "",
+    youtube: local.youtube || remote?.slots.youtube || "", zoom: local.zoom || remote?.slots.zoom || "" };
   for (const key of ["webinar","encore1","encore2"] as const) {
     const row = settings.data.find(r => r.session_key === key);
     schedules[key] = { starts_at: key === "webinar" ? course.free_webinar_at : row?.starts_at ?? null,
-      ends_at: row?.ends_at ?? null, live_link: row?.live_link ?? (key === "webinar" ? course.webinar_youtube_live_url ?? "" : ""), revision: row?.revision ?? 0 };
+      live_link: key === "webinar" ? links.youtube : links.zoom, revision: row?.revision ?? 0 };
   }
   const contacts = new Map<string,string>();
   for (const person of snapshot?.rows ?? []) {
@@ -47,13 +53,29 @@ export async function loadPlanner(access: Access) {
     if (!phone || getPhoneSendError(phone)) continue;
     if (!contacts.get(phone)) contacts.set(phone, String(person.username || "").trim());
   }
-  const state = { course: { id: course.id, name: course.name, instructor_name: course.instructor_name, freeChatLink:course.free_kakao_room_1_link ?? "" }, schedules, templates, history,
-    drafts: Object.fromEntries(drafts.data.map(r => [r.slot + "/" + r.channel, r as Draft])) as Record<string,Draft>,
+  const info = { id: course.id, name: course.name, instructor_name: course.instructor_name, freeChatLink: links.chat };
+  const textDrafts: Record<string, TextDraft> = {};
+  for (const row of drafts.data.filter(r => r.channel === "text")) {
+    let body = row.text_body;
+    if (body === null) {
+      const template = templates.find(t => t.id === row.template_id);
+      const slot = slots.find(s => s.id === row.slot);
+      if (slot && template) {
+        const old = settings.data.find(r => r.session_key === slot.session);
+        const schedule = { ...schedules[slot.session], live_link: old?.live_link ?? (slot.session === "webinar" ? course.webinar_youtube_live_url ?? "" : "") };
+        const {variables,names} = messageValues(template,info,slot.session,schedule,row.variables);
+        body = previewMessage(template,variables,names,"#{이름}").content;
+      }
+    }
+    textDrafts[row.slot] = {body:body ?? "", revision:row.revision};
+  }
+  const state = { course: info, links, schedules, templates: templates.filter(t => ["at","ai"].includes(t.type)), history, textDrafts,
+    drafts: Object.fromEntries(drafts.data.filter(r => r.channel === "talk").map(r => [r.slot + "/" + r.channel, r as Draft])) as Record<string,Draft>,
     targetCount: contacts.size, excluded: (snapshot?.rows.length ?? 0) - contacts.size, sample: contacts.values().next().value || "신청자" };
   return { state, contacts, rosterVersion: snapshot?.updated_at };
 }
 export type Planner = Awaited<ReturnType<typeof loadPlanner>>["state"];
-export async function prepareDispatch(access: Access, slotId: string, channel: Channel) {
+export async function prepareDispatch(access: Access, slotId: string, channel: "talk") {
   const { state, contacts, rosterVersion } = await loadPlanner(access);
   const slot = slots.find(s => s.id === slotId);
   const draft = state.drafts[slotId + "/" + channel];
@@ -67,7 +89,7 @@ export async function prepareDispatch(access: Access, slotId: string, channel: C
   const missing = Object.keys(variables).filter(key => !variables[key]);
   if (missing.length) throw new FreeStudentsError("입력이 필요한 항목: " + missing.join(", "));
   const recipients = Array.from(contacts, ([phone,name]) => ({phone,name: name || "신청자"}));
-  const provider = getMessageProvider(channel === "text" ? "shoong" : undefined);
+  const provider = getMessageProvider();
   provider.validateCustomSendType(template.type);
   const preview = previewMessage(template, variables, names, state.sample);
   const content = preview.content;
