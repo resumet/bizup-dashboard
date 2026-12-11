@@ -21,21 +21,20 @@ const courses = [
   ] },
 ];
 
-test("단순명단은 강의 안과 강의 간에 중복된 휴대폰·유선번호의 첫 신청만 남기고 빈 번호는 개별 행으로 보존한다", async () => {
+test("단순명단은 빈 번호와 유선을 제외하고 강의 안팎에서 같은 010 번호의 첫 신청만 남긴다", async () => {
   const { buffer, count } = await buildFreeStudentRosterWorkbook(courses, "simple");
   const [sheet] = await readXlsxFile(buffer);
-  assert.equal(count, 4);
+  assert.equal(count, 1);
   assert.equal(sheet.sheet, "단순명단");
   assert.deepEqual(sheet.data, [
-    ["이름", "전화번호"], ["홍길동", "010-1234-5678"], ["홍길동", null],
-    ["=1+1", "02-123-4567"], ["연락처 없음", null],
+    ["이름", "전화번호"], ["홍길동", "010-1234-5678"],
   ]);
 });
 
 test("원본명단은 중복 번호의 첫 신청에서 출처, 원래 시각과 정밀도, 불리언과 연락처 원문까지 보존한다", async () => {
   const { buffer, count } = await buildFreeStudentRosterWorkbook(courses, "original");
   const [sheet] = await readXlsxFile(buffer);
-  assert.equal(count, 4);
+  assert.equal(count, 1);
   assert.equal(sheet.sheet, "원본명단");
   assert.deepEqual(sheet.data[0], [
     "선택 강의명", "기수", "강의명", "이름", "이메일", "전화번호", "신청일시(원본)",
@@ -46,21 +45,21 @@ test("원본명단은 중복 번호의 첫 신청에서 출처, 원래 시각과
     applicant.inflowPath, applicant.mediaChannel, false, applicant.createdAt, applicant.firstInflowFreeCourseTitle,
   ]);
   assert.deepEqual(sheet.data.slice(1).map(row => [row[1], row[5], row[9]]), [
-    ["1", applicant.phone, false], ["1", null, false], ["2", "02-123-4567", true], ["2", null, false],
+    ["1", applicant.phone, false],
   ]);
 });
 
-test("같은 이름과 이메일이라도 전화번호가 다르거나 식별할 수 없으면 합치지 않는다", async () => {
-  const numbers = ["０１０９８７６５４３２", "010-9876-5432", "01098765433", "010-****-5432", "010-****-5432"];
+test("다른 010 번호는 각각 포함하고 마스킹·자릿수 오류·010 외 번호는 제외한다", async () => {
+  const numbers = ["０１０９８７６５４３２", "010-9876-5432", "01098765433", "0082 10 9876 5433",
+    "010-****-5432", "010-123-4567", "010123456789", "011-1234-5678", "07012345678", " ", "없음"];
   for (const format of ["simple", "original"] as const) {
     const { buffer, count } = await buildFreeStudentRosterWorkbook([
       { name: "테스트 강의", cohort: null, rows: numbers.map(phone => ({ ...applicant, phone })) },
     ], format);
     const [sheet] = await readXlsxFile(buffer);
-    assert.equal(count, 4);
+    assert.equal(count, 2);
     assert.deepEqual(sheet.data.slice(1).map(row => row[format === "simple" ? 1 : 5]), [
       ...(format === "simple" ? ["010-9876-5432", "010-9876-5433"] : [numbers[0], numbers[2]]),
-      numbers[3], numbers[4],
     ]);
   }
 });
@@ -81,7 +80,7 @@ const callSalesPhones = [
 ];
 
 test("콜세일즈 추가 시 두 엑셀 형식 모두 여섯 구간에 한 명씩 넣고 기존 행 순서를 유지한다", async () => {
-  const rows = Array.from({ length: 53 }, (_, i) => ({ ...applicant, phone: null, username: `신청자${i}` }));
+  const rows = Array.from({ length: 53 }, (_, i) => ({ ...applicant, phone: `0109000${String(i).padStart(4, "0")}`, username: `신청자${i}` }));
   const selected = [{ name: "강의", cohort: "1", rows }];
   const options = { includeCallSalesContacts: true };
   for (const format of ["simple", "original"] as const) {
@@ -91,7 +90,7 @@ test("콜세일즈 추가 시 두 엑셀 형식 모두 여섯 구간에 한 명�
     const data = sheet.data.slice(1);
     const nameIndex = format === "simple" ? 0 : 3;
     const phoneIndex = format === "simple" ? 1 : 5;
-    assert.deepEqual(data.filter(row => !row[phoneIndex]).map(row => row[nameIndex]), rows.map(row => row.username));
+    assert.deepEqual(data.filter(row => !callSalesPhones.includes(String(row[phoneIndex]))).map(row => row[nameIndex]), rows.map(row => row.username));
     const phones = new Set();
     for (let i = 0; i < 6; i++) {
       const group = data.slice(Math.floor(i * count / 6), Math.floor((i + 1) * count / 6));

@@ -194,7 +194,7 @@ export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: str
               원본명단 (모든 정보)
             </label>
           </div>
-          <p className="text-muted-foreground">두 형식 모두 같은 전화번호는 한 번만 포함합니다.</p>
+          <p className="text-muted-foreground">두 형식 모두 010 휴대폰 번호가 있는 사람만 포함하며, 같은 번호는 한 번만 포함합니다.</p>
         </fieldset>
         <div className="rounded-lg border bg-muted/40 px-4 py-3 text-sm" aria-live="polite">
           <div className="flex flex-wrap items-baseline justify-between gap-2">

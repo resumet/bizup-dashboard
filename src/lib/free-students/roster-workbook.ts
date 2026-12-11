@@ -3,7 +3,6 @@ import writeXlsxFile, { type Row } from "write-excel-file/node";
 import { normalizeOrderStudentPhone } from "@/lib/course-orders/student-roster";
 import { formatPhone } from "@/lib/jobs/filter";
 import { applicantColumns, type Applicant } from "./model";
-import { applicantPhoneKey } from "./unpaid";
 
 type RosterCourse = { name: string; cohort: string | null; rows: readonly Applicant[] };
 type RosterOptions = { includeCallSalesContacts?: boolean; excludedPhones?: ReadonlySet<string> };
@@ -19,27 +18,26 @@ const callSalesContacts = [
 
 export function freeStudentRosterEntries(courses: readonly RosterCourse[], options: RosterOptions = {}) {
   const seenPhones = new Set<string>();
-  const entries = courses.flatMap(course => course.rows.filter(row => {
-    const key = applicantPhoneKey(row.phone);
-    if (!key) return true;
-    if (seenPhones.has(key)) return false;
-    seenPhones.add(key);
-    return true;
-  }).map(row => ({ course, row })));
+  const entries = courses.flatMap(course => course.rows.flatMap(row => {
+    const phone = normalizeOrderStudentPhone(String(row.phone ?? ""));
+    if (!phone || seenPhones.has(phone)) return [];
+    seenPhones.add(phone);
+    return [{ course, row, phone }];
+  }));
   if (!options.includeCallSalesContacts) return entries;
 
-  const remaining = callSalesContacts.filter(({ phone }) => {
-    const key = applicantPhoneKey(phone);
-    return !seenPhones.has(key) && !options.excludedPhones?.has(key);
-  });
+  const remaining = callSalesContacts.map(contact => ({
+    contact, phone: normalizeOrderStudentPhone(contact.phone),
+  })).filter(({ phone }) => phone && !seenPhones.has(phone) && !options.excludedPhones?.has(phone));
   const groups = remaining.length;
   const finalCount = entries.length + groups;
   // Reserve one random position per equal-sized segment of the finished sheet.
   for (let group = 0; group < groups; group++) {
     const start = Math.floor(group * finalCount / groups);
     const end = Math.floor((group + 1) * finalCount / groups);
-    const [contact] = remaining.splice(randomInt(remaining.length), 1);
+    const [{ contact, phone }] = remaining.splice(randomInt(remaining.length), 1);
     entries.splice(randomInt(start, end), 0, {
+      phone,
       course: { name: "", cohort: null, rows: [] },
       row: { ...contact, title: null, email: null, appliedAt: null, inflowPath: null,
         mediaChannel: null, isNewUser: null, createdAt: null, firstInflowFreeCourseTitle: null },
@@ -59,10 +57,9 @@ export async function buildFreeStudentRosterWorkbook(
     "선택 강의명", "기수", ...applicantColumns.map(([, label]) => label.replace("(KST)", "(원본)")),
   ];
   const sheet: Row[] = [headers.map(value => ({ value, fontWeight: "bold" }))];
-  for (const { course, row } of freeStudentRosterEntries(courses, options)) {
+  for (const { course, row, phone } of freeStudentRosterEntries(courses, options)) {
     if (simple) {
-      const phone = typeof row.phone === "string" ? normalizeOrderStudentPhone(row.phone) : "";
-      sheet.push([row.username, phone ? formatPhone(phone) : row.phone]);
+      sheet.push([row.username, formatPhone(phone)]);
     } else {
       sheet.push([course.name, course.cohort, ...applicantColumns.map(([key]) => row[key])]);
     }
