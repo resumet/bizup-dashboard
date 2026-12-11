@@ -25,7 +25,7 @@ import {
   type WebinarInformation,
 } from "@/lib/webinar-information/model";
 
-type LiveVideoOption = {
+type OpeningVideoOption = {
   name: string;
   videoUrl: string;
   note: string;
@@ -39,7 +39,7 @@ type Props = {
   cohort: string;
   initialInformation: WebinarInformation;
   webinarAt: string;
-  liveVideos: LiveVideoOption[];
+  openingVideos: OpeningVideoOption[];
 };
 
 const NO_OPENING_VIDEO = "__none__";
@@ -52,7 +52,7 @@ export function WebinarInformationEditor({
   cohort,
   initialInformation,
   webinarAt,
-  liveVideos,
+  openingVideos,
 }: Props) {
   const webinarDay = toKoreaDate(webinarAt);
   const [draft, setDraft] = useState(initialInformation);
@@ -61,7 +61,7 @@ export function WebinarInformationEditor({
   const [copied, setCopied] = useState(false);
 
   const openingVideoOptions = useMemo(() => {
-    const options = [...liveVideos];
+    const options = [...openingVideos];
     if (
       draft.openingVideoUrl &&
       !options.some((video) => video.videoUrl === draft.openingVideoUrl)
@@ -73,7 +73,7 @@ export function WebinarInformationEditor({
       });
     }
     return options;
-  }, [draft.openingVideoUrl, liveVideos]);
+  }, [draft.openingVideoUrl, openingVideos]);
 
   const selectedOpeningVideo = openingVideoOptions.find(
     (video) => video.videoUrl === draft.openingVideoUrl,
@@ -185,7 +185,7 @@ export function WebinarInformationEditor({
               )}
             >
               <SelectTrigger id="opening-video" className="w-full">
-                <SelectValue placeholder="기존 라이브 영상에서 선택" />
+                <SelectValue placeholder="출연 영상 또는 기존 라이브 영상 선택" />
               </SelectTrigger>
               <SelectContent position="popper">
                 <SelectItem value={NO_OPENING_VIDEO}>선택 안 함</SelectItem>
