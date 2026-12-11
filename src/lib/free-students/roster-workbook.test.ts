@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import readXlsxFile from "read-excel-file/node";
 import type { Applicant } from "./model";
-import { buildFreeStudentRosterWorkbook } from "./roster-workbook";
+import { buildFreeStudentRosterWorkbook, freeStudentRosterEntries } from "./roster-workbook";
 
 const applicant: Applicant = {
   title: "원본 랜딩 강의", username: "홍길동", email: "hong@example.test", phone: "+82 10 1234 5678",
@@ -73,4 +73,44 @@ test("제외 후 남은 신청자가 없어도 올바른 열 제목과 0건을 �
     assert.equal(sheet.data.length, 1);
     assert.equal(sheet.data[0].length, format === "simple" ? 2 : 12);
   }
+});
+
+const callSalesPhones = [
+  "010-3951-2153", "010-7775-1359", "010-2452-1359",
+  "010-5694-2153", "010-5806-1359", "010-8197-2153",
+];
+
+test("콜세일즈 추가 시 두 엑셀 형식 모두 여섯 구간에 한 명씩 넣고 기존 행 순서를 유지한다", async () => {
+  const rows = Array.from({ length: 53 }, (_, i) => ({ ...applicant, phone: null, username: `신청자${i}` }));
+  const selected = [{ name: "강의", cohort: "1", rows }];
+  const options = { includeCallSalesContacts: true };
+  for (const format of ["simple", "original"] as const) {
+    const { buffer, count } = await buildFreeStudentRosterWorkbook(selected, format, options);
+    assert.equal(count, freeStudentRosterEntries(selected, options).length);
+    const [sheet] = await readXlsxFile(buffer);
+    const data = sheet.data.slice(1);
+    const nameIndex = format === "simple" ? 0 : 3;
+    const phoneIndex = format === "simple" ? 1 : 5;
+    assert.deepEqual(data.filter(row => !row[phoneIndex]).map(row => row[nameIndex]), rows.map(row => row.username));
+    const phones = new Set();
+    for (let i = 0; i < 6; i++) {
+      const group = data.slice(Math.floor(i * count / 6), Math.floor((i + 1) * count / 6));
+      const contacts = group.filter(row => callSalesPhones.includes(String(row[phoneIndex])));
+      assert.equal(contacts.length, 1);
+      assert.match(String(contacts[0][nameIndex]), /^[가-힣]{3}$/u);
+      assert.equal(contacts[0].filter(Boolean).length, 2);
+      phones.add(contacts[0][phoneIndex]);
+    }
+    assert.equal(phones.size, 6);
+  }
+});
+
+test("지정 번호가 기존 신청자나 제외한 결제자와 겹치면 추가하지 않는다", () => {
+  const selected = [{ name: "강의", cohort: null, rows: [{ ...applicant, phone: "+82 10 3951 2153" }] }];
+  const entries = freeStudentRosterEntries(selected, {
+    includeCallSalesContacts: true, excludedPhones: new Set(["01077751359"]),
+  });
+  assert.equal(entries.length, 5);
+  assert.equal(entries.filter(({ row }) => row.username === applicant.username).length, 1);
+  assert.ok(entries.every(({ row }) => row.phone !== callSalesPhones[0] && row.phone !== callSalesPhones[1]));
 });

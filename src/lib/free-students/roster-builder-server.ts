@@ -67,11 +67,12 @@ export async function loadRosterBuilderApplicants(
       addPaidApplicantContacts(contacts, data as RosterSnapshot);
     }));
   }
-  return sortByNearestWebinar(courses).map(course => {
+  const selectedCourses = sortByNearestWebinar(courses).map(course => {
     const rows = course.course_free_students?.rows ?? [];
     return {
       id: course.id, name: course.name, cohort: course.cohort,
       rows: exclusionIds.length ? rows.filter(row => isUnpaidApplicant(row, contacts)) : rows,
     };
   });
+  return { courses: selectedCourses, excludedPhones: contacts.phones };
 }

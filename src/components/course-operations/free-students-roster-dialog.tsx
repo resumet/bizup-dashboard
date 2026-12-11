@@ -26,6 +26,7 @@ export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: str
   const [showAllCourses, setShowAllCourses] = useState(false);
   const [selection, setSelection] = useState<Record<string, PaidSelection>>({});
   const [format, setFormat] = useState<"simple" | "original">("simple");
+  const [includeCallSalesContacts, setIncludeCallSalesContacts] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [creating, setCreating] = useState(false);
   const [estimate, setEstimate] = useState<{ key: string; count: number } | { key: string; error: string } | null>(null);
@@ -37,6 +38,7 @@ export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: str
   const instructorCourses = options?.courses.filter(course => course.showInitially) ?? [];
   const otherCourses = options?.courses.filter(course => !course.showInitially) ?? [];
   const rosterSelection = {
+    includeCallSalesContacts,
     courseIds: selectedCourses.map(course => course.id),
     excludePaidCourseIds: selectedCourses.filter(course => selection[course.id] === "excludePaid").map(course => course.id),
   };
@@ -96,6 +98,7 @@ export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: str
     setCreating(false);
     if (next) {
       setFormat("simple");
+      setIncludeCallSalesContacts(false);
       void loadCourses();
     }
   }
@@ -203,6 +206,11 @@ export function FreeStudentsRosterDialog({ courseId, disabled }: { courseId: str
               <span className="text-destructive">{currentEstimate.error}</span>
               <Button type="button" variant="outline" size="sm" onClick={() => { setEstimate(null); setRetry(value => value + 1); }}>다시 계산</Button>
             </div> : <p className="text-muted-foreground">최종 인원을 계산 중입니다.</p>}
+          <label className="mt-2 flex cursor-pointer items-center gap-2">
+            <Checkbox checked={includeCallSalesContacts} disabled={creating}
+              onCheckedChange={checked => setIncludeCallSalesContacts(checked === true)} />
+            콜 세일즈용 구라 명단 랜덤 추가
+          </label>
         </div>
       </>}
       <DialogFooter>

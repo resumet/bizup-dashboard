@@ -15,6 +15,7 @@ const selection = z.object({
   excludePaidCourseIds: z.array(z.uuid()),
   format: z.enum(["simple", "original"]),
   estimate: z.boolean().optional(),
+  includeCallSalesContacts: z.boolean().optional(),
 });
 
 function errorResponse(error: unknown) {
@@ -45,9 +46,10 @@ export async function POST(request: Request, { params }: RouteContext) {
     const input = selection.safeParse(await request.json().catch(() => null));
     if (!input.success) throw new FreeStudentsError("강의를 하나 이상 선택하고 명단 형식을 확인해 주세요.");
     const { courseIds, excludePaidCourseIds, format } = input.data;
-    const courses = await loadRosterBuilderApplicants(context, courseIds, excludePaidCourseIds);
-    if (input.data.estimate) return Response.json({ count: freeStudentRosterEntries(courses).length }, { headers });
-    const { buffer, count } = await buildFreeStudentRosterWorkbook(courses, format);
+    const { courses, excludedPhones } = await loadRosterBuilderApplicants(context, courseIds, excludePaidCourseIds);
+    const options = { includeCallSalesContacts: input.data.includeCallSalesContacts, excludedPhones };
+    if (input.data.estimate) return Response.json({ count: freeStudentRosterEntries(courses, options).length }, { headers });
+    const { buffer, count } = await buildFreeStudentRosterWorkbook(courses, format, options);
     const instructor = safePhoneSalesFilenamePart(context.course.instructor_name ?? "");
     const filename = `${instructor}_${format === "simple" ? "단순명단" : "원본명단"}_${toKoreaDate(new Date().toISOString())}.xlsx`;
     return new Response(new Uint8Array(buffer), { headers: {

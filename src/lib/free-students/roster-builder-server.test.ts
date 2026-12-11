@@ -64,12 +64,13 @@ test("다른 강사의 강의도 함께 선택하고 무료명단이 없는 강�
   });
   const ids = ["first", "second", "third"];
   const all = await loadRosterBuilderApplicants(ctx, ids, []);
-  assert.deepEqual(all.map(c => c.rows), [[payer, other], [], [payer, other]]);
+  assert.deepEqual(all.courses.map(c => c.rows), [[payer, other], [], [payer, other]]);
   assert.deepEqual(paidRequests, []);
   const filtered = await loadRosterBuilderApplicants(ctx, ids, ["second", "second"]);
-  assert.deepEqual(filtered.map(c => [c.id, c.rows]), [["first", [other]], ["second", []], ["third", [other]]]);
+  assert.deepEqual(filtered.courses.map(c => [c.id, c.rows]), [["first", [other]], ["second", []], ["third", [other]]]);
+  assert.ok(filtered.excludedPhones.has("01012345678"));
   assert.deepEqual(paidRequests, ["second"]);
-  assert.deepEqual((await loadRosterBuilderApplicants(ctx, ids, ["first", "second"])).map(c => c.rows), [[], [], []]);
+  assert.deepEqual((await loadRosterBuilderApplicants(ctx, ids, ["first", "second"])).courses.map(c => c.rows), [[], [], []]);
 });
 
 test("현재 강사명이 비어 있으면 현재 강의만 기본 표시하고 미지정 강의끼리 묶지 않는다", async () => {
