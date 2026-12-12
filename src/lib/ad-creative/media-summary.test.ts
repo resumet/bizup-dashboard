@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { summarizeCourseMedia, summarizeCreativeMedia } from "./media-summary";
-import type { CreativeRow } from "./model";
+import { courseCreativePeriod, filterCreativeRowsByNickname, type CreativeRow } from "./model";
 
 const row: CreativeRow = {
   platform: "meta", date: "2026-11-17", ad: "소재A", webinar: "김선아웨비나", instructor: "",
@@ -31,10 +31,22 @@ test("목록은 강사 닉네임에 맞는 두 매체의 합계 지표만 반환
     { ...row, platform: "google", webinar: "김선아 웨비나", cost: 900, impressions: 160, clicks: 8, conversions: 3.5 },
     { ...row, webinar: "다른강사웨비나", cost: 6000 },
   ];
-  assert.deepEqual(summarizeCourseMedia(rows, "김선아"), {
+  const period = { startDate: row.date, endDate: row.date };
+  assert.deepEqual(summarizeCourseMedia(rows, "김선아", period), {
     label: "합계", creatives: 2, cost: 1000, impressions: 200, clicks: 10, leads: 4,
     cpl: 250, cpm: 5000, ctr: 0.05, cpc: 100, conversionRate: 0.4,
   });
-  assert.equal(summarizeCourseMedia(rows, "미등록"), null);
-  assert.equal(summarizeCourseMedia(rows, ""), null);
+  assert.equal(summarizeCourseMedia(rows, "미등록", period), null);
+  assert.equal(summarizeCourseMedia(rows, "", period), null);
+});
+
+test("같은 강사의 이전·다음 기수를 제외하고 시작일과 한국 시간 웨비나 당일을 모두 집계한다", () => {
+  const start = "2026-11-24", webinar = "2026-12-13T15:30:00Z", now = new Date("2026-12-16T15:10:00Z");
+  const rows = ["2026-06-10", start, "2026-12-14", "2026-12-15", "2026-12-17"].map(date => ({ ...row, date }));
+  const period = courseCreativePeriod(start, null, webinar, now);
+  assert.deepEqual(filterCreativeRowsByNickname(rows, "김선아", period), rows.slice(1, 3));
+  assert.equal(summarizeCourseMedia(rows, "김선아", period)?.cost, 200);
+  assert.equal(courseCreativePeriod(start, "2026-12-15", webinar, now).endDate, "2026-12-15");
+  assert.equal(courseCreativePeriod(start, null, null, now).endDate, "2026-12-16");
+  assert.equal(courseCreativePeriod(start, "2026-12-20", webinar, now).endDate, "2026-12-16");
 });

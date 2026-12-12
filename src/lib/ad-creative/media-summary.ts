@@ -1,4 +1,4 @@
-import { filterCreativeRowsByNickname, summarizeCreativeRows, type CreativeRow } from "./model";
+import { filterCreativeRowsByNickname, summarizeCreativeRows, type CreativePeriod, type CreativeRow } from "./model";
 
 function mediaTotals(rows: CreativeRow[]) {
   const totals = summarizeCreativeRows(rows);
@@ -41,8 +41,8 @@ export function summarizeCreativeMedia(rows: CreativeRow[]) {
   })];
 }
 
-export function summarizeCourseMedia(rows: CreativeRow[], nickname: string) {
-  const matched = filterCreativeRowsByNickname(rows, nickname);
+export function summarizeCourseMedia(rows: CreativeRow[], nickname: string, period: CreativePeriod) {
+  const matched = filterCreativeRowsByNickname(rows, nickname, period);
   if (!matched.length) return null;
   return summarizeCreativeMedia(matched)[2];
 }

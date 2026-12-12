@@ -60,6 +60,7 @@ export type AdPerformanceSheetState = {
 };
 
 export type AdPerformanceDashboardData = {
+  endDate: string | null;
   applicantListUrl?: string;
   id: string;
   course: AdPerformanceCourse | null;
@@ -73,6 +74,7 @@ export type AdPerformanceDashboardData = {
 };
 
 export type AdPerformanceCourse = {
+  instructorNickname?: string;
   cohort?: string | null;
   freeKakaoRoom1Link?: string;
   freeKakaoRoom2Link?: string;

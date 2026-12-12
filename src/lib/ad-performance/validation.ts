@@ -47,6 +47,7 @@ export const updateDashboardSchema = z.object({
   ).optional(),
   courseId: z.uuid(),
   startDate: dateValue,
+  endDate: dateValue.nullable().optional(),
   totalBudget: count,
   // 사전설정 저장은 이미 기록된 성과 데이터를 다시 저장하지 않는다. 그래야
   // 이전에 수집된 행이 있어도 광고 시작일과 예산을 안전하게 수정할 수 있다.
@@ -56,6 +57,9 @@ export const updateDashboardSchema = z.object({
     to: dateValue,
   }).optional(),
 }).superRefine((value, context) => {
+  if (value.endDate && value.endDate < value.startDate) {
+    context.addIssue({ code: "custom", path: ["endDate"], message: "광고 종료일은 시작일과 같거나 이후여야 합니다." });
+  }
   const dates = new Set<string>();
   value.metrics?.forEach((metric, index) => {
     if (dates.has(metric.metricDate)) {

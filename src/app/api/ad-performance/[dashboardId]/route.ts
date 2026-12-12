@@ -4,6 +4,7 @@ import { requireCourseOperationsMembership, requireCourseOperationsUser } from "
 import { adPerformanceErrorResponse, updateDashboardSchema } from "@/lib/ad-performance/validation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { toKoreaDate } from "@/lib/course-operations/schedule";
 
 export const runtime = "nodejs";
 
@@ -36,12 +37,16 @@ export async function PUT(request: Request, { params }: Context) {
     const now = new Date().toISOString();
     const { data: course, error: courseError } = await admin
       .from("courses")
-      .select("id")
+      .select("id,free_webinar_at")
       .eq("workspace_id", membership.workspace_id)
       .eq("id", input.courseId)
       .maybeSingle();
     if (courseError) throw new Error(`강의 조회 실패: ${courseError.code}`);
     if (!course) throw new Error("연결할 강의를 찾을 수 없습니다.");
+    const webinarDay = toKoreaDate(course.free_webinar_at ?? "");
+    if (input.endDate === null && webinarDay && webinarDay < input.startDate) {
+      throw new Error("웨비나 날짜가 광고 시작일보다 빠릅니다. 광고 종료일을 직접 선택해 주세요.");
+    }
     const organicChannelIds = [
       ...new Set(
         input.metrics?.flatMap((metric) => Object.keys(metric.organicLeads)) ?? [],
@@ -62,6 +67,7 @@ export async function PUT(request: Request, { params }: Context) {
         course_id: input.courseId,
         start_date: input.startDate,
         total_budget: input.totalBudget,
+        ...(input.endDate !== undefined ? { end_date: input.endDate } : {}),
         ...(input.applicantListUrl !== undefined ? { applicant_list_url: input.applicantListUrl } : {}),
         updated_by: user.id,
         updated_at: now,

@@ -2,8 +2,8 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { CreativePerformance } from "@/components/ad-performance/creative-performance";
 import { CreativeMediaSummary, type MediaLandingCounts } from "@/components/ad-performance/creative-media-summary";
-import type { CreativeData } from "@/lib/ad-creative/model";
-import { loadCreativeCourse, loadCreativeData } from "@/lib/ad-creative/server";
+import { courseCreativePeriod, inCreativePeriod, type CreativeData } from "@/lib/ad-creative/model";
+import { loadCreativeData } from "@/lib/ad-creative/server";
 
 import { AdPerformanceDashboard } from "@/components/ad-performance/ad-performance-dashboard";
 import { loadAdPerformanceDashboard } from "@/lib/ad-performance/server";
@@ -36,11 +36,10 @@ export default async function AdPerformanceDetailPage({ params }: { params: Prom
   ]);
   const data = await loadAdPerformanceDashboard(membership.workspace_id, dashboardId);
   if (!data) notFound();
-  const creativeSource = data.course
-    ? loadCreativeCourse(membership.workspace_id, data.course.id)
-      .then(course => loadCreativeData(membership.workspace_id, course))
-      .catch(() => null)
-    : null;
+  const period = courseCreativePeriod(data.startDate, data.endDate, data.course?.freeWebinarAt);
+  const creativeSource = data.course ? loadCreativeData(membership.workspace_id, {
+    id: data.course.id, name: data.course.name, instructor_nickname: data.course.instructorNickname ?? "", period,
+  }).catch(() => null) : null;
   let webinar: AdPerformanceWebinarOutcome | null = null;
   let webinarError: string | undefined;
   try {
@@ -50,10 +49,10 @@ export default async function AdPerformanceDetailPage({ params }: { params: Prom
   }
   return (
     <AdPerformanceDashboard
-      key={`${data.course?.id ?? "no-course"}:${data.sheetState?.updatedAt ?? "no-sheet-state"}`}
+      key={`${data.course?.id ?? "no-course"}:${data.startDate}:${data.endDate ?? ""}:${data.sheetState?.updatedAt ?? "no-sheet-state"}`}
       initialData={data}
       mediaSummary={creativeSource && <Suspense fallback={<p role="status">매체별 요약을 불러오는 중입니다.</p>}>
-        <CourseCreativePerformance source={creativeSource} landingCounts={summarizeAdPerformance(data.metrics, data.totalBudget)} />
+        <CourseCreativePerformance source={creativeSource} landingCounts={summarizeAdPerformance(data.metrics.filter(row => inCreativePeriod(row.metricDate, period)), data.totalBudget)} />
       </Suspense>}
       webinarOutcome={webinar}
       webinarError={webinarError}

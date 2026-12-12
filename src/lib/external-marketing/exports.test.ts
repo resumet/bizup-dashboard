@@ -32,6 +32,7 @@ const dashboard: AdPerformanceDashboardData = {
   course: null,
   courses: [],
   startDate: "2026-10-01",
+  endDate: null,
   totalBudget: 30_000_000,
   organicChannels: [],
   sheetState: null,

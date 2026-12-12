@@ -1,3 +1,5 @@
+import { toKoreaDate } from "@/lib/course-operations/schedule";
+
 export type CreativePlatform = "google" | "meta";
 export type CreativeRow = {
   platform: CreativePlatform;
@@ -14,7 +16,8 @@ export type CreativeRow = {
   conversions: number | null;
   webinar: string;
 };
-export type CreativeCourse = { id: string; name: string; instructor_nickname: string };
+export type CreativePeriod = { startDate: string; endDate: string };
+export type CreativeCourse = { id: string; name: string; instructor_nickname: string; period?: CreativePeriod };
 export type CreativeData = { url: string; updatedAt: string; rows: CreativeRow[]; webinarName: string; course?: CreativeCourse; error?: string };
 export type CreativeAggregateRow = CreativeRow & { statuses: string[] };
 export type CreativeMetric = "cost" | "impressions" | "clicks" | "conversions";
@@ -89,10 +92,21 @@ export function filterCreativeRowsByWebinarName(rows: readonly CreativeRow[], we
   return rows.filter((row) => normalizeCreativeWebinarName(row.webinar) === expected);
 }
 
-export function filterCreativeRowsByNickname(rows: CreativeRow[], nickname: string): CreativeRow[] {
+export function courseCreativePeriod(startDate: string, endDate: string | null | undefined, webinarAt: string | null | undefined, now = new Date()): CreativePeriod {
+  const yesterday = toKoreaDate(new Date(now.getTime() - 86_400_000).toISOString());
+  const last = endDate || toKoreaDate(webinarAt ?? "");
+  return { startDate, endDate: last && last < yesterday ? last : yesterday };
+}
+
+export function inCreativePeriod(date: string, period: CreativePeriod) {
+  return date >= period.startDate && date <= period.endDate;
+}
+
+export function filterCreativeRowsByNickname(rows: CreativeRow[], nickname: string, period?: CreativePeriod): CreativeRow[] {
   const expected = normalizeCreativeWebinarName(nickname);
   if (!expected) return [];
-  return rows.filter(row => normalizeCreativeWebinarName(row.webinar).replace(/\s*웨비나$/u, "") === expected);
+  return rows.filter(row => (!period || inCreativePeriod(row.date, period))
+    && normalizeCreativeWebinarName(row.webinar).replace(/\s*웨비나$/u, "") === expected);
 }
 
 const normalize = (value: string) => value.normalize("NFKC").replace(/[\s_-]/gu, "").toLowerCase();

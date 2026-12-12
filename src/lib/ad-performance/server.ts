@@ -4,6 +4,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadCreativeData } from "@/lib/ad-creative/server";
 import { summarizeCourseMedia } from "@/lib/ad-creative/media-summary";
+import { courseCreativePeriod, inCreativePeriod } from "@/lib/ad-creative/model";
 import { loadAdPerformanceSheetState } from "./sheet-server";
 import { currentSeoulDate } from "./sheet-workspace";
 import type {
@@ -36,6 +37,7 @@ type OrganicChannelRow = { id: string; name: string; sort_order: number };
 type OrganicValueRow = { channel_id: string; metric_date: string; lead_count: number | string };
 
 type CourseRow = {
+  instructor_nickname?: string;
   cohort?: string | null;
   free_kakao_room_1_link?: string | null;
   free_kakao_room_2_link?: string | null;
@@ -48,6 +50,7 @@ type CourseRow = {
 };
 
 type DashboardRow = {
+  end_date: string | null;
   applicant_list_url?: string;
   id: string;
   course_id: string | null;
@@ -70,6 +73,7 @@ function toCourse(row: CourseRow): AdPerformanceCourse {
     name: row.name,
     cohort: row.cohort,
     instructorName: row.instructor_name,
+    instructorNickname: row.instructor_nickname,
     status: row.status,
     startsAt: row.starts_at,
     freeWebinarAt: row.free_webinar_at,
@@ -105,7 +109,7 @@ export async function loadAdPerformanceIndex(workspaceId: string): Promise<AdPer
   const admin = createAdminClient();
   const [coursesResult, dashboardsResult, creative] = await Promise.all([
     admin.from("courses").select("id,name,status,instructor_name,instructor_nickname,starts_at,free_webinar_at,free_kakao_room_1_link,free_kakao_room_2_link").eq("workspace_id", workspaceId).order("starts_at", { ascending: false }),
-    admin.from("ad_performance_dashboard_summaries").select("id,course_id,start_date,total_budget,updated_at,metric_count,spend,ad_leads,paid_landing_leads,organic_landing_leads,admin_cumulative_leads").eq("workspace_id", workspaceId).eq("service_scope", "bizup").order("updated_at", { ascending: false }),
+    admin.from("ad_performance_dashboard_summaries").select("id,course_id,start_date,end_date,total_budget,updated_at,metric_count,spend,ad_leads,paid_landing_leads,organic_landing_leads,admin_cumulative_leads").eq("workspace_id", workspaceId).eq("service_scope", "bizup").order("updated_at", { ascending: false }),
     loadCreativeData(workspaceId),
   ]);
   const creativeSource = { url: creative.url, webinarName: creative.webinarName, updatedAt: creative.updatedAt };
@@ -124,7 +128,13 @@ export async function loadAdPerformanceIndex(workspaceId: string): Promise<AdPer
   const dashboardIds = rows.map((row) => row.id);
   const chatRoomMembersByDashboard = new Map<string, number>();
   const landingByDashboard = new Map<string, number>();
-  const exclusiveEndDate = currentSeoulDate();
+  const courseRows = sortByNearestWebinar(coursesResult.data ?? []);
+  const courses = courseRows.map(toCourse);
+  const courseMap = new Map(courseRows.map(course => [course.id, course]));
+  const now = new Date();
+  const periods = new Map(rows.map(row => [row.id, courseCreativePeriod(
+    row.start_date, row.end_date, courseMap.get(row.course_id ?? "")?.free_webinar_at, now,
+  )]));
   const pageSize = 500;
   for (let offset = 0; dashboardIds.length > 0; offset += pageSize) {
     const { data, error } = await admin.from("ad_performance_dashboard_metrics")
@@ -134,22 +144,21 @@ export async function loadAdPerformanceIndex(workspaceId: string): Promise<AdPer
     for (const metric of data) {
       const id = metric.dashboard_id;
       if (metric.chat_room_members !== null) chatRoomMembersByDashboard.set(id, Number(metric.chat_room_members));
-      if (metric.metric_date < exclusiveEndDate) {
+      const period = periods.get(id);
+      if (period && inCreativePeriod(metric.metric_date, period)) {
         const leads = Number(metric.google_landing_leads) + Number(metric.meta_landing_leads);
         landingByDashboard.set(id, (landingByDashboard.get(id) ?? 0) + leads);
       }
     }
     if (data.length < pageSize) break;
   }
-  const courseRows = sortByNearestWebinar(coursesResult.data ?? []);
-  const courses = courseRows.map(toCourse);
-  const courseMap = new Map(courseRows.map((course) => [course.id, course]));
   const dashboards = rows.map<AdPerformanceDashboardSummary>((row) => {
     const course = row.course_id ? courseMap.get(row.course_id) ?? null : null;
+    const period = periods.get(row.id)!;
     return {
       id: row.id,
       course: course ? toCourse(course) : null,
-      mediaTotals: creative.url && course?.instructor_nickname ? summarizeCourseMedia(creative.rows, course.instructor_nickname) : null,
+      mediaTotals: creative.url && course?.instructor_nickname ? summarizeCourseMedia(creative.rows, course.instructor_nickname, period) : null,
       mediaLandingLeads: landingByDashboard.get(row.id) ?? 0,
       startDate: row.start_date,
       totalBudget: Number(row.total_budget),
@@ -176,7 +185,7 @@ export async function loadAdPerformanceDashboard(
   const admin = createAdminClient();
   const dashboardResult = await admin
     .from("ad_performance_dashboards")
-    .select("id,course_id,start_date,total_budget,updated_at,applicant_list_url")
+    .select("id,course_id,start_date,end_date,total_budget,updated_at,applicant_list_url")
     .eq("workspace_id", workspaceId)
     .eq("service_scope", serviceScope)
     .eq("id", dashboardId)
@@ -187,7 +196,7 @@ export async function loadAdPerformanceDashboard(
   const dashboard = dashboardResult.data as DashboardRow;
   const exclusiveEndDate = currentSeoulDate();
   const [coursesResult, linkedDashboardsResult, metricsResult, channelsResult, organicValuesResult, sheetState] = await Promise.all([
-    admin.from("courses").select("id,name,cohort,status,instructor_name,starts_at,free_webinar_at,free_kakao_room_1_link,free_kakao_room_2_link").eq("workspace_id", workspaceId).order("starts_at", { ascending: false }),
+    admin.from("courses").select("id,name,cohort,status,instructor_name,instructor_nickname,starts_at,free_webinar_at,free_kakao_room_1_link,free_kakao_room_2_link").eq("workspace_id", workspaceId).order("starts_at", { ascending: false }),
     admin.from("ad_performance_dashboards").select("course_id").eq("workspace_id", workspaceId).neq("id", dashboardId),
     admin.from("ad_performance_dashboard_metrics").select(metricColumns).eq("dashboard_id", dashboardId).order("metric_date", { ascending: true }),
     admin.from("ad_performance_organic_channels").select("id,name,sort_order").eq("dashboard_id", dashboardId).order("sort_order", { ascending: true }).order("created_at", { ascending: true }),
@@ -223,6 +232,7 @@ export async function loadAdPerformanceDashboard(
     course,
     courses,
     startDate: dashboard.start_date,
+    endDate: dashboard.end_date,
     totalBudget: Number(dashboard.total_budget),
     organicChannels: ((channelsResult.data ?? []) as OrganicChannelRow[]).map<AdPerformanceOrganicChannel>((channel) => ({
       id: channel.id,

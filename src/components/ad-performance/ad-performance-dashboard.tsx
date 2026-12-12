@@ -72,12 +72,14 @@ export function AdPerformanceDashboard({
   const router = useRouter();
   const [courseId, setCourseId] = useState(initialData.course?.id ?? "");
   const [startDate, setStartDate] = useState(initialData.startDate);
+  const [endDate, setEndDate] = useState(initialData.endDate);
   const [totalBudget, setTotalBudget] = useState(initialData.totalBudget);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [draftCourseId, setDraftCourseId] = useState(
     initialData.course?.id ?? "",
   );
   const [draftStartDate, setDraftStartDate] = useState(initialData.startDate);
+  const [draftEndDate, setDraftEndDate] = useState(initialData.endDate);
   const [draftTotalBudget, setDraftTotalBudget] = useState(
     initialData.totalBudget,
   );
@@ -92,6 +94,8 @@ export function AdPerformanceDashboard({
   const days = getWebinarDayDifference(course?.freeWebinarAt ?? "", toKoreaDate(new Date().toISOString()));
   const dDay = days === null ? "D-Day 미정" : days === 0 ? "D-Day" : days > 0 ? `D-${days}` : `D+${Math.abs(days)}`;
   const draftCourse = initialData.courses.find((item) => item.id === draftCourseId);
+  const webinarDay = toKoreaDate(draftCourse?.freeWebinarAt ?? "");
+  const effectiveEndDate = draftEndDate ?? webinarDay;
   const courseGroups = [
     { label: "진행 강의", courses: initialData.courses.filter(isSelectableCourse) },
     { label: "완료된 강의", courses: initialData.courses.filter(item => item.status === "completed") },
@@ -106,6 +110,10 @@ export function AdPerformanceDashboard({
       setSettingsError("광고 시작일을 선택해 주세요.");
       return;
     }
+    if (effectiveEndDate && effectiveEndDate < draftStartDate) {
+      setSettingsError("광고 종료일은 시작일과 같거나 이후여야 합니다.");
+      return;
+    }
     setSaving(true);
     setSettingsError("");
     setNotice("");
@@ -116,6 +124,7 @@ export function AdPerformanceDashboard({
         body: JSON.stringify({
           courseId: draftCourseId,
           startDate: draftStartDate,
+          endDate: draftEndDate,
           totalBudget: draftTotalBudget,
         }),
       });
@@ -125,6 +134,7 @@ export function AdPerformanceDashboard({
       }
       setCourseId(draftCourseId);
       setStartDate(draftStartDate);
+      setEndDate(draftEndDate);
       setTotalBudget(draftTotalBudget);
       setNotice("광고 설정을 저장했습니다.");
       setSettingsOpen(false);
@@ -141,6 +151,7 @@ export function AdPerformanceDashboard({
   function openSettings() {
     setDraftCourseId(courseId);
     setDraftStartDate(startDate);
+    setDraftEndDate(endDate);
     setDraftTotalBudget(totalBudget);
     setSettingsError("");
     setSettingsOpen(true);
@@ -229,7 +240,10 @@ export function AdPerformanceDashboard({
           <div className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="ad-settings-course">강의</Label>
-              <Select value={draftCourseId} onValueChange={setDraftCourseId}>
+              <Select value={draftCourseId} onValueChange={id => {
+                setDraftCourseId(id);
+                setDraftEndDate(id === courseId ? endDate : null);
+              }}>
                 <SelectTrigger id="ad-settings-course" className="min-w-0" title={draftCourse && courseOptionLabel(draftCourse)}>
                   <SelectValue placeholder={courseGroups.length ? "강의를 선택하세요" : "선택할 강의가 없습니다"}>
                     {draftCourse && <span className="truncate">{courseOptionLabel(draftCourse)}</span>}
@@ -259,6 +273,14 @@ export function AdPerformanceDashboard({
                   value={draftStartDate}
                   onChange={(event) => setDraftStartDate(event.target.value)}
                 />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="ad-end-date">광고 종료일</Label>
+                <Input id="ad-end-date" type="date" min={draftStartDate} value={effectiveEndDate}
+                  onChange={event => setDraftEndDate(event.target.value || null)} />
+                {draftEndDate ? <button type="button" className="text-xs text-primary underline" onClick={() => setDraftEndDate(null)}>
+                  {webinarDay ? "웨비나 당일로 복원" : "종료일 초기화"}
+                </button> : <p className="text-xs text-muted-foreground">{webinarDay ? "기본값은 웨비나 당일입니다." : "웨비나 날짜가 정해지면 자동으로 적용됩니다."}</p>}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="ad-total-budget">총예산</Label>

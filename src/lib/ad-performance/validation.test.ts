@@ -48,6 +48,10 @@ test("새 광고성과 기본값은 생성일과 3천만원이다", () => {
 });
 
 test("날짜별 지표는 중복되거나 광고 시작일보다 빠를 수 없다", () => {
+  const settings = { courseId, startDate: "2026-09-23", totalBudget: 0 };
+  assert.equal(updateDashboardSchema.safeParse({ ...settings, endDate: null }).success, true);
+  assert.equal(updateDashboardSchema.safeParse({ ...settings, endDate: settings.startDate }).success, true);
+  assert.equal(updateDashboardSchema.safeParse({ ...settings, endDate: "2026-09-22" }).success, false);
   assert.equal(updateDashboardSchema.safeParse({ courseId, startDate: "2026-09-23", totalBudget: 0, metrics: [metric, metric] }).success, false);
   assert.equal(updateDashboardSchema.safeParse({ courseId, startDate: "2026-09-24", totalBudget: 0, metrics: [metric] }).success, false);
   assert.equal(updateDashboardSchema.safeParse({ courseId, startDate: "2026-09-23", totalBudget: 0, metrics: [{ ...metric, organicLeads: { invalid: 1 } }] }).success, false);

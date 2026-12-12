@@ -237,6 +237,12 @@ test("강의마다 하나의 광고성과 대시보드와 날짜별 지표를 �
 
     await db.exec(`alter table public.courses add column status text default 'ongoing', add column landing_page_link text;
       alter table public.ad_performance_dashboards add column service_scope text default 'bizup';`);
+    await db.exec(await readFile("supabase/migrations/20261212012736_ad_performance_end_date.sql", "utf8"));
+    const readEndDate = () => db.query("select end_date::text from public.ad_performance_dashboard_summaries where id=$1", [dashboardId]);
+    assert.deepEqual((await readEndDate()).rows, [{ end_date: null }]);
+    await db.query("update public.ad_performance_dashboards set end_date='2026-12-14' where id=$1", [dashboardId]);
+    assert.deepEqual((await readEndDate()).rows, [{ end_date: "2026-12-14" }]);
+    await assert.rejects(db.query("update public.ad_performance_dashboards set end_date=start_date-1 where id=$1", [dashboardId]));
     await db.exec(await readFile("supabase/migrations/20261115174241_add_course_free_students.sql", "utf8"));
     const guardMigration = (await readdir("supabase/migrations")).find(name => name.endsWith("_ad_performance_manual_previews.sql"));
     assert.ok(guardMigration);
