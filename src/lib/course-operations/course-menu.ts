@@ -1,5 +1,5 @@
 export type CourseNavigationKind =
-  | "detail" | "intake" | "information" | "webinar-messages" | "webinar" | "closing-report"
+  | "detail" | "intake" | "information" | "chat-room-info" | "webinar-messages" | "webinar" | "closing-report"
   | "wbs" | "youtube" | "instagram" | "free-students" | "students" | "ads";
 
 export type CourseNavigationItem = {
@@ -28,6 +28,7 @@ export function getCourseMenuItems(courseId: string): CourseMenuItem[] {
       kind: "progress", label: "강의진행", children: [
         { kind: "intake", label: "강사 정보 받기", href: `/services/instructor-intakes?courseId=${id}` },
         { kind: "information", label: "강의 정보", href: `${detail}/information` },
+        { kind: "chat-room-info", label: "단톡방 정보 생성하기", href: `${detail}/chat-room-info` },
         { kind: "webinar-messages", label: "웨비나 문자/알림톡", href: `${detail}/webinar-messages` },
         { kind: "webinar", label: "웨비나 정보/결과", href: `/services/course-webinars/${id}` },
         { kind: "closing-report", label: "종료 보고서", href: `${detail}/closing-report`, prefetch: false },

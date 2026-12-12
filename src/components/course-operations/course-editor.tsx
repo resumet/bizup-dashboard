@@ -302,6 +302,10 @@ export function CourseOperationsEditor({
     googleLandingPageLink: initialDraft.googleLandingPageLink,
     googleLandingPageQrLink: initialDraft.googleLandingPageQrLink,
   });
+  const savedPreQuestionLinks = useRef({
+    preQuestionFormLink: initialDraft.preQuestionFormLink,
+    preQuestionResponsesLink: initialDraft.preQuestionResponsesLink,
+  });
   const { issueQr, issuingQrField, issuingQrRef, review, selectExistingLink, confirmReview, cancelReview } = useCourseShortLinkIssuer(
     { courseId, draft, paymentGuideLink },
     (field, shortUrl) => {
@@ -707,9 +711,14 @@ export function CourseOperationsEditor({
     setNotice("");
     try {
       const { googleLandingPageLink, googleLandingPageQrLink } = draft;
+      const { preQuestionFormLink, preQuestionResponsesLink } = draft;
       const saved = savedGoogleLanding.current;
       const payload = {
         ...draft,
+        preQuestionFormLink: !courseId || preQuestionFormLink !== savedPreQuestionLinks.current.preQuestionFormLink
+          ? preQuestionFormLink : undefined,
+        preQuestionResponsesLink: !courseId || preQuestionResponsesLink !== savedPreQuestionLinks.current.preQuestionResponsesLink
+          ? preQuestionResponsesLink : undefined,
         freeKakaoRoom1Link: !courseId || draft.freeKakaoRoom1Link !== savedSwitchDestinations.current.chat ? draft.freeKakaoRoom1Link : undefined,
         freeKakaoRoom1ShortLink: !courseId || draft.freeKakaoRoom1ShortLink !== savedChatShortUrl.current ? draft.freeKakaoRoom1ShortLink : undefined,
         courseViewingLink: !courseId || draft.courseViewingLink !== savedSwitchDestinations.current.youtube ? draft.courseViewingLink : undefined,
@@ -767,6 +776,7 @@ export function CourseOperationsEditor({
         return;
       }
       savedGoogleLanding.current = { googleLandingPageLink, googleLandingPageQrLink };
+      savedPreQuestionLinks.current = { preQuestionFormLink, preQuestionResponsesLink };
       acceptSwitchDestinations({
         chat: body.freeKakaoRoom1Link, youtube: body.courseViewingLink, zoom: body.encoreZoomUrl,
       }, { chat: draft.freeKakaoRoom1Link, youtube: draft.courseViewingLink, zoom: draft.encoreZoomUrl });

@@ -9,7 +9,7 @@ test("공통 메뉴는 강의진행·오가닉·수강생만 2단계로 묶고 �
     ? [item.label, item.children.map(child => child.label)]
     : item.label), [
     "강의 상세보기",
-    ["강의진행", ["강사 정보 받기", "강의 정보", "웨비나 문자/알림톡", "웨비나 정보/결과", "종료 보고서"]],
+    ["강의진행", ["강사 정보 받기", "강의 정보", "단톡방 정보 생성하기", "웨비나 문자/알림톡", "웨비나 정보/결과", "종료 보고서"]],
     "강의별 해야 할 일",
     ["오가닉", ["유튜브", "인스타"]],
     ["수강생", ["무료수강생", "수강생 관리 및 정산"]],
@@ -23,7 +23,7 @@ test("모든 바로가기는 메뉴 순서대로 해당 강의에 연결하고 �
   const detail = "/services/course-operations/course%2F1";
   assert.deepEqual(links.map(item => [item.kind, item.href]), [
     ["detail", detail], ["intake", "/services/instructor-intakes?courseId=course%2F1"],
-    ["information", `${detail}/information`], ["webinar-messages", `${detail}/webinar-messages`],
+    ["information", `${detail}/information`], ["chat-room-info", `${detail}/chat-room-info`], ["webinar-messages", `${detail}/webinar-messages`],
     ["webinar", "/services/course-webinars/course%2F1"], ["closing-report", `${detail}/closing-report`],
     ["wbs", "/services/course-wbs?courseId=course%2F1"], ["youtube", "/services/youtube-management/course%2F1"],
     ["instagram", "/services/instagram-management/course%2F1"], ["free-students", `${detail}/free-students`],

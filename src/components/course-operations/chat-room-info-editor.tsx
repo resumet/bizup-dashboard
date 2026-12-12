@@ -1,0 +1,162 @@
+"use client";
+
+import Link from "next/link";
+import { useState, type FormEvent } from "react";
+import { Copy, ExternalLink, FilePlus2, Save } from "lucide-react";
+import { LinkActions } from "./link-actions";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { toast } from "@/components/ui/toast";
+import { buildChatRoomFormScript } from "@/lib/course-operations/chat-room-form-script";
+import { getChatRoomInfoError, getQuestionFormUrlError, type ChatRoomInfoDraft } from "@/lib/course-operations/chat-room-info";
+import { buildChatRoomFormPrompt, buildChatRoomNotice } from "@/lib/course-operations/chat-room-notice";
+
+type CourseContext = { courseId: string; courseName: string; webinarAt: string | null };
+
+async function copyText(text: string, message: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(message);
+  } catch {
+    toast("복사하지 못했습니다. 텍스트를 선택해 복사해 주세요.", { tone: "error" });
+  }
+}
+
+function FormCreationActions(course: CourseContext) {
+  const [mode, setMode] = useState<"script" | "prompt" | null>(null);
+  const isScript = mode === "script";
+  const text = isScript ? buildChatRoomFormScript(course) : mode === "prompt" ? buildChatRoomFormPrompt(course) : "";
+  return <>
+    <div className="flex flex-wrap gap-2">
+      <Button type="button" variant="outline" onClick={() => setMode("script")}><FilePlus2 />폼·응답 시트 만들기</Button>
+      <Button type="button" variant="outline" onClick={() => setMode("prompt")}>ChatGPT용 프롬프트</Button>
+    </div>
+    <Dialog open={mode !== null} onOpenChange={open => { if (!open) setMode(null); }}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{isScript ? "Google 폼·응답 시트 만들기" : "ChatGPT용 프롬프트"}</DialogTitle>
+          <DialogDescription>{isScript ? "운영에 사용할 Google 계정에서 아래 코드를 실행하면 사전질문 설문지와 연결된 응답 시트가 만들어집니다."
+            : "강의명과 일정이 반영된 프롬프트입니다. ChatGPT가 만든 코드를 본인의 Google Apps Script에서 실행하세요."}</DialogDescription>
+        </DialogHeader>
+        {isScript && <ol className="list-decimal space-y-1 pl-5 text-sm leading-6">
+          <li>생성 코드를 복사한 뒤 새 Apps Script 프로젝트를 여세요.</li>
+          <li>기본 코드를 교체하고 저장한 다음 <code>createChatRoomForm</code>을 실행하고 Google 권한을 승인하세요.</li>
+          <li>실행 로그에 표시된 두 링크를 이 화면에 저장하세요. 공지 전에 참가자 권한으로 시험 응답을 보내 시트에 기록되는지 확인하세요.</li>
+        </ol>}
+        <Textarea readOnly aria-label={isScript ? "Google Apps Script 생성 코드" : "ChatGPT 프롬프트"} value={text}
+          className={`h-48 min-h-40 max-h-64 resize-y field-sizing-fixed overflow-auto ${isScript ? "font-mono text-xs" : ""}`} />
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" onClick={() => void copyText(text, isScript ? "생성 코드를 복사했습니다." : "프롬프트를 복사했습니다.")}>
+            <Copy />{isScript ? "생성 코드 복사" : "프롬프트 복사"}
+          </Button>
+          <Button type="button" variant="outline" asChild><a href={isScript ? "https://script.google.com/home/projects/create" : "https://chatgpt.com/"}
+            target="_blank" rel="noopener noreferrer"><ExternalLink />{isScript ? "Apps Script 열기" : "ChatGPT 열기"}</a></Button>
+        </div>
+        {isScript && <p className="text-sm leading-6 text-muted-foreground">
+          직접 만들려면 <a className="underline" href="https://forms.google.com/create" target="_blank" rel="noopener noreferrer">Google 설문지</a>에서 질문을 작성하고,
+          ‘응답’ 탭에서 Google Sheets에 연결하세요.
+        </p>}
+      </DialogContent>
+    </Dialog>
+  </>;
+}
+
+export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, registrationUrl, chatUrl, initial }: CourseContext & {
+  registrationUrl: string; chatUrl: string; initial: ChatRoomInfoDraft;
+}) {
+  const [saved, setSaved] = useState(initial);
+  const [draft, setDraft] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [conflict, setConflict] = useState<ChatRoomInfoDraft | null>(null);
+  const questionUrl = draft.questionFormUrl.trim();
+  const questionError = getQuestionFormUrlError(questionUrl, draft.responseSheetUrl);
+  const notice = buildChatRoomNotice({ courseName, webinarAt, registrationUrl,
+    questionFormUrl: questionError ? "" : questionUrl, highlights: draft.highlights });
+  const canCopyNotice = Boolean(webinarAt && registrationUrl && questionUrl && !questionError);
+  const changed = draft.highlights !== saved.highlights || draft.questionFormUrl !== saved.questionFormUrl || draft.responseSheetUrl !== saved.responseSheetUrl;
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (saving || !changed) return;
+    const invalid = getChatRoomInfoError(draft);
+    if (invalid) { toast(invalid, { tone: "error" }); return; }
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/course-operations/${encodeURIComponent(courseId)}/chat-room-info`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ draft, original: saved }),
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        if (response.status === 409 && body.draft) setConflict(body.draft);
+        throw new Error(body.message || "단톡방 정보를 저장하지 못했습니다.");
+      }
+      setDraft(body.draft); setSaved(body.draft); setConflict(null);
+      toast("단톡방 정보를 저장했습니다.");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "단톡방 정보를 저장하지 못했습니다.", { tone: "error" });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2">
+    <form className="min-w-0 space-y-5" onSubmit={save}>
+      <Card><CardHeader><CardTitle>사전질문 설문폼</CardTitle></CardHeader>
+        <CardContent className="space-y-5">
+          <FormCreationActions courseId={courseId} courseName={courseName} webinarAt={webinarAt} />
+          {([
+            ["questionFormUrl", "참가자용 설문 링크", "https://forms.gle/…"],
+            ["responseSheetUrl", "운영자용 응답 시트 링크", "https://docs.google.com/spreadsheets/…"],
+          ] as const).map(([key, label, placeholder]) => <div key={key} className="grid gap-2">
+            <Label htmlFor={key}>{label}</Label>
+            <div className="flex items-center gap-2">
+              <Input type="url" inputMode="url" id={key} className="min-w-0 flex-1" maxLength={2000} value={draft[key]}
+                placeholder={placeholder} disabled={saving}
+                onChange={event => setDraft({ ...draft, [key]: event.target.value })} />
+              <LinkActions value={draft[key]} label={label} />
+            </div>
+            {key === "questionFormUrl" && questionError && <p className="text-sm text-destructive">{questionError}</p>}
+          </div>)}
+        </CardContent>
+      </Card>
+      <Card><CardHeader><CardTitle>무료특강 안내 내용</CardTitle></CardHeader>
+        <CardContent className="space-y-5">
+          <div className="grid gap-2">
+            <span className="text-sm font-medium">무료특강 신청 링크</span>
+            {registrationUrl ? <div className="flex items-center gap-2"><span className="min-w-0 flex-1 break-all text-sm">{registrationUrl}</span>
+              <LinkActions label="무료특강 신청 링크" value={registrationUrl} /></div>
+              : <p className="text-sm text-muted-foreground"><Link className="underline" href={`/services/course-operations/${courseId}#course-links`}>강의 링크 관리</Link>에서 기본 랜딩 주소를 입력해 주세요.</p>}
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="chat-room-highlights">이번 특강에서 공개할 내용</Label>
+            <Textarea id="chat-room-highlights" value={draft.highlights} className="min-h-28" disabled={saving} maxLength={4000}
+              placeholder="안내할 내용을 한 줄에 하나씩 입력하세요." onChange={event => setDraft({ ...draft, highlights: event.target.value })} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" disabled={saving || !changed || Boolean(conflict)}><Save />{saving ? "저장 중" : "단톡방 정보 저장"}</Button>
+            {conflict && <Button type="button" variant="outline" onClick={() => {
+              setSaved(conflict); setDraft(conflict); setConflict(null);
+            }}>최신 저장본 불러오기</Button>}
+          </div>
+        </CardContent>
+      </Card>
+    </form>
+    <Card className="min-w-0">
+      <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+        <CardTitle>단톡방 안내문</CardTitle>
+        <div className="flex flex-wrap gap-2">
+          {chatUrl && <Button type="button" asChild variant="outline" size="sm"><a href={chatUrl} target="_blank" rel="noopener noreferrer"><ExternalLink />단톡방 열기</a></Button>}
+          <Button type="button" size="sm" disabled={!canCopyNotice} onClick={() => void copyText(notice, "단톡방 안내문을 복사했습니다.")}><Copy />안내문 복사</Button>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {!canCopyNotice && <p className="text-sm text-muted-foreground">웨비나 일정과 무료특강 신청 링크, 참가자용 설문 링크를 입력하면 안내문을 복사할 수 있습니다.</p>}
+        <div aria-label="단톡방 안내문 미리보기" className="whitespace-pre-wrap wrap-anywhere rounded-lg border bg-muted/20 p-4 text-sm leading-6">{notice}</div>
+      </CardContent>
+    </Card>
+  </div>;
+}

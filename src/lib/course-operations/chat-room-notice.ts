@@ -1,0 +1,67 @@
+import { formatKoreaWeekday, toKoreaDate, toKoreaTime } from "./schedule";
+
+type ChatRoomCourse = {
+  courseName: string;
+  webinarAt: string | null;
+};
+
+type ChatRoomNoticeInput = ChatRoomCourse & {
+  registrationUrl: string;
+  questionFormUrl: string;
+  highlights: string;
+};
+
+function noticeTime(instant: string) {
+  const [hour, minute] = toKoreaTime(instant).split(":").map(Number);
+  let period = "오전";
+  if (hour >= 22) period = "밤";
+  else if (hour >= 18) period = "저녁";
+  else if (hour >= 12) period = "오후";
+  return `${period} ${hour % 12 || 12}시${minute ? ` ${minute}분` : ""}`;
+}
+
+function noticeSchedule(webinarAt: string | null) {
+  const day = toKoreaDate(webinarAt ?? "");
+  if (!webinarAt || !day) return { schedule: "[특강 일정]", entryTime: "강의 시작 10분 전" };
+  const [, month, date] = day.split("-").map(Number);
+  const schedule = `${month}월 ${date}일(${formatKoreaWeekday(webinarAt)}) ${noticeTime(webinarAt)}`;
+  const entryAt = new Date(Date.parse(webinarAt) - 10 * 60_000).toISOString();
+  const entryDay = toKoreaDate(entryAt) === day ? "강의 당일" : "강의 전날";
+  return { schedule, entryTime: `${entryDay} ${noticeTime(entryAt)}` };
+}
+
+export function buildChatRoomNotice({ courseName, webinarAt, registrationUrl, questionFormUrl, highlights }: ChatRoomNoticeInput) {
+  const { schedule, entryTime } = noticeSchedule(webinarAt);
+  const topics = highlights.split(/\r?\n/u)
+    .map(line => line.trim().replace(/^(?:[✔✓✅]\uFE0F?\s*|[-•]\s+)/u, "").trim())
+    .filter(Boolean)
+    .map(line => `✔ ${line}`);
+  return [
+    `${schedule}\n${courseName.trim() || "[강의명]"} 소통 공지방에 오신 걸 환영합니다! ✨`,
+    "✅무료특강 신청",
+    registrationUrl.trim() || "[무료특강 신청 링크]",
+    "사전 질문 접수\n특강에서 궁금한 내용을 미리 남겨주세요.",
+    questionFormUrl.trim() || "[사전질문 설문 링크]",
+    ...(topics.length ? ["이번 특강에서 공개합니다", ...topics] : []),
+    `이론만 듣고 끝나는 특강이 아닙니다.\n바로 실행할 분들을 위한 실전 특강입니다.\n━━━━━━━━━━━━━━\n⏰ 특강 일정\n${schedule}`,
+    `입장 링크\n${entryTime}\n이 톡방에서만 공개합니다.`,
+    "⚠️ 방을 나가면 다시 참여가 어려울 수 있으니\n특강 전까지 방을 유지해 주세요.\n━━━━━━━━━━━━━━\n운영 안내\n광고·홍보·타 강의 언급 금지\n사칭 및 공격적 발언 금지\n운영 규칙 위반 시 예고 없이 퇴장될 수 있습니다.",
+    "누구나 시작할 수 있지만\n아무나 결과를 만드는 것은 아닙니다.",
+    "실행할 분만 오세요.",
+  ].join("\n\n");
+}
+
+export function buildChatRoomFormPrompt({ courseName, webinarAt }: ChatRoomCourse) {
+  const { schedule } = noticeSchedule(webinarAt);
+  return `아래 무료특강의 사전질문을 단톡방에서 받으려고 합니다. 제 Google 계정에서 실행할 수 있는 Google Apps Script 코드 전체와 실행 순서를 한국어로 작성해 주세요.
+
+강의명은 ‘${courseName.trim() || "[강의명]"}’입니다.
+무료특강은 한국 시간 ${schedule}에 진행됩니다.
+
+1. 강의명이 들어간 사전질문 Google 설문지와 응답용 Google 스프레드시트를 각각 만들어 주세요. 설문 설명에는 특강 일정을 넣어 주세요.
+2. 설문 문항은 ‘단톡방 닉네임’(선택·단답형), ‘특강에서 궁금한 점을 남겨 주세요.’(필수·장문형)로 구성해 주세요.
+3. FormApp과 SpreadsheetApp을 사용하고 form.setDestination(FormApp.DestinationType.SPREADSHEET, sheet.getId())으로 설문 응답을 시트에 자동 기록해 주세요. 같은 프로젝트에서 다시 실행하면 생성한 파일과 문항을 재사용해 주세요.
+4. 설문을 게시하고 응답을 받도록 설정해 주세요. 참가자에게는 응답 작성 권한만 주고, 응답 시트는 운영자만 열 수 있도록 해 주세요.
+5. 스크립트 실행 로그에 form.getPublishedUrl()로 구한 ‘참가자용 사전질문 링크’와 sheet.getUrl()로 구한 ‘운영자용 응답 시트 링크’를 각각 출력해 주세요. 주소는 스크립트가 실제 파일을 만든 뒤 출력하도록 해 주세요.
+6. 스크립트 붙여넣기·실행·권한 승인 방법과, 참가자용 링크에서 시험 응답 한 건을 전송해 시트에 기록됐는지 확인하는 방법을 안내해 주세요.`;
+}

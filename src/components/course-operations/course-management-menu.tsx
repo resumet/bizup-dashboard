@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useId, useRef, useState } from "react";
-import { BookOpenCheck, BookUser, Camera, ChartNoAxesCombined, CircleDot, ClipboardList, FileChartColumn, FolderOpen, Loader2, Megaphone, MonitorPlay, Radio, Trash2, UsersRound, type LucideIcon } from "lucide-react";
+import { BookOpenCheck, BookUser, Camera, ChartNoAxesCombined, CircleDot, ClipboardList, FileChartColumn, FolderOpen, Loader2, Megaphone, MessagesSquare, MonitorPlay, Radio, Trash2, UsersRound, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import {
@@ -18,7 +18,7 @@ import { COURSE_STATUSES, COURSE_STATUS_LABELS, isCourseStatus, type CourseStatu
 
 const courseMenuIcons: Record<CourseMenuKind, LucideIcon> = {
   detail: BookOpenCheck, intake: BookUser, instagram: Camera, youtube: MonitorPlay,
-  information: ClipboardList, "webinar-messages": Radio,
+  information: ClipboardList, "chat-room-info": MessagesSquare, "webinar-messages": Radio,
   progress: FolderOpen, organic: Megaphone, learners: UsersRound,
   webinar: Radio, "free-students": UsersRound, students: UsersRound, wbs: ClipboardList,
   "closing-report": FileChartColumn, ads: ChartNoAxesCombined, status: CircleDot, delete: Trash2,
