@@ -18,7 +18,7 @@ export default async function ChatRoomInfoPage({ params }: { params: Promise<{ c
   const member = await requireCourseOperationsMembership(user.id);
   const [{ data: course, error }, formConfigured] = await Promise.all([
     db.from("courses")
-      .select("id,name,instructor_name,free_webinar_at,landing_page_qr_link,landing_page_link,free_kakao_room_1_link,pre_question_form_link,pre_question_responses_link,chat_room_highlights,pre_question_form_introduction")
+      .select("id,name,instructor_name,free_webinar_at,landing_page_qr_link,landing_page_link,free_kakao_room_1_link,pre_question_form_link,pre_question_responses_link,chat_room_highlights,pre_question_form_introduction,chat_room_notice_override")
       .eq("id", courseId).eq("workspace_id", member.workspace_id).maybeSingle(),
     isCourseChatFormConfigured(member.workspace_id).catch(() => null),
   ]);

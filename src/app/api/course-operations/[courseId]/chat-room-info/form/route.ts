@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { loadCourseChatFormConfig } from "@/lib/admin/course-chat-form-config";
 import { buildDefaultChatRoomFormIntroduction } from "@/lib/course-operations/chat-room-form-script";
-import { CourseChatFormScriptError, generateCourseChatForm, sameChatRoomDraft } from "@/lib/course-operations/chat-room-form-server";
-import { chatRoomFormCreateSchema, chatRoomInfoFromCourse, getChatRoomInfoError, type ChatRoomInfoDraft } from "@/lib/course-operations/chat-room-info";
+import { CourseChatFormScriptError, generateCourseChatForm } from "@/lib/course-operations/chat-room-form-server";
+import { chatRoomFormCreateSchema, chatRoomInfoFromCourse, getChatRoomInfoError, sameChatRoomDraft, type ChatRoomInfoDraft } from "@/lib/course-operations/chat-room-info";
 import { courseOperationsApiError, requireCourseOperationsMembership, requireCourseOperationsUser } from "@/lib/course-operations/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -34,14 +34,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
 
     async function readCourse() {
       const { data, error } = await db.from("courses")
-        .select("id,name,instructor_name,free_webinar_at,pre_question_form_link,pre_question_responses_link,chat_room_highlights,pre_question_form_introduction")
+        .select("id,name,instructor_name,free_webinar_at,pre_question_form_link,pre_question_responses_link,chat_room_highlights,pre_question_form_introduction,chat_room_notice_override")
         .eq("id", courseId).eq("workspace_id", workspace_id).maybeSingle();
       if (error) throw new Error("강의의 설문 정보를 확인하지 못했습니다.");
       if (!data) throw new Error("NOT_FOUND");
       return data;
     }
     const course = await readCourse();
-    const current = chatRoomInfoFromCourse(course);
+    const includeNoticeOverride = original.noticeOverride !== undefined;
+    const current = chatRoomInfoFromCourse(course, includeNoticeOverride);
     if (current.questionFormUrl || current.responseSheetUrl) return conflict(current, "이 강의에 연결된 설문 또는 응답 시트가 있습니다. 최신 저장본을 확인해 주세요.");
     if (!sameChatRoomDraft(current, original)) return conflict(current, "다른 담당자가 단톡방 정보를 수정했습니다. 최신 저장본을 확인해 주세요.");
 
@@ -66,7 +67,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
     });
     if (error) return Response.json({ message: "생성한 설문 링크를 저장하지 못했습니다. 다시 시도하면 같은 폼과 시트를 연결합니다." }, { status: 500 });
     if (!saved) {
-      const latest = chatRoomInfoFromCourse(await readCourse());
+      const latest = chatRoomInfoFromCourse(await readCourse(), includeNoticeOverride);
       if (!sameChatRoomDraft(latest, next)) return conflict(latest, "생성 중 다른 담당자가 단톡방 정보를 수정했습니다. 최신 저장본을 확인해 주세요.");
     }
     if (recoveredExisting) return conflict(next, "이전에 생성한 설문과 응답 시트를 연결했습니다. 입력한 제목 또는 안내문과 Google 설문의 내용이 달라 최신 저장본을 확인해 주세요.", generated.formTitle);

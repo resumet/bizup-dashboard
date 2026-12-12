@@ -3,7 +3,7 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useState, type FormEvent } from "react";
-import { Copy, ExternalLink, FilePlus2, Save, Settings, Sheet } from "lucide-react";
+import { Copy, ExternalLink, FilePlus2, RotateCcw, Save, Settings, Sheet } from "lucide-react";
 import { LinkActions } from "./link-actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { buildChatRoomFormScript, buildDefaultChatRoomFormIntroduction, getChatRoomFormQuestions } from "@/lib/course-operations/chat-room-form-script";
-import { getChatRoomInfoError, getQuestionFormUrlError, MAX_FORM_INTRODUCTION_LENGTH, type ChatRoomInfoDraft } from "@/lib/course-operations/chat-room-info";
+import { getChatRoomInfoError, getChatRoomNoticeError, getQuestionFormUrlError, MAX_CHAT_ROOM_NOTICE_LENGTH, MAX_FORM_INTRODUCTION_LENGTH, type ChatRoomInfoDraft } from "@/lib/course-operations/chat-room-info";
 import { buildChatRoomFormPrompt, buildChatRoomNotice } from "@/lib/course-operations/chat-room-notice";
 
 type CourseContext = { courseId: string; courseName: string; webinarAt: string | null };
@@ -148,11 +148,15 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
   const formIntroduction = draft.formIntroduction ?? buildDefaultChatRoomFormIntroduction({ courseName, webinarAt, instructorName });
   const questionUrl = draft.questionFormUrl.trim();
   const questionError = getQuestionFormUrlError(questionUrl, draft.responseSheetUrl);
-  const notice = buildChatRoomNotice({ courseName, webinarAt, registrationUrl,
+  const automaticNotice = buildChatRoomNotice({ courseName, webinarAt, registrationUrl,
     questionFormUrl: questionError ? "" : questionUrl, highlights: draft.highlights });
-  const canCopyNotice = Boolean(webinarAt && registrationUrl && questionUrl && !questionError);
+  const customNotice = draft.noticeOverride != null;
+  const notice = draft.noticeOverride ?? automaticNotice;
+  const noticeError = getChatRoomNoticeError(draft.noticeOverride);
+  const noticeChanged = (draft.noticeOverride ?? null) !== (saved.noticeOverride ?? null);
+  const canCopyNotice = customNotice ? !noticeError : Boolean(webinarAt && registrationUrl && questionUrl && !questionError);
   const changed = draft.formIntroduction !== saved.formIntroduction || draft.highlights !== saved.highlights ||
-    draft.questionFormUrl !== saved.questionFormUrl || draft.responseSheetUrl !== saved.responseSheetUrl;
+    draft.questionFormUrl !== saved.questionFormUrl || draft.responseSheetUrl !== saved.responseSheetUrl || noticeChanged;
   const hasLinks = Boolean(questionUrl || draft.responseSheetUrl.trim() || saved.questionFormUrl.trim() || saved.responseSheetUrl.trim());
 
   async function submit(action: "save" | "create") {
@@ -190,8 +194,16 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
     void submit("save");
   }
 
+  function loadLatest(keepNotice: boolean) {
+    if (!conflict) return;
+    setSaved(conflict.draft);
+    setDraft(keepNotice ? { ...conflict.draft, noticeOverride: draft.noticeOverride } : conflict.draft);
+    if (conflict.formTitle) setFormTitle(conflict.formTitle);
+    setConflict(null);
+  }
+
   return <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2">
-    <form className="min-w-0 space-y-5" onSubmit={save}>
+    <form id="chat-room-info" className="min-w-0 space-y-5" onSubmit={save}>
       <Card><CardHeader><CardTitle>사전질문 설문폼</CardTitle></CardHeader>
         <CardContent className="space-y-5">
           {!hasLinks && <div className="grid gap-2">
@@ -265,11 +277,7 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" disabled={Boolean(pending) || !changed || Boolean(conflict)}><Save />{pending === "save" ? "저장 중" : "단톡방 정보 저장"}</Button>
-            {conflict && <Button type="button" variant="outline" onClick={() => {
-              setSaved(conflict.draft); setDraft(conflict.draft);
-              if (conflict.formTitle) setFormTitle(conflict.formTitle);
-              setConflict(null);
-            }}>최신 저장본 불러오기</Button>}
+            {conflict && <Button type="button" variant="outline" onClick={() => loadLatest(false)}>최신 저장본 불러오기</Button>}
           </div>
         </CardContent>
       </Card>
@@ -283,8 +291,22 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
-        {!canCopyNotice && <p className="text-sm text-muted-foreground">웨비나 일정과 무료특강 신청 링크, 참가자용 설문 링크를 입력하면 안내문을 복사할 수 있습니다.</p>}
-        <div aria-label="단톡방 안내문 미리보기" className="whitespace-pre-wrap wrap-anywhere rounded-lg border bg-muted/20 p-4 text-sm leading-6">{notice}</div>
+        <Textarea id="chat-room-notice" form="chat-room-info" aria-label="단톡방 안내문" aria-describedby="chat-room-notice-help" aria-invalid={Boolean(noticeError)}
+          className="min-h-80 max-h-[70dvh] leading-6" maxLength={MAX_CHAT_ROOM_NOTICE_LENGTH} disabled={Boolean(pending)}
+          value={notice} onChange={event => setDraft({ ...draft, noticeOverride: event.target.value === automaticNotice ? null : event.target.value })} />
+        <p id="chat-room-notice-help" className={noticeError ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
+          {noticeError || (customNotice ? "직접 수정한 안내문은 강의 일정이나 링크가 바뀌어도 그대로 유지됩니다."
+            : canCopyNotice ? "자동으로 작성된 안내문을 직접 수정할 수 있습니다."
+            : "자동 안내문을 복사하려면 웨비나 일정과 무료특강 신청 링크, 참가자용 설문 링크를 입력하세요.")}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" form="chat-room-info" disabled={Boolean(pending) || !changed || Boolean(conflict)}>
+            <Save />{pending === "save" ? "저장 중" : "변경사항 저장"}
+          </Button>
+          {customNotice && <Button type="button" variant="outline" disabled={Boolean(pending)}
+            onClick={() => setDraft({ ...draft, noticeOverride: null })}><RotateCcw />자동 안내문으로 되돌리기</Button>}
+          {conflict && noticeChanged && <Button type="button" variant="outline" onClick={() => loadLatest(true)}>내 안내문만 유지하고 최신 저장본 불러오기</Button>}
+        </div>
       </CardContent>
     </Card>
     {canConfigureForm && setupOpen && <ConnectionDialog configured={configured === true} copyText={copyText}

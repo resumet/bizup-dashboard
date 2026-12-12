@@ -3,7 +3,7 @@ import "server-only";
 import { createHmac } from "node:crypto";
 import { z } from "zod";
 import { getChatRoomFormQuestions } from "./chat-room-form-script";
-import { getQuestionFormUrlError, MAX_FORM_INTRODUCTION_LENGTH, type ChatRoomInfoDraft } from "./chat-room-info";
+import { getQuestionFormUrlError, MAX_FORM_INTRODUCTION_LENGTH } from "./chat-room-info";
 
 type ScriptConfig = { url: string; secret: string };
 type FormInput = { courseId: string; courseName: string; formTitle?: string; formIntroduction: string };
@@ -143,9 +143,4 @@ export async function generateCourseChatForm(config: ScriptConfig, input: FormIn
   }
   const { formTitle, formIntroduction, respondentUrl, shortRespondentUrl, responseSheetUrl } = parsed.data;
   return { formTitle: formTitle?.trim() ? formTitle : requestedTitle, formIntroduction, links: { respondentUrl, shortRespondentUrl, responseSheetUrl } };
-}
-
-export function sameChatRoomDraft(a: ChatRoomInfoDraft, b: ChatRoomInfoDraft) {
-  return a.questionFormUrl === b.questionFormUrl && a.responseSheetUrl === b.responseSheetUrl &&
-    a.highlights === b.highlights && a.formIntroduction === b.formIntroduction;
 }
