@@ -227,7 +227,14 @@ export function SharedCalendar({ today, initialDate = today, initialCursor, curr
     const webinar = new Date(`${toKoreaDate(selectedCourse.free_webinar_at)}T00:00:00Z`);
     return Math.round((new Date(`${date}T00:00:00Z`).getTime() - webinar.getTime()) / 86400000);
   };
-  const importantForDay = (date: string) => selectedCourse?.wbsImportantDates?.filter((item) => item.date === date) ?? [];
+  const importantForDay = (date: string) => {
+    const seen = new Set<string>();
+    return (selectedCourse?.wbsImportantDates ?? []).filter((item) => {
+      if (item.date !== date || seen.has(item.title)) return false;
+      seen.add(item.title);
+      return true;
+    });
+  };
   return <><div className="flex min-h-0 flex-1 flex-col gap-2">
     <div data-calendar-toolbar className="flex shrink-0 flex-wrap items-center justify-between gap-2">
       <div className="flex items-center gap-2">
