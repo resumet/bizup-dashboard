@@ -13,6 +13,13 @@ function signed(payload: unknown, key = secret) {
   return { payload: message, signature: createHmac("sha256", key).update(message, "utf8").digest("hex") };
 }
 
+test("브라우저로 배포 주소를 열면 연결 키나 Google 파일에 접근하지 않고 상태를 표시한다", () => {
+  const output = runInNewContext(buildChatRoomFormWebAppScript() + "\ndoGet()", {
+    ContentService: { createTextOutput: (value: string) => value },
+  });
+  assert.equal(output, "비즈업 설문 웹 앱이 배포되어 있습니다.");
+});
+
 function webApp(properties = new Map([["BIZUP_FORM_SECRET", secret]]), services = {}) {
   const context = {
     PropertiesService: { getScriptProperties: () => ({

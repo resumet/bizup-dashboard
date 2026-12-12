@@ -79,6 +79,26 @@ test("생성 제목만 재정의하고 설문 문항은 강의명을 사용한�
   await generateCourseChatForm(config, { ...course, formTitle: change.formTitle });
 });
 
+test("연결 확인은 Google 설정 오류별로 조치할 위치를 알려주고 원문을 노출하지 않는다", async t => {
+  const cases = [
+    { status: 200, body: "<html>Script function not found: doPost</html>", expected: /doPost.*공용 코드 복사/u },
+    { status: 200, body: "<html>스크립트 함수(doPost)를 찾을 수 없습니다.</html>", expected: /doPost.*공용 코드 복사/u },
+    { status: 200, body: "<html><title>Sign in - Google Accounts</title></html>", expected: /로그인 화면.*모든 사용자/u },
+    { status: 200, body: "<html>Authorization is required to perform that action</html>", expected: /운영 계정.*승인/u },
+    { status: 200, body: "<html>Google</html>", expected: /웹페이지.*새 버전/u },
+    { status: 200, body: JSON.stringify({ version: 1 }), expected: /공용 코드의 응답/u },
+    { status: 404, body: "", expected: /배포를 찾을 수 없/u },
+    { status: 403, body: "", expected: /접근을 거부/u },
+  ];
+  let response: Response;
+  t.mock.method(globalThis, "fetch", async () => response);
+  for (const item of cases) {
+    response = new Response(item.body, { status: item.status });
+    await assert.rejects(pingCourseChatFormScript(config), error =>
+      error instanceof Error && item.expected.test(error.message) && !error.message.includes("<html>"));
+  }
+});
+
 test("생성 응답의 링크 역할을 확인하고 Google 단축 주소가 없으면 원본 주소를 보존한다", async t => {
   let data = { ...output, shortRespondentUrl: null as string | null };
   t.mock.method(globalThis, "fetch", async () => Response.json(data));

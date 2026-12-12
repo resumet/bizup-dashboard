@@ -2,6 +2,10 @@ import { COURSE_SURVEY_APPS_SCRIPT } from "./chat-room-form-script";
 
 export function buildChatRoomFormWebAppScript() {
   return `// 프로젝트 설정의 스크립트 속성에 BIZUP_FORM_SECRET을 등록한 뒤 웹 앱으로 배포하세요.
+function doGet() {
+  return ContentService.createTextOutput("비즈업 설문 웹 앱이 배포되어 있습니다.");
+}
+
 function doPost(event) {
   let request;
   try {
