@@ -100,14 +100,41 @@ test("연결 확인은 Google 설정 오류별로 조치할 위치를 알려주�
 });
 
 test("생성 응답의 링크 역할을 확인하고 Google 단축 주소가 없으면 원본 주소를 보존한다", async t => {
-  let data = { ...output, shortRespondentUrl: null as string | null };
+  let data: Record<string, unknown> = { ...output };
   t.mock.method(globalThis, "fetch", async () => Response.json(data));
-  assert.equal((await generateCourseChatForm(config, course)).links.shortRespondentUrl, null);
+  for (const value of [undefined, null, "", "https://example.com/forms/abc", output.responseSheetUrl, "https://forms.gle@other.example/id"]) {
+    data = { ...output, shortRespondentUrl: value };
+    assert.deepEqual((await generateCourseChatForm(config, course)).links, {
+      respondentUrl: output.respondentUrl, shortRespondentUrl: null, responseSheetUrl: output.responseSheetUrl,
+    });
+  }
   data = { ...output, shortRespondentUrl: "http://goo.gl/forms/surveyId" };
   assert.equal((await generateCourseChatForm(config, course)).links.shortRespondentUrl, "https://goo.gl/forms/surveyId");
+  data = { ...output, shortRespondentUrl: "https://forms.gle/surveyId?usp=send_form#share" };
+  assert.equal((await generateCourseChatForm(config, course)).links.shortRespondentUrl, "https://forms.gle/surveyId");
   for (const values of [{ respondentUrl: "https://docs.google.com/forms/d/site/edit" }, { respondentUrl: output.responseSheetUrl },
-    { responseSheetUrl: output.respondentUrl }, { shortRespondentUrl: "https://example.com/forms/abc" }]) {
+    { respondentUrl: "https://other.example/forms/d/site/viewform" }, { responseSheetUrl: output.respondentUrl },
+    { respondentUrl: output.respondentUrl + "?edit2=private-response" }]) {
     data = { ...output, ...values };
     await assert.rejects(generateCourseChatForm(config, course), /응답 형식/u);
+  }
+});
+
+test("Workspace URL에서도 참가자·운영자 구분을 유지하며 특정 로그인 계정 번호를 제거한다", async t => {
+  const info = t.mock.method(console, "warn", () => {});
+  let reply = { ...output, respondentUrl: "https://docs.google.com/a/workspace.example/forms/u/4/d/e/demo-id/viewform?authuser=4&usp=sharing",
+    responseSheetUrl: "https://docs.google.com/a/workspace.example/spreadsheets/u/4/d/demo-id/edit?gid=12#gid=12" };
+  t.mock.method(globalThis, "fetch", async () => Response.json(reply));
+  assert.deepEqual((await generateCourseChatForm(config, course)).links, { respondentUrl: output.respondentUrl + "?usp=sharing",
+    responseSheetUrl: output.responseSheetUrl + "?gid=12#gid=12", shortRespondentUrl: output.shortRespondentUrl });
+  reply = { ...reply, responseSheetUrl: "https://drive.google.com/open?id=secret-spreadsheet-id" };
+  await assert.rejects(generateCourseChatForm(config, course), /운영자용 응답 시트 주소/u);
+  assert.equal(info.mock.callCount(), 1);
+  assert.ok(!JSON.stringify(info.mock.calls[0].arguments).includes("secret-spreadsheet-id"));
+  for (const shape of ["ccc", "viewform"]) {
+    reply = { ...reply, responseSheetUrl: "https://docs.google.com/a/private-tenant.example/spreadsheet/" + shape + "?key=private-id" };
+    await assert.rejects(generateCourseChatForm(config, course), /운영자용 응답 시트 주소/u);
+    assert.deepEqual(info.mock.calls.at(-1)?.arguments, ["Google 설문 생성 응답 검증 실패",
+      [{ field: "responseSheetUrl", reason: "invalid_format", shape: "/a/*/spreadsheet/" + shape }]]);
   }
 });

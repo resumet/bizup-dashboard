@@ -87,10 +87,37 @@ export async function pingCourseChatFormScript(config: ScriptConfig) {
   await callScript(config, { action: "ping" });
 }
 
+// Apps Script can return a Workspace-specific /a/domain/ URL or an account-specific /u/0/ URL.
+// Both identify the same document; store the account-independent path for sharing.
+function canonicalGoogleDocumentUrl(value: string) {
+  if (!URL.canParse(value) || /[\s\\]/u.test(value)) return "";
+  const url = new URL(value);
+  if (url.origin !== "https://docs.google.com" || url.username || url.password) return "";
+  url.pathname = url.pathname.replace(/^\/(?:a\/[\w.-]+\/)?(forms|spreadsheets)\/(?:u\/\d+\/)?/u, "/$1/");
+  url.searchParams.delete("authuser");
+  return url.href;
+}
+
+function googleDocumentPathShape(value: unknown) {
+  if (typeof value !== "string" || value.length > 2000 || !URL.canParse(value)) return "missing-or-invalid";
+  const url = new URL(value);
+  if (url.origin !== "https://docs.google.com" || url.username || url.password) return "other-origin";
+  // Emit only known routing words. IDs, Workspace domains, query strings, and fragments stay private.
+  const routingWords = new Set(["a", "forms", "spreadsheets", "spreadsheet", "u", "d", "e", "ccc", "viewform", "edit"]);
+  return "/" + url.pathname.split("/").filter(Boolean).slice(0, 12)
+    .map((segment, index, path) => path[index - 1] !== "a" && routingWords.has(segment) ? segment : "*").join("/");
+}
+
+const documentUrl = z.string().trim().max(2000).transform(canonicalGoogleDocumentUrl);
 const scriptResult = z.object({
-  respondentUrl: z.string().max(2000).regex(/^https:\/\/docs\.google\.com\/forms\//u),
-  shortRespondentUrl: z.string().max(2000).regex(/^https?:\/\/(?:forms\.gle\/[\w-]+|goo\.gl\/forms\/[\w-]+)\/?$/u).nullable(),
-  responseSheetUrl: z.string().max(2000).regex(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+(?:\/edit)?\/?(?:[?#].*)?$/u),
+  respondentUrl: documentUrl.pipe(z.string().regex(/^https:\/\/docs\.google\.com\/forms\/d\/(?:e\/)?[\w-]+\/viewform\/?(?:[?#].*)?$/u))
+    .refine(value => !getQuestionFormUrlError(value)),
+  shortRespondentUrl: z.unknown().optional().transform(value => {
+    if (typeof value !== "string" || value.length > 2000) return null;
+    const match = /^https?:\/\/(forms\.gle\/[\w-]+|goo\.gl\/forms\/[\w-]+)\/?(?:[?#][^\s\\]*)?$/u.exec(value);
+    return match ? `https://${match[1]}` : null;
+  }),
+  responseSheetUrl: documentUrl.pipe(z.string().regex(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+(?:\/edit)?\/?(?:[?#].*)?$/u)),
   formTitle: z.string().min(1),
   formIntroduction: z.string().max(MAX_FORM_INTRODUCTION_LENGTH),
 });
@@ -101,11 +128,20 @@ export async function generateCourseChatForm(config: ScriptConfig, input: FormIn
     description: input.formIntroduction, questions: getChatRoomFormQuestions(input.courseName),
   });
   const parsed = scriptResult.safeParse(result);
-  if (!parsed.success || getQuestionFormUrlError(parsed.data.respondentUrl)) {
-    throw new CourseChatFormScriptError("Google에서 돌려준 설문 링크 또는 응답 시트의 응답 형식을 확인하지 못했습니다. " + redeploy);
+  if (!parsed.success) {
+    const labels: Record<string, string> = { respondentUrl: "참가자용 원본 주소", responseSheetUrl: "운영자용 응답 시트 주소", formTitle: "설문 제목", formIntroduction: "설문 안내문" };
+    const raw = result as Record<string, unknown>;
+    const issues = parsed.error.issues.map(issue => {
+      const field = String(issue.path[0]);
+      const urlField = field === "respondentUrl" || field === "responseSheetUrl";
+      return { field, reason: issue.code, ...(urlField && { shape: googleDocumentPathShape(raw[field]) }) };
+    });
+    console.warn("Google 설문 생성 응답 검증 실패", issues);
+    const fields = [...new Set(issues.map(({ field }) => labels[field] ?? "필수 항목"))];
+    throw new CourseChatFormScriptError(`Google 설문 생성 결과에서 ${fields.join(", ")}의 응답 형식을 확인하지 못했습니다. 운영 계정의 Apps Script 실행 기록에서 해당 항목을 확인해 주세요.`);
   }
   const { formTitle, formIntroduction, respondentUrl, shortRespondentUrl, responseSheetUrl } = parsed.data;
-  return { formTitle, formIntroduction, links: { respondentUrl, shortRespondentUrl: shortRespondentUrl?.replace(/^http:/u, "https:") ?? null, responseSheetUrl } };
+  return { formTitle, formIntroduction, links: { respondentUrl, shortRespondentUrl, responseSheetUrl } };
 }
 
 export function sameChatRoomDraft(a: ChatRoomInfoDraft, b: ChatRoomInfoDraft) {

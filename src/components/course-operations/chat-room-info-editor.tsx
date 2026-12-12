@@ -3,11 +3,11 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useState, type FormEvent } from "react";
-import { Copy, ExternalLink, FilePlus2, Save, Settings } from "lucide-react";
+import { Copy, ExternalLink, FilePlus2, Save, Settings, Sheet } from "lucide-react";
 import { LinkActions } from "./link-actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -27,6 +27,69 @@ async function copyText(text: string, message: string) {
   } catch {
     toast("복사하지 못했습니다. 텍스트를 선택해 복사해 주세요.", { tone: "error" });
   }
+}
+
+function FormQuestions({ courseName }: { courseName: string }) {
+  return <details className="rounded-lg border px-3 py-2 text-sm">
+    <summary className="cursor-pointer font-medium">설문 문항 미리보기</summary>
+    <ol className="mt-3 list-decimal space-y-3 pl-5">
+      {getChatRoomFormQuestions(courseName).map(question => <li key={question.title}>
+        <span>{question.title}</span>
+        <span className="ml-2 text-xs text-muted-foreground">
+          {question.type === "checkbox" ? "체크박스" : "단답형"} · {question.required ? "필수" : "선택"}
+        </span>
+        {question.helpText && <p className="mt-1 whitespace-pre-line text-muted-foreground">{question.helpText}</p>}
+        {question.choices && <p className="mt-1 text-muted-foreground">{question.choices.join(" · ")}</p>}
+      </li>)}
+    </ol>
+  </details>;
+}
+
+function SheetsFormAction({ courseName, title, introduction, onIntroductionChange, disabled }: {
+  courseName: string; title: string; introduction: string; onIntroductionChange: (value: string) => void; disabled: boolean;
+}) {
+  return <Dialog>
+    <DialogTrigger asChild>
+      <Button type="button" disabled={disabled}><Sheet />Google 시트에서 만들기</Button>
+    </DialogTrigger>
+    <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+      <DialogHeader>
+        <DialogTitle>Google 시트에서 만들기</DialogTitle>
+        <DialogDescription>컴퓨터에서 강의 운영용 Google 계정으로 진행하세요.</DialogDescription>
+      </DialogHeader>
+      <ol className="list-decimal space-y-4 pl-5 leading-6 marker:font-semibold">
+        <li>
+          <Button asChild size="sm"><a href="https://sheets.google.com/create" target="_blank" rel="noopener noreferrer"><ExternalLink />새 Google 시트 열기</a></Button>
+          <p className="mt-1">시트에서 <strong>도구 → 새 양식 만들기</strong>를 누르세요. 응답이 이 시트에 자동으로 쌓입니다.</p>
+        </li>
+        <li>
+          <p>열린 설문지에 제목과 안내문을 붙여넣으세요.</p>
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <span className="min-w-0 wrap-anywhere font-medium">{title}</span>
+            <Button type="button" size="sm" variant="outline" onClick={() => void copyText(title, "설문 제목을 복사했습니다.")}><Copy />제목 복사</Button>
+          </div>
+          <div className="mt-2 grid gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="sheets-form-introduction">설문 상단 안내문</Label>
+              <Button type="button" size="sm" variant="outline" disabled={!introduction.trim()} onClick={() => void copyText(introduction, "설문 안내문을 복사했습니다.")}><Copy />안내문 복사</Button>
+            </div>
+            <Textarea id="sheets-form-introduction" className="h-24 min-h-20 resize-y field-sizing-fixed" maxLength={MAX_FORM_INTRODUCTION_LENGTH}
+              value={introduction} onChange={event => onIntroductionChange(event.target.value)} />
+          </div>
+        </li>
+        <li className="space-y-2">
+          <p>설문지 오른쪽의 <strong>질문 가져오기</strong>에서 수정 권한이 있는 기존 설문을 선택하고 아래 여섯 문항만 가져오세요. 처음이라면 직접 입력하세요.</p>
+          <FormQuestions courseName={courseName} />
+          <p>가져온 문항에서 강의명과 개인정보 동의 문구를 미리보기와 맞춰 주세요. 전화번호는 받지 않습니다.</p>
+        </li>
+        <li>
+          <p>단톡방 참가자가 응답할 수 있도록 설문을 <strong>게시</strong>한 뒤 <strong>게시됨 → 응답자 링크 복사</strong>를 누르세요. 짧은 주소는 ‘URL 축소’를 선택하세요.</p>
+          <p className="mt-1">이 화면으로 돌아와 참가자용 설문 링크와 처음 연 시트의 주소를 각각 입력하고 <strong>단톡방 정보 저장</strong>을 누르세요.</p>
+        </li>
+      </ol>
+      <DialogClose asChild><Button type="button" variant="outline" className="justify-self-end">닫기</Button></DialogClose>
+    </DialogContent>
+  </Dialog>;
 }
 
 function ManualFormActions(course: CourseContext & { formTitle: string; formIntroduction: string }) {
@@ -142,30 +205,23 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
               onChange={event => setDraft({ ...draft, formIntroduction: event.target.value })} />
             <p id="form-introduction-help" className="text-sm text-muted-foreground">새 설문에 참가자가 첫 질문 위에서 읽을 내용을 입력하세요.</p>
           </div>
-          <details className="rounded-lg border px-3 py-2 text-sm">
-            <summary className="cursor-pointer font-medium">설문 문항 미리보기</summary>
-            <ol className="mt-3 list-decimal space-y-3 pl-5">
-              {getChatRoomFormQuestions(courseName).map(question => <li key={question.title}>
-                <span>{question.title}</span>
-                <span className="ml-2 text-xs text-muted-foreground">{question.required ? "필수" : "선택"}</span>
-                {question.helpText && <p className="mt-1 whitespace-pre-line text-muted-foreground">{question.helpText}</p>}
-                {question.choices && <p className="mt-1 text-muted-foreground">{question.choices.join(" · ")}</p>}
-              </li>)}
-            </ol>
-          </details>
+          <FormQuestions courseName={courseName} />
           <div className="space-y-2">
             <div className="flex flex-wrap gap-2">
+              <SheetsFormAction courseName={courseName} title={formTitle.trim()} introduction={formIntroduction}
+                onIntroductionChange={value => setDraft({ ...draft, formIntroduction: value })}
+                disabled={hasLinks || !formTitle.trim() || Boolean(pending) || Boolean(conflict)} />
               <Button type="button" disabled={configured === false || hasLinks || !formTitle.trim() || Boolean(pending) || Boolean(conflict)}
                 onClick={() => void submit("create")}><FilePlus2 />{pending === "create" ? "생성 중" : "폼·응답 시트 생성"}</Button>
               {canConfigureForm && <Button type="button" variant="outline" disabled={Boolean(pending)} onClick={() => setSetupOpen(true)}><Settings />공용 설문 연결 설정</Button>}
             </div>
             {!hasLinks && <p className="text-sm text-muted-foreground">{configured === null
-              ? "공용 설문 연결 상태를 확인하지 못했습니다. 생성 버튼을 누르면 다시 확인합니다." : configured
-              ? "현재 안내문으로 설문을 만들고, 참가자용 링크와 운영자용 시트 링크를 이 강의에 저장합니다."
-              : canConfigureForm ? "최초 한 번 공용 설문을 연결하면 모든 강의에서 바로 생성할 수 있습니다." : "관리자가 공용 설문을 연결하면 여기서 바로 생성할 수 있습니다."}</p>}
+              ? "공용 연결 상태를 확인하지 못했습니다. Google 시트에서 직접 만들거나 자동 생성을 다시 시도하세요." : configured
+              ? "‘폼·응답 시트 생성’을 누르면 공용 연결을 사용해 두 링크를 자동으로 저장합니다."
+              : "공용 연결 없이도 ‘Google 시트에서 만들기’를 사용할 수 있습니다."}</p>}
           </div>
           <details className="rounded-lg border px-3 py-2 text-sm">
-            <summary className="cursor-pointer font-medium">수동 생성 도구</summary>
+            <summary className="cursor-pointer font-medium">Apps Script·ChatGPT 도구</summary>
             <div className="mt-3"><ManualFormActions courseId={courseId} courseName={courseName} webinarAt={webinarAt}
               formTitle={formTitle.trim()} formIntroduction={formIntroduction} /></div>
           </details>
