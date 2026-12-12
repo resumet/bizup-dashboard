@@ -79,6 +79,27 @@ test("생성 제목만 재정의하고 설문 문항은 강의명을 사용한�
   await generateCourseChatForm(config, { ...course, formTitle: change.formTitle });
 });
 
+test("Google 제목이 비어 있을 때만 요청한 제목을 사용하고 기존 안내문과 실제 링크를 유지한다", async t => {
+  const previousDescription = "Google에 저장된 기존 안내문";
+  const requested = { ...course, formTitle: "새 강의 사전질문" };
+  let reply: Record<string, unknown> = { ...output, formIntroduction: previousDescription };
+  t.mock.method(globalThis, "fetch", async () => Response.json(reply));
+  t.mock.method(console, "warn", () => {});
+  const expected = { formTitle: requested.formTitle, formIntroduction: previousDescription,
+    links: { respondentUrl: output.respondentUrl, responseSheetUrl: output.responseSheetUrl, shortRespondentUrl: output.shortRespondentUrl } };
+  for (const formTitle of [undefined, null, "", "   "]) {
+    reply.formTitle = formTitle;
+    assert.deepEqual(await generateCourseChatForm(config, requested), expected);
+  }
+  assert.equal((await generateCourseChatForm(config, course)).formTitle, course.courseName + " 사전질문");
+  reply.formTitle = "Google의 기존 제목";
+  assert.deepEqual(await generateCourseChatForm(config, requested), { ...expected, formTitle: reply.formTitle });
+  for (const fields of [{ formTitle: 123 }, { formIntroduction: undefined }, { respondentUrl: undefined }, { responseSheetUrl: undefined }]) {
+    reply = { ...output, formTitle: null, ...fields };
+    await assert.rejects(generateCourseChatForm(config, requested), /응답 형식/u);
+  }
+});
+
 test("연결 확인은 Google 설정 오류별로 조치할 위치를 알려주고 원문을 노출하지 않는다", async t => {
   const cases = [
     { status: 200, body: "<html>Script function not found: doPost</html>", expected: /doPost.*공용 코드 복사/u },

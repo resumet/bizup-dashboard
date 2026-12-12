@@ -118,13 +118,14 @@ const scriptResult = z.object({
     return match ? `https://${match[1]}` : null;
   }),
   responseSheetUrl: documentUrl.pipe(z.string().regex(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]+(?:\/edit)?\/?(?:[?#].*)?$/u)),
-  formTitle: z.string().min(1),
+  formTitle: z.string().nullish(),
   formIntroduction: z.string().max(MAX_FORM_INTRODUCTION_LENGTH),
 });
 
 export async function generateCourseChatForm(config: ScriptConfig, input: FormInput) {
+  const requestedTitle = input.formTitle ?? input.courseName + " 사전질문";
   const result = await callScript(config, {
-    action: "generate", courseId: input.courseId, title: input.formTitle ?? input.courseName + " 사전질문",
+    action: "generate", courseId: input.courseId, title: requestedTitle,
     description: input.formIntroduction, questions: getChatRoomFormQuestions(input.courseName),
   });
   const parsed = scriptResult.safeParse(result);
@@ -141,7 +142,7 @@ export async function generateCourseChatForm(config: ScriptConfig, input: FormIn
     throw new CourseChatFormScriptError(`Google 설문 생성 결과에서 ${fields.join(", ")}의 응답 형식을 확인하지 못했습니다. 운영 계정의 Apps Script 실행 기록에서 해당 항목을 확인해 주세요.`);
   }
   const { formTitle, formIntroduction, respondentUrl, shortRespondentUrl, responseSheetUrl } = parsed.data;
-  return { formTitle, formIntroduction, links: { respondentUrl, shortRespondentUrl, responseSheetUrl } };
+  return { formTitle: formTitle?.trim() ? formTitle : requestedTitle, formIntroduction, links: { respondentUrl, shortRespondentUrl, responseSheetUrl } };
 }
 
 export function sameChatRoomDraft(a: ChatRoomInfoDraft, b: ChatRoomInfoDraft) {
