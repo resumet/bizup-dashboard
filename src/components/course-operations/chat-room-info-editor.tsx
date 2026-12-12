@@ -43,9 +43,10 @@ function FormCreationActions(course: CourseContext & { formIntroduction: string 
             : "강의명과 일정이 반영된 프롬프트입니다. ChatGPT가 만든 코드를 본인의 Google Apps Script에서 실행하세요."}</DialogDescription>
         </DialogHeader>
         {isScript && <ol className="list-decimal space-y-1 pl-5 text-sm leading-6">
-          <li>새 폼은 새 Apps Script 프로젝트에서 만드세요. 기존 폼의 안내문을 바꾸려면 그 폼을 만든 프로젝트를 여세요.</li>
+          <li>새 폼은 새 Apps Script 프로젝트에서 만드세요. 기존 폼의 단축 주소를 받거나 안내문을 바꾸려면 그 폼을 만든 프로젝트를 여세요.</li>
           <li>기본 코드를 교체하고 저장한 다음 <code>createChatRoomForm</code>을 실행하고 Google 권한을 승인하세요.</li>
-          <li>실행 로그에 표시된 두 링크를 이 화면에 저장하세요. 공지 전에 참가자 권한으로 시험 응답을 보내 시트에 기록되는지 확인하세요.</li>
+          <li>실행 로그에서 참가자용 설문 단축 주소 또는 원본 주소를 골라 복사하세요. 운영자용 응답 시트 주소는 별도 입력란에 저장하세요.</li>
+          <li>공지 전에 참가자용 링크로 시험 응답을 보내 시트에 기록되는지 확인하세요.</li>
         </ol>}
         <Textarea readOnly aria-label={isScript ? "Google Apps Script 생성 코드" : "ChatGPT 프롬프트"} value={text}
           className={`h-48 min-h-40 max-h-64 resize-y field-sizing-fixed overflow-auto ${isScript ? "font-mono text-xs" : ""}`} />
@@ -135,11 +136,13 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
             <Label htmlFor={key}>{label}</Label>
             <div className="flex items-center gap-2">
               <Input type="url" inputMode="url" id={key} className="min-w-0 flex-1" maxLength={2000} value={draft[key]}
-                placeholder={placeholder} disabled={saving}
+                placeholder={placeholder} disabled={saving} aria-describedby={key === "questionFormUrl" ? "question-form-url-help" : undefined}
                 onChange={event => setDraft({ ...draft, [key]: event.target.value })} />
               <LinkActions value={draft[key]} label={label} />
             </div>
-            {key === "questionFormUrl" && questionError && <p className="text-sm text-destructive">{questionError}</p>}
+            {key === "questionFormUrl" && <p id="question-form-url-help" className={questionError ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
+              {questionError || "단톡방에 공유할 참가자용 단축 주소나 원본 주소를 입력하세요."}
+            </p>}
           </div>)}
         </CardContent>
       </Card>

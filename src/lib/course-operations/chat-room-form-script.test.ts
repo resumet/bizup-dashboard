@@ -16,13 +16,18 @@ test("참고 설문의 순서·필수 여부·연령대 선택지를 따르고 �
   assert.doesNotMatch(JSON.stringify(questions), /전화|연락처|이메일|문자/u);
 });
 
-test("설문 생성 재시도는 중복을 피하고 완성된 폼에는 편집한 안내문만 다시 반영한다", () => {
+test("게시·단축 실패 후 기존 폼과 시트를 재사용하고 참가자 원본·단축 주소를 구분해 돌려준다", () => {
   const courseName = '특강 "1기"\n`예시` ${notCode}';
   const course = { courseId: "course-1", courseName, webinarAt: "2026-12-14T10:30:00Z" };
   const properties = new Map<string, string>();
   type SavedItem = { title: string; type: string; required: boolean; helpText: string; choices: string[] };
   const items: SavedItem[] = [];
   const messages: string[] = [];
+  const warnings: string[] = [];
+  const respondentUrl = "https://docs.google.com/forms/d/e/public-id/viewform";
+  const shortRespondentUrl = "https://forms.gle/public-short-id";
+  let shortenerAvailable = false;
+  const shorteningRequests: string[] = [];
   let forms = 0, sheets = 0, links = 0, publishAttempts = 0, unlocks = 0;
   let destinationId: string | null = null;
   let description = "";
@@ -44,7 +49,12 @@ test("설문 생성 재시도는 중복을 피하고 완성된 폼에는 편집�
   const form = {
     getId: () => "form-id",
     getDestinationId: () => destinationId,
-    getPublishedUrl: () => "https://docs.google.com/forms/d/e/public-id/viewform",
+    getPublishedUrl: () => respondentUrl,
+    shortenFormUrl(url: string) {
+      shorteningRequests.push(url);
+      if (!shortenerAvailable) throw new Error("일시적인 주소 단축 실패");
+      return shortRespondentUrl;
+    },
     setDescription(value: string) { description = value; },
     setCollectEmail(value: boolean) { assert.equal(value, false); },
     setPublishingSummary(value: boolean) { assert.equal(value, false); },
@@ -85,26 +95,41 @@ test("설문 생성 재시도는 중복을 피하고 완성된 폼에는 편집�
       create() { sheets++; return sheet; },
       openById(id: string) { assert.equal(id, "sheet-id"); return sheet; },
     },
-    console: { log: (value: string) => messages.push(value) },
+    console: {
+      log: (value: string) => messages.push(value),
+      warn: (value: string) => warnings.push(value),
+    },
   };
   const run = (formIntroduction?: string) => runInNewContext(
     buildChatRoomFormScript({ ...course, formIntroduction }) + "\ncreateChatRoomForm();", services);
   assert.throws(run, /일시적인 게시 실패/);
   assert.deepEqual(messages, []);
-  run();
+  const fallback = run();
+  assert.deepEqual(shorteningRequests, [respondentUrl]);
+  assert.deepEqual({ ...fallback }, { respondentUrl, shortRespondentUrl: null, responseSheetUrl: sheet.getUrl() });
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /다시|재실행|재시도/u);
+  const originalLog = "참가자용 설문 원본 주소 · " + respondentUrl;
+  const sheetLog = "운영자용 응답 시트 · " + sheet.getUrl();
+  assert.deepEqual(messages.toSorted(), [originalLog, sheetLog].toSorted());
   assert.equal(description, buildDefaultChatRoomFormIntroduction(course));
   assert.deepEqual(items.map(({ type, title, required, helpText, choices }) => ({ type, title, required, helpText, choices })),
     getChatRoomFormQuestions(courseName).map(q => ({ type: q.type.toUpperCase(), title: q.title,
       required: q.required, helpText: q.helpText || "", choices: q.choices || [] })));
   const edited = '수정한 "문장"입니다.\n\n줄바꿈과 `${서식}`도 그대로 표시합니다.';
   items[0].title = "Google에서 바꾼 이름 문항";
-  run(edited);
+  messages.length = 0;
+  shortenerAvailable = true;
+  const result = run(edited);
+  assert.deepEqual(shorteningRequests, [respondentUrl, respondentUrl]);
+  assert.deepEqual({ ...result }, { respondentUrl, shortRespondentUrl, responseSheetUrl: sheet.getUrl() });
+  assert.equal(warnings.length, 1);
+  assert.deepEqual(messages.toSorted(),
+    [originalLog, "참가자용 설문 단축 주소 · " + shortRespondentUrl, sheetLog].toSorted());
   assert.equal(description, edited);
   assert.equal(items[0].title, "Google에서 바꾼 이름 문항");
   assert.equal(items.length, 6);
   assert.deepEqual({ forms, sheets, links, publishAttempts, unlocks }, { forms: 1, sheets: 1, links: 1, publishAttempts: 2, unlocks: 3 });
-  const urls = ["사전질문 폼 · " + form.getPublishedUrl(), "응답 시트 · " + sheet.getUrl()];
-  assert.deepEqual(messages, [...urls, ...urls]);
 });
 
 test("기본 안내문은 강사와 강의별 일정을 사용하고 특정 강의의 추첨 혜택을 복사하지 않는다", () => {

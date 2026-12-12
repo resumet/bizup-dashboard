@@ -77,6 +77,6 @@ ${questionList}
 
 3. FormApp과 SpreadsheetApp을 사용하고 form.setDestination(FormApp.DestinationType.SPREADSHEET, sheet.getId())으로 설문 응답을 시트에 자동 기록해 주세요. 같은 프로젝트에서 다시 실행하면 기존 폼과 시트를 재사용하고, 완성된 폼에서는 안내문만 갱신해 기존 문항과 응답을 보존해 주세요.
 4. 설문을 게시하고 응답을 받도록 설정해 주세요. 참가자에게는 응답 작성 권한만 주고, 응답 시트는 운영자만 열 수 있도록 해 주세요.
-5. 스크립트 실행 로그에 form.getPublishedUrl()로 구한 ‘참가자용 사전질문 링크’와 sheet.getUrl()로 구한 ‘운영자용 응답 시트 링크’를 각각 출력해 주세요. 주소는 스크립트가 실제 파일을 만든 뒤 출력하도록 해 주세요.
+5. 생성하거나 다시 연 설문에서 form.getPublishedUrl()로 respondentUrl을 구하고, form.shortenFormUrl(respondentUrl)로 참가자용 단축 주소를 발급해 주세요. sheet.getUrl()로 운영자용 시트 주소를 구해 주세요. 실행 로그에 ‘참가자용 설문 원본 주소’, ‘참가자용 설문 단축 주소’, ‘운영자용 응답 시트’를 구분해 출력하고 함수에서 { respondentUrl, shortRespondentUrl, responseSheetUrl }을 반환해 주세요. 단축에 실패하면 경고를 남기고 원본 주소와 시트 주소를 출력·반환하며 shortRespondentUrl은 null로 두세요.
 6. 스크립트 붙여넣기·실행·권한 승인 방법과, 참가자용 링크에서 시험 응답 한 건을 전송해 시트에 기록됐는지 확인하는 방법을 안내해 주세요.`;
 }

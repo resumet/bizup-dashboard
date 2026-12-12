@@ -94,9 +94,18 @@ export function buildChatRoomFormScript(input: ChatRoomFormContext & { courseId:
       form.setAcceptingResponses(true);
       properties.setProperty(key + "ready", "1");
     }
-    const responses = SpreadsheetApp.openById(form.getDestinationId());
-    console.log("사전질문 폼 · " + form.getPublishedUrl());
-    console.log("응답 시트 · " + responses.getUrl());
+    const respondentUrl = form.getPublishedUrl();
+    const responseSheetUrl = SpreadsheetApp.openById(form.getDestinationId()).getUrl();
+    let shortRespondentUrl = null;
+    console.log("참가자용 설문 원본 주소 · " + respondentUrl);
+    try {
+      shortRespondentUrl = form.shortenFormUrl(respondentUrl);
+      console.log("참가자용 설문 단축 주소 · " + shortRespondentUrl);
+    } catch {
+      console.warn("설문 주소를 단축하지 못했습니다. 원본 주소를 사용하거나 같은 프로젝트에서 다시 실행해 주세요.");
+    }
+    console.log("운영자용 응답 시트 · " + responseSheetUrl);
+    return { respondentUrl, shortRespondentUrl, responseSheetUrl };
   } finally {
     lock.releaseLock();
   }

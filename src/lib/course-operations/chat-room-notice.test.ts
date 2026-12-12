@@ -39,12 +39,15 @@ test("일정·링크 미입력 시 미리보기에서 보완할 자리를 표시
   }
 });
 
-test("프롬프트는 실제 참가자용 링크와 영구 연결된 운영자용 응답 시트 주소를 구분한다", () => {
+test("프롬프트는 참가자용 원본·단축 주소와 운영자용 응답 시트 주소를 구분한다", () => {
   const intro = "운영자가 수정한 안내문\n\n두 번째 단락입니다.";
   const prompt = buildChatRoomFormPrompt({ ...course, formIntroduction: intro });
   for (const text of [course.courseName, intro, "선택·단답형", "필수·단답형", "필수·체크박스", "전화번호 문항은 제외", "form.setDestination(FormApp.DestinationType.SPREADSHEET, sheet.getId())", "form.getPublishedUrl()", "sheet.getUrl()", "재사용", "시험 응답"]) {
     assert.ok(prompt.includes(text), text);
   }
+  assert.ok(prompt.includes("form.shortenFormUrl(respondentUrl)"));
+  assert.ok(prompt.includes("{ respondentUrl, shortRespondentUrl, responseSheetUrl }"));
+  assert.ok(prompt.includes("단축에 실패하면 경고"));
   let previous = -1;
   for (const { title, helpText, choices } of getChatRoomFormQuestions(course.courseName)) {
     const index = prompt.indexOf(`- ${title} (`);
