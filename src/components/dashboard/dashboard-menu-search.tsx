@@ -174,7 +174,7 @@ export function DashboardMenuSearch({
                         ? "shrink-0 bg-blue-50 text-blue-700"
                         : "shrink-0 bg-slate-100 text-slate-600"}
                     >
-                      {isActiveCourseStatus(course.status) ? "진행중" : "종료"}
+                      {course.status === "preparing" ? "준비중" : isActiveCourseStatus(course.status) ? "진행중" : "종료"}
                     </Badge>
                   </span>
                   <span className="mt-0.5 block text-xs text-muted-foreground">{course.instructor || "강사 미정"} · {course.cohort || "기수 미정"} · {course.webinarDate}</span>

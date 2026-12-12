@@ -51,6 +51,16 @@ test("기존 강의 상태를 웨비나 D+3 기준으로 백필하고 네 상태
         "update public.courses set status = 'invalid' where id = '00000000-0000-4000-8000-000000000003'",
       ),
     );
+    for (const migration of ["20261209020614_add_encore_course_status", "20261212014013_preparing_course_status"]) {
+      await db.exec(await readFile(`supabase/migrations/${migration}.sql`, "utf8"));
+    }
+    const statuses = () => db.query<{ status: string }>("select status from courses order by id");
+    assert.deepEqual((await statuses()).rows.map(row => row.status), ["completed", "ongoing", "on_hold"]);
+    for (const status of ["preparing", "ongoing", "encore", "completed", "canceled", "on_hold"]) {
+      await db.query("update courses set status = $1 where id = '00000000-0000-4000-8000-000000000003'", [status]);
+      assert.equal((await statuses()).rows[2].status, status);
+    }
+    await assert.rejects(db.exec("update courses set status = 'unknown'"));
   } finally {
     await db.close();
   }

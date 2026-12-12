@@ -26,7 +26,7 @@ export default async function CourseOperationsPage() {
   const todayKoreaDate = toKoreaDate(new Date().toISOString());
 
   let ongoingCourses: CourseListItem[] = [];
-  let statusCounts: Record<CourseStatus, number> = { ongoing: 0, encore: 0, completed: 0, canceled: 0, on_hold: 0 };
+  let statusCounts: Record<CourseStatus, number> = { ongoing: 0, encore: 0, preparing: 0, completed: 0, canceled: 0, on_hold: 0 };
   let loadError = "";
   try {
     [ongoingCourses, statusCounts] = await Promise.all([

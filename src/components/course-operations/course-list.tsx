@@ -202,14 +202,14 @@ function CourseTable({ courses, todayKoreaDate, subdued = false }: {
   </Card>;
 }
 
-async function fetchArchivedCourses(status: CollapsibleCourseStatus): Promise<CourseListItem[]> {
+async function fetchCoursesByStatus(status: CollapsibleCourseStatus): Promise<CourseListItem[]> {
   const response = await fetch(`/api/course-operations/list?status=${status}`, { cache: "no-store" });
   const body = await response.json();
   if (!response.ok || !Array.isArray(body.courses)) throw new Error(body.message || "강의 목록을 불러오지 못했습니다.");
   return body.courses;
 }
 
-function ArchivedCourseSection({ status, statusCounts, viewMode, todayKoreaDate }: {
+function CollapsibleCourseSection({ status, statusCounts, viewMode, todayKoreaDate }: {
   status: CollapsibleCourseStatus;
   statusCounts: Record<CourseStatus, number>;
   viewMode: ViewMode;
@@ -227,7 +227,7 @@ function ArchivedCourseSection({ status, statusCounts, viewMode, todayKoreaDate 
   const load = useCallback(() => {
     if (requestedFor.current === statusCounts) return;
     requestedFor.current = statusCounts;
-    void fetchArchivedCourses(status).then(courses => {
+    void fetchCoursesByStatus(status).then(courses => {
       if (requestedFor.current === statusCounts) setResult({ counts: statusCounts, courses });
     }).catch(caught => {
       if (requestedFor.current !== statusCounts) return;
@@ -258,8 +258,8 @@ function ArchivedCourseSection({ status, statusCounts, viewMode, todayKoreaDate 
         </div>
       ) : current?.courses ? (
         viewMode === "cards"
-          ? <CourseCards courses={current.courses} todayKoreaDate={todayKoreaDate} subdued />
-          : <CourseTable courses={current.courses} todayKoreaDate={todayKoreaDate} subdued />
+          ? <CourseCards courses={current.courses} todayKoreaDate={todayKoreaDate} subdued={status !== "preparing"} />
+          : <CourseTable courses={current.courses} todayKoreaDate={todayKoreaDate} subdued={status !== "preparing"} />
       ) : <p role="status" className="text-sm text-muted-foreground">강의 목록을 불러오는 중입니다.</p>}
     </CourseStatusSection>
   );
@@ -357,7 +357,7 @@ export function CourseOperationsList({
             : <div className="rounded-xl border border-dashed px-5 py-10 text-center text-sm text-muted-foreground">진행 중인 강의가 없습니다.</div>)}
         </section>
         {COURSE_LIST_COLLAPSIBLE_STATUS_ORDER.map(status => (
-          <ArchivedCourseSection key={status} status={status} statusCounts={statusCounts} viewMode={viewMode} todayKoreaDate={todayKoreaDate} />
+          <CollapsibleCourseSection key={status} status={status} statusCounts={statusCounts} viewMode={viewMode} todayKoreaDate={todayKoreaDate} />
         ))}
       </div>
     </>

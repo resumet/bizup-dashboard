@@ -1,6 +1,7 @@
 export const ACTIVE_COURSE_STATUSES = ["ongoing", "encore"] as const;
 export const COURSE_STATUSES = [
   ...ACTIVE_COURSE_STATUSES,
+  "preparing",
   "on_hold",
   "completed",
   "canceled",
@@ -22,6 +23,7 @@ export function isSelectableCourse(course: { status?: string | null }) {
 export const COURSE_STATUS_LABELS: Record<CourseStatus, string> = {
   ongoing: "진행",
   encore: "앵콜",
+  preparing: "준비중",
   on_hold: "보류",
   completed: "완료",
   canceled: "취소",

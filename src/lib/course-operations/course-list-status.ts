@@ -9,16 +9,18 @@ export type CourseMissingItem = {
 
 export function partitionCoursesByStatus(courses: readonly CourseSummary[]) {
   const ongoing: CourseSummary[] = [];
+  const preparing: CourseSummary[] = [];
   const onHold: CourseSummary[] = [];
   const completed: CourseSummary[] = [];
   const canceled: CourseSummary[] = [];
   for (const course of courses) {
-    if (course.status === "on_hold") onHold.push(course);
+    if (course.status === "preparing") preparing.push(course);
+    else if (course.status === "on_hold") onHold.push(course);
     else if (course.status === "completed") completed.push(course);
     else if (course.status === "canceled") canceled.push(course);
     else ongoing.push(course);
   }
-  return { ongoing, onHold, completed, canceled };
+  return { ongoing, preparing, onHold, completed, canceled };
 }
 
 export function getCourseMissingItems(course: CourseSummary): CourseMissingItem[] {

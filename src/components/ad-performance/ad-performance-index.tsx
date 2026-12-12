@@ -73,7 +73,8 @@ export function AdPerformanceIndex({ initialData, returnCourseId }: { initialDat
   const [deletedIds, setDeletedIds] = useState<string[]>([]);
   const dashboards = initialData.dashboards.filter(item => !deletedIds.includes(item.id));
   const groups = [
-    { title: "강의 목록", items: dashboards.filter(item => item.course?.status !== "completed") },
+    { title: "강의 목록", items: dashboards.filter(item => item.course?.status !== "completed" && item.course?.status !== "preparing") },
+    { title: "준비중 강의", items: dashboards.filter(item => item.course?.status === "preparing") },
     { title: "종료된 강의", items: dashboards.filter(item => item.course?.status === "completed") },
   ];
   const [creating, setCreating] = useState(false);

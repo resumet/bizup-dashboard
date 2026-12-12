@@ -4,6 +4,7 @@ import { resolveYoutubeAppearanceChannel } from "@/lib/course-operations/youtube
 
 export const YOUTUBE_COURSE_GROUPS = [
   { key: "ongoing", label: "진행중", defaultOpen: true },
+  { key: "preparing", label: "준비중", defaultOpen: true },
   { key: "completed", label: "완료", defaultOpen: false },
   { key: "canceled", label: "취소", defaultOpen: false },
   { key: "on_hold", label: "보류", defaultOpen: false },
@@ -63,12 +64,13 @@ export function countYoutubeAppearances(appearances: readonly { request_status: 
 export function groupYoutubeCourses<T extends { status?: string | null }>(courses: readonly T[]) {
   const grouped: Record<YoutubeCourseGroupKey, T[]> = {
     ongoing: [],
+    preparing: [],
     completed: [],
     canceled: [],
     on_hold: [],
   };
   for (const course of courses) {
-    if (course.status === "completed" || course.status === "canceled" || course.status === "on_hold") {
+    if (course.status === "preparing" || course.status === "completed" || course.status === "canceled" || course.status === "on_hold") {
       grouped[course.status].push(course);
     } else {
       grouped.ongoing.push(course);

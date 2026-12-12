@@ -14,7 +14,7 @@ export type DashboardCourseSearchItem = {
   instructor: string;
   cohort: string;
   webinarDate: string;
-  status: ActiveCourseStatus | "completed";
+  status: ActiveCourseStatus | "preparing" | "completed";
 };
 
 export const DASHBOARD_MENU_SEARCH_ITEMS: readonly DashboardMenuSearchItem[] = [
@@ -85,7 +85,7 @@ export function filterDashboardCourses(courses: readonly DashboardCourseSearchIt
   const normalizedQuery = normalizeDashboardSearchText(query);
   if (!normalizedQuery) return [];
   return courses.filter((course) => (
-    isActiveCourseStatus(course.status) || course.status === "completed"
+    isActiveCourseStatus(course.status) || course.status === "preparing" || course.status === "completed"
   ) && (
     normalizeDashboardSearchText(course.instructor).includes(normalizedQuery)
     || normalizeDashboardSearchText(course.name).includes(normalizedQuery)

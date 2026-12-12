@@ -680,11 +680,11 @@ export function InstagramManagementWorkspace({ courseId }: { courseId?: string }
             <Button variant="outline" onClick={() => setBlockedDialogOpen(true)}><Ban />차단 전화번호</Button>
           </div>}
             {!courseId ? <div className="space-y-4">{[
-              { status: "ongoing", label: "진행중" }, { status: "on_hold", label: "보류" },
+              { status: "ongoing", label: "진행중" }, { status: "preparing", label: "준비중" }, { status: "on_hold", label: "보류" },
               { status: "completed", label: "종료" }, { status: "canceled", label: "취소" },
             ].map(group => {
-              const items = courses.filter(course => group.status === "ongoing" ? !["on_hold", "completed", "canceled"].includes(course.status ?? "") : course.status === group.status);
-              return <details key={group.status} open={group.status === "ongoing"} className="group rounded-lg border">
+              const items = courses.filter(course => group.status === "ongoing" ? !["preparing", "on_hold", "completed", "canceled"].includes(course.status ?? "") : course.status === group.status);
+              return <details key={group.status} open={group.status === "ongoing" || group.status === "preparing"} className="group rounded-lg border">
                 <summary className="cursor-pointer px-4 py-3 font-medium">{group.label} <span className="ml-2 text-sm text-muted-foreground">{items.length.toLocaleString("ko-KR")}</span></summary>
                 <Table><TableHeader><TableRow><TableHead>강의</TableHead><TableHead>강사</TableHead><TableHead>담당자</TableHead><TableHead className="text-right">전체 건수</TableHead><TableHead className="text-right">촬영 완료</TableHead><TableHead className="text-right">업로드 완료</TableHead><TableHead>작성 자료</TableHead><TableHead>외부 작성</TableHead><TableHead><span className="sr-only">관리</span></TableHead></TableRow></TableHeader><TableBody>{items.map(course => {
                   const summary = instagramProgressSummary(course.materials, course.freeWebinarAt);

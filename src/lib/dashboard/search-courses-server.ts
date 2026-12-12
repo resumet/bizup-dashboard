@@ -4,7 +4,7 @@ import { sortByNearestWebinar } from "@/lib/course-operations/webinar-proximity"
 import { ACTIVE_COURSE_STATUSES, type CourseStatus } from "@/lib/course-operations/course-status";
 import type { DashboardSearchCourseRow } from "./course-metadata";
 
-export async function loadDashboardCourseRows(supabase: SupabaseClient, workspaceId: string, statuses: readonly CourseStatus[] = [...ACTIVE_COURSE_STATUSES, "completed"]) {
+export async function loadDashboardCourseRows(supabase: SupabaseClient, workspaceId: string, statuses: readonly CourseStatus[] = [...ACTIVE_COURSE_STATUSES, "preparing", "completed"]) {
   const pageSize = 500;
   const rows: DashboardSearchCourseRow[] = [];
   for (let offset = 0; ; offset += pageSize) {

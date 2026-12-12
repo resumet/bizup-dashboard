@@ -1268,7 +1268,7 @@ export function CourseOperationsEditor({
               <CardHeader className="flex min-h-9 flex-row items-center border-b py-1 [.border-b]:pb-1">
                 <CardTitle>링크 관리</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-3 [&_[data-link-row]>td]:py-1 [&_[data-link-row]>th]:py-1 [&_[data-size=icon]]:size-8 [&_input[type=url]]:h-8">
+              <CardContent className="space-y-3">
                 {missingLinks.length > 0 && (
                   <Alert variant="destructive" className="border-destructive/40 bg-destructive/5">
                     <AlertTitle>필수 링크 확인</AlertTitle>
@@ -1296,10 +1296,10 @@ export function CourseOperationsEditor({
               </CardContent>
             </Card>
 
-            <Card role="region" aria-labelledby="other-links-title">
-              <CardHeader className="flex items-center justify-between gap-2 border-b">
+            <Card role="region" aria-labelledby="other-links-title" size="sm" className="gap-2 pt-0">
+              <CardHeader className="flex min-h-9 flex-row items-center justify-between gap-2 border-b py-1 [.border-b]:pb-1">
                 <CardTitle id="other-links-title" role="heading" aria-level={2}>{OTHER_LINKS_GROUP.title}</CardTitle>
-                <Button type="button" variant="outline" size="icon-sm" aria-label="링크 추가" title="링크 추가"
+                <Button type="button" variant="outline" size="icon-xs" className="size-6.5" aria-label="링크 추가" title="링크 추가"
                   disabled={draft.customLinks.length >= 30} onClick={addCustomLink}>
                   <Plus aria-hidden="true" />
                 </Button>

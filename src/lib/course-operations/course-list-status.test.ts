@@ -46,12 +46,14 @@ function course(overrides: Partial<CourseSummary> = {}): CourseSummary {
 test("저장된 상태에 따라 진행·보류·완료·취소 강의로 분리한다", () => {
   const courses = [
     course({ id: "ongoing", status: "ongoing" }),
+    course({ id: "preparing", status: "preparing" }),
     course({ id: "on-hold", status: "on_hold" }),
     course({ id: "completed", status: "completed" }),
     course({ id: "canceled", status: "canceled" }),
   ];
   const result = partitionCoursesByStatus(courses);
   assert.deepEqual(result.ongoing.map(({ id }) => id), ["ongoing"]);
+  assert.deepEqual(result.preparing.map(({ id }) => id), ["preparing"]);
   assert.deepEqual(result.onHold.map(({ id }) => id), ["on-hold"]);
   assert.deepEqual(result.completed.map(({ id }) => id), ["completed"]);
   assert.deepEqual(result.canceled.map(({ id }) => id), ["canceled"]);

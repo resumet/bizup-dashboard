@@ -97,7 +97,8 @@ export function AdPerformanceDashboard({
   const webinarDay = toKoreaDate(draftCourse?.freeWebinarAt ?? "");
   const effectiveEndDate = draftEndDate ?? webinarDay;
   const courseGroups = [
-    { label: "진행 강의", courses: initialData.courses.filter(isSelectableCourse) },
+    { label: "진행 강의", courses: initialData.courses.filter(item => isSelectableCourse(item) && item.status !== "preparing") },
+    { label: "준비중 강의", courses: initialData.courses.filter(item => item.status === "preparing") },
     { label: "완료된 강의", courses: initialData.courses.filter(item => item.status === "completed") },
   ].filter(group => group.courses.length > 0);
 

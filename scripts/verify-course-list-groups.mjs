@@ -16,7 +16,7 @@ const claims = [encode({ alg: "HS256", typ: "JWT" }), encode({ sub: user.id, exp
 const token = claims + "." + createHmac("sha256", "local-fixture").update(claims).digest("base64url");
 const cookie = { name: "sb-calendar-fixture-auth-token", value: "base64-" + encode({ access_token: token, refresh_token: "fixture", expires_at: expires, user }) };
 const archivedStatuses = ["completed", "canceled", "on_hold"];
-const statuses = ["ongoing", ...archivedStatuses, "encore"];
+const statuses = ["ongoing", ...archivedStatuses, "encore", "preparing"];
 const courses = statuses.map(status => ({
   id: randomUUID(), name: "Fixture " + status, status, instructor_name: "Teacher", cohort: "1",
   free_webinar_at: "2026-12-20T05:00:00Z", starts_at: "2026-12-22", updated_at: new Date().toISOString(),
@@ -108,7 +108,7 @@ try {
   for (const course of courses.filter(course => archivedStatuses.includes(course.status))) assert.ok(!html.includes(course.name), "Initial response included " + course.status);
   assert.deepEqual([...groupReads].sort(), ["encore", "ongoing"]);
   assert.deepEqual([...activityReads].sort(), ["encore", "ongoing"]);
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHANNEL });
   const page = await browser.newPage();
   await page.context().addCookies([{ ...cookie, url: origin }]);
   const requested = [];
@@ -152,21 +152,22 @@ try {
   assert.equal(await active.getByRole("link").count(), 5);
   await active.getByRole("link", { name: /Fixture encore/ }).getByText("(앵콜)", { exact: true }).waitFor();
   await active.getByRole("link", { name: unscheduled.name }).waitFor();
-  assert.deepEqual(requested, []);
+  await section("준비중").getByRole("link", { name: "Fixture preparing" }).waitFor();
+  assert.deepEqual(requested, ["preparing"]);
   await toggle("완료");
   await section("완료").getByRole("link", { name: courses[1].name }).waitFor();
   await toggle("완료");
   await page.getByRole("button", { name: "카드", exact: true }).click();
   await toggle("완료");
   await section("완료").getByRole("link", { name: courses[1].name }).waitFor();
-  assert.deepEqual(requested, ["completed"]);
+  assert.deepEqual(requested, ["preparing", "completed"]);
   await toggle("취소");
   await section("취소").getByRole("button", { name: /다시/ }).click();
   await section("취소").getByRole("link", { name: courses[2].name }).waitFor();
   await page.getByRole("button", { name: "캘린더", exact: true }).click();
   await toggle("보류");
   await section("보류").getByRole("link", { name: courses[3].name }).waitFor();
-  assert.deepEqual(requested, ["completed", "canceled", "canceled", "on_hold"]);
+  assert.deepEqual(requested, ["preparing", "completed", "canceled", "canceled", "on_hold"]);
   assert.deepEqual(groupReads.filter(status => archivedStatuses.includes(status)), archivedStatuses);
   assert.deepEqual(activityReads.filter(status => archivedStatuses.includes(status)), archivedStatuses);
   await page.getByRole("button", { name: "리스트", exact: true }).click();
@@ -178,6 +179,14 @@ try {
   await dialog.getByRole("button", { name: "저장", exact: true }).click();
   await active.getByRole("link", { name: /January webinar/ }).getByText("(앵콜)", { exact: true }).waitFor();
   assert.equal(january.status, "encore");
+  await active.getByRole("button", { name: january.name + " 관리 메뉴" }).click();
+  await page.getByRole("menuitem", { name: "상태 변경" }).click();
+  await dialog.getByRole("combobox").click();
+  await page.getByRole("option", { name: "준비중", exact: true }).click();
+  await dialog.getByRole("button", { name: "저장", exact: true }).click();
+  await section("준비중").getByRole("link", { name: january.name, exact: true }).waitFor();
+  assert.equal(await active.getByRole("link", { name: january.name, exact: true }).count(), 0);
+  assert.equal(january.status, "preparing");
   const anonymous = await fetch(origin + archivePath + "?status=completed");
   assert.equal(anonymous.status, 401);
   console.log("PASS Initial response contains ongoing and encore courses with the encore chip. Archive groups load on open, share results across views, support retry and require authentication.");

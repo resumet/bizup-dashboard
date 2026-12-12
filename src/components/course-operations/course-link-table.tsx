@@ -18,7 +18,7 @@ export type CourseLinkAddress = {
 
 export function CourseLinkTable({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <Table aria-label={label} className="min-w-[55rem] table-fixed @min-[896px]/editor:min-w-[40rem] [&_[data-slot=table-row]]:border-b-0">
+    <Table aria-label={label} className="min-w-[55rem] table-fixed @min-[896px]/editor:min-w-[40rem] [&_[data-slot=table-row]]:border-b-0 [&_td]:py-1 [&_[data-size=icon]]:size-8 [&_input]:h-8">
       <colgroup>
         <col className="w-48 @min-[896px]/editor:w-40" />
         <col />
@@ -96,7 +96,7 @@ export function CourseLinkTableRow({ label, nameContent, basic, short, issue, fu
   const issueLabel = `${label} 짧은 주소 ${issue?.pending ? "발급 중" : "발급"}`;
   return (
     <TableRow data-link-row="">
-      <th scope="row" className="px-2 py-2 text-left align-middle font-medium">
+      <th scope="row" className="px-2 py-1 text-left align-middle font-medium">
         <div className="min-w-0">
           {nameContent ?? (
             <label htmlFor={basic.id} className="break-keep">

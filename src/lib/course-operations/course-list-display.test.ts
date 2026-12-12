@@ -9,9 +9,9 @@ import {
   getCourseManagementDestinations,
 } from "./course-list-display";
 
-test("완료·취소·보류 순서와 접힌 초기 상태를 유지한다", () => {
-  assert.deepEqual(COURSE_LIST_COLLAPSIBLE_STATUS_ORDER, ["completed", "canceled", "on_hold"]);
-  assert.deepEqual(COURSE_LIST_INITIAL_OPEN_STATUSES, { completed: false, canceled: false, on_hold: false });
+test("준비중은 펼쳐 두고 완료·취소·보류는 차례로 접어 둔다", () => {
+  assert.deepEqual(COURSE_LIST_COLLAPSIBLE_STATUS_ORDER, ["preparing", "completed", "canceled", "on_hold"]);
+  assert.deepEqual(COURSE_LIST_INITIAL_OPEN_STATUSES, { preparing: true, completed: false, canceled: false, on_hold: false });
 });
 
 test("강의 목록 메뉴는 공통 정의의 항목과 순서를 사용한다", () => {

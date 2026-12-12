@@ -20,11 +20,12 @@ export type DashboardSearchCourseRow = {
 
 export function dashboardSearchCourses(orderedCourses: DashboardSearchCourseRow[]): DashboardCourseSearchItem[] {
   const active: DashboardCourseSearchItem[] = [];
+  const preparing: DashboardCourseSearchItem[] = [];
   const completed: DashboardCourseSearchItem[] = [];
   for (const course of orderedCourses) {
     const { status } = course;
-    if (!isActiveCourseStatus(status) && status !== "completed") continue;
-    const group = status === "completed" ? completed : active;
+    if (!isActiveCourseStatus(status) && status !== "preparing" && status !== "completed") continue;
+    const group = status === "preparing" ? preparing : status === "completed" ? completed : active;
     group.push({
       id: course.id,
       name: course.name,
@@ -34,7 +35,7 @@ export function dashboardSearchCourses(orderedCourses: DashboardSearchCourseRow[
       status,
     });
   }
-  return [...active, ...completed];
+  return [...active, ...preparing, ...completed];
 }
 
 export function formatDashboardWebinarDate(value: string | null | undefined) {
