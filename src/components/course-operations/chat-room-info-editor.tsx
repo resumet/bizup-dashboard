@@ -83,7 +83,8 @@ function SheetsFormAction({ courseName, title, introduction, onIntroductionChang
           <p>가져온 문항에서 강의명과 개인정보 동의 문구를 미리보기와 맞춰 주세요. 전화번호는 받지 않습니다.</p>
         </li>
         <li>
-          <p>단톡방 참가자가 응답할 수 있도록 설문을 <strong>게시</strong>한 뒤 <strong>게시됨 → 응답자 링크 복사</strong>를 누르세요. 짧은 주소는 ‘URL 축소’를 선택하세요.</p>
+          <p>설문에서 <strong>게시 → 관리 → 일반 액세스</strong>를 열고 ‘링크가 있는 모든 사용자’에게 응답자 권한을 준 뒤 게시하세요.</p>
+          <p className="mt-1"><strong>게시됨 → 응답자 링크 복사</strong>를 누르세요. 짧은 주소는 ‘URL 축소’를 선택하세요. 공유 전에 시크릿 창에서 로그인 없이 설문이 열리는지 확인하세요.</p>
           <p className="mt-1">이 화면으로 돌아와 참가자용 설문 링크와 처음 연 시트의 주소를 각각 입력하고 <strong>단톡방 정보 저장</strong>을 누르세요.</p>
         </li>
       </ol>
@@ -237,7 +238,9 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
               <LinkActions value={draft[key]} label={label} />
             </div>
             {key === "questionFormUrl" && <p id="question-form-url-help" className={questionError ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
-              {questionError || "단톡방에 공유할 참가자용 단축 주소나 원본 주소를 입력하세요."}
+              {questionError || (/^https?:\/\/(?:forms\.gle\/|docs\.google\.com\/forms\/)/i.test(questionUrl)
+                ? "Google 설문 편집 화면의 ‘게시됨 → 관리 → 일반 액세스’에서 ‘링크가 있는 모든 사용자’에게 응답자 권한을 주세요. 공유 전에 시크릿 창에서 로그인 없이 열리는지 확인하세요."
+                : "단톡방에 공유할 참가자용 단축 주소나 원본 주소를 입력하세요.")}
             </p>}
             {key === "questionFormUrl" && generatedLinks?.shortRespondentUrl && generatedLinks.shortRespondentUrl === questionUrl && <div className="grid gap-1">
               <span className="text-sm font-medium">참가자용 원본 주소</span>
