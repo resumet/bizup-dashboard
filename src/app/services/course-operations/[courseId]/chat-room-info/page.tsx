@@ -1,6 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import { ChatRoomInfoEditor } from "@/components/course-operations/chat-room-info-editor";
+import { hasAdminAccess } from "@/lib/admin/access";
+import { isCourseChatFormConfigured } from "@/lib/admin/course-chat-form-config";
 import { chatRoomInfoFromCourse } from "@/lib/course-operations/chat-room-info";
 import { isTemporaryFreeChatUrl } from "@/lib/course-operations/course-page-links";
 import { openableQuickLink } from "@/lib/course-operations/quick-links";
@@ -14,9 +16,12 @@ export default async function ChatRoomInfoPage({ params }: { params: Promise<{ c
   const user = await getAuthenticatedUser(db);
   if (!user) redirect("/login");
   const member = await requireCourseOperationsMembership(user.id);
-  const { data: course, error } = await db.from("courses")
-    .select("id,name,instructor_name,free_webinar_at,landing_page_qr_link,landing_page_link,free_kakao_room_1_link,pre_question_form_link,pre_question_responses_link,chat_room_highlights,pre_question_form_introduction")
-    .eq("id", courseId).eq("workspace_id", member.workspace_id).maybeSingle();
+  const [{ data: course, error }, formConfigured] = await Promise.all([
+    db.from("courses")
+      .select("id,name,instructor_name,free_webinar_at,landing_page_qr_link,landing_page_link,free_kakao_room_1_link,pre_question_form_link,pre_question_responses_link,chat_room_highlights,pre_question_form_introduction")
+      .eq("id", courseId).eq("workspace_id", member.workspace_id).maybeSingle(),
+    isCourseChatFormConfigured(member.workspace_id).catch(() => null),
+  ]);
   if (error) throw new Error("단톡방 정보를 불러오지 못했습니다.");
   if (!course) notFound();
 
@@ -28,6 +33,6 @@ export default async function ChatRoomInfoPage({ params }: { params: Promise<{ c
     <ChatRoomInfoEditor key={course.id} courseId={course.id} courseName={course.name} instructorName={course.instructor_name} webinarAt={course.free_webinar_at}
       registrationUrl={openableQuickLink(course.landing_page_qr_link) || openableQuickLink(course.landing_page_link)}
       chatUrl={isTemporaryFreeChatUrl(course.free_kakao_room_1_link) ? "" : openableQuickLink(course.free_kakao_room_1_link)}
-      initial={chatRoomInfoFromCourse(course)} />
+      initial={chatRoomInfoFromCourse(course)} formConfigured={formConfigured} canConfigureForm={hasAdminAccess(user.email, member.role)} />
   </main>;
 }

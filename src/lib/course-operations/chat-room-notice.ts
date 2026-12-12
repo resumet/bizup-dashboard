@@ -52,7 +52,7 @@ export function buildChatRoomNotice({ courseName, webinarAt, registrationUrl, qu
   ].join("\n\n");
 }
 
-export function buildChatRoomFormPrompt(input: ChatRoomFormContext & { formIntroduction?: string }) {
+export function buildChatRoomFormPrompt(input: ChatRoomFormContext & { formIntroduction?: string; formTitle?: string }) {
   const { courseName } = input;
   const introduction = input.formIntroduction ?? buildDefaultChatRoomFormIntroduction(input);
   const questionList = getChatRoomFormQuestions(courseName).map(question => {
@@ -66,7 +66,7 @@ export function buildChatRoomFormPrompt(input: ChatRoomFormContext & { formIntro
 
 강의명은 ‘${courseName.trim() || "[강의명]"}’입니다.
 
-1. 강의명이 들어간 사전질문 Google 설문지와 응답용 Google 스프레드시트를 각각 만들어 주세요. 다음 안내문의 문장과 줄바꿈을 그대로 form.setDescription()에 사용해 주세요.
+1. 제목이 ${JSON.stringify(input.formTitle?.trim() || `${courseName} 사전질문`)}인 Google 설문지와 응답용 Google 스프레드시트를 각각 만들어 주세요. 다음 안내문의 문장과 줄바꿈을 그대로 form.setDescription()에 사용해 주세요.
 
 [안내문 시작]
 ${introduction}

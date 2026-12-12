@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useState, type FormEvent } from "react";
-import { Copy, ExternalLink, FilePlus2, Save } from "lucide-react";
+import { Copy, ExternalLink, FilePlus2, Save, Settings } from "lucide-react";
 import { LinkActions } from "./link-actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,6 +18,8 @@ import { buildChatRoomFormPrompt, buildChatRoomNotice } from "@/lib/course-opera
 
 type CourseContext = { courseId: string; courseName: string; webinarAt: string | null };
 
+const ConnectionDialog = dynamic(() => import("./chat-room-form-connection-dialog").then(module => module.ChatRoomFormConnectionDialog));
+
 async function copyText(text: string, message: string) {
   try {
     await navigator.clipboard.writeText(text);
@@ -26,13 +29,13 @@ async function copyText(text: string, message: string) {
   }
 }
 
-function FormCreationActions(course: CourseContext & { formIntroduction: string }) {
+function ManualFormActions(course: CourseContext & { formTitle: string; formIntroduction: string }) {
   const [mode, setMode] = useState<"script" | "prompt" | null>(null);
   const isScript = mode === "script";
   const text = isScript ? buildChatRoomFormScript(course) : mode === "prompt" ? buildChatRoomFormPrompt(course) : "";
   return <>
     <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="outline" onClick={() => setMode("script")}><FilePlus2 />폼·응답 시트 만들기</Button>
+      <Button type="button" variant="outline" onClick={() => setMode("script")}>강의별 Apps Script</Button>
       <Button type="button" variant="outline" onClick={() => setMode("prompt")}>ChatGPT용 프롬프트</Button>
     </div>
     <Dialog open={mode !== null} onOpenChange={open => { if (!open) setMode(null); }}>
@@ -66,13 +69,18 @@ function FormCreationActions(course: CourseContext & { formIntroduction: string 
   </>;
 }
 
-export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructorName, registrationUrl, chatUrl, initial }: CourseContext & {
+export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructorName, registrationUrl, chatUrl, initial, formConfigured, canConfigureForm }: CourseContext & {
   instructorName?: string | null; registrationUrl: string; chatUrl: string; initial: ChatRoomInfoDraft;
+  formConfigured: boolean | null; canConfigureForm: boolean;
 }) {
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(initial);
-  const [saving, setSaving] = useState(false);
-  const [conflict, setConflict] = useState<ChatRoomInfoDraft | null>(null);
+  const [formTitle, setFormTitle] = useState(() => `${courseName} 사전질문`.slice(0, 200));
+  const [pending, setPending] = useState<"save" | "create" | null>(null);
+  const [configured, setConfigured] = useState(formConfigured);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [generatedLinks, setGeneratedLinks] = useState<{ respondentUrl: string; shortRespondentUrl: string | null } | null>(null);
+  const [conflict, setConflict] = useState<{ draft: ChatRoomInfoDraft; formTitle?: string } | null>(null);
   const formIntroduction = draft.formIntroduction ?? buildDefaultChatRoomFormIntroduction({ courseName, webinarAt, instructorName });
   const questionUrl = draft.questionFormUrl.trim();
   const questionError = getQuestionFormUrlError(questionUrl, draft.responseSheetUrl);
@@ -81,41 +89,58 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
   const canCopyNotice = Boolean(webinarAt && registrationUrl && questionUrl && !questionError);
   const changed = draft.formIntroduction !== saved.formIntroduction || draft.highlights !== saved.highlights ||
     draft.questionFormUrl !== saved.questionFormUrl || draft.responseSheetUrl !== saved.responseSheetUrl;
+  const hasLinks = Boolean(questionUrl || draft.responseSheetUrl.trim() || saved.questionFormUrl.trim() || saved.responseSheetUrl.trim());
 
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    if (saving || !changed) return;
+  async function submit(action: "save" | "create") {
+    const creating = action === "create";
+    if (pending || conflict || (creating ? configured === false || hasLinks || !formTitle.trim() : !changed)) return;
     const invalid = getChatRoomInfoError(draft);
     if (invalid) { toast(invalid, { tone: "error" }); return; }
-    setSaving(true);
+    setPending(action);
     try {
-      const response = await fetch(`/api/course-operations/${encodeURIComponent(courseId)}/chat-room-info`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ draft, original: saved }),
+      const base = `/api/course-operations/${encodeURIComponent(courseId)}/chat-room-info`;
+      const response = await fetch(creating ? `${base}/form` : base, {
+        method: creating ? "POST" : "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(creating ? { draft, original: saved, formTitle: formTitle.trim() } : { draft, original: saved }),
       });
       const body = await response.json();
       if (!response.ok) {
-        if (response.status === 409 && body.draft) setConflict(body.draft);
+        if (response.status === 409 && body.draft) setConflict({ draft: body.draft, formTitle: body.formTitle });
         throw new Error(body.message || "단톡방 정보를 저장하지 못했습니다.");
       }
       setDraft(body.draft); setSaved(body.draft); setConflict(null);
-      toast("단톡방 정보를 저장했습니다.");
+      if (creating) {
+        setGeneratedLinks(body.links); setConfigured(true);
+        if (body.formTitle) setFormTitle(body.formTitle);
+      }
+      toast(creating ? "설문과 응답 시트를 연결하고 주소를 저장했습니다." : "단톡방 정보를 저장했습니다.");
     } catch (error) {
       toast(error instanceof Error ? error.message : "단톡방 정보를 저장하지 못했습니다.", { tone: "error" });
     } finally {
-      setSaving(false);
+      setPending(null);
     }
+  }
+
+  function save(event: FormEvent) {
+    event.preventDefault();
+    void submit("save");
   }
 
   return <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2">
     <form className="min-w-0 space-y-5" onSubmit={save}>
       <Card><CardHeader><CardTitle>사전질문 설문폼</CardTitle></CardHeader>
         <CardContent className="space-y-5">
+          {!hasLinks && <div className="grid gap-2">
+            <Label htmlFor="form-title">새 설문 제목</Label>
+            <Input id="form-title" value={formTitle} maxLength={200} disabled={Boolean(pending)}
+              onChange={event => setFormTitle(event.target.value)} />
+          </div>}
           <div className="grid gap-2">
             <Label htmlFor="form-introduction">설문 상단 안내문</Label>
-            <Textarea id="form-introduction" className="min-h-44 leading-6" disabled={saving} maxLength={MAX_FORM_INTRODUCTION_LENGTH}
+            <Textarea id="form-introduction" className="min-h-44 leading-6" disabled={Boolean(pending)} maxLength={MAX_FORM_INTRODUCTION_LENGTH}
               aria-describedby="form-introduction-help" value={formIntroduction}
               onChange={event => setDraft({ ...draft, formIntroduction: event.target.value })} />
-            <p id="form-introduction-help" className="text-sm text-muted-foreground">참가자가 첫 질문 위에서 읽을 내용입니다. 수정한 문구는 생성 코드와 프롬프트에 바로 반영됩니다.</p>
+            <p id="form-introduction-help" className="text-sm text-muted-foreground">새 설문에 참가자가 첫 질문 위에서 읽을 내용을 입력하세요.</p>
           </div>
           <details className="rounded-lg border px-3 py-2 text-sm">
             <summary className="cursor-pointer font-medium">설문 문항 미리보기</summary>
@@ -128,7 +153,22 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
               </li>)}
             </ol>
           </details>
-          <FormCreationActions courseId={courseId} courseName={courseName} webinarAt={webinarAt} formIntroduction={formIntroduction} />
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" disabled={configured === false || hasLinks || !formTitle.trim() || Boolean(pending) || Boolean(conflict)}
+                onClick={() => void submit("create")}><FilePlus2 />{pending === "create" ? "생성 중" : "폼·응답 시트 생성"}</Button>
+              {canConfigureForm && <Button type="button" variant="outline" disabled={Boolean(pending)} onClick={() => setSetupOpen(true)}><Settings />공용 설문 연결 설정</Button>}
+            </div>
+            {!hasLinks && <p className="text-sm text-muted-foreground">{configured === null
+              ? "공용 설문 연결 상태를 확인하지 못했습니다. 생성 버튼을 누르면 다시 확인합니다." : configured
+              ? "현재 안내문으로 설문을 만들고, 참가자용 링크와 운영자용 시트 링크를 이 강의에 저장합니다."
+              : canConfigureForm ? "최초 한 번 공용 설문을 연결하면 모든 강의에서 바로 생성할 수 있습니다." : "관리자가 공용 설문을 연결하면 여기서 바로 생성할 수 있습니다."}</p>}
+          </div>
+          <details className="rounded-lg border px-3 py-2 text-sm">
+            <summary className="cursor-pointer font-medium">수동 생성 도구</summary>
+            <div className="mt-3"><ManualFormActions courseId={courseId} courseName={courseName} webinarAt={webinarAt}
+              formTitle={formTitle.trim()} formIntroduction={formIntroduction} /></div>
+          </details>
           {([
             ["questionFormUrl", "참가자용 설문 링크", "https://forms.gle/…"],
             ["responseSheetUrl", "운영자용 응답 시트 링크", "https://docs.google.com/spreadsheets/…"],
@@ -136,13 +176,18 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
             <Label htmlFor={key}>{label}</Label>
             <div className="flex items-center gap-2">
               <Input type="url" inputMode="url" id={key} className="min-w-0 flex-1" maxLength={2000} value={draft[key]}
-                placeholder={placeholder} disabled={saving} aria-describedby={key === "questionFormUrl" ? "question-form-url-help" : undefined}
+                placeholder={placeholder} disabled={Boolean(pending)} aria-describedby={key === "questionFormUrl" ? "question-form-url-help" : undefined}
                 onChange={event => setDraft({ ...draft, [key]: event.target.value })} />
               <LinkActions value={draft[key]} label={label} />
             </div>
             {key === "questionFormUrl" && <p id="question-form-url-help" className={questionError ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
               {questionError || "단톡방에 공유할 참가자용 단축 주소나 원본 주소를 입력하세요."}
             </p>}
+            {key === "questionFormUrl" && generatedLinks?.shortRespondentUrl && generatedLinks.shortRespondentUrl === questionUrl && <div className="grid gap-1">
+              <span className="text-sm font-medium">참가자용 원본 주소</span>
+              <div className="flex items-center gap-2"><span className="min-w-0 flex-1 break-all text-sm">{generatedLinks.respondentUrl}</span>
+                <LinkActions value={generatedLinks.respondentUrl} label="참가자용 원본 주소" /></div>
+            </div>}
           </div>)}
         </CardContent>
       </Card>
@@ -156,13 +201,15 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
           </div>
           <div className="grid gap-2">
             <Label htmlFor="chat-room-highlights">이번 특강에서 공개할 내용</Label>
-            <Textarea id="chat-room-highlights" value={draft.highlights} className="min-h-28" disabled={saving} maxLength={4000}
+            <Textarea id="chat-room-highlights" value={draft.highlights} className="min-h-28" disabled={Boolean(pending)} maxLength={4000}
               placeholder="안내할 내용을 한 줄에 하나씩 입력하세요." onChange={event => setDraft({ ...draft, highlights: event.target.value })} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="submit" disabled={saving || !changed || Boolean(conflict)}><Save />{saving ? "저장 중" : "단톡방 정보 저장"}</Button>
+            <Button type="submit" disabled={Boolean(pending) || !changed || Boolean(conflict)}><Save />{pending === "save" ? "저장 중" : "단톡방 정보 저장"}</Button>
             {conflict && <Button type="button" variant="outline" onClick={() => {
-              setSaved(conflict); setDraft(conflict); setConflict(null);
+              setSaved(conflict.draft); setDraft(conflict.draft);
+              if (conflict.formTitle) setFormTitle(conflict.formTitle);
+              setConflict(null);
             }}>최신 저장본 불러오기</Button>}
           </div>
         </CardContent>
@@ -181,5 +228,7 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
         <div aria-label="단톡방 안내문 미리보기" className="whitespace-pre-wrap wrap-anywhere rounded-lg border bg-muted/20 p-4 text-sm leading-6">{notice}</div>
       </CardContent>
     </Card>
+    {canConfigureForm && setupOpen && <ConnectionDialog configured={configured === true} copyText={copyText}
+      onClose={() => setSetupOpen(false)} onConnected={() => { setConfigured(true); setSetupOpen(false); }} />}
   </div>;
 }

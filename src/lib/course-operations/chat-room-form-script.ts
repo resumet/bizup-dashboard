@@ -43,14 +43,24 @@ export function getChatRoomFormQuestions(courseName: string): FormQuestion[] {
   ];
 }
 
-export function buildChatRoomFormScript(input: ChatRoomFormContext & { courseId: string; formIntroduction?: string }) {
+export function buildChatRoomFormScript(input: ChatRoomFormContext & { courseId: string; formIntroduction?: string; formTitle?: string }) {
   const { courseId, courseName } = input;
-  const description = input.formIntroduction ?? buildDefaultChatRoomFormIntroduction(input);
-  const questions = getChatRoomFormQuestions(courseName);
-
+  const settings = {
+    courseId,
+    title: input.formTitle?.trim() || `${courseName} 사전질문`,
+    description: input.formIntroduction ?? buildDefaultChatRoomFormIntroduction(input),
+    questions: getChatRoomFormQuestions(courseName),
+  };
   return `function createChatRoomForm() {
-  const title = ${JSON.stringify(`${courseName} 사전질문`)};
-  const key = ${JSON.stringify(`bizup.chatRoom.${courseId}.`)};
+  return createCourseSurvey_(${JSON.stringify(settings, null, 2)}, true);
+}
+
+${COURSE_SURVEY_APPS_SCRIPT}`;
+}
+
+export const COURSE_SURVEY_APPS_SCRIPT = `function createCourseSurvey_(settings, updateDescription) {
+  const { courseId, title, description, questions } = settings;
+  const key = "bizup.chatRoom." + courseId + ".";
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -59,12 +69,12 @@ export function buildChatRoomFormScript(input: ChatRoomFormContext & { courseId:
     const formId = properties.getProperty(key + "form");
     const form = formId ? FormApp.openById(formId) : FormApp.create(title, false);
     if (!formId) properties.setProperty(key + "form", form.getId());
-    form.setDescription(${JSON.stringify(description)});
+    const ready = properties.getProperty(key + "ready");
+    if (!ready || updateDescription) form.setDescription(description);
 
-    if (!properties.getProperty(key + "ready")) {
+    if (!ready) {
       form.setCollectEmail(false);
       form.setPublishingSummary(false);
-      const questions = ${JSON.stringify(questions, null, 2).replaceAll("\n", "\n      ")};
       const existingItems = form.getItems();
       questions.forEach((question, index) => {
         const existing = existingItems[index];
@@ -105,9 +115,10 @@ export function buildChatRoomFormScript(input: ChatRoomFormContext & { courseId:
       console.warn("설문 주소를 단축하지 못했습니다. 원본 주소를 사용하거나 같은 프로젝트에서 다시 실행해 주세요.");
     }
     console.log("운영자용 응답 시트 · " + responseSheetUrl);
-    return { respondentUrl, shortRespondentUrl, responseSheetUrl };
+    const links = { respondentUrl, shortRespondentUrl, responseSheetUrl };
+    if (updateDescription) return links;
+    return { ...links, formTitle: form.getTitle(), formIntroduction: form.getDescription() || "" };
   } finally {
     lock.releaseLock();
   }
 }`;
-}

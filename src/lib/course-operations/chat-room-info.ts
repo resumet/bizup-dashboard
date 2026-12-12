@@ -10,8 +10,10 @@ type ChatRoomInfoRequestDraft = z.infer<typeof draftFields>;
 export type ChatRoomInfoDraft = ChatRoomInfoRequestDraft & { formIntroduction: string | null };
 export const MAX_FORM_INTRODUCTION_LENGTH = 4000;
 
-export const chatRoomInfoChangeSchema = z.strictObject({ draft: draftFields, original: draftFields })
+const changeFields = z.strictObject({ draft: draftFields, original: draftFields });
+export const chatRoomInfoChangeSchema = changeFields
   .refine(({ draft, original }) => (draft.formIntroduction === undefined) === (original.formIntroduction === undefined));
+export const chatRoomFormCreateSchema = changeFields.extend({ formTitle: z.string().trim().min(1).max(200).optional() });
 
 export function chatRoomInfoFromCourse(row: {
   pre_question_form_link: string | null;

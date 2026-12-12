@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import test from "node:test";
+import { generateCourseChatForm, pingCourseChatFormScript, validCourseChatFormScriptUrl } from "./chat-room-form-server";
+import { getChatRoomFormQuestions } from "./chat-room-form-script";
+import { chatRoomFormCreateSchema } from "./chat-room-info";
+
+const config = { url: "https://script.google.com/macros/s/fixture_id/exec", secret: "test-key-".repeat(5) };
+const course = { courseId: "2bc59ef6-734c-4c5d-a591-a69f2b233f43", courseName: "특강", formIntroduction: "안녕하세요.\n\n질문을 남겨 주세요." };
+const output = {
+  ok: true, respondentUrl: "https://docs.google.com/forms/d/e/demo-id/viewform",
+  shortRespondentUrl: "https://forms.gle/fixture", responseSheetUrl: "https://docs.google.com/spreadsheets/d/demo-id/edit",
+  formTitle: "특강 사전질문", formIntroduction: course.formIntroduction,
+};
+
+test("서명한 강의별 자료를 Google 웹 앱에 보내고 리디렉션 결과는 서명 없이 가져온다", async t => {
+  const callback = "https://script.googleusercontent.com/macros/echo?user_content_key=fixture";
+  const calls = t.mock.method(globalThis, "fetch", async (url: string | URL, init: RequestInit) => {
+    if (String(url) === config.url) {
+      assert.equal(init.method, "POST");
+      assert.equal(init.redirect, "manual");
+      const envelope = JSON.parse(String(init.body));
+      assert.equal(envelope.signature, createHmac("sha256", config.secret).update(envelope.payload, "utf8").digest("hex"));
+      const content = JSON.parse(envelope.payload);
+      assert.equal(typeof content.timestamp, "number");
+      assert.deepEqual(content, { action: "generate", timestamp: content.timestamp, title: "특강 사전질문",
+        courseId: course.courseId, description: course.formIntroduction, questions: getChatRoomFormQuestions(course.courseName) });
+      assert.ok(!String(init.body).includes(config.secret));
+      return new Response(null, { status: 302, headers: { location: callback } });
+    }
+    assert.equal(String(url), callback);
+    assert.equal(init.method, "GET");
+    assert.equal(init.body, undefined);
+    assert.equal(init.headers, undefined);
+    assert.equal(init.redirect, "error");
+    return Response.json(output);
+  });
+  const result = await generateCourseChatForm(config, course);
+  assert.deepEqual(result, { formTitle: "특강 사전질문", formIntroduction: course.formIntroduction, links: {
+    respondentUrl: output.respondentUrl, shortRespondentUrl: output.shortRespondentUrl, responseSheetUrl: output.responseSheetUrl,
+  } });
+  assert.equal(calls.mock.callCount(), 2);
+});
+
+test("허용한 웹 앱 주소와 응답 도메인만 호출하고 연결 확인에는 강의 내용을 넣지 않는다", async t => {
+  assert.ok(validCourseChatFormScriptUrl(config.url));
+  for (const bad of [config.url + "?test=1", config.url.replace("/exec", "/dev"), config.url.replace("script.google.com", "docs.google.com")]) {
+    assert.equal(validCourseChatFormScriptUrl(bad), false);
+  }
+  let reply = Response.json({ ok: true });
+  const calls = t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(url, config.url);
+    const payload = JSON.parse(JSON.parse(String(init.body)).payload);
+    assert.deepEqual(payload, { action: "ping", timestamp: payload.timestamp });
+    return reply;
+  });
+  await pingCourseChatFormScript(config);
+  reply = new Response(null, { status: 302, headers: { location: "https://accounts.google.com/ServiceLogin" } });
+  await assert.rejects(pingCourseChatFormScript(config), /접근 권한/u);
+  assert.equal(calls.mock.callCount(), 2);
+  reply = Response.json({ ok: false, code: "UNAUTHORIZED" });
+  await assert.rejects(pingCourseChatFormScript(config), /연결 키/u);
+});
+
+test("생성 제목만 재정의하고 설문 문항은 강의명을 사용한다", async t => {
+  const original = { questionFormUrl: "", responseSheetUrl: "", highlights: "", formIntroduction: null };
+  const request = { draft: original, original, formTitle: "  오픈 특강 사전 설문  " };
+  const change = chatRoomFormCreateSchema.parse(request);
+  assert.equal(change.formTitle, "오픈 특강 사전 설문");
+  for (const formTitle of ["  ", "가".repeat(201)]) {
+    assert.equal(chatRoomFormCreateSchema.safeParse({ ...request, formTitle }).success, false);
+  }
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    const content = JSON.parse(JSON.parse(String(init.body)).payload);
+    assert.equal(content.title, change.formTitle);
+    assert.deepEqual(content.questions, getChatRoomFormQuestions(course.courseName));
+    return Response.json(output);
+  });
+  await generateCourseChatForm(config, { ...course, formTitle: change.formTitle });
+});
+
+test("생성 응답의 링크 역할을 확인하고 Google 단축 주소가 없으면 원본 주소를 보존한다", async t => {
+  let data = { ...output, shortRespondentUrl: null as string | null };
+  t.mock.method(globalThis, "fetch", async () => Response.json(data));
+  assert.equal((await generateCourseChatForm(config, course)).links.shortRespondentUrl, null);
+  data = { ...output, shortRespondentUrl: "http://goo.gl/forms/surveyId" };
+  assert.equal((await generateCourseChatForm(config, course)).links.shortRespondentUrl, "https://goo.gl/forms/surveyId");
+  for (const values of [{ respondentUrl: "https://docs.google.com/forms/d/site/edit" }, { respondentUrl: output.responseSheetUrl },
+    { responseSheetUrl: output.respondentUrl }, { shortRespondentUrl: "https://example.com/forms/abc" }]) {
+    data = { ...output, ...values };
+    await assert.rejects(generateCourseChatForm(config, course), /응답 형식/u);
+  }
+});
