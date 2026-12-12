@@ -121,7 +121,7 @@ export function WebinarMessagePlanner({ initial, warmups }: { initial: Planner; 
       </nav>
       {!warmupOpen && <p className="text-sm">무료 명단 발송 대상 <b>{count(initial.targetCount)}명</b> · 중복·번호 오류 제외 {count(initial.excluded)}건</p>}
     </div>
-    <div hidden={!warmupOpen}><WebinarChatWarmups courseId={initial.course.id} startsAt={schedules.webinar.starts_at} initial={warmups}/></div>
+    <div hidden={!warmupOpen}><WebinarChatWarmups courseId={initial.course.id} startsAt={schedules.webinar.starts_at} initial={warmups} active={warmupOpen}/></div>
     {!warmupOpen && <>
     <fieldset disabled={busy} className="flex flex-wrap items-end gap-3 rounded-xl border px-4 pb-3 pt-1">
       <legend className="px-2 font-semibold">{sessions[session]} 일정 · 한국시간</legend>

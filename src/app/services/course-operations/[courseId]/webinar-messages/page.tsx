@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { authorizeFreeStudents, FreeStudentsError } from "@/lib/free-students/server";
 import { loadPlanner } from "@/lib/webinar-messages/server";
+import { warmupFields } from "@/lib/webinar-messages/warmups";
 import { WebinarMessagePlanner } from "@/components/course-operations/webinar-message-planner";
 
 export default async function WebinarMessagesPage({ params }: { params: Promise<{ courseId: string }> }) {
@@ -13,7 +14,7 @@ export default async function WebinarMessagesPage({ params }: { params: Promise<
   });
   const [{ state }, warmups] = await Promise.all([
     loadPlanner(access),
-    access.admin.from("webinar_chat_warmups").select("days_before,body,has_image,revision").eq("course_id", courseId),
+    access.admin.from("webinar_chat_warmups").select(warmupFields).eq("course_id", courseId),
   ]);
   if (warmups.error) throw new FreeStudentsError("예열 메시지를 불러오지 못했습니다.", 500);
   return <main className="mx-auto max-w-7xl space-y-5 px-5 py-8 lg:px-8">
