@@ -10,6 +10,8 @@ import { toast } from "@/components/ui/toast";
 import { channels, dispatchLabel, isQuantityVariable, localInput, messageValues, plannedTime, previewMessage, sessions, slots, suggestedTalkCode,
   type Channel, type Dispatch, type Draft, type Schedule, type Session } from "@/lib/webinar-messages/model";
 import type { Planner } from "@/lib/webinar-messages/server";
+import type { Warmup } from "@/lib/webinar-messages/warmups";
+import { WebinarChatWarmups } from "./webinar-chat-warmups";
 
 const count = (n: number) => n.toLocaleString("ko-KR");
 const displayTime = (date: string) => localInput(date).slice(5).replace("T"," ");
@@ -18,7 +20,8 @@ type Preview = { token: string; count: number; content: string };
 type DraftFields = Pick<Draft, "template_id" | "variables">;
 type Times = Pick<Schedule, "starts_at">;
 
-export function WebinarMessagePlanner({ initial }: { initial: Planner }) {
+export function WebinarMessagePlanner({ initial, warmups }: { initial: Planner; warmups: Warmup[] }) {
+  const [warmupOpen, setWarmupOpen] = useState(false);
   const [slotId, setSlotId] = useState(slots[0].id);
   const [channel, setChannel] = useState<Channel>("text");
   const [textDrafts, setTextDrafts] = useState(initial.textDrafts);
@@ -112,10 +115,14 @@ export function WebinarMessagePlanner({ initial }: { initial: Planner }) {
   }
   return <div className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <nav aria-label="발송 회차" className="flex gap-2">{(Object.keys(sessions) as Session[]).map(s =>
-        <Button key={s} disabled={busy} aria-pressed={s===session} variant={s===session?"default":"outline"} onClick={()=>setSlotId(slots.find(v=>v.session===s)!.id)}>{sessions[s]}</Button>)}</nav>
-      <p className="text-sm">무료 명단 발송 대상 <b>{count(initial.targetCount)}명</b> · 중복·번호 오류 제외 {count(initial.excluded)}건</p>
+      <nav aria-label="메시지 종류 및 회차" className="flex flex-wrap gap-2">{(Object.keys(sessions) as Session[]).map(s =>
+        <Button key={s} disabled={busy} aria-pressed={!warmupOpen && s===session} variant={!warmupOpen && s===session?"default":"outline"} onClick={()=>{setWarmupOpen(false);setSlotId(slots.find(v=>v.session===s)!.id);}}>{sessions[s]}</Button>)}
+        <Button disabled={busy} aria-pressed={warmupOpen} variant={warmupOpen?"default":"outline"} onClick={()=>setWarmupOpen(true)}>단톡방 예열 메시지</Button>
+      </nav>
+      {!warmupOpen && <p className="text-sm">무료 명단 발송 대상 <b>{count(initial.targetCount)}명</b> · 중복·번호 오류 제외 {count(initial.excluded)}건</p>}
     </div>
+    <div hidden={!warmupOpen}><WebinarChatWarmups courseId={initial.course.id} startsAt={schedules.webinar.starts_at} initial={warmups}/></div>
+    {!warmupOpen && <>
     <fieldset disabled={busy} className="flex flex-wrap items-end gap-3 rounded-xl border px-4 pb-3 pt-1">
       <legend className="px-2 font-semibold">{sessions[session]} 일정 · 한국시간</legend>
       <label className="grid gap-1 text-sm">시작 일시<Input type="datetime-local" disabled={session==="webinar"} value={localInput(schedule.starts_at)} onChange={e=>editTime({starts_at:asDate(e.target.value)})}/></label>
@@ -178,5 +185,6 @@ export function WebinarMessagePlanner({ initial }: { initial: Planner }) {
       <p className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-3 text-sm">{confirm?.content}</p>
       <DialogFooter><Button variant="outline" disabled={busy} onClick={()=>setConfirm(null)}>취소</Button><Button disabled={busy} onClick={()=>run(send)}>지금 발송</Button></DialogFooter>
     </DialogContent></Dialog>
+    </>}
   </div>;
 }

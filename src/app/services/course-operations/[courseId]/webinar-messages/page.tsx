@@ -11,10 +11,14 @@ export default async function WebinarMessagesPage({ params }: { params: Promise<
     if (error instanceof FreeStudentsError && [403,404].includes(error.status)) notFound();
     throw error;
   });
-  const { state } = await loadPlanner(access);
+  const [{ state }, warmups] = await Promise.all([
+    loadPlanner(access),
+    access.admin.from("webinar_chat_warmups").select("days_before,body,has_image,revision").eq("course_id", courseId),
+  ]);
+  if (warmups.error) throw new FreeStudentsError("예열 메시지를 불러오지 못했습니다.", 500);
   return <main className="mx-auto max-w-7xl space-y-5 px-5 py-8 lg:px-8">
     <Link className="text-sm underline underline-offset-4" href={`/services/course-operations/${courseId}/free-students`}>무료수강생 명단</Link>
     <h1 className="text-2xl font-semibold">{state.course.name} 웨비나 문자/알림톡</h1>
-    <WebinarMessagePlanner initial={state}/>
+    <WebinarMessagePlanner initial={state} warmups={warmups.data}/>
   </main>;
 }
