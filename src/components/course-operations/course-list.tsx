@@ -17,7 +17,7 @@ import type { CourseListItem } from "@/lib/course-operations/types";
 import { courseBannerUrl } from "@/lib/course-operations/banner";
 import { COURSE_LIST_COLLAPSIBLE_STATUS_ORDER, COURSE_LIST_INITIAL_OPEN_STATUSES, formatCourseWbsProgress } from "@/lib/course-operations/course-list-display";
 import { COURSE_STATUS_LABELS, type ActiveCourseStatus, type CourseStatus } from "@/lib/course-operations/course-status";
-import { formatWebinarCountdownLabel } from "@/lib/course-operations/webinar-proximity";
+import { formatWebinarCountdownLabel, sortByNearestWebinar } from "@/lib/course-operations/webinar-proximity";
 import { COURSE_PAGE_LINKS } from "@/lib/course-operations/course-page-links";
 import { toKoreaDate } from "@/lib/course-operations/schedule";
 import { formatDashboardCohort, formatDashboardWebinarDate } from "@/lib/dashboard/course-metadata";
@@ -209,52 +209,58 @@ async function fetchCoursesByStatus(status: CollapsibleCourseStatus): Promise<Co
   return body.courses;
 }
 
-function CollapsibleCourseSection({ status, statusCounts, viewMode, todayKoreaDate }: {
+type CourseGroupResult = { courses?: CourseListItem[]; error?: string };
+type StatusCounts = Record<CourseStatus, number>;
+
+function useCourseGroups(statusCounts: StatusCounts) {
+  // router.refresh supplies a new counts object after a status change or deletion.
+  const requestedFor = useRef<Partial<Record<CollapsibleCourseStatus, StatusCounts>>>({});
+  const [groups, setGroups] = useState<Partial<Record<CollapsibleCourseStatus, CourseGroupResult & { counts: StatusCounts }>>>({});
+  const load = useCallback((status: CollapsibleCourseStatus) => {
+    if (requestedFor.current[status] === statusCounts) return;
+    requestedFor.current[status] = statusCounts;
+    function update(result: CourseGroupResult) {
+      if (requestedFor.current[status] === statusCounts) {
+        setGroups(previous => ({ ...previous, [status]: { counts: statusCounts, ...result } }));
+      }
+    }
+    update({});
+    void fetchCoursesByStatus(status).then(courses => {
+      update({ courses });
+    }).catch(caught => {
+      if (requestedFor.current[status] !== statusCounts) return;
+      update({ error: caught instanceof Error ? caught.message : "강의 목록을 불러오지 못했습니다." });
+      delete requestedFor.current[status];
+    });
+  }, [statusCounts]);
+
+  function resultFor(status: CollapsibleCourseStatus) {
+    const group = groups[status];
+    return group?.counts === statusCounts ? group : undefined;
+  }
+  return { load, resultFor };
+}
+
+function CollapsibleCourseSection({ status, count, current, load, viewMode, todayKoreaDate }: {
   status: CollapsibleCourseStatus;
-  statusCounts: Record<CourseStatus, number>;
+  count: number;
+  current?: CourseGroupResult;
+  load: (status: CollapsibleCourseStatus) => void;
   viewMode: ViewMode;
   todayKoreaDate: string;
 }) {
   const [open, setOpen] = useState<boolean>(COURSE_LIST_INITIAL_OPEN_STATUSES[status]);
-  // router.refresh supplies a new counts object after a status change or deletion.
-  const requestedFor = useRef<typeof statusCounts | null>(null);
-  const [result, setResult] = useState<{
-    counts: typeof statusCounts;
-    courses?: CourseListItem[];
-    error?: string;
-  }>();
-  const current = result?.counts === statusCounts ? result : undefined;
-  const load = useCallback(() => {
-    if (requestedFor.current === statusCounts) return;
-    requestedFor.current = statusCounts;
-    void fetchCoursesByStatus(status).then(courses => {
-      if (requestedFor.current === statusCounts) setResult({ counts: statusCounts, courses });
-    }).catch(caught => {
-      if (requestedFor.current !== statusCounts) return;
-      requestedFor.current = null;
-      setResult({ counts: statusCounts, error: caught instanceof Error ? caught.message : "강의 목록을 불러오지 못했습니다." });
-    });
-  }, [status, statusCounts]);
-
+  const needed = open || (status === "preparing" && viewMode === "calendar");
   useEffect(() => {
-    if (open) load();
-  }, [open, load]);
-
-  function retry() {
-    setResult(undefined);
-    load();
-  }
+    if (needed) load(status);
+  }, [needed, status, load]);
 
   return (
-    <CourseStatusSection title={COURSE_STATUS_LABELS[status]} count={current?.courses?.length ?? statusCounts[status]} open={open}
-      onToggle={() => {
-        if (!open && current?.error) setResult(undefined);
-        setOpen(!open);
-      }}>
+    <CourseStatusSection title={COURSE_STATUS_LABELS[status]} count={current?.courses?.length ?? count} open={open} onToggle={() => setOpen(!open)}>
       {current?.error ? (
         <div role="alert" className="flex items-center gap-3 text-sm">
           <span className="text-destructive">{current.error}</span>
-          <Button type="button" size="sm" variant="outline" onClick={retry}>다시 시도</Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => load(status)}>다시 시도</Button>
         </div>
       ) : current?.courses ? (
         viewMode === "cards"
@@ -277,9 +283,20 @@ export function CourseOperationsList({
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
   const [calendarMonth, setCalendarMonth] = useState<string | null>(null);
+  const { load, resultFor } = useCourseGroups(statusCounts);
+  const preparing = resultFor("preparing");
+  const preparingCourses = preparing?.courses;
+  const isCalendar = viewMode === "calendar";
+  const courses = useMemo(() => {
+    if (!isCalendar || !preparingCourses?.length) return ongoingCourses;
+    // A course can change status between the initial page and the preparing group request.
+    const byId = new Map(ongoingCourses.map(course => [course.id, course]));
+    for (const course of preparingCourses) byId.set(course.id, course);
+    return sortByNearestWebinar([...byId.values()], todayKoreaDate);
+  }, [isCalendar, ongoingCourses, preparingCourses, todayKoreaDate]);
   const byMonth = useMemo(() => {
     const groups = new Map<string, CourseListItem[]>();
-    for (const course of ongoingCourses) {
+    for (const course of courses) {
       const month = course.free_webinar_at && toKoreaDate(course.free_webinar_at).slice(0, 7);
       if (!month) continue;
       const group = groups.get(month);
@@ -287,11 +304,11 @@ export function CourseOperationsList({
       else groups.set(month, [course]);
     }
     return groups;
-  }, [ongoingCourses]);
+  }, [courses]);
   const months = Array.from(byMonth.keys()).sort();
   const showYear = months[0]?.slice(0, 4) !== months.at(-1)?.slice(0, 4);
   const activeMonth = selectedMonth && byMonth.has(selectedMonth) ? selectedMonth : null;
-  const visibleCourses = activeMonth ? byMonth.get(activeMonth)! : ongoingCourses;
+  const visibleCourses = activeMonth ? byMonth.get(activeMonth)! : courses;
 
   return (
     <>
@@ -336,8 +353,8 @@ export function CourseOperationsList({
       </div>
 
       <div className="space-y-10">
-        <section aria-label={viewMode === "calendar" ? "진행 강의 일정" : "진행 강의"}>
-          <CourseSectionHeading title="진행" count={visibleCourses.length} />
+        <section aria-label={isCalendar ? "진행·준비중 강의 일정" : "진행 강의"}>
+          <CourseSectionHeading title={isCalendar ? "진행·준비중" : "진행"} count={visibleCourses.length} />
           {months.length > 0 && <div role="group" aria-label="웨비나 진행 월" className="mb-4 flex flex-wrap gap-2">
             {months.map(key => {
               const month = Number(key.slice(5));
@@ -352,12 +369,15 @@ export function CourseOperationsList({
           </div>}
           {viewMode === "cards" && <CourseCards courses={visibleCourses} todayKoreaDate={todayKoreaDate} />}
           {viewMode === "list" && <CourseTable courses={visibleCourses} todayKoreaDate={todayKoreaDate} />}
-          {viewMode === "calendar" && (visibleCourses.length
+          {isCalendar && !preparingCourses && (preparing?.error
+            ? <div role="alert" className="mb-3 flex items-center gap-3 text-sm"><span className="text-destructive">준비중 강의 조회 실패 · {preparing.error}</span><Button type="button" variant="outline" size="sm" onClick={() => load("preparing")}>다시 시도</Button></div>
+            : <p role="status" className="mb-3 text-sm text-muted-foreground">준비중 강의 일정을 불러오는 중입니다.</p>)}
+          {isCalendar && (visibleCourses.length
             ? <CourseListCalendar courses={visibleCourses} displayedMonth={calendarMonth ?? activeMonth} onNavigate={setCalendarMonth} />
-            : <div className="rounded-xl border border-dashed px-5 py-10 text-center text-sm text-muted-foreground">진행 중인 강의가 없습니다.</div>)}
+            : preparingCourses && <div className="rounded-xl border border-dashed px-5 py-10 text-center text-sm text-muted-foreground">진행·준비중 강의가 없습니다.</div>)}
         </section>
         {COURSE_LIST_COLLAPSIBLE_STATUS_ORDER.map(status => (
-          <CollapsibleCourseSection key={status} status={status} statusCounts={statusCounts} viewMode={viewMode} todayKoreaDate={todayKoreaDate} />
+          <CollapsibleCourseSection key={status} status={status} count={statusCounts[status]} current={resultFor(status)} load={load} viewMode={viewMode} todayKoreaDate={todayKoreaDate} />
         ))}
       </div>
     </>

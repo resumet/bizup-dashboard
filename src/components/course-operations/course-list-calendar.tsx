@@ -79,6 +79,11 @@ type CourseCalendarEvent = {
   completed?: boolean;
 };
 
+function CalendarCourseMarker({ status }: { status?: CourseListItem["status"] }) {
+  if (status === "preparing") return <span role="img" aria-label="준비중" title="준비중">🏃 </span>;
+  return <EncoreCourseChip status={status} />;
+}
+
 function dateKey(date: Date) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -285,7 +290,7 @@ export function CourseListCalendar({ courses, displayedMonth, onNavigate }: {
                   COURSE_COLORS[index % COURSE_COLORS.length].dot,
                 )}
               />
-              <EncoreCourseChip status={course.status} />{course.name}
+              <CalendarCourseMarker status={course.status} />{course.name}
             </span>
           ))}
         </div>
@@ -334,7 +339,7 @@ export function CourseListCalendar({ courses, displayedMonth, onNavigate }: {
                         <button
                           type="button"
                           key={event.id}
-                          title={`${event.label} (더블클릭하여 강의 수정)`}
+                          title={`${event.status === "preparing" ? "🏃 " : ""}${event.label} (더블클릭하여 강의 수정)`}
                           onClick={() => setSelectedEvent(event)}
                           onDoubleClick={() => {
                             setSelectedEvent(null);
@@ -348,7 +353,7 @@ export function CourseListCalendar({ courses, displayedMonth, onNavigate }: {
                             event.completed && "line-through opacity-60",
                           )}
                         >
-                          <EncoreCourseChip status={event.status} />{event.label}
+                          <CalendarCourseMarker status={event.status} />{event.label}
                         </button>
                       );
                     })}
@@ -370,7 +375,7 @@ export function CourseListCalendar({ courses, displayedMonth, onNavigate }: {
         <DialogHeader>
           <DialogTitle>{selectedEvent?.eventName}</DialogTitle>
           <DialogDescription>
-            <EncoreCourseChip status={selectedEvent?.status} />{selectedEvent?.courseName} | {selectedEvent?.instructorName}
+            <CalendarCourseMarker status={selectedEvent?.status} />{selectedEvent?.courseName} | {selectedEvent?.instructorName}
           </DialogDescription>
         </DialogHeader>
         <dl className="grid gap-3 rounded-lg border bg-muted/20 p-4">
