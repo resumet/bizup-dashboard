@@ -15,7 +15,7 @@ export default async function ChatRoomInfoPage({ params }: { params: Promise<{ c
   if (!user) redirect("/login");
   const member = await requireCourseOperationsMembership(user.id);
   const { data: course, error } = await db.from("courses")
-    .select("id,name,free_webinar_at,landing_page_qr_link,landing_page_link,free_kakao_room_1_link,pre_question_form_link,pre_question_responses_link,chat_room_highlights")
+    .select("id,name,instructor_name,free_webinar_at,landing_page_qr_link,landing_page_link,free_kakao_room_1_link,pre_question_form_link,pre_question_responses_link,chat_room_highlights,pre_question_form_introduction")
     .eq("id", courseId).eq("workspace_id", member.workspace_id).maybeSingle();
   if (error) throw new Error("단톡방 정보를 불러오지 못했습니다.");
   if (!course) notFound();
@@ -25,7 +25,7 @@ export default async function ChatRoomInfoPage({ params }: { params: Promise<{ c
       <h1 className="text-2xl font-semibold tracking-tight">{course.name} · 단톡방 정보 생성하기</h1>
       <CourseHeaderActions courseId={course.id} />
     </header>
-    <ChatRoomInfoEditor key={course.id} courseId={course.id} courseName={course.name} webinarAt={course.free_webinar_at}
+    <ChatRoomInfoEditor key={course.id} courseId={course.id} courseName={course.name} instructorName={course.instructor_name} webinarAt={course.free_webinar_at}
       registrationUrl={openableQuickLink(course.landing_page_qr_link) || openableQuickLink(course.landing_page_link)}
       chatUrl={isTemporaryFreeChatUrl(course.free_kakao_room_1_link) ? "" : openableQuickLink(course.free_kakao_room_1_link)}
       initial={chatRoomInfoFromCourse(course)} />

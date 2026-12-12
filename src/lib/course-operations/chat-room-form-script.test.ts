@@ -1,27 +1,44 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
-import { buildChatRoomFormScript } from "./chat-room-form-script";
+import { buildChatRoomFormScript, buildDefaultChatRoomFormIntroduction, getChatRoomFormQuestions } from "./chat-room-form-script";
 
-test("사전질문 생성 코드는 중단된 게시를 재시도하고 실제 연결된 시트와 응답자 주소를 반환한다", () => {
+test("참고 설문의 순서·필수 여부·연령대 선택지를 따르고 연락처 수집을 제외한다", () => {
+  const questions = getChatRoomFormQuestions("수익화");
+  assert.deepEqual(questions.map(({ title, type, required }) => [title, type, required]), [
+    ["이름", "text", false], ["현재 직업은 무엇인가요?", "text", true],
+    ["연령대를 선택해 주세요.", "checkbox", true], ["현재 하고 있는 부업이 있나요?", "text", true],
+    ["‘수익화’에 대해 무엇이 궁금하신가요?", "text", true], ["개인정보 수집 및 이용에 동의하시나요?", "checkbox", true],
+  ]);
+  assert.deepEqual(questions[2].choices, ["10대", "20대", "30대", "40대", "50대", "60대", "70대 이상"]);
+  assert.deepEqual(questions[5].choices, ["네"]);
+  assert.match(questions[5].helpText ?? "", /수집일로부터 1년.*철회하면 지체 없이 파기/u);
+  assert.doesNotMatch(JSON.stringify(questions), /전화|연락처|이메일|문자/u);
+});
+
+test("설문 생성 재시도는 중복을 피하고 완성된 폼에는 편집한 안내문만 다시 반영한다", () => {
   const courseName = '특강 "1기"\n`예시` ${notCode}';
-  const script = buildChatRoomFormScript({ courseId: "course-1", courseName, webinarAt: "2026-12-14T10:30:00Z" });
+  const course = { courseId: "course-1", courseName, webinarAt: "2026-12-14T10:30:00Z" };
   const properties = new Map<string, string>();
-  const items = new Map<string, { title: string; required: boolean }>();
+  type SavedItem = { title: string; type: string; required: boolean; helpText: string; choices: string[] };
+  const items: SavedItem[] = [];
   const messages: string[] = [];
   let forms = 0, sheets = 0, links = 0, publishAttempts = 0, unlocks = 0;
   let destinationId: string | null = null;
   let description = "";
   function addItem(type: string) {
-    assert.equal(items.has(type), false);
     const item = {
-      title: "", required: false,
-      asTextItem() { return this; },
-      asParagraphTextItem() { return this; },
+      title: "", type, required: false, helpText: "", choices: [] as string[],
+      getTitle() { return this.title; },
+      getType() { return this.type; },
+      asTextItem() { assert.equal(type, "TEXT"); return this; },
+      asCheckboxItem() { assert.equal(type, "CHECKBOX"); return this; },
       setTitle(title: string) { this.title = title; return this; },
       setRequired(required: boolean) { this.required = required; return this; },
+      setHelpText(helpText: string) { this.helpText = helpText; return this; },
+      setChoiceValues(choices: string[]) { this.choices = Array.from(choices); return this; },
     };
-    items.set(type, item);
+    items.push(item);
     return item;
   }
   const form = {
@@ -31,9 +48,9 @@ test("사전질문 생성 코드는 중단된 게시를 재시도하고 실제 �
     setDescription(value: string) { description = value; },
     setCollectEmail(value: boolean) { assert.equal(value, false); },
     setPublishingSummary(value: boolean) { assert.equal(value, false); },
-    getItems: (type: string) => items.has(type) ? [items.get(type)] : [],
+    getItems: () => items.slice(),
     addTextItem: () => addItem("TEXT"),
-    addParagraphTextItem: () => addItem("PARAGRAPH_TEXT"),
+    addCheckboxItem: () => addItem("CHECKBOX"),
     setDestination(type: string, id: string) { assert.equal(type, "SPREADSHEET"); links++; destinationId = id; },
     setAcceptingResponses(value: boolean) { assert.equal(value, true); assert.ok(publishAttempts > 1); },
     setPublished(value: boolean) {
@@ -61,7 +78,7 @@ test("사전질문 생성 코드는 중단된 게시를 재시도하고 실제 �
         return form;
       },
       openById(id: string) { assert.equal(id, "form-id"); return form; },
-      ItemType: { TEXT: "TEXT", PARAGRAPH_TEXT: "PARAGRAPH_TEXT" },
+      ItemType: { TEXT: "TEXT", CHECKBOX: "CHECKBOX" },
       DestinationType: { SPREADSHEET: "SPREADSHEET" },
     },
     SpreadsheetApp: {
@@ -70,20 +87,35 @@ test("사전질문 생성 코드는 중단된 게시를 재시도하고 실제 �
     },
     console: { log: (value: string) => messages.push(value) },
   };
-  const run = () => runInNewContext(script + "\ncreateChatRoomForm();", services);
+  const run = (formIntroduction?: string) => runInNewContext(
+    buildChatRoomFormScript({ ...course, formIntroduction }) + "\ncreateChatRoomForm();", services);
   assert.throws(run, /일시적인 게시 실패/);
   assert.deepEqual(messages, []);
   run();
-  run();
+  assert.equal(description, buildDefaultChatRoomFormIntroduction(course));
+  assert.deepEqual(items.map(({ type, title, required, helpText, choices }) => ({ type, title, required, helpText, choices })),
+    getChatRoomFormQuestions(courseName).map(q => ({ type: q.type.toUpperCase(), title: q.title,
+      required: q.required, helpText: q.helpText || "", choices: q.choices || [] })));
+  const edited = '수정한 "문장"입니다.\n\n줄바꿈과 `${서식}`도 그대로 표시합니다.';
+  items[0].title = "Google에서 바꾼 이름 문항";
+  run(edited);
+  assert.equal(description, edited);
+  assert.equal(items[0].title, "Google에서 바꾼 이름 문항");
+  assert.equal(items.length, 6);
   assert.deepEqual({ forms, sheets, links, publishAttempts, unlocks }, { forms: 1, sheets: 1, links: 1, publishAttempts: 2, unlocks: 3 });
-  assert.match(description, /2026-12-14 19:30/);
-  assert.equal(items.get("TEXT")?.required, false);
-  assert.equal(items.get("PARAGRAPH_TEXT")?.required, true);
   const urls = ["사전질문 폼 · " + form.getPublishedUrl(), "응답 시트 · " + sheet.getUrl()];
   assert.deepEqual(messages, [...urls, ...urls]);
 });
 
-test("미정인 일시는 Google 설문지에서 생략한다", () => {
-  const script = buildChatRoomFormScript({ courseId: "course-2", courseName: "무료특강", webinarAt: null });
-  assert.doesNotMatch(script, /특강 일정|Invalid Date/);
+test("기본 안내문은 강사와 강의별 일정을 사용하고 특정 강의의 추첨 혜택을 복사하지 않는다", () => {
+  const course = { courseName: "재무 입문", instructorName: "김선생", webinarAt: "2026-12-14T15:05:00Z" };
+  const intro = buildDefaultChatRoomFormIntroduction(course);
+  assert.match(intro, /김선생 강사/u);
+  assert.match(intro, /재무 입문/u);
+  assert.match(intro, /2026년 12월 15일\(화\) 00:05/u);
+  assert.doesNotMatch(intro, /스타벅스|기프티콘|인스타그램|숏폼/u);
+  for (const webinarAt of [null, "미정"]) {
+    const unscheduled = buildDefaultChatRoomFormIntroduction({ ...course, webinarAt, instructorName: null });
+    assert.doesNotMatch(unscheduled, /특강 일정|Invalid Date|null|강사입니다/u);
+  }
 });

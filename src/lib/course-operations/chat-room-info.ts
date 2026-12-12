@@ -4,20 +4,26 @@ const draftFields = z.strictObject({
   questionFormUrl: z.string(),
   responseSheetUrl: z.string(),
   highlights: z.string(),
+  formIntroduction: z.string().nullable().optional(),
 });
-export type ChatRoomInfoDraft = z.infer<typeof draftFields>;
+type ChatRoomInfoRequestDraft = z.infer<typeof draftFields>;
+export type ChatRoomInfoDraft = ChatRoomInfoRequestDraft & { formIntroduction: string | null };
+export const MAX_FORM_INTRODUCTION_LENGTH = 4000;
 
-export const chatRoomInfoChangeSchema = z.strictObject({ draft: draftFields, original: draftFields });
+export const chatRoomInfoChangeSchema = z.strictObject({ draft: draftFields, original: draftFields })
+  .refine(({ draft, original }) => (draft.formIntroduction === undefined) === (original.formIntroduction === undefined));
 
 export function chatRoomInfoFromCourse(row: {
   pre_question_form_link: string | null;
   pre_question_responses_link: string | null;
   chat_room_highlights: string;
+  pre_question_form_introduction: string | null;
 }): ChatRoomInfoDraft {
   return {
     questionFormUrl: row.pre_question_form_link ?? "",
     responseSheetUrl: row.pre_question_responses_link ?? "",
     highlights: row.chat_room_highlights,
+    formIntroduction: row.pre_question_form_introduction,
   };
 }
 
@@ -50,7 +56,7 @@ export function getQuestionFormUrlError(value: string, responseSheetUrl = "") {
   return null;
 }
 
-export function getChatRoomInfoError(draft: ChatRoomInfoDraft) {
+export function getChatRoomInfoError(draft: ChatRoomInfoRequestDraft) {
   const formError = getQuestionFormUrlError(draft.questionFormUrl, draft.responseSheetUrl);
   if (formError) return formError;
   const sheet = draft.responseSheetUrl.trim();
@@ -62,5 +68,8 @@ export function getChatRoomInfoError(draft: ChatRoomInfoDraft) {
     }
   }
   if (draft.highlights.length > 4000) return "특강 내용은 4,000자 이하로 입력해 주세요.";
+  if (draft.formIntroduction && draft.formIntroduction.length > MAX_FORM_INTRODUCTION_LENGTH) {
+    return "설문 상단 안내문은 4,000자 이하로 입력해 주세요.";
+  }
   return null;
 }

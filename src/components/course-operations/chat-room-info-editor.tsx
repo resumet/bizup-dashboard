@@ -11,8 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
-import { buildChatRoomFormScript } from "@/lib/course-operations/chat-room-form-script";
-import { getChatRoomInfoError, getQuestionFormUrlError, type ChatRoomInfoDraft } from "@/lib/course-operations/chat-room-info";
+import { buildChatRoomFormScript, buildDefaultChatRoomFormIntroduction, getChatRoomFormQuestions } from "@/lib/course-operations/chat-room-form-script";
+import { getChatRoomInfoError, getQuestionFormUrlError, MAX_FORM_INTRODUCTION_LENGTH, type ChatRoomInfoDraft } from "@/lib/course-operations/chat-room-info";
 import { buildChatRoomFormPrompt, buildChatRoomNotice } from "@/lib/course-operations/chat-room-notice";
 
 type CourseContext = { courseId: string; courseName: string; webinarAt: string | null };
@@ -26,7 +26,7 @@ async function copyText(text: string, message: string) {
   }
 }
 
-function FormCreationActions(course: CourseContext) {
+function FormCreationActions(course: CourseContext & { formIntroduction: string }) {
   const [mode, setMode] = useState<"script" | "prompt" | null>(null);
   const isScript = mode === "script";
   const text = isScript ? buildChatRoomFormScript(course) : mode === "prompt" ? buildChatRoomFormPrompt(course) : "";
@@ -43,7 +43,7 @@ function FormCreationActions(course: CourseContext) {
             : "강의명과 일정이 반영된 프롬프트입니다. ChatGPT가 만든 코드를 본인의 Google Apps Script에서 실행하세요."}</DialogDescription>
         </DialogHeader>
         {isScript && <ol className="list-decimal space-y-1 pl-5 text-sm leading-6">
-          <li>생성 코드를 복사한 뒤 새 Apps Script 프로젝트를 여세요.</li>
+          <li>새 폼은 새 Apps Script 프로젝트에서 만드세요. 기존 폼의 안내문을 바꾸려면 그 폼을 만든 프로젝트를 여세요.</li>
           <li>기본 코드를 교체하고 저장한 다음 <code>createChatRoomForm</code>을 실행하고 Google 권한을 승인하세요.</li>
           <li>실행 로그에 표시된 두 링크를 이 화면에 저장하세요. 공지 전에 참가자 권한으로 시험 응답을 보내 시트에 기록되는지 확인하세요.</li>
         </ol>}
@@ -65,19 +65,21 @@ function FormCreationActions(course: CourseContext) {
   </>;
 }
 
-export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, registrationUrl, chatUrl, initial }: CourseContext & {
-  registrationUrl: string; chatUrl: string; initial: ChatRoomInfoDraft;
+export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructorName, registrationUrl, chatUrl, initial }: CourseContext & {
+  instructorName?: string | null; registrationUrl: string; chatUrl: string; initial: ChatRoomInfoDraft;
 }) {
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState<ChatRoomInfoDraft | null>(null);
+  const formIntroduction = draft.formIntroduction ?? buildDefaultChatRoomFormIntroduction({ courseName, webinarAt, instructorName });
   const questionUrl = draft.questionFormUrl.trim();
   const questionError = getQuestionFormUrlError(questionUrl, draft.responseSheetUrl);
   const notice = buildChatRoomNotice({ courseName, webinarAt, registrationUrl,
     questionFormUrl: questionError ? "" : questionUrl, highlights: draft.highlights });
   const canCopyNotice = Boolean(webinarAt && registrationUrl && questionUrl && !questionError);
-  const changed = draft.highlights !== saved.highlights || draft.questionFormUrl !== saved.questionFormUrl || draft.responseSheetUrl !== saved.responseSheetUrl;
+  const changed = draft.formIntroduction !== saved.formIntroduction || draft.highlights !== saved.highlights ||
+    draft.questionFormUrl !== saved.questionFormUrl || draft.responseSheetUrl !== saved.responseSheetUrl;
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -107,7 +109,25 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, registrati
     <form className="min-w-0 space-y-5" onSubmit={save}>
       <Card><CardHeader><CardTitle>사전질문 설문폼</CardTitle></CardHeader>
         <CardContent className="space-y-5">
-          <FormCreationActions courseId={courseId} courseName={courseName} webinarAt={webinarAt} />
+          <div className="grid gap-2">
+            <Label htmlFor="form-introduction">설문 상단 안내문</Label>
+            <Textarea id="form-introduction" className="min-h-44 leading-6" disabled={saving} maxLength={MAX_FORM_INTRODUCTION_LENGTH}
+              aria-describedby="form-introduction-help" value={formIntroduction}
+              onChange={event => setDraft({ ...draft, formIntroduction: event.target.value })} />
+            <p id="form-introduction-help" className="text-sm text-muted-foreground">참가자가 첫 질문 위에서 읽을 내용입니다. 수정한 문구는 생성 코드와 프롬프트에 바로 반영됩니다.</p>
+          </div>
+          <details className="rounded-lg border px-3 py-2 text-sm">
+            <summary className="cursor-pointer font-medium">설문 문항 미리보기</summary>
+            <ol className="mt-3 list-decimal space-y-3 pl-5">
+              {getChatRoomFormQuestions(courseName).map(question => <li key={question.title}>
+                <span>{question.title}</span>
+                <span className="ml-2 text-xs text-muted-foreground">{question.required ? "필수" : "선택"}</span>
+                {question.helpText && <p className="mt-1 whitespace-pre-line text-muted-foreground">{question.helpText}</p>}
+                {question.choices && <p className="mt-1 text-muted-foreground">{question.choices.join(" · ")}</p>}
+              </li>)}
+            </ol>
+          </details>
+          <FormCreationActions courseId={courseId} courseName={courseName} webinarAt={webinarAt} formIntroduction={formIntroduction} />
           {([
             ["questionFormUrl", "참가자용 설문 링크", "https://forms.gle/…"],
             ["responseSheetUrl", "운영자용 응답 시트 링크", "https://docs.google.com/spreadsheets/…"],

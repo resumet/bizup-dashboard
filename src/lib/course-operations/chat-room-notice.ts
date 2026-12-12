@@ -1,4 +1,5 @@
 import { formatKoreaWeekday, toKoreaDate, toKoreaTime } from "./schedule";
+import { buildDefaultChatRoomFormIntroduction, getChatRoomFormQuestions, type ChatRoomFormContext } from "./chat-room-form-script";
 
 type ChatRoomCourse = {
   courseName: string;
@@ -51,16 +52,30 @@ export function buildChatRoomNotice({ courseName, webinarAt, registrationUrl, qu
   ].join("\n\n");
 }
 
-export function buildChatRoomFormPrompt({ courseName, webinarAt }: ChatRoomCourse) {
-  const { schedule } = noticeSchedule(webinarAt);
+export function buildChatRoomFormPrompt(input: ChatRoomFormContext & { formIntroduction?: string }) {
+  const { courseName } = input;
+  const introduction = input.formIntroduction ?? buildDefaultChatRoomFormIntroduction(input);
+  const questionList = getChatRoomFormQuestions(courseName).map(question => {
+    const type = question.type === "checkbox" ? "체크박스" : "단답형";
+    const lines = [`- ${question.title} (${question.required ? "필수" : "선택"}·${type})`];
+    if (question.helpText) lines.push(`  도움말 · ${question.helpText}`);
+    if (question.choices) lines.push(`  선택지 · ${question.choices.join(", ")}`);
+    return lines.join("\n");
+  }).join("\n");
   return `아래 무료특강의 사전질문을 단톡방에서 받으려고 합니다. 제 Google 계정에서 실행할 수 있는 Google Apps Script 코드 전체와 실행 순서를 한국어로 작성해 주세요.
 
 강의명은 ‘${courseName.trim() || "[강의명]"}’입니다.
-무료특강은 한국 시간 ${schedule}에 진행됩니다.
 
-1. 강의명이 들어간 사전질문 Google 설문지와 응답용 Google 스프레드시트를 각각 만들어 주세요. 설문 설명에는 특강 일정을 넣어 주세요.
-2. 설문 문항은 ‘단톡방 닉네임’(선택·단답형), ‘특강에서 궁금한 점을 남겨 주세요.’(필수·장문형)로 구성해 주세요.
-3. FormApp과 SpreadsheetApp을 사용하고 form.setDestination(FormApp.DestinationType.SPREADSHEET, sheet.getId())으로 설문 응답을 시트에 자동 기록해 주세요. 같은 프로젝트에서 다시 실행하면 생성한 파일과 문항을 재사용해 주세요.
+1. 강의명이 들어간 사전질문 Google 설문지와 응답용 Google 스프레드시트를 각각 만들어 주세요. 다음 안내문의 문장과 줄바꿈을 그대로 form.setDescription()에 사용해 주세요.
+
+[안내문 시작]
+${introduction}
+[안내문 끝]
+
+2. 아래 순서, 응답 형식, 필수 여부, 선택지를 그대로 사용해 주세요. 전화번호 문항은 제외하고 이메일 주소 자동 수집을 꺼 주세요.
+${questionList}
+
+3. FormApp과 SpreadsheetApp을 사용하고 form.setDestination(FormApp.DestinationType.SPREADSHEET, sheet.getId())으로 설문 응답을 시트에 자동 기록해 주세요. 같은 프로젝트에서 다시 실행하면 기존 폼과 시트를 재사용하고, 완성된 폼에서는 안내문만 갱신해 기존 문항과 응답을 보존해 주세요.
 4. 설문을 게시하고 응답을 받도록 설정해 주세요. 참가자에게는 응답 작성 권한만 주고, 응답 시트는 운영자만 열 수 있도록 해 주세요.
 5. 스크립트 실행 로그에 form.getPublishedUrl()로 구한 ‘참가자용 사전질문 링크’와 sheet.getUrl()로 구한 ‘운영자용 응답 시트 링크’를 각각 출력해 주세요. 주소는 스크립트가 실제 파일을 만든 뒤 출력하도록 해 주세요.
 6. 스크립트 붙여넣기·실행·권한 승인 방법과, 참가자용 링크에서 시험 응답 한 건을 전송해 시트에 기록됐는지 확인하는 방법을 안내해 주세요.`;

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildChatRoomFormPrompt, buildChatRoomNotice } from "./chat-room-notice";
+import { getChatRoomFormQuestions } from "./chat-room-form-script";
 
 const course = {
   courseName: "인스타그램으로 숏폼수익화 노하우",
@@ -39,9 +40,18 @@ test("일정·링크 미입력 시 미리보기에서 보완할 자리를 표시
 });
 
 test("프롬프트는 실제 참가자용 링크와 영구 연결된 운영자용 응답 시트 주소를 구분한다", () => {
-  const prompt = buildChatRoomFormPrompt(course);
-  for (const text of [course.courseName, "12월 14일(월) 저녁 7시 30분", "단톡방 닉네임", "선택·단답형", "필수·장문형", "form.setDestination(FormApp.DestinationType.SPREADSHEET, sheet.getId())", "form.getPublishedUrl()", "sheet.getUrl()", "재사용", "시험 응답"]) {
+  const intro = "운영자가 수정한 안내문\n\n두 번째 단락입니다.";
+  const prompt = buildChatRoomFormPrompt({ ...course, formIntroduction: intro });
+  for (const text of [course.courseName, intro, "선택·단답형", "필수·단답형", "필수·체크박스", "전화번호 문항은 제외", "form.setDestination(FormApp.DestinationType.SPREADSHEET, sheet.getId())", "form.getPublishedUrl()", "sheet.getUrl()", "재사용", "시험 응답"]) {
     assert.ok(prompt.includes(text), text);
   }
-  assert.doesNotMatch(prompt, /https?:\/\//u);
+  let previous = -1;
+  for (const { title, helpText, choices } of getChatRoomFormQuestions(course.courseName)) {
+    const index = prompt.indexOf(`- ${title} (`);
+    assert.ok(index > previous, title);
+    previous = index;
+    if (helpText) assert.ok(prompt.includes(helpText));
+    if (choices) assert.ok(prompt.includes(choices.join(", ")));
+  }
+  assert.doesNotMatch(prompt, /https?:\/\/|단톡방 닉네임|무료특강 일정/u);
 });
