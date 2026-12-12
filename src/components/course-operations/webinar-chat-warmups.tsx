@@ -149,8 +149,8 @@ export function WebinarChatWarmups({ courseId, startsAt, initial, active }: { co
           </div>)}
         </div>
         <label className="grid gap-2 text-sm font-medium">단톡방 문구
-          <textarea rows={10} maxLength={30000} value={body} onChange={event => update({ body: event.target.value })}
-            className="w-full rounded-md border bg-background px-3 py-2 font-normal" />
+          <textarea rows={25} maxLength={30000} value={body} onChange={event => update({ body: event.target.value })}
+            className="h-[calc(25lh+2.5rem+5px)] w-full rounded-md border bg-background px-3 py-2 font-normal" />
         </label>
       </div>
       <div className="flex justify-end gap-2">
