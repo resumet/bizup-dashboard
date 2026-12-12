@@ -2,7 +2,7 @@
 import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, ListPlus, Plus, RefreshCw, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ListPlus, MoreHorizontal, Plus, RefreshCw, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -14,6 +14,7 @@ import type { CalendarCourse, CalendarEvent, CalendarSearchResult, CalendarSourc
 import { calendarChipStyle, defaultCalendarColors, meetingTypeColor } from "@/lib/shared-calendar/colors";
 import { cn } from "@/lib/utils";
 import { ToastNotice } from "@/components/ui/toast";
+import { toKoreaDate } from "@/lib/course-operations/schedule";
 
 function applyCalendarChanges<T extends { id: string }>(current: T[], removed: string[], updated: T[]) {
   const byId = new Map(current.map((row) => [row.id, row]));
@@ -30,10 +31,10 @@ export function SharedCalendar({ today, initialDate = today, initialCursor, curr
   const [events, setEvents] = useState(initialEvents);
   const [sources, setSources] = useState(initialSources);
   const [sourcesWarning, setSourcesWarning] = useState(initialSourcesWarning);
-  const [showWebinars, setShowWebinars] = useState(true);
-  const [showExternalMarketingCreative, setShowExternalMarketingCreative] = useState(true);
   const [showLeaves, setShowLeaves] = useState(false);
   const [onlyMine, setOnlyMine] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [selectedCourseId, setSelectedCourseId] = useState(() => initialCourseId && courses.some((course) => (course.status === "ongoing" || course.status === "encore" || course.status === "preparing") && course.id === initialCourseId) ? initialCourseId : "");
   const [types, setTypes] = useState(initialTypes);
   const webinarType = types.find((type) => type.code === "webinar");
   const webinarColor = webinarType ? meetingTypeColor(webinarType) : defaultCalendarColors.webinar;
@@ -211,13 +212,22 @@ export function SharedCalendar({ today, initialDate = today, initialCursor, curr
   const visible = filterCalendarEvents(events, { meetingTypeId: filter, onlyMine, currentUserId });
   // Linked source events have no calendar participants; their toggles stay independent.
   const visibleSources = sources.filter((event) => {
-    if (event.source === "webinar") return showWebinars && (!filter || types.find((type) => type.id === filter)?.code === "webinar");
-    if (event.source === "external_marketing_creative") return showExternalMarketingCreative && !filter;
+    if (event.source === "webinar") return !filter || types.find((type) => type.id === filter)?.code === "webinar";
+    if (event.source === "external_marketing_creative") return !filter;
     return showLeaves && !filter;
   });
+  const selectableCourses = courses.filter((course) => course.status === "ongoing" || course.status === "encore" || course.status === "preparing");
+  const selectedCourse = selectableCourses.find((course) => course.id === selectedCourseId) ?? null;
+  const related = (courseId: string | null | undefined) => !selectedCourseId || courseId === selectedCourseId;
   const byDay = new Map<string, (CalendarEvent | CalendarSourceEvent)[]>();
   for (const event of [...visible, ...visibleSources]) { const list = byDay.get(event.event_date) ?? []; list.push(event); byDay.set(event.event_date, list); }
   for (const list of byDay.values()) list.sort((a, b) => a.start_minutes - b.start_minutes || a.id.localeCompare(b.id));
+  const dayOffset = (date: string) => {
+    if (!selectedCourse?.free_webinar_at) return null;
+    const webinar = new Date(`${toKoreaDate(selectedCourse.free_webinar_at)}T00:00:00Z`);
+    return Math.round((new Date(`${date}T00:00:00Z`).getTime() - webinar.getTime()) / 86400000);
+  };
+  const importantForDay = (date: string) => selectedCourse?.wbsImportantDates?.filter((item) => item.date === date) ?? [];
   return <><div className="flex min-h-0 flex-1 flex-col gap-2">
     <div data-calendar-toolbar className="flex shrink-0 flex-wrap items-center justify-between gap-2">
       <div className="flex items-center gap-2">
@@ -227,19 +237,16 @@ export function SharedCalendar({ today, initialDate = today, initialCursor, curr
         <Button variant="ghost" size="sm" onClick={() => { selectMonth(today.slice(0, 7)); setSelectedDate(today); }}>오늘</Button>
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 sm:flex-1 sm:justify-end">
+        <label className="sr-only" htmlFor="calendar-course-filter">강의 선택</label>
+        <select id="calendar-course-filter" aria-label="강의 선택" className={cn(selectClass, "min-w-48 max-w-full sm:max-w-72")} value={selectedCourseId} onChange={(event) => setSelectedCourseId(event.target.value)}>
+          <option value="">전체 강의 일정</option>{selectableCourses.map((course) => <option key={course.id} value={course.id}>{course.name}{course.cohort ? ` · ${course.cohort}` : ""}</option>)}
+        </select>
         <form role="search" onSubmit={search} className="flex min-w-[220px] flex-1 items-center gap-1 sm:max-w-sm">
           <label className="sr-only" htmlFor="calendar-search">공용 캘린더 검색</label>
           <Input id="calendar-search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="일정, 강의, 강사 검색" maxLength={100} />
           <Button type="submit" variant="outline" size="icon-sm" aria-label="검색" disabled={searchPending}><Search className={searchPending ? "animate-pulse" : ""} /></Button>
           {searchResults !== null ? <Button type="button" variant="ghost" size="icon-sm" aria-label="검색 닫기" onClick={() => { setSearchResults(null); setSearchQuery(""); setSearchError(""); }}><X /></Button> : null}
         </form>
-        <div role="group" aria-label="일정 표시 옵션" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-          <label className="flex items-center gap-2 whitespace-nowrap" title="참여자에 내가 포함된 공용 일정만 표시합니다. 연동 일정은 각각의 표시 옵션을 따릅니다."><input type="checkbox" checked={onlyMine} aria-describedby="calendar-mine-help" onChange={(e) => setOnlyMine(e.target.checked)} />내가 포함된 항목만 보기</label>
-          <label className="flex items-center gap-2 whitespace-nowrap"><input type="checkbox" checked={showWebinars} onChange={(e) => setShowWebinars(e.target.checked)} />강의 웨비나 표시</label>
-          <label className="flex items-center gap-2 whitespace-nowrap"><input type="checkbox" checked={showExternalMarketingCreative} onChange={(e) => setShowExternalMarketingCreative(e.target.checked)} />외부광고 소재전달일 표시</label>
-          <label className="flex items-center gap-2 whitespace-nowrap"><input type="checkbox" checked={showLeaves} onChange={(e) => { mutation.current += 1; loadedView.current = null; setShowLeaves(e.target.checked); setSources((current) => current.filter((event) => event.source !== "leave")); setSourcesWarning(""); setLoading(true); }} />직원 휴가 표시</label>
-          <span id="calendar-mine-help" className="sr-only">참여자에 내가 포함된 공용 일정만 표시합니다. 연동 일정은 각각의 표시 옵션을 따릅니다.</span>
-        </div>
         <div role="group" aria-label="일정 관리" className="flex max-w-full shrink-0 flex-nowrap items-center gap-1 overflow-x-auto sm:gap-2">
           {initialCourseId && <CourseHeaderActions courseId={initialCourseId} />}
           {isAdmin ? <Button asChild variant="outline" size="sm" className="shrink-0 whitespace-nowrap px-2 sm:px-3"><Link href="/admin/calendar">회의 항목 추가</Link></Button> : null}
@@ -248,6 +255,7 @@ export function SharedCalendar({ today, initialDate = today, initialCursor, curr
           <Button variant="outline" size="icon-sm" className="shrink-0" aria-label="일정 새로고침" disabled={loading} onClick={() => { setLoading(true); setReload((value) => value + 1); }}><RefreshCw className={loading ? "animate-spin" : ""} /></Button>
           <Button variant="outline" size="sm" className="shrink-0 whitespace-nowrap px-2 sm:px-3" disabled={!types.length || loading || moving} onClick={() => setBulkOpen(true)}><ListPlus className="hidden sm:block" />일괄 입력</Button>
           <Button size="sm" className="shrink-0 whitespace-nowrap px-2 sm:px-3" disabled={!types.length || loading || moving} onClick={() => addOnDate(selectedDate)}><Plus className="hidden sm:block" />일정 등록</Button>
+          <Button type="button" variant="outline" size="icon-sm" className="shrink-0" aria-label="일정 표시 옵션" onClick={() => setOptionsOpen(true)}><MoreHorizontal /></Button>
         </div>
       </div>
     </div>
@@ -257,19 +265,21 @@ export function SharedCalendar({ today, initialDate = today, initialCursor, curr
     {searchResults !== null ? <CalendarSearchResults results={searchResults} pending={searchPending} onSelect={selectSearchResult} /> : <>
     <div data-calendar-grid className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background" aria-busy={loading}>
       <div className="grid shrink-0 grid-cols-7 bg-muted/40">{["일", "월", "화", "수", "목", "금", "토"].map((day, index) => <div key={day} className={cn("border-b py-1 text-center text-sm font-medium", index === 0 && "text-red-600", index === 6 && "text-blue-600")}>{day}</div>)}</div>
-      <div className="grid min-h-0 flex-1 grid-cols-7 grid-rows-6">{days.map((date) => { const dayEvents = byDay.get(date) ?? []; const holidayNames = holidays[date] ?? []; const eventLineClamp = dayEvents.length >= 3 ? "line-clamp-1" : "line-clamp-3"; return <div key={date} data-calendar-date={date} onDoubleClick={() => addOnDate(date)} onDragOver={(e) => { if (dragging.current && !movePending.current) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setDropDate(date); } }} onDragLeave={(e) => { if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDropDate((current) => current === date ? null : current); }} onDrop={(e) => { e.preventDefault(); void dropOnDate(date); }} className={cn(
+      <div className="grid min-h-0 flex-1 grid-cols-7 grid-rows-[repeat(6,minmax(0,1fr))]">{days.map((date) => { const dayEvents = byDay.get(date) ?? []; const holidayNames = holidays[date] ?? []; const eventLineClamp = dayEvents.length >= 3 ? "line-clamp-1" : "line-clamp-3"; const dday = dayOffset(date); const important = importantForDay(date); return <div key={date} data-calendar-date={date} onDoubleClick={() => addOnDate(date)} onDragOver={(e) => { if (dragging.current && !movePending.current) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setDropDate(date); } }} onDragLeave={(e) => { if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDropDate((current) => current === date ? null : current); }} onDrop={(e) => { e.preventDefault(); void dropOnDate(date); }} className={cn(
         "flex min-h-0 min-w-0 flex-col border-b border-r p-1 last:border-r-0",
         date.slice(0, 7) !== month && "bg-muted/30",
         selectedDate === date && "bg-blue-50/60",
         date === today && "ring-2 ring-inset ring-blue-500",
         dropDate === date ? "bg-blue-100 ring-2 ring-inset ring-blue-500" : "hover:bg-[#ffeb3b]",
       )}>
-        <button type="button" aria-label={`${date} 일정 보기${holidayNames.length ? `, 공휴일 ${holidayNames.join(", ")}` : ""}`} aria-pressed={selectedDate === date} onClick={(e) => { setSelectedDate(date); if (e.detail === 0) addOnDate(date); }} className={cn("grid size-[24px] shrink-0 place-items-center rounded-full text-sm focus-visible:outline-2 focus-visible:outline-ring", date === today && "bg-primary text-primary-foreground", date !== today && holidayNames.length > 0 && "text-red-600", date.slice(0, 7) !== month && "opacity-50")}>{Number(date.slice(8))}</button>
+        <div className="flex items-start justify-between gap-1"><button type="button" aria-label={`${date} 일정 보기${holidayNames.length ? `, 공휴일 ${holidayNames.join(", ")}` : ""}`} aria-pressed={selectedDate === date} onClick={(e) => { setSelectedDate(date); if (e.detail === 0) addOnDate(date); }} className={cn("grid size-[24px] shrink-0 place-items-center rounded-full text-sm focus-visible:outline-2 focus-visible:outline-ring", date === today && "bg-primary text-primary-foreground", date !== today && holidayNames.length > 0 && "text-red-600", date.slice(0, 7) !== month && "opacity-50")}>{Number(date.slice(8))}</button>{dday !== null ? <span className="truncate text-[10px] font-semibold text-blue-700">{dday === 0 ? "D-Day" : dday > 0 ? `D+${dday}` : `D${dday}`}</span> : null}</div>
           {holidayNames.length ? <p data-calendar-holiday title={holidayNames.join(", ")} className="truncate px-1 text-[10px] font-medium text-red-600 sm:px-2 sm:text-xs">{holidayNames.join(", ")}</p> : null}
-          <div data-calendar-events className="mt-0.5 min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain">{dayEvents.map((event) => "source" in event ? <CalendarSourceLink key={event.id} event={event} backgroundColor={event.source === "webinar" ? webinarColor : defaultCalendarColors[event.source]} lineClamp={eventLineClamp} /> : <button key={event.id} type="button" disabled={moving} draggable={!moving} aria-label={`${event.title} 수정`} title={`${event.meeting_type.name} · ${event.title} · ${formatCalendarTime(event)} · ${formatLocation(event.location_kind, event.location_text)} · 더블클릭으로 수정`} onClick={(e) => { e.stopPropagation(); setSelectedDate(date); if (e.detail === 0) setEditor({ event, date }); }} onDoubleClick={(e) => { e.stopPropagation(); setSelectedDate(date); setEditor({ event, date }); }} onDragStart={(e) => { dragging.current = event; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", event.id); }} onDragEnd={() => { dragging.current = null; setDropDate(null); }} className={cn("block w-full cursor-grab rounded px-1 py-0.5 text-left text-[10px] font-medium whitespace-normal break-words focus-visible:outline-2 focus-visible:outline-ring active:cursor-grabbing disabled:opacity-50 sm:px-2 sm:text-xs", eventLineClamp)} style={calendarChipStyle(meetingTypeColor(event.meeting_type))}><span className="hidden sm:inline">{event.time_tbd ? "시간 미정" : formatTime(event.start_minutes)} </span>{event.title}</button>)}</div>
+          {important.length ? <p className="truncate px-1 text-[10px] font-semibold text-amber-700" title={important.map((item) => item.title).join(", ")}>WBS · {important[0].title}{important.length > 1 ? ` 외 ${important.length - 1}건` : ""}</p> : null}
+          <div data-calendar-events className="mt-0.5 min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain">{dayEvents.map((event) => "source" in event ? <CalendarSourceLink key={event.id} event={event} backgroundColor={event.source === "webinar" ? webinarColor : defaultCalendarColors[event.source]} lineClamp={eventLineClamp} muted={!related(event.course_id)} /> : <button key={event.id} type="button" disabled={moving} draggable={!moving} aria-label={`${event.title} 수정`} title={`${event.meeting_type.name} · ${event.title} · ${formatCalendarTime(event)} · ${formatLocation(event.location_kind, event.location_text)} · 더블클릭으로 수정`} onClick={(e) => { e.stopPropagation(); setSelectedDate(date); if (e.detail === 0) setEditor({ event, date }); }} onDoubleClick={(e) => { e.stopPropagation(); setSelectedDate(date); setEditor({ event, date }); }} onDragStart={(e) => { dragging.current = event; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", event.id); }} onDragEnd={() => { dragging.current = null; setDropDate(null); }} className={cn("block w-full cursor-grab rounded px-1 py-0.5 text-left text-[10px] font-medium whitespace-normal break-words focus-visible:outline-2 focus-visible:outline-ring active:cursor-grabbing disabled:opacity-50 sm:px-2 sm:text-xs", eventLineClamp, !related(event.course_id) && "opacity-20 grayscale")} style={calendarChipStyle(meetingTypeColor(event.meeting_type))}><span className="hidden sm:inline">{event.time_tbd ? "시간 미정" : formatTime(event.start_minutes)} </span>{event.title}</button>)}</div>
       </div>; })}</div>
     </div>
     </>}
+    <Dialog open={optionsOpen} onOpenChange={setOptionsOpen}><DialogContent className="sm:max-w-sm"><DialogHeader><DialogTitle>일정 표시 옵션</DialogTitle></DialogHeader><div className="grid gap-3 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={showLeaves} onChange={(e) => { mutation.current += 1; loadedView.current = null; setShowLeaves(e.target.checked); setSources((current) => current.filter((event) => event.source !== "leave")); setSourcesWarning(""); setLoading(true); }} />직원 휴가 표시</label><label className="flex items-center gap-2"><input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} />내가 포함된 항목만 표시</label></div><DialogFooter><Button onClick={() => setOptionsOpen(false)}>닫기</Button></DialogFooter></DialogContent></Dialog>
     {bulkOpen ? <CalendarBulkForm year={Number(month.slice(0, 4))} types={types} courses={courses} isAdmin={isAdmin} onClose={() => setBulkOpen(false)} onImported={(added, meetingTypes, count, alreadyImported) => {
       mutation.current += 1; const ids = new Set(added.map((event) => event.id));
       setEvents((current) => [...current.filter((event) => !ids.has(event.id)), ...added].sort((a, b) => a.start_minutes - b.start_minutes));
@@ -314,11 +324,11 @@ function CalendarSearchDetails({ result, onClose }: { result: CalendarSearchResu
   </Dialog>;
 }
 
-function CalendarSourceLink({ event, backgroundColor, lineClamp }: { event: CalendarSourceEvent; backgroundColor: string; lineClamp: "line-clamp-1" | "line-clamp-3" }) {
+function CalendarSourceLink({ event, backgroundColor, lineClamp, muted = false }: { event: CalendarSourceEvent; backgroundColor: string; lineClamp: "line-clamp-1" | "line-clamp-3"; muted?: boolean }) {
   return <Link href={event.href} draggable={false} onDragStart={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
     title={`${event.title} · ${event.time_label} · 원래 관리 화면에서 수정`}
     style={calendarChipStyle(backgroundColor)}
-    className={cn("block w-full rounded px-1 py-0.5 text-left text-[10px] font-medium whitespace-normal break-words focus-visible:outline-2 focus-visible:outline-ring sm:px-2 sm:text-xs", lineClamp)}>
+    className={cn("block w-full rounded px-1 py-0.5 text-left text-[10px] font-medium whitespace-normal break-words focus-visible:outline-2 focus-visible:outline-ring sm:px-2 sm:text-xs", lineClamp, muted && "opacity-20 grayscale")}>
     <span className="hidden sm:inline">{event.time_label} </span>{event.title}
   </Link>;
 }

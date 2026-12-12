@@ -5,7 +5,7 @@ export type MeetingType = {
   color?: string | null;
 };
 
-export type CalendarCourse = { free_webinar_at?: string | null; status?: string | null; id: string; name: string; instructor_name: string; cohort: string | null };
+export type CalendarCourse = { free_webinar_at?: string | null; status?: string | null; id: string; name: string; instructor_name: string; cohort: string | null; wbsImportantDates?: { date: string; title: string }[] };
 export type CalendarPerson = { id: string; name: string; active: boolean };
 export type CalendarLocationKind = "online" | "tbd" | "custom";
 
@@ -17,6 +17,7 @@ export type CalendarSourceEvent = {
   start_minutes: number;
   time_label: string;
   href: string;
+  course_id?: string | null;
 };
 
 export type CalendarSearchResult = {

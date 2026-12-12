@@ -91,7 +91,25 @@ export async function loadCalendarCourses(supabase: SupabaseClient, workspaceId:
     const { data, error } = await supabase.from("courses").select("id,name,status,instructor_name,cohort,free_webinar_at").eq("workspace_id", workspaceId).order("name").order("id").range(offset, offset + 499);
     checkDatabase(error);
     rows.push(...(data ?? []));
-    if (!data || data.length < 500) return sortByNearestWebinar(rows);
+    if (!data || data.length < 500) {
+      const courseIds = rows.map((course) => course.id);
+      if (!courseIds.length) return rows;
+      const { data: wbsRows, error: wbsError } = await supabase.from("course_wbs").select("course_id,items").eq("workspace_id", workspaceId).in("course_id", courseIds);
+      if (wbsError && !["PGRST205", "42P01"].includes(wbsError.code)) throw wbsError;
+      const dates = new Map<string, { date: string; title: string }[]>();
+      for (const row of wbsRows ?? []) {
+        const items = Array.isArray(row.items) ? row.items : [];
+        const important = items.flatMap((item) => {
+          if (!item || typeof item !== "object") return [];
+          const value = item as Record<string, unknown>;
+          const title = typeof value.title === "string" ? value.title.trim() : "";
+          const dateValues = [value.startDate, value.dueDate].filter((date): date is string => typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(date));
+          return title ? dateValues.map((date) => ({ date, title })) : [];
+        });
+        dates.set(row.course_id, important);
+      }
+      return sortByNearestWebinar(rows.map((course) => ({ ...course, wbsImportantDates: dates.get(course.id) ?? [] })));
+    }
   }
 }
 

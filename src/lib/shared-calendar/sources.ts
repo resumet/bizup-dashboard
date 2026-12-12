@@ -31,6 +31,7 @@ export function webinarCalendarSource(course: CalendarWebinar): CalendarSourceEv
     event_date: date, start_minutes: timeUnknown ? 1440 : hour * 60 + minute,
     time_label: timeUnknown ? "시간 미정" : time,
     href: `/services/course-operations/${course.id}`,
+    course_id: course.id,
   };
 }
 
