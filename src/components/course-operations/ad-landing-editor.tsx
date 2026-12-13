@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { GripVertical } from "lucide-react";
+import { GripVertical, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
@@ -13,7 +13,9 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
   const [notice,setNotice] = useState(landing?.notice || "");
   const [published,setPublished] = useState(landing?.published || false);
   const [busy,setBusy] = useState(false);
-  const [uploading,setUploading] = useState(false);
+  const [progress, setProgress] = useState<{
+    total: number; processed: number; failed: number; filename: string;
+  } | null>(null);
   const [boxOpen,setBoxOpen] = useState(false);
   const [dragging,setDragging] = useState(false);
   const [draggedImage,setDraggedImage] = useState<string | null>(null);
@@ -33,13 +35,17 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
   async function upload(files: File[]) {
     if (!files.length || busy) return;
     pendingFiles.current.push(...files);
+    setProgress(current => current
+      ? { ...current, total: current.total + files.length }
+      : { total: files.length, processed: 0, failed: 0, filename: files[0].name });
     if (processing.current) return;
     processing.current = true;
-    setUploading(true);
     let added = 0;
     try {
       while (pendingFiles.current.length) {
         const file = pendingFiles.current.shift()!;
+        setProgress(current => current && { ...current, filename: file.name });
+        let failed = false;
         try {
           if (file.size > 4_000_000) throw new Error("이미지 한 장당 4MB 이하로 선택해 주세요.");
           const body = new FormData();
@@ -50,11 +56,16 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
           setImages(current => [...current,data.url]);
           added++;
         } catch (error) {
+          failed = true;
           toast(file.name + " · " + (error instanceof Error ? error.message : "업로드하지 못했습니다."),{tone:"error"});
+        } finally {
+          setProgress(current => current && {
+            ...current, processed: current.processed + 1, failed: current.failed + Number(failed),
+          });
         }
       }
       if (added) toast(`이미지 ${added.toLocaleString("ko-KR")}장을 추가했습니다.`);
-    } finally { processing.current = false; setUploading(false); }
+    } finally { processing.current = false; setProgress(null); }
   }
   function move(source:string,target:string) {
     setImages(current => {
@@ -89,6 +100,24 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
     finally { setBusy(false); }
   }
   return <div className="grid items-start gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
+    <Dialog open={progress !== null}>
+      {progress && <DialogContent showCloseButton={false} aria-describedby={undefined}
+        onCloseAutoFocus={event => { event.preventDefault(); dropBox.current?.focus(); }}>
+        <DialogTitle className="flex items-center gap-2">
+          <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />이미지 최적화 중
+        </DialogTitle>
+        <div role="status" className="min-w-0 space-y-2">
+          <p className="break-all text-sm">{(progress.processed + 1).toLocaleString("ko-KR")}번째 이미지 · {progress.filename}</p>
+          <div className="flex justify-between gap-2 text-sm tabular-nums">
+            <span>{progress.total.toLocaleString("ko-KR")}장 중 {progress.processed.toLocaleString("ko-KR")}장 처리
+              {progress.failed > 0 && ` (실패 ${progress.failed.toLocaleString("ko-KR")}장)`}</span>
+            <span>{Math.floor(100 * progress.processed / progress.total)}%</span>
+          </div>
+        </div>
+        <progress aria-label="전체 이미지 처리 진행률" max={progress.total} value={progress.processed}
+          className="h-2 w-full overflow-hidden rounded-full accent-primary" />
+      </DialogContent>}
+    </Dialog>
     <fieldset disabled={busy} className="min-w-0 space-y-5 rounded-xl border p-5 lg:max-h-full lg:overflow-y-auto">
       <div className="grid gap-2">
         <div className="flex items-center justify-between gap-3"><span className="font-medium">상세 이미지</span>
@@ -121,7 +150,6 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
           <span className="text-sm font-medium">파일 선택 · 이미지 붙여넣기 · 끌어다 놓기</span>
           <span className="text-xs text-muted-foreground">JPG·PNG·WebP·GIF, 한 장당 최대 4MB. 여러 장을 끌어다 놓으면 파일명 순으로 추가됩니다.</span>
         </button>}
-        {uploading && <p role="status" className="text-sm text-muted-foreground">이미지를 최적화하고 있습니다.</p>}
       </div>
       <ol className="space-y-2 lg:max-h-[20dvh] lg:overflow-y-auto">{images.map((url,index)=><li key={url}
         className={`flex flex-wrap items-center gap-2 rounded ${dropTarget === url ? "bg-muted" : ""}`}
@@ -169,7 +197,7 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
         <textarea className="min-h-28 rounded-md border p-3 font-normal" value={notice} onChange={e=>setNotice(e.target.value)}/>
       </label>
       <label className="flex items-center gap-2"><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)} />페이지 공개</label>
-      <Button type="button" disabled={busy || uploading || !images.length} onClick={()=>void save()}>{busy ? "처리 중" : "저장"}</Button>
+      <Button type="button" disabled={busy || progress !== null || !images.length} onClick={()=>void save()}>{busy ? "처리 중" : "저장"}</Button>
     </fieldset>
     <section className="flex min-h-0 flex-col gap-2 lg:h-full"><h2 className="text-lg font-semibold">미리보기</h2><div ref={preview} tabIndex={0} role="region" aria-label="랜딩페이지 미리보기" className="min-h-0 overflow-hidden rounded-xl border lg:overflow-y-auto lg:overscroll-contain">
       <AdLandingContent {...{name,images,notice,ready,selectedImage}} />
