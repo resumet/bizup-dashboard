@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { CourseExtraMenu } from "@/components/course-operations/course-extra-menu";
 import { LinkActions } from "@/components/course-operations/link-actions";
 import { LinkCopyDialog } from "@/components/course-operations/link-copy-dialog";
@@ -15,12 +16,23 @@ import { DEFAULT_WEBINAR_COMMAND_DECK_URL } from "@/lib/webinar-information/mode
 
 function Address({ label, value }: { label: string; value: unknown }) {
   const href = openableQuickLink(value);
+  const tail = href.slice(-12);
+  const prefix = href.slice(0, href.length - tail.length);
   return (
-    <div className="grid gap-1 border-t py-3 sm:grid-cols-[10rem_1fr]">
+    <div className="grid min-h-14 items-center gap-x-4 gap-y-1 border-t py-2 sm:grid-cols-[12rem_minmax(0,1fr)]">
       <dt className="font-medium">{label}</dt>
-      <dd className="flex min-w-0 items-center justify-between gap-3">{href
-        ? <><a href={href} target="_blank" rel="noopener noreferrer" className="break-all text-blue-700 underline underline-offset-4">{href}</a>
-          <LinkActions label={label} value={href} action="copy" /></>
+      <dd className="flex min-w-0 items-center gap-2">{href
+        ? <>
+          <span title={href} className="mr-auto flex min-w-0 max-w-[70ch] font-mono text-xs">
+            <span className="sr-only">{href}</span>
+            <span aria-hidden="true" className="min-w-0 truncate">{prefix}</span>
+            <span aria-hidden="true" className="shrink-0">{tail}</span>
+          </span>
+          <LinkActions label={label} value={href} action="copy" />
+          <Button asChild variant="outline" size="sm" className="shrink-0">
+            <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${label} 바로가기`}>바로가기<ArrowRight /></a>
+          </Button>
+        </>
         : <span className="text-muted-foreground">미등록</span>}</dd>
     </div>
   );
@@ -80,12 +92,13 @@ export default async function WebinarBriefPage({ params }: { params: Promise<{ c
           <Address label="지령창" value={course.webinar_command_deck_url || DEFAULT_WEBINAR_COMMAND_DECK_URL} />
           <Address label="플친 응대" value="https://business.kakao.com/space/10203636/channel/_xomzxgn/chats?t_src=business_partnercenter&t_ch=lnb&t_obj=%EB%82%B4%EC%B1%84%ED%8C%85_%ED%81%B4%EB%A6%AD" />
         </dl>
-        <nav className="mt-2 grid gap-2 sm:grid-cols-3" aria-label="강의 운영 페이지">
+        <nav className="mt-2 grid gap-2 lg:grid-cols-3" aria-label="강의 운영 페이지">
           {pages.map(page => <div key={page.kind} className="flex items-center gap-2 rounded-lg border p-2">
-            <Link href={page.href} className="flex flex-1 items-center justify-between gap-1 rounded p-1 text-sm font-medium hover:bg-muted">
-              {page.label}<ArrowRight className="size-4 shrink-0" aria-hidden="true" />
-            </Link>
+            <span className="mr-auto text-sm font-medium">{page.label}</span>
             <LinkActions label={page.label} localPath={page.href} action="copy" />
+            <Button asChild variant="outline" size="sm" className="shrink-0">
+              <Link href={page.href} aria-label={`${page.label} 바로가기`}>바로가기<ArrowRight /></Link>
+            </Button>
           </div>)}
         </nav>
       </section>
