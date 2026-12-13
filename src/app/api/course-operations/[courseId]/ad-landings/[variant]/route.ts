@@ -3,7 +3,7 @@ import { uploadLandingImage } from "@/lib/course-ad-landings/upload";
 import { salesContext } from "@/lib/post-sales/server";
 import { COURSE_DOCUMENT_IMAGE_BUCKET, courseDocumentErrorResponse } from "@/lib/course-documents/server";
 import { z } from "zod";
-import { isVariant } from "@/lib/course-ad-landings/model";
+import { isLandingImageUrl, isVariant } from "@/lib/course-ad-landings/model";
 
 
 export async function POST(request: Request, { params }: { params: Promise<{courseId: string; variant: string}> }) {
@@ -25,7 +25,7 @@ export async function POST(request: Request, { params }: { params: Promise<{cour
     let images: string[] = previous;
     if (form.has("images")) {
       images = z.array(z.string()).min(1, "상세 이미지를 선택해 주세요.").parse(JSON.parse(String(form.get("images"))));
-      if (images.some(url => !url.startsWith(prefix) || !/^[0-9a-f-]{36}\.webp$/.test(url.slice(prefix.length)))) {
+      if (images.some(url => !isLandingImageUrl(url, prefix))) {
         throw new Error("이 랜딩에 올린 이미지를 선택해 주세요.");
       }
     } else if (file instanceof File && file.size) {

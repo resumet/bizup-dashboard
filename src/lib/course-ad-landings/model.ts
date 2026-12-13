@@ -22,4 +22,7 @@ export function attribution(variant: Variant, query: URLSearchParams) {
 export function landingPath(courseId: string, variant: Variant) {
   return `/public/ad-landings/${courseId}/${variant}`;
 }
+export function isLandingImageUrl(url: string, folderUrl: string) {
+  return url.startsWith(folderUrl) && /^[0-9a-f-]{36}\.(?:webp|gif)$/.test(url.slice(folderUrl.length));
+}
 export type Landing = { variant: Variant; image_url: string; additional_images: string[]; notice: string; published: boolean; revision: string };
