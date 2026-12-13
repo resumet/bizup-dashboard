@@ -2,6 +2,7 @@
   "name": "bizup-service-dashboard",
   "version": "0.1.0",
   "private": true,
+  "workspaces": ["apps/landing"],
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build",

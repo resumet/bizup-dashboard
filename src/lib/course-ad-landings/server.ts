@@ -6,6 +6,9 @@ import { isVariant } from "./model";
 export function landingOrigin() {
   return new URL(process.env.COURSE_AD_LANDING_ORIGIN || "https://bizup-dashboard.vercel.app").origin;
 }
+export function publicLandingOrigin() {
+  return new URL(process.env.COURSE_AD_PUBLIC_ORIGIN || landingOrigin()).origin;
+}
 export function kakaoReady() {
   return Boolean(process.env.COURSE_AD_KAKAO_REST_KEY && process.env.COURSE_AD_KAKAO_CLIENT_SECRET);
 }

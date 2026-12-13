@@ -8,14 +8,15 @@ export async function GET(request: NextRequest) {
   const query = request.nextUrl.searchParams;
   const intent = readIntent(request.cookies.get(cookieName)?.value || "", query.get("state") || "");
   if (!intent) return new Response("신청 시간이 만료되었습니다. 광고 랜딩페이지에서 다시 신청해 주세요.", { status: 400, headers: { "Cache-Control": "no-store" } });
-  const url = new URL(landingPath(intent.courseId, intent.variant), landingOrigin());
+  const origin = intent.origin || landingOrigin();
+  const url = new URL(landingPath(intent.courseId, intent.variant), origin);
   url.search = new URLSearchParams({ utm_source: intent.source, utm_medium: intent.medium, utm_campaign: intent.campaign, utm_content: intent.placement }).toString();
   let result = "cancelled";
   const code = query.get("code");
   if (code && !query.has("error")) {
     try {
       const open = await publicLanding(intent.courseId, intent.variant);
-      const profile = open && await kakaoApplicant(code);
+      const profile = open && await kakaoApplicant(code, origin);
       if (profile) {
         const { error } = await createAdminClient().from("course_ad_applications").upsert({
           ...profile, course_id: intent.courseId, variant: intent.variant, source: intent.source, medium: intent.medium,

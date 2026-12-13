@@ -9,7 +9,7 @@ export const cookieName = "course_ad_oauth";
 const intentSchema = z.object({
   courseId: z.uuid(), variant: z.enum(variants), source: z.enum(["google","naver","kakao","unknown"]),
   medium: z.string(), campaign: z.string(), placement: z.string(), marketing: z.boolean(),
-  state: z.string(), expires: z.number(),
+  origin: z.string().optional(), state: z.string(), expires: z.number(),
 });
 type Intent = z.infer<typeof intentSchema>;
 function signature(data: string) {
@@ -19,7 +19,7 @@ export function startIntent(input: Omit<Intent,"state" | "expires">) {
   const state = randomBytes(32).toString("base64url");
   const data = Buffer.from(JSON.stringify({ ...input, state, expires: Date.now() + 600_000 })).toString("base64url");
   const url = new URL("https://kauth.kakao.com/oauth/authorize");
-  url.search = new URLSearchParams({ client_id: process.env.COURSE_AD_KAKAO_REST_KEY!, redirect_uri: landingOrigin() + callbackPath,
+  url.search = new URLSearchParams({ client_id: process.env.COURSE_AD_KAKAO_REST_KEY!, redirect_uri: (input.origin || landingOrigin()) + callbackPath,
     response_type: "code", scope: "name,phone_number", state }).toString();
   return { url, cookie: data + "." + signature(data) };
 }
@@ -32,10 +32,10 @@ export function readIntent(cookie: string, state: string) {
   const parsed = intentSchema.safeParse(JSON.parse(Buffer.from(data, "base64url").toString()));
   return parsed.success && parsed.data.state === state && parsed.data.expires > Date.now() ? parsed.data : null;
 }
-export async function kakaoApplicant(code: string) {
+export async function kakaoApplicant(code: string, origin = landingOrigin()) {
   const token = await fetch("https://kauth.kakao.com/oauth/token", { method: "POST", cache: "no-store",
     body: new URLSearchParams({ grant_type: "authorization_code", client_id: process.env.COURSE_AD_KAKAO_REST_KEY!,
-      client_secret: process.env.COURSE_AD_KAKAO_CLIENT_SECRET!, redirect_uri: landingOrigin() + callbackPath, code }) });
+      client_secret: process.env.COURSE_AD_KAKAO_CLIENT_SECRET!, redirect_uri: origin + callbackPath, code }) });
   if (!token.ok) throw new Error("token");
   const { access_token } = await token.json();
   const profile = await fetch("https://kapi.kakao.com/v2/user/me", { cache: "no-store", headers: { Authorization: "Bearer " + access_token } });

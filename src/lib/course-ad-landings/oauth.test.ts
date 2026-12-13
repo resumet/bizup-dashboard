@@ -7,9 +7,12 @@ test("광고 유입과 동의 상태는 인증 왕복 후 유지되며 변경된
   process.env.COURSE_AD_KAKAO_CLIENT_SECRET = "local-test-secret";
   t.after(() => { if (original === undefined) delete process.env.COURSE_AD_KAKAO_CLIENT_SECRET; else process.env.COURSE_AD_KAKAO_CLIENT_SECRET = original; });
   const input = { courseId:"17b29aa2-f89f-4813-83dd-d0f062a7bc08", variant:"domestic", source:"naver", medium:"paid", campaign:"winter", placement:"feed", marketing:false } as const;
-  const {cookie,url} = startIntent(input);
+  const origin = "https://bizupclass.net";
+  const {cookie,url} = startIntent({ ...input, origin });
+  assert.equal(url.searchParams.get("redirect_uri"), origin + "/api/kakao/callback");
   const state = url.searchParams.get("state")!;
   const intent = readIntent(cookie,state);
+  assert.equal(intent?.origin, origin);
   assert.equal(intent?.source,"naver");
   assert.equal(intent?.marketing,false);
   assert.equal(intent?.placement,"feed");

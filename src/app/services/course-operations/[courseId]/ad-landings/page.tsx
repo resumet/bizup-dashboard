@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import { AdLandingLinks } from "@/components/course-operations/ad-landing-links";
 import { salesContext } from "@/lib/post-sales/server";
-import { landingOrigin } from "@/lib/course-ad-landings/server";
+import { publicLandingOrigin } from "@/lib/course-ad-landings/server";
 import { sourceLabel, variants, variantLabel, type Variant } from "@/lib/course-ad-landings/model";
 
 export default async function CourseAdLandings({params, searchParams}: {
@@ -33,7 +33,7 @@ export default async function CourseAdLandings({params, searchParams}: {
             <Button asChild size="sm"><Link href={`/services/course-operations/${courseId}/ad-landings/${variant}/edit`}>만들기</Link></Button>
           </div>
         </div>
-        {landing?.published && <AdLandingLinks {...{courseId,variant}} origin={landingOrigin()} />}
+        {landing?.published && <AdLandingLinks {...{courseId,variant}} origin={publicLandingOrigin()} />}
       </section>;
     })}</div>
     <section className="space-y-3"><h2 className="text-xl font-semibold">광고 랜딩 신청자 ({(applicants.count || 0).toLocaleString("ko-KR")}명)</h2>
