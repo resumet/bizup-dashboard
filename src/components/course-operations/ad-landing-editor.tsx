@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -11,25 +11,44 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
   const [notice,setNotice] = useState(landing?.notice || "");
   const [published,setPublished] = useState(landing?.published || false);
   const [busy,setBusy] = useState(false);
+  const [uploading,setUploading] = useState(false);
+  const [boxOpen,setBoxOpen] = useState(false);
+  const [dragging,setDragging] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const dropBox = useRef<HTMLButtonElement>(null);
+  const pendingFiles = useRef<File[]>([]);
+  const processing = useRef(false);
+  useEffect(() => {
+    if (boxOpen) dropBox.current?.focus();
+  }, [boxOpen]);
   const [revision,setRevision] = useState(landing?.revision || "");
   const router = useRouter();
   const api = `/api/course-operations/${courseId}/ad-landings/${variant}`;
   async function upload(files: File[]) {
-    if (!files.length) return;
-    if (files.some(file => file.size > 4_000_000)) { toast("이미지 한 장당 4MB 이하로 선택해 주세요.",{tone:"error"}); return; }
-    setBusy(true);
+    if (!files.length || busy) return;
+    pendingFiles.current.push(...files);
+    if (processing.current) return;
+    processing.current = true;
+    setUploading(true);
+    let added = 0;
     try {
-      for (const file of files) {
-        const body = new FormData();
-        body.set("file",file);
-        const res = await fetch(api + "/images",{method:"POST",body});
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.message);
-        setImages(current => [...current,data.url]);
+      while (pendingFiles.current.length) {
+        const file = pendingFiles.current.shift()!;
+        try {
+          if (file.size > 4_000_000) throw new Error("이미지 한 장당 4MB 이하로 선택해 주세요.");
+          const body = new FormData();
+          body.set("file",file);
+          const res = await fetch(api + "/images",{method:"POST",body});
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.message);
+          setImages(current => [...current,data.url]);
+          added++;
+        } catch (error) {
+          toast(file.name + " · " + (error instanceof Error ? error.message : "업로드하지 못했습니다."),{tone:"error"});
+        }
       }
-      toast("이미지를 추가했습니다.");
-    } catch (error) { toast(error instanceof Error ? error.message : "업로드하지 못했습니다.",{tone:"error"}); }
-    finally { setBusy(false); }
+      if (added) toast(`이미지 ${added.toLocaleString("ko-KR")}장을 추가했습니다.`);
+    } finally { processing.current = false; setUploading(false); }
   }
   function move(index:number,offset:number) {
     const next = [...images];
@@ -53,12 +72,35 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
   }
   return <div className="grid items-start gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
     <fieldset disabled={busy} className="min-w-0 space-y-5 rounded-xl border p-5 lg:max-h-full lg:overflow-y-auto">
-      <label className="grid gap-2 font-medium">상세 이미지
-        <input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={e=>{
+      <div className="grid gap-2">
+        <div className="flex items-center justify-between gap-3"><span className="font-medium">상세 이미지</span>
+          <Button type="button" size="sm" variant="outline" aria-expanded={boxOpen}
+            onClick={()=>{setBoxOpen(true); dropBox.current?.focus();}}>이미지 추가하기</Button>
+        </div>
+        <input ref={picker} hidden type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={e=>{
           const files = Array.from(e.target.files || []); e.target.value = ""; void upload(files);
         }} />
-        <span className="text-sm font-normal text-muted-foreground">여러 장을 선택할 수 있습니다. JPG·PNG·WEBP, 한 장당 최대 4MB.</span>
-      </label>
+        {boxOpen && <button type="button" ref={dropBox}
+          className={`grid min-h-28 place-content-center gap-1 rounded-lg border-2 border-dashed p-4 text-center focus-visible:outline-2 focus-visible:outline-primary ${dragging ? "border-primary bg-muted" : "border-input"}`}
+          onClick={()=>picker.current?.click()}
+          onPaste={event=>{
+            const clipboard = event.clipboardData;
+            const image = Array.from(clipboard.files).find(file=>file.type.startsWith("image/"))
+              ?? Array.from(clipboard.items).find(item=>item.kind === "file" && item.type.startsWith("image/"))?.getAsFile();
+            if (image) { event.preventDefault(); void upload([image]); }
+          }}
+          onDragOver={event=>{event.preventDefault(); event.dataTransfer.dropEffect="copy"; setDragging(true);}}
+          onDragLeave={()=>setDragging(false)}
+          onDrop={event=>{
+            event.preventDefault(); setDragging(false);
+            const files = Array.from(event.dataTransfer.files).sort((a,b)=>a.name.localeCompare(b.name,"ko",{numeric:true}));
+            void upload(files);
+          }}>
+          <span className="text-sm font-medium">파일 선택 · 이미지 붙여넣기 · 끌어다 놓기</span>
+          <span className="text-xs text-muted-foreground">JPG·PNG·WebP, 한 장당 최대 4MB. 여러 장을 끌어다 놓으면 파일명 순으로 추가됩니다.</span>
+        </button>}
+        {uploading && <p role="status" className="text-sm text-muted-foreground">이미지를 최적화하고 있습니다.</p>}
+      </div>
       <ol className="space-y-2 lg:max-h-[20dvh] lg:overflow-y-auto">{images.map((url,index)=><li key={url} className="flex flex-wrap items-center gap-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={url} alt="" className="h-12 w-12 rounded border object-cover object-top"/>
@@ -71,7 +113,7 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
         <textarea className="min-h-28 rounded-md border p-3 font-normal" value={notice} onChange={e=>setNotice(e.target.value)}/>
       </label>
       <label className="flex items-center gap-2"><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)} />페이지 공개</label>
-      <Button type="button" disabled={busy || !images.length} onClick={()=>void save()}>{busy ? "처리 중" : "저장"}</Button>
+      <Button type="button" disabled={busy || uploading || !images.length} onClick={()=>void save()}>{busy ? "처리 중" : "저장"}</Button>
     </fieldset>
     <section className="flex min-h-0 flex-col gap-2 lg:h-full"><h2 className="text-lg font-semibold">미리보기</h2><div tabIndex={0} role="region" aria-label="랜딩페이지 미리보기" className="min-h-0 overflow-hidden rounded-xl border lg:overflow-y-auto lg:overscroll-contain">
       <AdLandingContent {...{name,images,notice,ready}} />
