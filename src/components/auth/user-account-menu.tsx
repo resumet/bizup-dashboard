@@ -42,6 +42,7 @@ const adminMenuIcons: Record<
   "/hr/personnel": UsersRound,
   "/admin/supplies": PackageCheck,
   "/admin/calendar": CalendarCog,
+  "/admin/landing-policies": Settings2,
   "/admin/labs": FlaskConical,
 };
 
