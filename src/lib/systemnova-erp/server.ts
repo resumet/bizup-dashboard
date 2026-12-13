@@ -1,4 +1,6 @@
 import "server-only";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import { readSheet } from "read-excel-file/node";
 
@@ -67,19 +69,42 @@ function browserEnv() {
 
 let executable: Promise<string> | undefined;
 async function launchBrowser() {
-  const { chromium } = await import("playwright-core");
-  if (process.platform !== "linux") {
-    return chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chrome", env: browserEnv(), timeout: 20_000 });
+  const bin = join(process.cwd(), "node_modules", "@sparticuz", "chromium", "bin");
+  let stage = "playwright-import";
+  try {
+    const { chromium } = await import("playwright-core");
+    if (process.platform !== "linux") {
+      stage = "local-launch";
+      return await chromium.launch({ channel: process.platform === "win32" ? "msedge" : "chrome", env: browserEnv(), timeout: 20_000 });
+    }
+    stage = "chromium-import";
+    const { default: packaged } = await import("@sparticuz/chromium");
+    packaged.setGraphicsMode = false;
+    stage = "chromium-extract";
+    executable ??= packaged.executablePath(bin).catch(error => { executable = undefined; throw error; });
+    const executablePath = await executable;
+    stage = "linux-launch";
+    return await chromium.launch({
+      executablePath,
+      args: ["--disable-gpu", "--no-zygote", "--disable-dev-shm-usage"],
+      env: browserEnv(),
+      timeout: 20_000,
+    });
+  } catch (error) {
+    // Chromium starts before any ERP credentials are used. Log only diagnostic categories.
+    const code = (error as NodeJS.ErrnoException | null)?.code ?? "";
+    const message = error instanceof Error ? error.message : "";
+    console.error("ERP browser startup failed", {
+      stage, arch: process.arch, platform: process.platform,
+      code: ["MODULE_NOT_FOUND", "ERR_MODULE_NOT_FOUND", "ENOENT", "EACCES", "ENOEXEC", "ENOMEM", "ENOSPC", "ETXTBSY"].includes(code) ? code : null,
+      asset: ["browsers.json", "chromium.br", "al2023.tar.br", "fonts.tar.br", "swiftshader.tar.br"].find(name => message.includes(name)) ?? null,
+      sharedLibrary: /error while loading shared libraries: (lib[A-Za-z0-9_+-]{1,45}\.so(?:\.\d+){0,4}):/u.exec(message)?.[1] ?? null,
+      hasArchive: existsSync(join(bin, "chromium.br")),
+      hasRuntimeLibraries: existsSync(join(bin, "al2023.tar.br")),
+      lambdaLibraryPath: process.env.LD_LIBRARY_PATH?.includes("/al2023/lib") ?? false,
+    });
+    throw error;
   }
-  const { default: packaged } = await import("@sparticuz/chromium");
-  packaged.setGraphicsMode = false;
-  executable ??= packaged.executablePath().catch(error => { executable = undefined; throw error; });
-  return chromium.launch({
-    executablePath: await executable,
-    args: ["--disable-gpu", "--no-zygote", "--disable-dev-shm-usage"],
-    env: browserEnv(),
-    timeout: 20_000,
-  });
 }
 
 function instructorButton(page: Page) {

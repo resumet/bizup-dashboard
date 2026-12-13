@@ -16,7 +16,14 @@ const nextConfig: NextConfig = {
     }));
   },
   outputFileTracingIncludes: {
-    "/api/course-operations/*/orders/erp": ["./node_modules/@sparticuz/chromium/bin/*.br"],
+    "/api/course-operations/*/orders/erp": [
+      "./node_modules/playwright-core/browsers.json",
+      "./node_modules/@sparticuz/chromium/bin/*.br",
+      "./node_modules/@sparticuz/chromium/build/*.js",
+      "./node_modules/@sparticuz/chromium/package.json",
+      "./node_modules/modern-tar/dist/**/*.js",
+      "./node_modules/modern-tar/package.json",
+    ],
     "/.well-known/workflow/v1/step": ["./pdf-worker/convert.py", "./pdf-worker/requirements.txt"],
     "/api/tools/youtube-download": ["./youtube-worker/app.py", "./youtube-worker/requirements-sandbox.txt"],
     "/api/tools/youtube-download/info": ["./youtube-worker/app.py", "./youtube-worker/requirements-sandbox.txt"],
