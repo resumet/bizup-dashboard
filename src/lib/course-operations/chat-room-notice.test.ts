@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildChatRoomFormPrompt, buildChatRoomNotice } from "./chat-room-notice";
+import { buildChatRoomFormPrompt, buildChatRoomNotice, updateChatRoomNoticeHighlights } from "./chat-room-notice";
 import { getChatRoomFormQuestions } from "./chat-room-form-script";
 
 const course = {
@@ -49,6 +49,17 @@ https://forms.gle/test
 아무나 결과를 만드는 것은 아닙니다.
 
 실행할 분만 오세요.`);
+});
+
+test("직접 편집한 안내문에도 공개 항목을 추가·수정·삭제하고 다른 문단은 보존한다", () => {
+  const custom = "수정한 도입부\n\n이론만 듣고 끝나는 특강이 아닙니다.\n\n운영 안내\n✔규칙";
+  const topics = "상품은 어디에서 찾을 수 있는지?\n✔ 가격 관리는 어떻게 할 수 있는지?\n\n상표권 분쟁 대응은 어떻게 하는지?";
+  const added = updateChatRoomNoticeHighlights(custom, topics);
+  assert.equal(added, custom.replace("이론만", "이번 특강에서 공개합니다\n✔ 상품은 어디에서 찾을 수 있는지?\n✔ 가격 관리는 어떻게 할 수 있는지?\n✔ 상표권 분쟁 대응은 어떻게 하는지?\n\n이론만"));
+  const edited = updateChatRoomNoticeHighlights(added, "새 질문");
+  assert.equal(edited, custom.replace("이론만", "이번 특강에서 공개합니다\n✔ 새 질문\n\n이론만"));
+  assert.equal(updateChatRoomNoticeHighlights(edited, ""), custom);
+  assert.equal(updateChatRoomNoticeHighlights("별도 공지", "새 질문"), "별도 공지\n\n이번 특강에서 공개합니다\n✔ 새 질문");
 });
 
 test("자정 직후 시작하는 웨비나는 한국 시간으로 전날 링크 공개를 안내한다", () => {

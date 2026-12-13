@@ -31,17 +31,37 @@ function noticeSchedule(webinarAt: string | null) {
   return { schedule, entryTime: `${entryDay} ${noticeTime(entryAt)}` };
 }
 
-export function buildChatRoomNotice({ courseName, webinarAt, registrationUrl, questionFormUrl, highlights }: ChatRoomNoticeInput) {
-  const { schedule, entryTime } = noticeSchedule(webinarAt);
+function buildHighlightsSection(highlights: string) {
   const topics = highlights.split(/\r?\n/u)
     .map(line => line.trim().replace(/^(?:[✔✓✅]\uFE0F?\s*|[-•]\s+)/u, "").trim())
     .filter(Boolean)
     .map(line => `✔ ${line}`);
+  return topics.length ? ["이번 특강에서 공개합니다", ...topics].join("\n") : "";
+}
+
+export function updateChatRoomNoticeHighlights(notice: string, highlights: string) {
+  const section = buildHighlightsSection(highlights);
+  const existing = /^이번 특강에서 공개합니다[ \t]*(?=\r?$)(?:(?:\r?\n[ \t]*)+[✔✓✅][^\r\n]*)*/mu.exec(notice);
+  if (existing) {
+    const before = notice.slice(0, existing.index);
+    const after = notice.slice(existing.index + existing[0].length);
+    if (section) return before + section + after;
+    return after.trim() ? before + after.replace(/^(?:\r?\n){1,2}/u, "") : before.trimEnd();
+  }
+  if (!section) return notice;
+  const anchor = /^이론만 듣고 끝나는 특강이 아닙니다\./mu.exec(notice);
+  if (anchor) return notice.slice(0, anchor.index) + section + "\n\n" + notice.slice(anchor.index);
+  return notice ? notice + "\n\n" + section : section;
+}
+
+export function buildChatRoomNotice({ courseName, webinarAt, registrationUrl, questionFormUrl, highlights }: ChatRoomNoticeInput) {
+  const { schedule, entryTime } = noticeSchedule(webinarAt);
+  const section = buildHighlightsSection(highlights);
   return [
     `${courseName.trim() || "[강의명]"} 소통 공지방에 오신 걸 환영합니다! ✨`,
     `✅무료특강 신청\n${schedule}\n${registrationUrl.trim() || "[무료특강 신청 링크]"}`,
     `❓사전 질문 접수\n특강에서 궁금한 내용을 미리 남겨주세요.\n${questionFormUrl.trim() || "[사전질문 설문 링크]"}`,
-    ...(topics.length ? [["이번 특강에서 공개합니다", ...topics].join("\n")] : []),
+    ...(section ? [section] : []),
     "이론만 듣고 끝나는 특강이 아닙니다.\n바로 실행할 분들을 위한 실전 특강입니다.",
     `⏰ 특강 일정\n${schedule}`,
     `✨ 입장 링크\n${entryTime}\n이 톡방에서만 공개합니다.`,

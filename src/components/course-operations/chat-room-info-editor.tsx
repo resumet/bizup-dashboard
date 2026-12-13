@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { buildChatRoomFormScript, buildDefaultChatRoomFormIntroduction, getChatRoomFormQuestions } from "@/lib/course-operations/chat-room-form-script";
 import { getChatRoomInfoError, getChatRoomNoticeError, getQuestionFormUrlError, MAX_CHAT_ROOM_NOTICE_LENGTH, MAX_FORM_INTRODUCTION_LENGTH, type ChatRoomInfoDraft } from "@/lib/course-operations/chat-room-info";
-import { buildChatRoomFormPrompt, buildChatRoomNotice } from "@/lib/course-operations/chat-room-notice";
+import { buildChatRoomFormPrompt, buildChatRoomNotice, updateChatRoomNoticeHighlights } from "@/lib/course-operations/chat-room-notice";
 
 type CourseContext = { courseId: string; courseName: string; webinarAt: string | null };
 
@@ -273,7 +273,12 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
           <div className="grid gap-2">
             <Label htmlFor="chat-room-highlights">이번 특강에서 공개할 내용</Label>
             <Textarea id="chat-room-highlights" value={draft.highlights} className="min-h-28" disabled={Boolean(pending)} maxLength={4000}
-              placeholder="안내할 내용을 한 줄에 하나씩 입력하세요." onChange={event => setDraft({ ...draft, highlights: event.target.value })} />
+              aria-describedby="chat-room-highlights-help" onChange={event => {
+                const highlights = event.target.value;
+                setDraft(current => ({ ...current, highlights, noticeOverride: current.noticeOverride == null
+                  ? current.noticeOverride : updateChatRoomNoticeHighlights(current.noticeOverride, highlights) }));
+              }} />
+            <p id="chat-room-highlights-help" className="text-sm text-muted-foreground">한 줄에 하나씩 입력하면 안내문의 ‘이번 특강에서 공개합니다’ 아래에 ✔ 항목으로 표시됩니다.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" disabled={Boolean(pending) || !changed || Boolean(conflict)}><Save />{pending === "save" ? "저장 중" : "단톡방 정보 저장"}</Button>
