@@ -30,6 +30,7 @@ export function getCourseMenuItems(courseId: string): CourseMenuItem[] {
         { kind: "information", label: "강의정보 받기", href: `${detail}/information` },
         { kind: "chat-room-info", label: "단톡방정보 생성", href: `${detail}/chat-room-info` },
         { kind: "webinar-messages", label: "웨비나 문자/알림 톡 준비", href: `${detail}/webinar-messages` },
+        { kind: "wbs", label: "강의별 해야 할 일", href: `/services/course-wbs?courseId=${id}` },
       ],
     },
     {
@@ -39,7 +40,6 @@ export function getCourseMenuItems(courseId: string): CourseMenuItem[] {
         { kind: "closing-report", label: "종료 보고서", href: `${detail}/closing-report`, prefetch: false },
       ],
     },
-    { kind: "wbs", label: "강의별 해야 할 일", href: `/services/course-wbs?courseId=${id}` },
     {
       kind: "organic", label: "오가닉", children: [
         { kind: "youtube", label: "유튜브", href: `/services/youtube-management/${id}` },
