@@ -1,0 +1,34 @@
+import { NextRequest, NextResponse } from "next/server";
+import { consentVersion, landingPath } from "@/lib/course-ad-landings/model";
+import { callbackPath, cookieName, kakaoApplicant, readIntent } from "@/lib/course-ad-landings/oauth";
+import { landingOrigin, publicLanding } from "@/lib/course-ad-landings/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+export async function GET(request: NextRequest) {
+  const query = request.nextUrl.searchParams;
+  const intent = readIntent(request.cookies.get(cookieName)?.value || "", query.get("state") || "");
+  if (!intent) return new Response("신청 시간이 만료되었습니다. 광고 랜딩페이지에서 다시 신청해 주세요.", { status: 400, headers: { "Cache-Control": "no-store" } });
+  const url = new URL(landingPath(intent.courseId, intent.variant), landingOrigin());
+  url.search = new URLSearchParams({ utm_source: intent.source, utm_medium: intent.medium, utm_campaign: intent.campaign, utm_content: intent.placement }).toString();
+  let result = "cancelled";
+  const code = query.get("code");
+  if (code && !query.has("error")) {
+    try {
+      const open = await publicLanding(intent.courseId, intent.variant);
+      const profile = open && await kakaoApplicant(code);
+      if (profile) {
+        const { error } = await createAdminClient().from("course_ad_applications").upsert({
+          ...profile, course_id: intent.courseId, variant: intent.variant, source: intent.source, medium: intent.medium,
+          campaign: intent.campaign, placement: intent.placement, marketing_consent: intent.marketing, consent_version: consentVersion,
+        }, { onConflict: "course_id,kakao_id", ignoreDuplicates: true });
+        result = error ? "failed" : "complete";
+      } else result = "missing";
+    } catch { result = "failed"; }
+  }
+  const response = NextResponse.redirect(url, 303);
+  response.cookies.set("course_ad_result", result, { path: url.pathname, httpOnly: true, secure: true, sameSite: "lax", maxAge: 30 });
+  response.cookies.set(cookieName, "", { path: callbackPath, maxAge: 0 });
+  response.headers.set("Cache-Control", "no-store");
+  response.headers.set("Referrer-Policy", "no-referrer");
+  return response;
+}
