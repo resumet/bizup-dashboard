@@ -13,25 +13,55 @@ const course = {
 
 test("안내문은 강의의 신청 링크와 참가자용 질문 폼, 한국 시간, 공개할 내용을 삽입한다", () => {
   const text = buildChatRoomNotice(course);
-  assert.ok(text.startsWith("12월 14일(월) 저녁 7시 30분\n인스타그램으로 숏폼수익화 노하우 소통 공지방에 오신 걸 환영합니다! ✨"));
-  assert.ok(text.includes("✅무료특강 신청\n\nhttps://m.site.naver.com/test"));
-  assert.ok(text.includes("사전 질문 접수\n특강에서 궁금한 내용을 미리 남겨주세요.\n\nhttps://forms.gle/test"));
-  assert.ok(text.includes("이번 특강에서 공개합니다\n\n✔ 첫 고객을 찾는 방법\n\n✔ 계약 조건 정리하기"));
-  assert.ok(text.includes("⏰ 특강 일정\n12월 14일(월) 저녁 7시 30분"));
-  assert.ok(text.includes("입장 링크\n강의 당일 저녁 7시 20분\n이 톡방에서만 공개합니다."));
-  assert.ok(text.endsWith("실행할 분만 오세요."));
+  assert.equal(text, `인스타그램으로 숏폼수익화 노하우 소통 공지방에 오신 걸 환영합니다! ✨
+
+✅무료특강 신청
+12월 14일(월) 저녁 7시 30분
+https://m.site.naver.com/test
+
+❓사전 질문 접수
+특강에서 궁금한 내용을 미리 남겨주세요.
+https://forms.gle/test
+
+이번 특강에서 공개합니다
+✔ 첫 고객을 찾는 방법
+✔ 계약 조건 정리하기
+
+이론만 듣고 끝나는 특강이 아닙니다.
+바로 실행할 분들을 위한 실전 특강입니다.
+
+⏰ 특강 일정
+12월 14일(월) 저녁 7시 30분
+
+ 입장 링크
+강의 당일 저녁 7시 20분
+이 톡방에서만 공개합니다.
+
+⚠️ 방을 나가면 다시 참여가 어려울 수 있으니
+특강 전까지 방을 유지해 주세요.
+━━━━━━━━━━━━━━
+운영 안내
+✔광고·홍보·타 강의 언급 금지
+✔사칭 및 공격적 발언 금지
+✔운영 규칙 위반 시 예고 없이 퇴장될 수 있습니다.
+
+누구나 시작할 수 있지만
+아무나 결과를 만드는 것은 아닙니다.
+
+실행할 분만 오세요.`);
 });
 
 test("자정 직후 시작하는 웨비나는 한국 시간으로 전날 링크 공개를 안내한다", () => {
   const text = buildChatRoomNotice({ ...course, webinarAt: "2026-12-14T15:05:00Z" });
-  assert.ok(text.startsWith("12월 15일(화) 오전 12시 5분"));
+  assert.ok(text.includes("✅무료특강 신청\n12월 15일(화) 오전 12시 5분"));
   assert.ok(text.includes("강의 전날 밤 11시 55분"));
 });
 
 test("일정·링크 미입력 시 미리보기에서 보완할 자리를 표시하고 예시 강의의 주제를 가져오지 않는다", () => {
   for (const webinarAt of [null, "일정 미정"]) {
     const text = buildChatRoomNotice({ courseName: "회계 입문", registrationUrl: "", questionFormUrl: "", webinarAt, highlights: " \n " });
-    assert.ok(text.startsWith("[특강 일정]\n회계 입문"));
+    assert.ok(text.startsWith("회계 입문 소통 공지방"));
+    assert.ok(text.includes("✅무료특강 신청\n[특강 일정]"));
     assert.ok(text.includes("[무료특강 신청 링크]"));
     assert.ok(text.includes("[사전질문 설문 링크]"));
     assert.ok(text.includes("강의 시작 10분 전"));
