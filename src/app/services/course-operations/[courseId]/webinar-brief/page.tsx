@@ -53,7 +53,7 @@ export default async function WebinarBriefPage({ params }: { params: Promise<{ c
   const pages = getCourseNavigationItems(courseId).filter(item =>
     item.kind === "webinar-messages" || item.kind === "webinar" || item.kind === "ads");
   return (
-    <main className="mx-auto max-w-4xl space-y-6 px-5 py-8">
+    <main className="w-full min-w-0 space-y-6 px-5 py-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link href={courseDetailPath(courseId)} className="text-sm text-muted-foreground underline underline-offset-4">
