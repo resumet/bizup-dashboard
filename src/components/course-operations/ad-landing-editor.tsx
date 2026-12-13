@@ -95,7 +95,7 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
           <Button type="button" size="sm" variant="outline" aria-expanded={boxOpen}
             onClick={()=>{setBoxOpen(true); dropBox.current?.focus();}}>이미지 추가하기</Button>
         </div>
-        <input ref={picker} hidden type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={e=>{
+        <input ref={picker} hidden type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif" onChange={e=>{
           const files = Array.from(e.target.files || []); e.target.value = ""; void upload(files);
         }} />
         {boxOpen && <button type="button" ref={dropBox}
@@ -103,8 +103,12 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
           onClick={()=>picker.current?.click()}
           onPaste={event=>{
             const clipboard = event.clipboardData;
-            const image = Array.from(clipboard.files).find(file=>file.type.startsWith("image/"))
-              ?? Array.from(clipboard.items).find(item=>item.kind === "file" && item.type.startsWith("image/"))?.getAsFile();
+            const files = Array.from(clipboard.files);
+            const items = Array.from(clipboard.items).filter(item=>item.kind === "file");
+            const image = files.find(file=>file.type === "image/gif")
+              ?? items.find(item=>item.type === "image/gif")?.getAsFile()
+              ?? files.find(file=>file.type.startsWith("image/"))
+              ?? items.find(item=>item.type.startsWith("image/"))?.getAsFile();
             if (image) { event.preventDefault(); void upload([image]); }
           }}
           onDragOver={event=>{event.preventDefault(); event.dataTransfer.dropEffect="copy"; setDragging(true);}}
@@ -115,7 +119,7 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
             void upload(files);
           }}>
           <span className="text-sm font-medium">파일 선택 · 이미지 붙여넣기 · 끌어다 놓기</span>
-          <span className="text-xs text-muted-foreground">JPG·PNG·WebP, 한 장당 최대 4MB. 여러 장을 끌어다 놓으면 파일명 순으로 추가됩니다.</span>
+          <span className="text-xs text-muted-foreground">JPG·PNG·WebP·GIF, 한 장당 최대 4MB. 여러 장을 끌어다 놓으면 파일명 순으로 추가됩니다.</span>
         </button>}
         {uploading && <p role="status" className="text-sm text-muted-foreground">이미지를 최적화하고 있습니다.</p>}
       </div>
