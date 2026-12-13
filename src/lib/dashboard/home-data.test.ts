@@ -26,8 +26,9 @@ test("홈의 검색·강의·WBS는 강의 조회를 공유하고 다른 카드�
       return Response.json([{ final_cost: 12000 }]);
     }
     if (url.pathname.endsWith("/courses") && url.searchParams.has("status")) {
-      return Response.json(["ongoing", "encore", "completed"].map((status) => ({
-        id: status, name: status, instructor_name: "강사", cohort: null, free_webinar_at: null, status,
+      const webinars = ["2026-11-29T15:00:00Z", "2026-11-29T14:59:59Z", "2026-11-28T14:59:59Z"];
+      return Response.json(["ongoing", "encore", "completed"].map((status, index) => ({
+        id: status, name: status, instructor_name: "강사", cohort: null, free_webinar_at: webinars[index], status,
       })));
     }
     if (url.pathname.endsWith("/course_wbs")) {
@@ -44,7 +45,8 @@ test("홈의 검색·강의·WBS는 강의 조회를 공유하고 다른 카드�
     assert.deepEqual(search.courses.map((course) => course.id), ["ongoing", "encore", "completed"]);
     assert.deepEqual(wbs?.statuses.map((course) => [course.courseId, course.completion.paidDetail]), [["ongoing", true], ["encore", false]]);
     assert.equal(leaves, null);
-    const courseReads = calls.filter((url) => url.pathname.endsWith("/courses") && url.searchParams.get("status") === "in.(ongoing,encore,completed)");
+    assert.deepEqual((await data.webinarBriefs)?.map(course => [course.id, course.timing]), [["ongoing", "오늘"], ["encore", "어제"]]);
+    const courseReads = calls.filter((url) => url.pathname.endsWith("/courses") && url.searchParams.get("status") === "in.(ongoing,encore,preparing,completed)");
     assert.equal(courseReads.length, 1);
     const wbsRead = calls.find((url) => url.pathname.endsWith("/course_wbs"));
     assert.equal(wbsRead?.searchParams.get("workspace_id"), "eq.workspace");

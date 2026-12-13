@@ -2,6 +2,7 @@ import { EncoreCourseChip } from "@/components/course-operations/encore-course-c
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import type { loadHomeDashboard } from "@/lib/dashboard/home-data";
+import { courseDetailPath } from "@/lib/course-operations/course-menu";
 import {
   ArrowRight,
   BookOpenCheck,
@@ -141,6 +142,23 @@ export function CourseDashboard({ data, userName, todayLabel }: {
             {todayLabel}
           </div>
         </div>
+
+        <Suspense fallback={null}>
+          <SectionContent data={data.webinarBriefs} label="웨비나 진행">
+            {courses => courses.length ? (
+              <nav aria-label="오늘 진행되는 웨비나 정보보기" className="mb-5 grid gap-2">
+                {courses.map(course => (
+                  <Link key={course.id} href={`${courseDetailPath(course.id)}/webinar-brief`}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-blue-200 bg-blue-50 px-5 py-4 text-blue-950 hover:border-blue-400">
+                    <strong>오늘 진행되는 웨비나 정보보기</strong>
+                    <span className="text-sm">{course.timing} · {course.label}</span>
+                    <ArrowRight className="ml-auto size-4" aria-hidden="true" />
+                  </Link>
+                ))}
+              </nav>
+            ) : null}
+          </SectionContent>
+        </Suspense>
 
         <DashboardSection data={data.search} label="메뉴 및 강사 검색">
           {({ courses, customKeywords }) => <DashboardMenuSearch courses={courses} customKeywords={customKeywords} />}

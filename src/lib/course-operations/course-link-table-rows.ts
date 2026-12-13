@@ -58,3 +58,7 @@ export const OTHER_LINKS_GROUP: CourseLinkTableGroup = {
     { base: { field: "preQuestionResponsesLink", label: "사전질문지 응답지 주소" } },
   ],
 };
+
+export const requiredLinkFields = [...COURSE_LINK_TABLE_ROWS, ...MORE_LINK_TABLE_ROWS, ...OTHER_LINKS_GROUP.rows]
+  .flatMap(({ base, short }) => short ? [base, short] : [base])
+  .filter((field): field is CourseLinkTableField => field.required === true);

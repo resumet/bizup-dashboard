@@ -28,7 +28,7 @@ import { CourseSwitchableLinkSection, type SwitchDestinations } from "./course-s
 import { paymentGuideAddress, type PaymentGuideLink } from "@/components/post-sales/course-payment-guide-link";
 import { isTemporaryFreeChatUrl } from "@/lib/course-operations/course-page-links";
 import {
-  COURSE_LINK_TABLE_ROWS, MORE_LINK_TABLE_ROWS, OTHER_LINKS_GROUP, type CourseLinkTableField,
+  COURSE_LINK_TABLE_ROWS, MORE_LINK_TABLE_ROWS, OTHER_LINKS_GROUP, requiredLinkFields, type CourseLinkTableField,
   type CourseLinkTableRow as LinkRowDefinition,
 } from "@/lib/course-operations/course-link-table-rows";
 import { openableQuickLink as getOpenableLink } from "@/lib/course-operations/quick-links";
@@ -113,10 +113,6 @@ type CourseLinkFieldKey =
   | "paidChatQuestionFormLink"
   | "paidChatQuestionResponsesLink"
   | "replayGuideShortLink";
-
-const requiredLinkFields = [...COURSE_LINK_TABLE_ROWS, ...MORE_LINK_TABLE_ROWS, ...OTHER_LINKS_GROUP.rows]
-  .flatMap(({ base, short }) => short ? [base, short] : [base])
-  .filter((field): field is CourseLinkTableField => field.required === true);
 
 function CourseLinkInput({
   field,

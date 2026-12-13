@@ -2,7 +2,7 @@ import "server-only";
 import { ACTIVE_COURSE_STATUSES, isActiveCourseStatus, type ActiveCourseStatus } from "@/lib/course-operations/course-status";
 import { loadDashboardMenuSearchKeywordSettings } from "@/lib/admin/menu-search-keywords-storage";
 import { loadBusinessTripDashboardSummary } from "@/lib/business-trip-reports/server";
-import { formatWebinarCountdown } from "@/lib/course-operations/webinar-proximity";
+import { formatWebinarCountdown, getWebinarDayDifference } from "@/lib/course-operations/webinar-proximity";
 import { buildWbsDashboard, type WbsDashboardEntry } from "@/lib/course-wbs/dashboard";
 import { parseWbsItems } from "@/lib/course-wbs/validation";
 import { syncWebinarItem, webinarDateFromTimestamp } from "@/lib/course-wbs/webinar-date";
@@ -103,6 +103,11 @@ export function loadHomeDashboard(context: HomeContext, today: string) {
   const courseRows = loadDashboardCourseRows(context.supabase, workspaceId);
   const keywords = loadDashboardMenuSearchKeywordSettings(workspaceId).then((settings) => settings.keywords).catch(() => ({}));
   return {
+    webinarBriefs: courseRows.then(rows => rows.flatMap(course => {
+      const day = getWebinarDayDifference(course.free_webinar_at ?? "", today);
+      if (day !== 0 && day !== -1) return [];
+      return [{ id: course.id, label: [course.instructor_name, course.name, formatDashboardCohort(course.cohort)].filter(Boolean).join(" · "), timing: day === 0 ? "오늘" : "어제" }];
+    })).catch(() => null),
     search: Promise.all([courseRows.catch(() => []), keywords])
       .then(([rows, customKeywords]) => ({ courses: dashboardSearchCourses(rows), customKeywords })),
     courses: courseRows.then((rows) => rows

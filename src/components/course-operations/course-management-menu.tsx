@@ -19,7 +19,7 @@ import { COURSE_STATUSES, COURSE_STATUS_LABELS, isCourseStatus, type CourseStatu
 const courseMenuIcons: Record<CourseMenuKind, LucideIcon> = {
   detail: BookOpenCheck, intake: BookUser, instagram: Camera, youtube: MonitorPlay,
   information: ClipboardList, "chat-room-info": MessagesSquare, "webinar-messages": Radio,
-  progress: FolderOpen, organic: Megaphone, learners: UsersRound,
+  progress: FolderOpen, "webinar-brief": ClipboardList, organic: Megaphone, learners: UsersRound,
   webinar: Radio, "free-students": UsersRound, students: UsersRound, wbs: ClipboardList,
   "closing-report": FileChartColumn, ads: ChartNoAxesCombined, status: CircleDot, delete: Trash2,
 };
