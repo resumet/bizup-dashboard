@@ -7,7 +7,7 @@ import { loadJobEnrollmentRows } from "@/lib/jobs/server";
 import { summarizePaidRoster } from "@/lib/jobs/paid-roster-summary";
 import { BackLink } from "@/components/layout/back-link";
 import { CourseOperationsEditor } from "@/components/course-operations/course-editor";
-import { CourseReplayLink, loadCourseReplayGuide } from "@/components/replay-guide/course-link";
+import { CourseReplayLink, loadCourseReplayGuide, publishedReplayGuideUrl } from "@/components/replay-guide/course-link";
 import { loadPaymentGuideLink } from "@/lib/post-sales/server";
 import { loadCourseChatAudience } from "@/lib/ad-performance/chat-alert-server";
 import { ChatAudienceNotice } from "@/components/ad-performance/chat-audience-notice";
@@ -252,6 +252,7 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
           initialDraft={draft}
           paymentGuideLink={paymentGuideLink}
           replayGuideLink={<CourseReplayLink courseId={courseId} original={course.replay_guide_link} guide={replayGuide} />}
+          replayGuidePublicUrl={publishedReplayGuideUrl(course.replay_guide_link, replayGuide)}
           initialBannerUrl={
             course.banner_image_path
               ? courseBannerUrl(courseId, course.updated_at)

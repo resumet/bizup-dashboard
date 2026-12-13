@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Trash2 } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -35,7 +36,10 @@ export function RemoveGuideButton({ courseId, revision }: { courseId: string; re
 
   return <AlertDialog open={open} onOpenChange={value => { if (!pending) setOpen(value); }}>
     <AlertDialogTrigger asChild>
-      <Button type="button" variant="outline" className="text-destructive">안내문 삭제</Button>
+      <Button type="button" variant="outline" size="icon" className="size-10 shrink-0 text-destructive hover:text-destructive"
+        aria-label="안내문 삭제" title="안내문 삭제">
+        <Trash2 aria-hidden="true" />
+      </Button>
     </AlertDialogTrigger>
     <AlertDialogContent>
       <AlertDialogHeader>

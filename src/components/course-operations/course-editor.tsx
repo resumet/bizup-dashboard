@@ -34,6 +34,7 @@ import {
 import { openableQuickLink as getOpenableLink } from "@/lib/course-operations/quick-links";
 import { ISSUABLE_COURSE_LINKS, isChatShortLinkField, isIssuableCourseLinkField } from "@/lib/short-links/types";
 import { useCourseShortLinkIssuer } from "./use-course-short-link-issuer";
+import { ReplayGuideShortLinkField } from "@/components/replay-guide/short-link-field";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -111,8 +112,7 @@ type CourseLinkFieldKey =
   | "paidKakaoRoomLink"
   | "paidKakaoRoom2Link"
   | "paidChatQuestionFormLink"
-  | "paidChatQuestionResponsesLink"
-  | "replayGuideShortLink";
+  | "paidChatQuestionResponsesLink";
 
 function CourseLinkInput({
   field,
@@ -231,6 +231,7 @@ export function CourseOperationsEditor({
   loadError,
   deferDetailSections = false,
   replayGuideLink,
+  replayGuidePublicUrl = "",
   paymentGuideLink,
   detailLayout,
 }: {
@@ -250,6 +251,7 @@ export function CourseOperationsEditor({
   loadError?: string;
   deferDetailSections?: boolean;
   replayGuideLink?: React.ReactNode;
+  replayGuidePublicUrl?: string;
   paymentGuideLink?: PaymentGuideLink;
   detailLayout?: { heading: React.ReactNode; notice: React.ReactNode; paidRosterSummary: React.ReactNode };
 }) {
@@ -303,7 +305,7 @@ export function CourseOperationsEditor({
     preQuestionResponsesLink: initialDraft.preQuestionResponsesLink,
   });
   const { issueQr, issuingQrField, issuingQrRef, review, selectExistingLink, confirmReview, cancelReview } = useCourseShortLinkIssuer(
-    { courseId, draft, paymentGuideLink },
+    { courseId, draft, paymentGuideLink, replayGuidePublicUrl },
     (field, shortUrl) => {
       if (field === "freeKakaoRoom1ShortLink") acceptIssuedChatLink(shortUrl);
       else setDraft(current => ({ ...current, [field]: shortUrl }));
@@ -1376,9 +1378,12 @@ export function CourseOperationsEditor({
                   <CourseLinkInput field="paidChatQuestionFormLink" label="유료수강생 단톡방 질문폼 주소" value={draft.paidChatQuestionFormLink} onChange={updateField} />
                   <CourseLinkInput field="paidChatQuestionResponsesLink" label="응답지 주소" value={draft.paidChatQuestionResponsesLink} onChange={updateField} />
                 </div>
-                {replayGuideLink && <div className="grid gap-4 @min-[40rem]/links:grid-cols-2">
+                {courseId && replayGuideLink && <div className="grid gap-4 @min-[40rem]/links:grid-cols-2">
                   {replayGuideLink}
-                  <CourseLinkInput field="replayGuideShortLink" label="다시보기 안내문 짧은 주소" value={draft.replayGuideShortLink} onChange={updateField} />
+                  <ReplayGuideShortLinkField courseId={courseId} publicUrl={replayGuidePublicUrl}
+                    value={draft.replayGuideShortLink} onChange={value => updateField("replayGuideShortLink", value)}
+                    disabled={saving || switchBusy || issuingQrField !== null} issuing={issuingQrField === "replayGuideShortLink"}
+                    onIssue={() => issueQr("replayGuideShortLink", replayGuidePublicUrl)} />
                 </div>}
               </CardContent>
             </Card>

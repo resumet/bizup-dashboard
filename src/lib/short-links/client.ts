@@ -112,6 +112,23 @@ export async function listShortLinkTypes(dependencies = defaultDependencies) {
   return readTypes(await readKey(dependencies), dependencies);
 }
 
+const providerCourses = z.object({ data: z.array(z.object({ id: z.uuid(), status: z.enum(["active", "closed"]) })) });
+
+async function hasActiveCourse(courseId: string, key: string, dependencies: Dependencies) {
+  const response = await providerRequest("courses?status=active", key, dependencies);
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw providerError(response.status, body?.error?.code, {
+    ...messages, INSUFFICIENT_SCOPE: "BIZUP.im API 키에 강의 목록 조회 권한이 필요합니다.",
+  });
+  const result = providerCourses.safeParse(body);
+  if (!result.success) throw new ShortLinkError("BIZUP.im 강의 목록 응답을 확인할 수 없습니다.");
+  return result.data.data.some(course => course.status === "active" && course.id.toLowerCase() === courseId.toLowerCase());
+}
+
+export async function isActiveBizupCourse(courseId: string, dependencies = defaultDependencies) {
+  return hasActiveCourse(courseId, await readKey(dependencies), dependencies);
+}
+
 const slotDestination = courseFieldLinkRequest.shape.destination_url.nullable();
 const providerFreeChatState = z.object({
   data: z.object({
@@ -206,6 +223,9 @@ export async function createShortLink(input: z.input<typeof issueInput>, depende
   if (freeChat && isTemporaryFreeChatUrl(destination_url)) throw new ShortLinkError("무료단톡방1에 정식 주소를 저장한 뒤 발급해 주세요.", 409);
   if (freeChat && reviewToken) throw new ShortLinkError("무료단톡방1 발급 요청에 중복 확인 토큰을 사용할 수 없습니다.", 400);
   const key = await readKey(dependencies);
+  if (field === "replayGuideShortLink" && !await hasActiveCourse(course_id, key, dependencies)) {
+    throw new ShortLinkError("BIZUP.im에서 이 강의를 진행 중인 강의로 연결한 뒤 발급해 주세요.", 409);
+  }
   if (freeChat) {
     const types = await readTypes(key, dependencies);
     const type = types.find(item => item.key === FREE_CHAT_TYPE_KEY);

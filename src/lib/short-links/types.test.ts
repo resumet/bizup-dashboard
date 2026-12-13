@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { FREE_CHAT_TYPE_KEY, ISSUABLE_COURSE_LINKS, isChatShortLinkField, isIssuableCourseLinkField } from "./types";
 
-test("강의 링크 관리의 발급 대상 8개가 각각의 원본 주소와 연결된다", () => {
+test("강의 링크 관리의 발급 대상이 각각의 원본 주소와 연결된다", () => {
   assert.deepEqual(Object.fromEntries(Object.entries(ISSUABLE_COURSE_LINKS).map(([field, row]) => [field, row.sourceField])), {
     landingPageQrLink: "landingPageLink",
     googleLandingPageQrLink: "googleLandingPageLink",
     paymentLink: "basicPaymentPageLink",
     freeGiftShortLink: "freeGiftLink",
     paymentGuideShortLink: "paymentGuideLink",
+    replayGuideShortLink: "replayGuideLink",
     freeKakaoRoom1ShortLink: "freeKakaoRoom1Link",
     freeKakaoRoom2ShortLink: "freeKakaoRoom2Link",
     communicationRoomShortLink: "communicationRoomLink",

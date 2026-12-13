@@ -18,13 +18,18 @@ export async function loadCourseReplayGuide(courseId: string, workspaceId: strin
 
 export type CourseReplayGuideState = Awaited<ReturnType<typeof loadCourseReplayGuide>>;
 
+export function publishedReplayGuideUrl(original: string, guide: CourseReplayGuideState) {
+  const data = guide.data;
+  return data?.public_enabled && data.has_publication && !data.removed ? original : "";
+}
+
 export function CourseReplayLink({ courseId, original, guide }: { courseId: string; original: string; guide: CourseReplayGuideState }) {
   const { data, error } = guide;
   const hasGuide = data && !data.removed;
-  const publicUrl = data?.public_enabled ? original : "";
+  const publicUrl = publishedReplayGuideUrl(original, guide);
   const paused = !publicUrl && data?.has_publication;
   const editLabel = hasGuide ? "안내문 편집" : "안내문 작성";
-  return <div className="grid min-w-0 gap-2">
+  return <div className="grid min-w-0 content-start gap-2">
     <div className="flex items-center gap-2">
       <Label htmlFor="replay-guide-original-url">강의 다시보기 안내문</Label>
       {paused && <span className="text-xs text-muted-foreground">공개 중지</span>}
@@ -48,10 +53,8 @@ export function CourseReplayLink({ courseId, original, guide }: { courseId: stri
           <Pencil aria-hidden="true" />
         </Link>
       </Button>
-    </div>
-    {(error || hasGuide) && <div className="flex flex-wrap items-center gap-2">
-      {error && <span className="text-sm text-destructive">안내 링크를 불러오지 못했습니다.</span>}
       {hasGuide && <RemoveGuideButton courseId={courseId} revision={data.revision} />}
-    </div>}
+    </div>
+    {error && <span className="text-sm text-destructive">안내 링크를 불러오지 못했습니다.</span>}
   </div>;
 }

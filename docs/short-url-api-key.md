@@ -18,6 +18,7 @@
 | --- | --- | --- |
 | 무료단톡방1 | `POST /api/v1/short-links`에 `type_key: "free_chat"`과 단톡방 주소를 전송 | 발급 또는 기존 주소 조회 직후 강의에 저장 |
 | 기본 랜딩, 결제페이지, 사후 세일즈, 구글 전용 랜딩, 결제 안내, 무료단톡방2, 소통방 | `POST /api/v1/links`에 강의 UUID, 이름과 목적지 주소를 전송 | 해당 행에 주소가 채워지면 **강의 저장** |
+| 다시보기 안내문 | `GET /api/v1/courses?status=active`에서 강의 UUID의 연결을 확인한 후, 공개 중인 안내문 주소로 일반 링크 발급 | 주소를 발급하거나 기존 주소를 선택한 뒤 **강의 저장** |
 
 - 무료단톡방1은 저장된 정식 단톡방 주소를 사용한다. 서버는 `GET /api/v1/short-link-types`로 `free_chat`의 전환 슬롯을 확인하고 `chat`을 채운다. 같은 강의에 이미 발급된 경우 `409 LINK_TYPE_EXISTS`의 `error.details.short_url`을 사용한다. 비활성 유형도 기존 링크를 반환할 수 있다.
 - 일반 링크는 진행 중인 강의의 UUID와 `Idempotency-Key`가 필요하다. 새 주소는 응답의 `data.short_url`에 있다.

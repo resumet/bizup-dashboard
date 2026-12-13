@@ -10,7 +10,7 @@ import { issueCourseShortLink, ShortLinkIssueError } from "@/lib/short-links/bro
 import type { CourseFieldLinkRequest, ExistingShortLink } from "@/lib/short-links/model";
 import { ISSUABLE_COURSE_LINKS, isChatShortLinkField, type IssuableCourseLinkField } from "@/lib/short-links/types";
 
-type EditorLinks = { courseId?: string; draft: CourseOperationsDraft; paymentGuideLink?: PaymentGuideLink };
+type EditorLinks = { courseId?: string; draft: CourseOperationsDraft; paymentGuideLink?: PaymentGuideLink; replayGuidePublicUrl?: string };
 type DuplicateReview = {
   request: CourseFieldLinkRequest;
   expiresAt: number;
@@ -25,14 +25,14 @@ function matchesEditor(request: CourseFieldLinkRequest, editor: EditorLinks | nu
   const source = ISSUABLE_COURSE_LINKS[request.field].sourceField;
   const url = source === "paymentGuideLink"
     ? editor.paymentGuideLink?.enabled && editor.paymentGuideLink.url
-    : editor.draft[source];
+    : source === "replayGuideLink" ? editor.replayGuidePublicUrl : editor.draft[source];
   return openableQuickLink(url) === request.destination_url;
 }
 
 const reviewExpired = "중복 주소 확인 시간이 지났습니다. 발급 버튼을 다시 눌러 주세요.";
 
 export function useCourseShortLinkIssuer(
-  { courseId, draft, paymentGuideLink }: EditorLinks,
+  { courseId, draft, paymentGuideLink, replayGuidePublicUrl }: EditorLinks,
   onIssued: (field: IssuableCourseLinkField, shortUrl: string) => void,
 ) {
   const editor = useRef<EditorLinks | null>(null);
@@ -40,15 +40,15 @@ export function useCourseShortLinkIssuer(
   const [issuingQrField, setIssuingQrField] = useState<IssuableCourseLinkField | null>(null);
   const [review, setReview] = useState<DuplicateReview | null>(null);
   const requests = useRef(new Map<IssuableCourseLinkField, CourseFieldLinkRequest>());
-  if (review && !matchesEditor(review.request, { courseId, draft, paymentGuideLink })) setReview(null);
+  if (review && !matchesEditor(review.request, { courseId, draft, paymentGuideLink, replayGuidePublicUrl })) setReview(null);
 
   useLayoutEffect(() => {
-    editor.current = { courseId, draft, paymentGuideLink };
+    editor.current = { courseId, draft, paymentGuideLink, replayGuidePublicUrl };
     for (const [field, request] of requests.current) {
       if (!matchesEditor(request, editor.current)) requests.current.delete(field);
     }
     return () => { editor.current = null; };
-  }, [courseId, draft, paymentGuideLink]);
+  }, [courseId, draft, paymentGuideLink, replayGuidePublicUrl]);
 
   useEffect(() => {
     if (!review) return;

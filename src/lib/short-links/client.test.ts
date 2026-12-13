@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { TEMPORARY_FREE_CHAT_URL } from "@/lib/course-operations/course-page-links";
-import { createShortLink, DuplicateDestinationError, getFreeChatState, listShortLinkTypes, setFreeChatSlot, setFreeChatYoutubeSlot, ShortLinkError, switchFreeChatSlot } from "./client";
+import { createShortLink, DuplicateDestinationError, getFreeChatState, isActiveBizupCourse, listShortLinkTypes, setFreeChatSlot, setFreeChatYoutubeSlot, ShortLinkError, switchFreeChatSlot } from "./client";
 import { ISSUABLE_COURSE_LINKS, type IssuableCourseLinkField } from "./types";
 
 const input = {
@@ -25,11 +25,14 @@ const providerState = {
 };
 const loadKey = async () => "fixture-private-key";
 
-test("all seven ordinary course links use the course UUID and the untyped links endpoint", async () => {
+test("all ordinary course links use the course UUID and the untyped links endpoint", async () => {
   const fields = (Object.keys(ISSUABLE_COURSE_LINKS) as IssuableCourseLinkField[]).filter(field => field !== chat.field);
-  assert.equal(fields.length, 7);
   for (const field of fields) {
     const request: typeof fetch = async (url, options) => {
+      if (field === "replayGuideShortLink" && options?.method === "GET") {
+        assert.equal(url, "https://bizup.im/api/v1/courses?status=active");
+        return Response.json({ data: [{ id: input.course_id, status: "active" }] });
+      }
       assert.equal(url, "https://bizup.im/api/v1/links");
       assert.equal(options?.method, "POST");
       assert.equal(options?.cache, "no-store");
@@ -44,6 +47,35 @@ test("all seven ordinary course links use the course UUID and the untyped links 
       return Response.json({ data: { course_id: input.course_id, short_url: shortUrl } }, { status: 201 });
     };
     assert.deepEqual(await createShortLink({ ...input, field }, { request, loadKey }), { short_url: shortUrl, existing: false });
+  }
+});
+
+test("다시보기 안내문은 활성 강의 UUID로 연결 여부를 확인하며 미연결·종료 시 중복 확인 후에도 발급하지 않는다", async () => {
+  for (const data of [[], [{ id: input.idempotencyKey, status: "active" }], [{ id: input.course_id, status: "closed" }]]) {
+    const request: typeof fetch = async (url, options) => {
+      assert.equal(url, "https://bizup.im/api/v1/courses?status=active");
+      assert.equal(options?.method, "GET");
+      assert.equal(new Headers(options?.headers).get("Authorization"), "Bearer fixture-private-key");
+      return Response.json({ data });
+    };
+    assert.equal(await isActiveBizupCourse(input.course_id, { request, loadKey }), false);
+    for (const reviewToken of [undefined, "confirmation"]) {
+      await assert.rejects(createShortLink({ ...input, field: "replayGuideShortLink", reviewToken }, { request, loadKey }),
+        error => error instanceof ShortLinkError && error.status === 409 && error.message.includes("연결"));
+    }
+  }
+  const request: typeof fetch = async () => Response.json({ data: [{ id: input.course_id.toUpperCase(), status: "active" }] });
+  assert.equal(await isActiveBizupCourse(input.course_id, { request, loadKey }), true);
+});
+
+test("BIZUP.im 강의 조회가 실패하면 발급을 차단하고 미연결과 구분한다", async () => {
+  for (const response of [Response.json({ error: { code: "INSUFFICIENT_SCOPE" } }, { status: 403 }), Response.json({ courses: [] })]) {
+    const request: typeof fetch = async (_url, options) => {
+      assert.equal(options?.method, "GET");
+      return response;
+    };
+    await assert.rejects(createShortLink({ ...input, field: "replayGuideShortLink" }, { request, loadKey }),
+      error => error instanceof ShortLinkError && error.status === 502);
   }
 });
 

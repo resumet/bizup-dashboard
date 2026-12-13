@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createShortLink, DuplicateDestinationError, ShortLinkError } from "@/lib/short-links/client";
+import { createShortLink, DuplicateDestinationError, isActiveBizupCourse, ShortLinkError } from "@/lib/short-links/client";
 import { syncCourseYoutubeSlot } from "@/lib/short-links/course-youtube-sync";
 import { courseFreeChat } from "@/lib/short-links/course-free-chat";
 import { courseFieldLinkRequest } from "@/lib/short-links/model";
@@ -8,6 +8,7 @@ import { isTemporaryFreeChatUrl } from "@/lib/course-operations/course-page-link
 import { invalidateCourseOperationsList } from "@/lib/course-operations/list-cache";
 import { requireCourseOperationsMembership } from "@/lib/course-operations/server";
 import { loadPaymentGuideLink } from "@/lib/post-sales/server";
+import { guideState, statusColumns } from "@/lib/replay-guide/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
@@ -27,20 +28,40 @@ const legacyBody = z.object({
 }));
 const issueRequest = requestBody.or(legacyBody);
 
-export async function POST(request: Request, { params }: { params: Promise<{ courseId: string }> }) {
+type Context = { params: Promise<{ courseId: string }> };
+
+async function requireShortLinkCourse(courseId: string) {
+  const user = await getAuthenticatedUser(await createClient());
+  if (!user) throw new ShortLinkError("로그인이 필요합니다.", 401);
+  if (!z.uuid().safeParse(courseId).success) throw new ShortLinkError("강의 UUID가 올바르지 않습니다.", 400);
+  const membership = await requireCourseOperationsMembership(user.id);
+  const admin = createAdminClient();
+  const { data: course, error } = await admin.from("courses").select("id,name,free_kakao_room_1_link,free_kakao_room_2_link,course_viewing_link,encore_zoom_url")
+    .eq("id", courseId).eq("workspace_id", membership.workspace_id).maybeSingle();
+  if (error) throw new ShortLinkError("강의를 조회하지 못했습니다. 다시 시도해 주세요.", 503);
+  if (!course) throw new ShortLinkError("강의를 찾을 수 없습니다.", 404);
+  return { course, admin, membership };
+}
+
+export async function GET(request: Request, { params }: Context) {
   try {
-    const user = await getAuthenticatedUser(await createClient());
-    if (!user) return Response.json({ message: "로그인이 필요합니다." }, { status: 401, headers });
-    const { courseId } = await params;
-    if (!z.string().uuid().safeParse(courseId).success) return Response.json({ message: "강의 UUID가 올바르지 않습니다." }, { status: 400, headers });
+    if (new URL(request.url).searchParams.get("field") !== "replayGuideShortLink") {
+      throw new ShortLinkError("다시보기 안내문 짧은 주소 항목을 확인해 주세요.", 400);
+    }
+    const { course } = await requireShortLinkCourse((await params).courseId);
+    return Response.json({ connected: await isActiveBizupCourse(course.id) }, { headers });
+  } catch (error) {
+    return Response.json({ message: error instanceof ShortLinkError ? error.message : "BIZUP.im 강의 연결을 확인하지 못했습니다." },
+      { status: error instanceof ShortLinkError ? error.status : 500, headers });
+  }
+}
+
+export async function POST(request: Request, { params }: Context) {
+  try {
+    const { course, admin, membership } = await requireShortLinkCourse((await params).courseId);
     const body = await request.json().catch(() => null);
     const parsed = issueRequest.safeParse(body);
     if (!parsed.success) return Response.json({ message: "발급할 링크와 연결 주소를 확인해 주세요." }, { status: 400, headers });
-    const membership = await requireCourseOperationsMembership(user.id);
-    const admin = createAdminClient();
-    const { data: course, error } = await admin.from("courses").select("id,name,free_kakao_room_1_link,free_kakao_room_2_link,course_viewing_link,encore_zoom_url").eq("id", courseId).eq("workspace_id", membership.workspace_id).maybeSingle();
-    if (error) throw new Error("course_lookup_failed");
-    if (!course) return Response.json({ message: "강의를 찾을 수 없습니다." }, { status: 404, headers });
     const { field, destination_url: requestedUrl, idempotencyKey, reviewToken } = parsed.data;
     const config = ISSUABLE_COURSE_LINKS[field];
     let destination = requestedUrl;
@@ -55,6 +76,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
       if (!guide.enabled || !guide.url) throw new ShortLinkError("사후 세일즈 페이지를 공개한 뒤 결제 안내 짧은 주소를 발급해 주세요.", 409);
       if (new URL(requestedUrl).href !== guide.url) throw new ShortLinkError("결제 안내 주소가 변경되었습니다. 새로고침한 뒤 다시 발급해 주세요.", 409);
       destination = guide.url;
+    } else if (field === "replayGuideShortLink") {
+      const { data, error } = await admin.from("course_replay_guides").select(statusColumns)
+        .eq("course_id", course.id).maybeSingle();
+      if (error) throw new ShortLinkError("다시보기 안내문을 확인하지 못했습니다. 다시 시도해 주세요.", 503);
+      const guide = guideState(data, "");
+      if (!guide.enabled || !guide.path) throw new ShortLinkError("다시보기 안내문을 공개한 뒤 짧은 주소를 발급해 주세요.", 409);
+      if (new URL(requestedUrl).href !== guide.path) throw new ShortLinkError("다시보기 안내문 주소가 변경되었습니다. 새로고침한 뒤 다시 발급해 주세요.", 409);
+      destination = guide.path;
     }
     const nameLabel = field === "freeKakaoRoom1ShortLink" ? config.sourceLabel : config.label;
     const result = await createShortLink({

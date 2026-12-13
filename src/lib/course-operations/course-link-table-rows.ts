@@ -20,7 +20,7 @@ export type CourseLinkTableRow = {
   short?: CourseLinkTableField;
 };
 
-function issuableRow(shortField: IssuableCourseLinkField, required = false): CourseLinkTableRow {
+function issuableRow(shortField: Exclude<IssuableCourseLinkField, "replayGuideShortLink">, required = false): CourseLinkTableRow {
   const { sourceField, sourceLabel, label } = ISSUABLE_COURSE_LINKS[shortField];
   return {
     base: sourceField === "paymentGuideLink"

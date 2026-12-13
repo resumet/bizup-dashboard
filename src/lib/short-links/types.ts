@@ -29,6 +29,7 @@ export const ISSUABLE_COURSE_LINKS = {
   },
   googleLandingPageQrLink: { label: "구글 전용 랜딩 QR", sourceField: "googleLandingPageLink", sourceLabel: "구글 전용 랜딩" },
   paymentGuideShortLink: { label: "결제 안내 짧은 주소", sourceField: "paymentGuideLink", sourceLabel: "결제 안내 링크" },
+  replayGuideShortLink: { label: "다시보기 안내문 짧은 주소", sourceField: "replayGuideLink", sourceLabel: "강의 다시보기 안내문" },
   communicationRoomShortLink: { label: "소통방 짧은 주소", sourceField: "communicationRoomLink", sourceLabel: "소통방" },
 } as const;
 
