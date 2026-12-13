@@ -39,29 +39,37 @@ function buildHighlightsSection(highlights: string) {
   return topics.length ? ["이번 특강에서 공개합니다", ...topics].join("\n") : "";
 }
 
-export function updateChatRoomNoticeHighlights(notice: string, highlights: string) {
-  const section = buildHighlightsSection(highlights);
+export const HIGHLIGHTS_VARIABLE = "{{이번 특강에서 공개할 내용}}";
+
+export function toChatRoomNoticeTemplate(notice: string) {
+  if (notice.includes(HIGHLIGHTS_VARIABLE)) return notice;
   const existing = /^이번 특강에서 공개합니다[ \t]*(?=\r?$)(?:(?:\r?\n[ \t]*)+[✔✓✅][^\r\n]*)*/mu.exec(notice);
   if (existing) {
     const before = notice.slice(0, existing.index);
     const after = notice.slice(existing.index + existing[0].length);
-    if (section) return before + section + after;
-    return after.trim() ? before + after.replace(/^(?:\r?\n){1,2}/u, "") : before.trimEnd();
+    return before + HIGHLIGHTS_VARIABLE + after;
   }
-  if (!section) return notice;
   const anchor = /^이론만 듣고 끝나는 특강이 아닙니다\./mu.exec(notice);
-  if (anchor) return notice.slice(0, anchor.index) + section + "\n\n" + notice.slice(anchor.index);
-  return notice ? notice + "\n\n" + section : section;
+  if (anchor) return notice.slice(0, anchor.index) + HIGHLIGHTS_VARIABLE + "\n\n" + notice.slice(anchor.index);
+  return notice ? notice + "\n\n" + HIGHLIGHTS_VARIABLE : HIGHLIGHTS_VARIABLE;
 }
 
-export function buildChatRoomNotice({ courseName, webinarAt, registrationUrl, questionFormUrl, highlights }: ChatRoomNoticeInput) {
-  const { schedule, entryTime } = noticeSchedule(webinarAt);
+export function renderChatRoomNotice(template: string, highlights: string) {
   const section = buildHighlightsSection(highlights);
+  if (section) return template.replaceAll(HIGHLIGHTS_VARIABLE, () => section);
+  const [before, after] = template.split(HIGHLIGHTS_VARIABLE);
+  if (after === undefined) return template;
+  if (!after) return before.replace(/(?:\r?\n){1,2}$/u, "");
+  return before + after.replace(/^(?:\r?\n){1,2}/u, "");
+}
+
+export function buildChatRoomNoticeTemplate({ courseName, webinarAt, registrationUrl, questionFormUrl }: Omit<ChatRoomNoticeInput, "highlights">) {
+  const { schedule, entryTime } = noticeSchedule(webinarAt);
   return [
     `${courseName.trim() || "[강의명]"} 소통 공지방에 오신 걸 환영합니다! ✨`,
     `✅무료특강 신청\n${schedule}\n${registrationUrl.trim() || "[무료특강 신청 링크]"}`,
     `❓사전 질문 접수\n특강에서 궁금한 내용을 미리 남겨주세요.\n${questionFormUrl.trim() || "[사전질문 설문 링크]"}`,
-    ...(section ? [section] : []),
+    HIGHLIGHTS_VARIABLE,
     "이론만 듣고 끝나는 특강이 아닙니다.\n바로 실행할 분들을 위한 실전 특강입니다.",
     `⏰ 특강 일정\n${schedule}`,
     `✨ 입장 링크\n${entryTime}\n이 톡방에서만 공개합니다.`,
@@ -69,6 +77,10 @@ export function buildChatRoomNotice({ courseName, webinarAt, registrationUrl, qu
     "누구나 시작할 수 있지만\n아무나 결과를 만드는 것은 아닙니다.",
     "실행할 분만 오세요.",
   ].join("\n\n");
+}
+
+export function buildChatRoomNotice(input: ChatRoomNoticeInput) {
+  return renderChatRoomNotice(buildChatRoomNoticeTemplate(input), input.highlights);
 }
 
 export function buildChatRoomFormPrompt(input: ChatRoomFormContext & { formIntroduction?: string; formTitle?: string }) {

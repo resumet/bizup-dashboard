@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { buildChatRoomFormScript, buildDefaultChatRoomFormIntroduction, getChatRoomFormQuestions } from "@/lib/course-operations/chat-room-form-script";
 import { getChatRoomInfoError, getChatRoomNoticeError, getQuestionFormUrlError, MAX_CHAT_ROOM_NOTICE_LENGTH, MAX_FORM_INTRODUCTION_LENGTH, type ChatRoomInfoDraft } from "@/lib/course-operations/chat-room-info";
-import { buildChatRoomFormPrompt, buildChatRoomNotice, updateChatRoomNoticeHighlights } from "@/lib/course-operations/chat-room-notice";
+import { buildChatRoomFormPrompt, buildChatRoomNoticeTemplate, HIGHLIGHTS_VARIABLE, renderChatRoomNotice, toChatRoomNoticeTemplate } from "@/lib/course-operations/chat-room-notice";
 
 type CourseContext = { courseId: string; courseName: string; webinarAt: string | null };
 
@@ -133,12 +133,16 @@ function ManualFormActions(course: CourseContext & { formTitle: string; formIntr
   </>;
 }
 
+function editableDraft(draft: ChatRoomInfoDraft) {
+  return draft.noticeOverride == null ? draft : { ...draft, noticeOverride: toChatRoomNoticeTemplate(draft.noticeOverride) };
+}
+
 export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructorName, registrationUrl, chatUrl, initial, formConfigured, canConfigureForm }: CourseContext & {
   instructorName?: string | null; registrationUrl: string; chatUrl: string; initial: ChatRoomInfoDraft;
   formConfigured: boolean | null; canConfigureForm: boolean;
 }) {
   const [saved, setSaved] = useState(initial);
-  const [draft, setDraft] = useState(initial);
+  const [draft, setDraft] = useState(() => editableDraft(initial));
   const [formTitle, setFormTitle] = useState(() => `${courseName} 사전질문`.slice(0, 200));
   const [pending, setPending] = useState<"save" | "create" | null>(null);
   const [configured, setConfigured] = useState(formConfigured);
@@ -148,12 +152,14 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
   const formIntroduction = draft.formIntroduction ?? buildDefaultChatRoomFormIntroduction({ courseName, webinarAt, instructorName });
   const questionUrl = draft.questionFormUrl.trim();
   const questionError = getQuestionFormUrlError(questionUrl, draft.responseSheetUrl);
-  const automaticNotice = buildChatRoomNotice({ courseName, webinarAt, registrationUrl,
-    questionFormUrl: questionError ? "" : questionUrl, highlights: draft.highlights });
+  const automaticTemplate = buildChatRoomNoticeTemplate({ courseName, webinarAt, registrationUrl,
+    questionFormUrl: questionError ? "" : questionUrl });
   const customNotice = draft.noticeOverride != null;
-  const notice = draft.noticeOverride ?? automaticNotice;
-  const noticeError = getChatRoomNoticeError(draft.noticeOverride);
-  const noticeChanged = (draft.noticeOverride ?? null) !== (saved.noticeOverride ?? null);
+  const template = draft.noticeOverride ?? automaticTemplate;
+  const notice = renderChatRoomNotice(template, draft.highlights);
+  const noticeError = getChatRoomNoticeError(notice) || (template.split(HIGHLIGHTS_VARIABLE).length !== 2
+    ? `본문에 ${HIGHLIGHTS_VARIABLE} 변수를 한 번 넣어 주세요.` : null);
+  const noticeChanged = (draft.noticeOverride ?? null) !== (editableDraft(saved).noticeOverride ?? null);
   const canCopyNotice = customNotice ? !noticeError : Boolean(webinarAt && registrationUrl && questionUrl && !questionError);
   const changed = draft.formIntroduction !== saved.formIntroduction || draft.highlights !== saved.highlights ||
     draft.questionFormUrl !== saved.questionFormUrl || draft.responseSheetUrl !== saved.responseSheetUrl || noticeChanged;
@@ -162,7 +168,7 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
   async function submit(action: "save" | "create") {
     const creating = action === "create";
     if (pending || conflict || (creating ? configured === false || hasLinks || !formTitle.trim() : !changed)) return;
-    const invalid = getChatRoomInfoError(draft);
+    const invalid = getChatRoomInfoError(draft) || noticeError;
     if (invalid) { toast(invalid, { tone: "error" }); return; }
     setPending(action);
     try {
@@ -176,7 +182,7 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
         if (response.status === 409 && body.draft) setConflict({ draft: body.draft, formTitle: body.formTitle });
         throw new Error(body.message || "단톡방 정보를 저장하지 못했습니다.");
       }
-      setDraft(body.draft); setSaved(body.draft); setConflict(null);
+      setDraft(editableDraft(body.draft)); setSaved(body.draft); setConflict(null);
       if (creating) {
         setGeneratedLinks(body.links); setConfigured(true);
         if (body.formTitle) setFormTitle(body.formTitle);
@@ -197,7 +203,7 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
   function loadLatest(keepNotice: boolean) {
     if (!conflict) return;
     setSaved(conflict.draft);
-    setDraft(keepNotice ? { ...conflict.draft, noticeOverride: draft.noticeOverride } : conflict.draft);
+    setDraft(keepNotice ? { ...conflict.draft, noticeOverride: draft.noticeOverride } : editableDraft(conflict.draft));
     if (conflict.formTitle) setFormTitle(conflict.formTitle);
     setConflict(null);
   }
@@ -275,8 +281,7 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
             <Textarea id="chat-room-highlights" value={draft.highlights} className="min-h-28" disabled={Boolean(pending)} maxLength={4000}
               aria-describedby="chat-room-highlights-help" onChange={event => {
                 const highlights = event.target.value;
-                setDraft(current => ({ ...current, highlights, noticeOverride: current.noticeOverride == null
-                  ? current.noticeOverride : updateChatRoomNoticeHighlights(current.noticeOverride, highlights) }));
+                setDraft(current => ({ ...current, highlights }));
               }} />
             <p id="chat-room-highlights-help" className="text-sm text-muted-foreground">한 줄에 하나씩 입력하면 안내문의 ‘이번 특강에서 공개합니다’ 아래에 ✔ 항목으로 표시됩니다.</p>
           </div>
@@ -296,14 +301,18 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
-        <Textarea id="chat-room-notice" form="chat-room-info" aria-label="단톡방 안내문" aria-describedby="chat-room-notice-help" aria-invalid={Boolean(noticeError)}
+        <Label htmlFor="chat-room-notice-preview">미리보기</Label>
+        <Textarea id="chat-room-notice-preview" className="min-h-80 max-h-[70dvh] leading-6" readOnly value={notice} />
+        <details>
+        <summary className="cursor-pointer text-sm font-medium">본문 편집</summary>
+        <Textarea id="chat-room-notice" form="chat-room-info" aria-label="단톡방 안내문 기본틀" aria-describedby="chat-room-notice-help" aria-invalid={Boolean(noticeError)}
           className="min-h-80 max-h-[70dvh] leading-6" maxLength={MAX_CHAT_ROOM_NOTICE_LENGTH} disabled={Boolean(pending)}
-          value={notice} onChange={event => setDraft({ ...draft, noticeOverride: event.target.value === automaticNotice ? null : event.target.value })} />
+          value={template} onChange={event => setDraft({ ...draft, noticeOverride: event.target.value === automaticTemplate ? null : event.target.value })} />
         <p id="chat-room-notice-help" className={noticeError ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
-          {noticeError || (customNotice ? "직접 수정한 안내문은 강의 일정이나 링크가 바뀌어도 그대로 유지됩니다."
-            : canCopyNotice ? "자동으로 작성된 안내문을 직접 수정할 수 있습니다."
-            : "자동 안내문을 복사하려면 웨비나 일정과 무료특강 신청 링크, 참가자용 설문 링크를 입력하세요.")}
+          {noticeError || `${HIGHLIGHTS_VARIABLE} 위치에 입력한 공개 항목이 표시됩니다.`}
         </p>
+        </details>
+        {!customNotice && !canCopyNotice && <p className="text-sm text-muted-foreground">자동 안내문을 복사하려면 웨비나 일정과 무료특강 신청 링크, 참가자용 설문 링크를 입력하세요.</p>}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" form="chat-room-info" disabled={Boolean(pending) || !changed || Boolean(conflict)}>
             <Save />{pending === "save" ? "저장 중" : "변경사항 저장"}
