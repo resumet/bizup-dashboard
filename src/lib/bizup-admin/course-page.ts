@@ -3,6 +3,7 @@ import { sourceRequestHeaders, sourceVersion, type SourceVersion } from "../sour
 
 const origin = "https://admin.systemnova.co.kr";
 const allowedOrigins = new Set([origin, "https://www.bizupclass.com", "https://bizupclass.com", "https://m.site.naver.com"]);
+type AdminCoursePage = "apply" | "tracking" | "students";
 
 export async function resolveFreeCourseId(link: string, request: typeof fetch = fetch): Promise<string> {
   let url: URL;
@@ -21,14 +22,17 @@ export async function resolveFreeCourseId(link: string, request: typeof fetch = 
   throw new Error("무료 랜딩페이지에서 강의 ID를 확인하지 못했습니다. 강의 링크를 확인해 주세요.");
 }
 
-export async function fetchAdminCoursePage(link: string, page: "apply" | "tracking", request: typeof fetch = fetch) {
-  const result = await fetchAdminCoursePageChanges(link, page, undefined, request);
+export async function fetchAdminCoursePage(source: string, page: AdminCoursePage, request: typeof fetch = fetch) {
+  const result = await fetchAdminCoursePageChanges(source, page, undefined, request);
   if (result.text === null) throw new Error("비즈업 관리자 응답이 비어 있습니다.");
   return { ...result, text: result.text };
 }
 
-export async function fetchAdminCoursePageChanges(link: string, page: "apply" | "tracking", previous?: SourceVersion, request: typeof fetch = fetch) {
-  const courseId = await resolveFreeCourseId(link, request);
+export async function fetchAdminCoursePageChanges(source: string, page: AdminCoursePage, previous?: SourceVersion, request: typeof fetch = fetch) {
+  const courseId = page === "students" ? source : await resolveFreeCourseId(source, request);
+  if (page === "students" && !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu.test(courseId)) {
+    throw new Error("시스템노바 유료 강의 ID를 확인해 주세요.");
+  }
   const id = process.env.SYSTEMNOVA_ADMIN_ID?.trim();
   const password = process.env.SYSTEMNOVA_ADMIN_PASSWORD;
   if (!id || !password) throw new Error("비즈업 관리자 로그인 정보가 설정되지 않았습니다.");
@@ -39,7 +43,7 @@ export async function fetchAdminCoursePageChanges(link: string, page: "apply" | 
   const cookie = login.headers.getSetCookie().find(value => value.startsWith("AdminSession="))?.split(";")[0];
   await login.body?.cancel();
   if (!login.ok || !cookie) throw new Error("비즈업 관리자 로그인에 실패했습니다. 로그인 설정을 확인해 주세요.");
-  const url = `${origin}/free-courses/${courseId}/${page}`;
+  const url = `${origin}/${page === "students" ? "courses" : "free-courses"}/${courseId}/${page}`;
   const conditional = sourceRequestHeaders(url, previous);
   const response = await request(url, {
     headers: { cookie, ...(page === "tracking" ? { accept: "text/html" } : { rsc: "1", accept: "text/x-component" }), ...conditional },

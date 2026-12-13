@@ -39,6 +39,7 @@ import {
 import { RosterUpdateDialog } from "@/components/jobs/roster-update-dialog";
 import { PaymentIdButton } from "@/components/jobs/payment-id-button";
 import { CourseRosterShareDialog } from "@/components/course-operations/course-roster-share-dialog";
+import { PaidStudentComparisonDialog } from "@/components/course-operations/paid-student-comparison-dialog";
 import { useRosterInvites } from "./use-roster-invites";
 import { PaidRosterColumnOptions, usePaidRosterColumns, type PaidRosterColumn } from "@/components/jobs/paid-roster-column-options";
 import { rosterRecipient } from "@/lib/jobs/linked-student";
@@ -448,6 +449,7 @@ export function RosterDetailClient({
               <StudentSettlementReset courseId={shareCourseId} courseName={courseName} target="paid-students"
                 onReset={(_, count) => { toast("유료수강생 " + count.toLocaleString("ko-KR") + "명의 명단을 리셋했습니다."); router.refresh(); }} />
               <CourseRosterShareDialog courseId={shareCourseId} />
+              <PaidStudentComparisonDialog key={shareCourseId} courseId={shareCourseId} />
             </>}
             {inviteButton}
           </div>

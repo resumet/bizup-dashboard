@@ -7,6 +7,7 @@ import { CourseOrdersManager } from "@/components/course-operations/course-order
 import { CourseSettlementManager } from "@/components/course-settlements/course-settlement-manager";
 import { PreliminarySettlement } from "@/components/course-settlements/preliminary-settlement";
 import { CourseRosterShareDialog } from "./course-roster-share-dialog";
+import { PaidStudentComparisonDialog } from "./paid-student-comparison-dialog";
 import { OrderUpdateDialog } from "./order-update-dialog";
 import type { RosterRow } from "@/lib/jobs/types";
 import { StudentSettlementReset } from "./student-settlement-reset";
@@ -91,7 +92,10 @@ export function StudentSettlementWorkspace({
             <StudentSettlementReset key={activeTab} courseId={courseId} courseName={courseName}
               target={activeTab} disabled={refreshing} onReset={handleReset} />
           ) : null}
-          {activeTab === "paid-students" && <CourseRosterShareDialog courseId={courseId} />}
+          {activeTab === "paid-students" && <>
+            <CourseRosterShareDialog courseId={courseId} />
+            <PaidStudentComparisonDialog key={courseId} courseId={courseId} />
+          </>}
         </div>
       </div>
 
