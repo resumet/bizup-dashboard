@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { GripVertical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { AdLandingContent } from "./ad-landing-content";
@@ -14,6 +15,10 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
   const [uploading,setUploading] = useState(false);
   const [boxOpen,setBoxOpen] = useState(false);
   const [dragging,setDragging] = useState(false);
+  const [draggedImage,setDraggedImage] = useState<string | null>(null);
+  const [dropTarget,setDropTarget] = useState<string | null>(null);
+  const [selectedImage,setSelectedImage] = useState<string | null>(null);
+  const preview = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const dropBox = useRef<HTMLButtonElement>(null);
   const pendingFiles = useRef<File[]>([]);
@@ -50,10 +55,19 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
       if (added) toast(`이미지 ${added.toLocaleString("ko-KR")}장을 추가했습니다.`);
     } finally { processing.current = false; setUploading(false); }
   }
-  function move(index:number,offset:number) {
-    const next = [...images];
-    [next[index],next[index+offset]] = [next[index+offset],next[index]];
-    setImages(next);
+  function move(source:string,target:string) {
+    setImages(current => {
+      const from = current.indexOf(source), to = current.indexOf(target);
+      if (from < 0 || to < 0 || from === to) return current;
+      const next = [...current];
+      next.splice(from,1);
+      next.splice(to,0,source);
+      return next;
+    });
+  }
+  function selectImage(url:string,index:number) {
+    setSelectedImage(url);
+    preview.current?.querySelectorAll("article img")[index]?.scrollIntoView({block:"nearest"});
   }
   async function save() {
     setBusy(true);
@@ -101,12 +115,31 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
         </button>}
         {uploading && <p role="status" className="text-sm text-muted-foreground">이미지를 최적화하고 있습니다.</p>}
       </div>
-      <ol className="space-y-2 lg:max-h-[20dvh] lg:overflow-y-auto">{images.map((url,index)=><li key={url} className="flex flex-wrap items-center gap-2">
+      <ol className="space-y-2 lg:max-h-[20dvh] lg:overflow-y-auto">{images.map((url,index)=><li key={url}
+        className={`flex flex-wrap items-center gap-2 rounded ${dropTarget === url ? "bg-muted" : ""}`}
+        onDragOver={event=>{
+          if (!draggedImage) return;
+          event.preventDefault(); event.dataTransfer.dropEffect = "move"; setDropTarget(url);
+        }}
+        onDrop={event=>{
+          if (!draggedImage) return;
+          event.preventDefault(); move(draggedImage,url); setDraggedImage(null); setDropTarget(null);
+        }}>
+        <span draggable={!busy && images.length > 1} title="드래그하여 순서 변경" aria-hidden="true"
+          className="flex h-10 w-6 shrink-0 cursor-grab items-center justify-center text-muted-foreground active:cursor-grabbing"
+          onDragStart={event=>{
+            event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain",url);
+            setDraggedImage(url);
+          }}
+          onDragEnd={()=>{setDraggedImage(null); setDropTarget(null);}}><GripVertical className="size-4" /></span>
+        <button type="button" aria-pressed={selectedImage === url} onClick={()=>selectImage(url,index)}
+          className="mr-auto flex items-center gap-2 rounded text-sm focus-visible:outline-2 focus-visible:outline-primary">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={url} alt="" className="h-12 w-12 rounded border object-cover object-top"/>
-        <span className="mr-auto text-sm">이미지 {(index+1).toLocaleString("ko-KR")}</span>
-        <Button type="button" size="sm" variant="outline" disabled={!index} onClick={()=>move(index,-1)}>위로</Button>
-        <Button type="button" size="sm" variant="outline" disabled={index===images.length-1} onClick={()=>move(index,1)}>아래로</Button>
+        <img src={url} alt="" draggable={false} className="h-12 w-12 rounded border object-cover object-top"/>
+        이미지 {(index+1).toLocaleString("ko-KR")}
+        </button>
+        <Button type="button" size="sm" variant="outline" disabled={!index} onClick={()=>move(url,images[index-1])}>위로</Button>
+        <Button type="button" size="sm" variant="outline" disabled={index===images.length-1} onClick={()=>move(url,images[index+1])}>아래로</Button>
         <Button type="button" size="sm" variant="ghost" onClick={()=>setImages(images.filter((_,i)=>i!==index))}>제거</Button>
       </li>)}</ol>
       <label className="grid gap-2 font-medium">신청 버튼 위 안내문
@@ -115,8 +148,8 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
       <label className="flex items-center gap-2"><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)} />페이지 공개</label>
       <Button type="button" disabled={busy || uploading || !images.length} onClick={()=>void save()}>{busy ? "처리 중" : "저장"}</Button>
     </fieldset>
-    <section className="flex min-h-0 flex-col gap-2 lg:h-full"><h2 className="text-lg font-semibold">미리보기</h2><div tabIndex={0} role="region" aria-label="랜딩페이지 미리보기" className="min-h-0 overflow-hidden rounded-xl border lg:overflow-y-auto lg:overscroll-contain">
-      <AdLandingContent {...{name,images,notice,ready}} />
+    <section className="flex min-h-0 flex-col gap-2 lg:h-full"><h2 className="text-lg font-semibold">미리보기</h2><div ref={preview} tabIndex={0} role="region" aria-label="랜딩페이지 미리보기" className="min-h-0 overflow-hidden rounded-xl border lg:overflow-y-auto lg:overscroll-contain">
+      <AdLandingContent {...{name,images,notice,ready,selectedImage}} />
     </div></section>
   </div>;
 }
