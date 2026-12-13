@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Copy, ExternalLink, RefreshCw, Share2, Trash2, Upload } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
@@ -45,7 +45,7 @@ function UtmUrlButton({ item, notify }: { item: LandingUtm; notify: Notify }) {
   </Dialog>;
 }
 
-type CourseLandingUtmProps = { courseId: string; instructorName: string };
+type CourseLandingUtmProps = { courseId: string; instructorName: string; children: ReactNode; adItems: LandingUtm[] };
 
 export function CourseLandingUtms(props: CourseLandingUtmProps) {
   const [hasOpened, setHasOpened] = useState(false);
@@ -60,7 +60,7 @@ export function CourseLandingUtms(props: CourseLandingUtmProps) {
   </Card>;
 }
 
-function LandingUtmList({ courseId, instructorName }: CourseLandingUtmProps) {
+function LandingUtmList({ courseId, instructorName, children, adItems }: CourseLandingUtmProps) {
   const [items, setItems] = useState<LandingUtm[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<"admin" | "excel" | null>(null);
@@ -146,15 +146,16 @@ function LandingUtmList({ courseId, instructorName }: CourseLandingUtmProps) {
   const busy = loading || saving !== null || deleting;
   return <>
     <CardContent className="space-y-4 pb-4">
+      {children}
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Button type="button" variant="outline" disabled={busy} onClick={() => void update()}><RefreshCw className={saving === "admin" ? "animate-spin" : undefined} />{saving === "admin" ? "가져오는 중…" : "업데이트"}</Button>
         <Button type="button" variant="outline" disabled={busy} onClick={() => input.current?.click()}><Upload />{saving === "excel" ? "업데이트 중…" : "엑셀 업데이트"}</Button>
-        <UtmShareButton notify={notify} items={items} instructorName={instructorName} disabled={busy} />
+        <UtmShareButton notify={notify} items={[...adItems, ...items]} instructorName={instructorName} disabled={busy} />
         <Button type="button" variant="outline" disabled={busy || !selected.size} onClick={() => setDeleteItems(items.filter(item => selected.has(item.id)))}><Trash2 />일괄 삭제{selected.size ? ` (${selected.size})` : ""}</Button>
       </div>
       <input ref={input} type="file" className="hidden" aria-label="UTM 엑셀 파일" accept=".xlsx" disabled={busy} onChange={event => { const file = event.target.files?.[0]; if (file) void update(file); }} />
       {loadFailed && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setRetry(value => value + 1)}>목록 다시 불러오기</Button>}
-      {loading ? <p role="status" className="py-4 text-sm text-muted-foreground">UTM을 불러오는 중…</p> : loadFailed ? null : !items.length ? <p className="py-4 text-sm text-muted-foreground">등록된 UTM이 없습니다. 업데이트를 눌러 비즈업 어드민에서 가져오거나 엑셀 파일을 선택해 주세요.</p> : <Table>
+      {loading ? <p role="status" className="py-4 text-sm text-muted-foreground">UTM을 불러오는 중…</p> : loadFailed ? null : !items.length ? <p className="py-4 text-sm text-muted-foreground">가져온 UTM이 없습니다. 업데이트를 눌러 비즈업 어드민에서 가져오거나 엑셀 파일을 선택해 주세요.</p> : <Table>
         <TableHeader><TableRow><TableHead className="w-12"><Checkbox aria-label="UTM 전체 선택" disabled={busy} checked={selected.size === items.length ? true : selected.size ? "indeterminate" : false} onCheckedChange={checked => setSelected(checked ? new Set(items.map(item => item.id)) : new Set())} /></TableHead><TableHead>유입 채널</TableHead><TableHead>추천 코드</TableHead><TableHead>진행 매체</TableHead><TableHead>URL</TableHead><TableHead>단축 링크</TableHead><TableHead className="w-12"><span className="sr-only">삭제</span></TableHead></TableRow></TableHeader>
         <TableBody>{items.map(item => <TableRow key={item.id} data-state={selected.has(item.id) ? "selected" : undefined}>
           <TableCell><Checkbox aria-label={`${item.referral_code || item.channel} ${item.medium} UTM 선택`} disabled={busy} checked={selected.has(item.id)} onCheckedChange={checked => setSelected(current => { const next = new Set(current); if (checked) next.add(item.id); else next.delete(item.id); return next; })} /></TableCell>

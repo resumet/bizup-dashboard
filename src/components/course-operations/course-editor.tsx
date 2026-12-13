@@ -28,7 +28,7 @@ import { CourseSwitchableLinkSection, type SwitchDestinations } from "./course-s
 import { paymentGuideAddress, type PaymentGuideLink } from "@/components/post-sales/course-payment-guide-link";
 import { isTemporaryFreeChatUrl } from "@/lib/course-operations/course-page-links";
 import {
-  COURSE_LINK_TABLE_ROWS, MORE_LINK_TABLE_ROWS, OTHER_LINKS_GROUP, requiredLinkFields, type CourseLinkTableField,
+  AD_LANDING_ROWS, COURSE_LINK_TABLE_ROWS, MORE_LINK_TABLE_ROWS, OTHER_LINKS_GROUP, requiredLinkFields, type CourseLinkTableField,
   type CourseLinkTableRow as LinkRowDefinition,
 } from "@/lib/course-operations/course-link-table-rows";
 import { openableQuickLink as getOpenableLink } from "@/lib/course-operations/quick-links";
@@ -1395,7 +1395,16 @@ export function CourseOperationsEditor({
               </CardContent>
             </Card>
 
-            {courseId ? <CourseLandingUtms key={courseId} courseId={courseId} instructorName={draft.instructorName} /> : null}
+            {courseId && <CourseLandingUtms key={courseId} courseId={courseId} instructorName={draft.instructorName}
+              adItems={AD_LANDING_ROWS.flatMap(({ base, short }) => {
+                if (!short || !isAdShortLinkField(short.field)) return [];
+                const url = draft[ISSUABLE_COURSE_LINKS[short.field].sourceField];
+                return url ? [{ id: short.field, channel: "페이드", referral_code: "", medium: base.label, url, short_url: draft[short.field] }] : [];
+              })}>
+              <CourseLinkTable label="광고 랜딩페이지 UTM">
+                <TableBody>{AD_LANDING_ROWS.map(renderLinkRow)}</TableBody>
+              </CourseLinkTable>
+            </CourseLandingUtms>}
           </section>
 
           {courseId ? (

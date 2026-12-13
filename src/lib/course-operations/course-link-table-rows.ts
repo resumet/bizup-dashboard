@@ -32,11 +32,14 @@ function issuableRow(shortField: Exclude<IssuableCourseLinkField, "replayGuideSh
 
 type CourseLinkTableGroup = { title: string; rows: readonly CourseLinkTableRow[] };
 
-export const COURSE_LINK_TABLE_ROWS: readonly CourseLinkTableRow[] = [
-  issuableRow("landingPageQrLink", true),
+export const AD_LANDING_ROWS: readonly CourseLinkTableRow[] = [
   issuableRow("googleAdShortLink"),
   issuableRow("kakaoAdShortLink"),
   issuableRow("naverAdShortLink"),
+];
+
+export const COURSE_LINK_TABLE_ROWS: readonly CourseLinkTableRow[] = [
+  issuableRow("landingPageQrLink", true),
   issuableRow("paymentLink", true),
   issuableRow("freeGiftShortLink"),
   issuableRow("paymentGuideShortLink"),
