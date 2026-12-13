@@ -22,4 +22,4 @@ export function attribution(variant: Variant, query: URLSearchParams) {
 export function landingPath(courseId: string, variant: Variant) {
   return `/public/ad-landings/${courseId}/${variant}`;
 }
-export type Landing = { variant: Variant; image_url: string; published: boolean; revision: string };
+export type Landing = { variant: Variant; image_url: string; additional_images: string[]; notice: string; published: boolean; revision: string };

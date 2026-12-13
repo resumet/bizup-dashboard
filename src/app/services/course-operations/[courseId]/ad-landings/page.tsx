@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
-import { AdLandingEditor } from "@/components/course-operations/ad-landing-editor";
+import { AdLandingLinks } from "@/components/course-operations/ad-landing-links";
 import { salesContext } from "@/lib/post-sales/server";
-import { kakaoReady, landingOrigin } from "@/lib/course-ad-landings/server";
-import { sourceLabel, variants, variantLabel, type Landing, type Variant } from "@/lib/course-ad-landings/model";
+import { landingOrigin } from "@/lib/course-ad-landings/server";
+import { sourceLabel, variants, variantLabel, type Variant } from "@/lib/course-ad-landings/model";
 
 export default async function CourseAdLandings({params, searchParams}: {
   params: Promise<{courseId:string}>; searchParams: Promise<{page?:string}>;
@@ -13,7 +13,7 @@ export default async function CourseAdLandings({params, searchParams}: {
   const page = Math.max(1, Math.min(Number.parseInt((await searchParams).page || "1",10) || 1, 1_000_000));
   const limit = 50;
   const [settings, applicants] = await Promise.all([
-    admin.from("course_ad_landings").select("variant,image_url,published,revision").eq("course_id",courseId),
+    admin.from("course_ad_landings").select("variant,published").eq("course_id",courseId),
     admin.from("course_ad_applications").select("applied_at,applicant_name,phone,variant,source,medium,campaign,placement,marketing_consent",{count:"exact"})
       .eq("course_id",courseId).order("applied_at",{ascending:false}).order("kakao_id").range((page-1)*limit,page*limit-1),
   ]);
@@ -22,8 +22,12 @@ export default async function CourseAdLandings({params, searchParams}: {
   return <main className="mx-auto max-w-7xl space-y-6 px-4 py-6">
     <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold">{course.name} · 광고 랜딩</h1><CourseHeaderActions courseId={courseId} /></header>
     <div className="grid gap-4 lg:grid-cols-2">{variants.map(variant => {
-      const landing = settings.data?.find(row => row.variant === variant) as Landing | undefined;
-      return <AdLandingEditor key={variant + (landing?.revision || "")} {...{courseId,variant,landing}} ready={kakaoReady()} origin={landingOrigin()} />;
+      const landing = settings.data?.find(row => row.variant === variant);
+      return <section key={variant} className="space-y-3 rounded-xl border p-5">
+        <Link href={`/services/course-operations/${courseId}/ad-landings/${variant}/edit`} className="text-lg font-semibold underline">{variantLabel[variant]} 랜딩페이지 제작</Link>
+        <p className="text-sm text-muted-foreground">{landing?.published ? "공개 중" : "비공개"}</p>
+        {landing?.published && <AdLandingLinks {...{courseId,variant}} origin={landingOrigin()} />}
+      </section>;
     })}</div>
     <section className="space-y-3"><h2 className="text-xl font-semibold">광고 랜딩 신청자 ({(applicants.count || 0).toLocaleString("ko-KR")}명)</h2>
       <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{["신청 일시","이름","전화번호","랜딩","유입 매체","UTM 매체 유형","캠페인","광고 지면","마케팅 수신"].map(label=><th key={label} className="whitespace-nowrap border-b p-2">{label}</th>)}</tr></thead>

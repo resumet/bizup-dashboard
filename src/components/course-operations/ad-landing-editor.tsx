@@ -1,55 +1,80 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { landingPath, sourceLabel, variantLabel, type Landing, type Variant } from "@/lib/course-ad-landings/model";
+import { AdLandingContent } from "./ad-landing-content";
+import type { Landing, Variant } from "@/lib/course-ad-landings/model";
 
-export function AdLandingEditor({ courseId, variant, landing, origin, ready }: {
-  courseId: string; variant: Variant; landing?: Landing; origin: string; ready: boolean;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [campaign, setCampaign] = useState("");
-  const [placement, setPlacement] = useState("");
+export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:string;variant:Variant;name:string;landing?:Landing;ready:boolean}) {
+  const [images,setImages] = useState<string[]>(landing ? [landing.image_url,...landing.additional_images] : []);
+  const [notice,setNotice] = useState(landing?.notice || "");
+  const [published,setPublished] = useState(landing?.published || false);
+  const [busy,setBusy] = useState(false);
+  const [revision,setRevision] = useState(landing?.revision || "");
   const router = useRouter();
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const file = form.get("file");
-    if (file instanceof File && file.size > 4_000_000) { toast("4MB 이하의 이미지를 선택해 주세요.", {tone:"error"}); return; }
+  const api = `/api/course-operations/${courseId}/ad-landings/${variant}`;
+  async function upload(files: File[]) {
+    if (!files.length) return;
+    if (files.some(file => file.size > 4_000_000)) { toast("이미지 한 장당 4MB 이하로 선택해 주세요.",{tone:"error"}); return; }
     setBusy(true);
     try {
-      const res = await fetch(`/api/course-operations/${courseId}/ad-landings/${variant}`, {method:"POST", body:form});
-      if (!res.ok) throw new Error((await res.json()).message);
-      toast("저장했습니다."); router.refresh();
-    } catch (error) { toast(error instanceof Error ? error.message : "저장하지 못했습니다.", {tone:"error"}); }
+      for (const file of files) {
+        const body = new FormData();
+        body.set("file",file);
+        const res = await fetch(api + "/images",{method:"POST",body});
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message);
+        setImages(current => [...current,data.url]);
+      }
+      toast("이미지를 추가했습니다.");
+    } catch (error) { toast(error instanceof Error ? error.message : "업로드하지 못했습니다.",{tone:"error"}); }
     finally { setBusy(false); }
   }
-  return <form onSubmit={save} className="space-y-4 rounded-xl border p-5">
-    <h2 className="text-lg font-semibold">{variantLabel[variant]} 랜딩</h2>
-    <input type="hidden" name="revision" value={landing?.revision || ""} />
-    {landing?.image_url && <a href={landing.image_url} target="_blank" rel="noreferrer" className="underline">등록된 상세 이미지 보기</a>}
-    <label className="grid gap-2 text-sm">상세 이미지 (JPG·PNG·WEBP, 최대 4MB)
-      <input name="file" type="file" required={!landing} accept="image/jpeg,image/png,image/webp" /></label>
-    <label className="flex items-center gap-2"><input type="checkbox" name="published" defaultChecked={landing?.published} disabled={!ready} />공개</label>
-    {!ready && <p className="text-sm text-muted-foreground">카카오 로그인 연결 후 공개할 수 있습니다.</p>}
-    <Button disabled={busy}>{busy ? "저장 중" : "저장"}</Button>
-    {landing?.published && <fieldset className="grid gap-3 sm:grid-cols-2">
-      <legend className="mb-2 font-medium">광고 링크 만들기</legend>
-      <label className="grid gap-1 text-sm">캠페인 (선택)<input className="rounded-md border px-2 py-1" value={campaign} maxLength={160} onChange={e => setCampaign(e.target.value)} /></label>
-      <label className="grid gap-1 text-sm">광고 지면 (선택)<input className="rounded-md border px-2 py-1" value={placement} maxLength={160} onChange={e => setPlacement(e.target.value)} /></label>
-    </fieldset>}
-    {landing?.published && (variant === "google" ? ["google"] : ["naver","kakao"]).map(source => {
-      const tracking = new URLSearchParams({utm_source:source, utm_medium:"paid"});
-      if (campaign.trim()) tracking.set("utm_campaign",campaign.trim());
-      if (placement.trim()) tracking.set("utm_content",placement.trim());
-      const url = origin + landingPath(courseId, variant) + "?" + tracking;
-      return <div key={source} className="flex flex-wrap items-center gap-3 text-sm">
-        <a href={url} target="_blank" rel="noreferrer" className="underline">{sourceLabel[source]} 광고 링크</a>
-        <Button type="button" size="sm" variant="outline" onClick={async () => {
-          try { await navigator.clipboard.writeText(url); toast("복사했습니다."); } catch { toast("주소를 복사하지 못했습니다.",{tone:"error"}); }
-        }}>주소 복사</Button>
-      </div>;
-    })}
-  </form>;
+  function move(index:number,offset:number) {
+    const next = [...images];
+    [next[index],next[index+offset]] = [next[index+offset],next[index]];
+    setImages(next);
+  }
+  async function save() {
+    setBusy(true);
+    try {
+      const body = new FormData();
+      body.set("images",JSON.stringify(images)); body.set("notice",notice); body.set("revision",revision);
+      if (published) body.set("published","on");
+      const res = await fetch(api,{method:"POST",body});
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message);
+      setRevision(data.revision);
+      toast(published ? "공개 페이지에 반영했습니다." : "비공개로 저장했습니다.");
+      router.refresh();
+    } catch (error) { toast(error instanceof Error ? error.message : "저장하지 못했습니다.",{tone:"error"}); }
+    finally { setBusy(false); }
+  }
+  return <div className="grid items-start gap-6 lg:grid-cols-2">
+    <fieldset disabled={busy} className="space-y-5 rounded-xl border p-5">
+      <label className="grid gap-2 font-medium">상세 이미지
+        <input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={e=>{
+          const files = Array.from(e.target.files || []); e.target.value = ""; void upload(files);
+        }} />
+        <span className="text-sm font-normal text-muted-foreground">여러 장을 선택할 수 있습니다. JPG·PNG·WEBP, 한 장당 최대 4MB.</span>
+      </label>
+      <ol className="space-y-2">{images.map((url,index)=><li key={url} className="flex flex-wrap items-center gap-2">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt="" className="h-12 w-12 rounded border object-cover object-top"/>
+        <span className="mr-auto text-sm">이미지 {(index+1).toLocaleString("ko-KR")}</span>
+        <Button type="button" size="sm" variant="outline" disabled={!index} onClick={()=>move(index,-1)}>위로</Button>
+        <Button type="button" size="sm" variant="outline" disabled={index===images.length-1} onClick={()=>move(index,1)}>아래로</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={()=>setImages(images.filter((_,i)=>i!==index))}>제거</Button>
+      </li>)}</ol>
+      <label className="grid gap-2 font-medium">신청 버튼 위 안내문
+        <textarea className="min-h-28 rounded-md border p-3 font-normal" value={notice} onChange={e=>setNotice(e.target.value)}/>
+      </label>
+      <label className="flex items-center gap-2"><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)} />페이지 공개</label>
+      <Button type="button" disabled={busy || !images.length} onClick={()=>void save()}>{busy ? "처리 중" : "저장"}</Button>
+    </fieldset>
+    <section className="space-y-2"><h2 className="text-lg font-semibold">미리보기</h2><div className="overflow-hidden rounded-xl border">
+      <AdLandingContent {...{name,images,notice,ready}} />
+    </div></section>
+  </div>;
 }
