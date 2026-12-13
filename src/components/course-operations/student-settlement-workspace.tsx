@@ -9,6 +9,7 @@ import { PreliminarySettlement } from "@/components/course-settlements/prelimina
 import { CourseRosterShareDialog } from "./course-roster-share-dialog";
 import { PaidStudentComparisonDialog } from "./paid-student-comparison-dialog";
 import { OrderUpdateDialog } from "./order-update-dialog";
+import { ErpOrderImportDialog } from "./erp-order-import-dialog";
 import type { RosterRow } from "@/lib/jobs/types";
 import { StudentSettlementReset } from "./student-settlement-reset";
 import type { StudentSettlementResetTarget } from "@/lib/course-operations/student-settlement-reset";
@@ -84,6 +85,12 @@ export function StudentSettlementWorkspace({
         <div ref={setPaidActions} className="ml-auto flex shrink-0 items-center gap-2">
           {activeTab === "orders" && <OrderUpdateDialog courseId={courseId} onUpdated={result => {
             setCourseName(result.courseName);
+            setInvite(result.paidRosterSync?.invite ?? null);
+            setOrdersRevision(current => current + 1);
+            startRefresh(() => router.refresh());
+          }} />}
+          {activeTab === "orders" && <ErpOrderImportDialog key={courseId} courseId={courseId} instructorName={instructorName} onUpdated={result => {
+            if (result.courseName) setCourseName(result.courseName);
             setInvite(result.paidRosterSync?.invite ?? null);
             setOrdersRevision(current => current + 1);
             startRefresh(() => router.refresh());

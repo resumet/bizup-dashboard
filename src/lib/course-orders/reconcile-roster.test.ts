@@ -6,7 +6,9 @@ import { PGlite } from "@electric-sql/pglite";
 import writeXlsxFile from "write-excel-file/node";
 import { refundAmount, refundDate } from "@/lib/jobs/refund";
 import { COURSE_ORDER_HEADERS } from "./parse";
-import { readCourseOrderUpload, saveCourseOrders, syncPaidRosterAfterOrderImport } from "./server";
+import { readCourseOrderUpload, saveCourseOrders, syncPaidRosterAfterOrderImport, toOrderRecord } from "./server";
+import { applyErpOrderImport, projectErpOrders, restoreErpOrderImport } from "./erp-recovery";
+import type { CourseOrder } from "./types";
 import {
   isDefaultRosterChange,
   isRosterEligibleOrder,
@@ -28,6 +30,124 @@ const enrollment = (id: string, values: Record<string, unknown> = {}): Reconcile
 });
 const state = (orders: ReconcileOrder[], enrollments: ReconcileEnrollment[]): RosterSnapshot => ({ courseName: "강의", webinarDate: "2026-09-20", jobId: "job", version: 1, orders, enrollments });
 const refund = order("old", { status: "전액환불", current_amount: 0, refund_amount: 120000 });
+
+test("ERP는 기간 밖의 주문을 유지하고, 재시도·잘못된 반영·후속 수정을 구분해 주문과 환불 명단을 복원한다", async () => {
+  const db = new PGlite();
+  const actor = randomUUID(), workspace = randomUUID(), course = randomUUID();
+  try {
+    await installRosterSchema(db);
+    await db.exec("create table if not exists public.message_recipients(enrollment_id uuid references public.job_enrollments(id) on delete cascade)");
+    const file = (await readdir("supabase/migrations")).find(name => name.endsWith("_restore_erp_course_order_imports.sql"));
+    assert.ok(file);
+    await db.exec(await readFile(`supabase/migrations/${file}`, "utf8"));
+    await db.query("insert into auth.users values ($1)", [actor]);
+    await db.query("insert into workspaces(id,name) values ($1,'테스트')", [workspace]);
+    await db.query("insert into workspace_members(workspace_id,user_id) values ($1,$2)", [workspace, actor]);
+    await db.query("insert into courses(id,workspace_id,name,free_webinar_at) values ($1,$2,'강의','2026-09-20')", [course, workspace]);
+    const excelProducts = ["엑셀 전용 상품"];
+    await db.query("update courses set order_matched_products=$2 where id=$1", [course, excelProducts]);
+    const snap = async () => (await db.query<{ s: RosterSnapshot }>("select paid_roster_snapshot($1,$2) s", [course,actor])).rows[0].s;
+    const matching = async () => (await db.query<{ p: string[] }>("select order_matched_products p from courses where id=$1", [course])).rows[0].p;
+    const admin = { async rpc(name: string, p: Record<string, unknown>) {
+      let sql: string, args: unknown[];
+      if (name === "apply_erp_order_import") {
+        sql = "select apply_erp_order_import($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::text[],$8::text[],$9::jsonb) as result";
+        args = [p.p_course_id,p.p_actor_id,p.p_request_id,p.p_file_name,JSON.stringify(p.p_rows),JSON.stringify(p.p_snapshot),
+          p.p_expected_products,p.p_products,JSON.stringify(p.p_changes)];
+      } else {
+        assert.equal(name, "restore_erp_order_import");
+        sql = "select restore_erp_order_import($1,$2,$3) as result";
+        args = [p.p_course_id,p.p_actor_id,p.p_import_id];
+      }
+      try { return {data:(await db.query<{result:string}>(sql,args)).rows[0].result,error:null}; }
+      catch (error) { if (!["40001", "02000"].includes((error as {code:string}).code)) throw error; return {data:null,error}; }
+    } } as unknown as Parameters<typeof applyErpOrderImport>[0];
+    const sample: CourseOrder = { productName:"강의 - 기본", optionName:"기본", memberName:"가", phone:"01012345678", email:"",
+      paymentAmount:100,refundAmount:0,currentAmount:100,status:"결제완료",paymentMethod:"카드",rs:"",adMedia:"",inflowType:"",
+      paymentId:"paid1",orderId:"ord1",paymentDate:"2026-09-21",refundDate:"" };
+    const add = async (rows: CourseOrder[], requestId = randomUUID(), saved = snap()) => applyErpOrderImport(admin, {
+      courseId:course,userId:actor,fileName:"ERP.xlsx",rows,requestId,snapshot:await saved,expectedProducts:await matching(),
+      products:[...new Set(rows.map(r=>r.productName))],
+    });
+    const restore = (id: string) => restoreErpOrderImport(admin,course,actor,id);
+    const firstState = await snap();
+    const firstReq = randomUUID();
+    const first = await add([sample], firstReq);
+    assert.equal((await snap()).enrollments.length, 1);
+    assert.deepEqual(await matching(), excelProducts);
+    const recoveryMetadata = () => db.query("select import_id, selected_products from erp_order_recovery where course_id=$1", [course]);
+    const firstRecovery = [{import_id: first.importId, selected_products: [sample.productName]}];
+    assert.deepEqual((await recoveryMetadata()).rows, firstRecovery);
+    const noChange = randomUUID();
+    await assert.rejects(add([sample],noChange), /변경된 주문과 수강생이 없습니다/);
+    assert.deepEqual((await recoveryMetadata()).rows, firstRecovery);
+    assert.equal((await db.query("select 1 from course_order_imports where erp_request_id=$1",[noChange])).rows.length,0);
+    await assert.rejects(add([sample],firstReq), /이미 처리/);
+    await assert.rejects(db.query("select restore_erp_order_import($1,$2,$3)",[course,randomUUID(),first.importId]), /privilege|permission/i);
+    // Downstream use of the ERP-created job/enrollment cannot be cascade-deleted.
+    const enrollmentId = (await snap()).enrollments[0].id;
+    await db.query("insert into message_recipients(enrollment_id) values ($1)",[enrollmentId]);
+    await assert.rejects(restore(first.importId), /반영 후/);
+    await db.query("delete from message_recipients where enrollment_id=$1",[enrollmentId]);
+    await db.exec("create table fixture_job_note(job_id uuid references course_jobs(id) on delete cascade)");
+    await db.query("insert into fixture_job_note values ($1)",[(await snap()).jobId]);
+    await assert.rejects(restore(first.importId), /반영 후/);
+    assert.equal((await db.query("select * from fixture_job_note")).rows.length,1);
+    await db.exec("delete from fixture_job_note");
+    await restore(first.importId);
+    assert.deepEqual(await snap(),firstState);
+    assert.deepEqual(await matching(),excelProducts);
+    await assert.rejects(add([sample],firstReq), /이미 처리/);
+    await assert.rejects(restore(first.importId), /반영 후/);
+    await add([sample]);
+    const old = await snap();
+    // Failing after the order upsert must also roll back its receipt and
+    // restore point. Simulate an unresolvable deferred ID in roster planning.
+    const invalidRequest = randomUUID();
+    const invalidChanges = JSON.stringify([{kind:"add",recordKey:"missing",targetId:null,removeIds:[]}]);
+    const record = toOrderRecord({...sample,currentAmount:75});
+    await assert.rejects(db.query(
+      "select apply_erp_order_import($1,$2,$3,'ERP.xlsx',$4,$5,$6,$7,$8)",
+      [course,actor,invalidRequest,JSON.stringify([record]),JSON.stringify(old),await matching(),[sample.productName],invalidChanges],
+    ), /Invalid ERP roster order/);
+    assert.equal((await db.query("select id from course_order_imports where erp_request_id=$1",[invalidRequest])).rows.length,0);
+    assert.deepEqual(await snap(),old);
+    const newOrder = { ...sample, memberName:"나",phone:"01087654321",paymentId:"paid2",orderId:"ord2",productName:"강의 - 추가" };
+    const refunded = {...sample,status:"전액환불",currentAmount:0,refundAmount:100,refundDate:"2026-09-23"};
+    const mixed = await add([refunded,newOrder]);
+    assert.deepEqual((await recoveryMetadata()).rows,[{import_id: mixed.importId, selected_products: [sample.productName,newOrder.productName]}]);
+    assert.deepEqual(await matching(),excelProducts);
+    const changed = await snap();
+    assert.equal(changed.orders.length,2);
+    assert.equal(changed.enrollments.length,2);
+    assert.equal(changed.enrollments.filter(e=>refundDate(e.normalized_values)).length,1);
+    assert.equal(await db.query("select 1 from students").then(r=>r.rows.length),0);
+    await assert.rejects(add([sample],randomUUID(),Promise.resolve(old)), /이미 처리/);
+    const paidEnrollment = changed.enrollments.find(e=>!refundDate(e.normalized_values));
+    assert.ok(paidEnrollment);
+    const editId = paidEnrollment.id;
+    await db.query("update job_enrollments set normalized_values=normalized_values||jsonb_build_object('memo','후속 메모') where id=$1",[editId]);
+    await assert.rejects(restore(mixed.importId), /반영 후/);
+    await db.query("update job_enrollments set normalized_values=jsonb_set(normalized_values,'{memo}',$2::jsonb) where id=$1",
+      [editId,JSON.stringify(paidEnrollment.normalized_values.memo)]);
+    const updatedExcelProducts = ["다른 사용자가 선택한 엑셀 상품"];
+    await db.query("update courses set order_matched_products=$2 where id=$1", [course, updatedExcelProducts]);
+    await restore(mixed.importId);
+    assert.deepEqual(await snap(),old);
+    assert.deepEqual(await matching(),updatedExcelProducts);
+    const other = await add([newOrder]);
+    assert.equal((await snap()).orders.length,2);
+    await restore(other.importId);
+    assert.deepEqual(await snap(),old);
+    assert.throws(()=>projectErpOrders(old,[{...sample,productName:"개명된 강의"}]), /상품명/);
+    const split = {...sample,splitOrderNumber:"split",paymentId:"part1 / part2"};
+    const splitSnapshot = projectErpOrders({...firstState,orders:[]},[split]);
+    assert.throws(()=>projectErpOrders(splitSnapshot,[{...split,paymentId:"part2"}]), /분할결제/);
+    await db.exec("set role authenticated");
+    await assert.rejects(db.query("select * from erp_order_recovery"), /permission denied/);
+    await assert.rejects(db.query("select restore_erp_order_import($1,$2,$3)",[course,actor,other.importId]), /permission denied/);
+  } finally { await db.close(); }
+});
 
 test("먼저 가져온 엑셀 명단은 같은 결제ID·주문항목이 양쪽에 한 건씩일 때만 자동 연결한다", () => {
   const sale = order("order", { payment_id: "payment", product_name: "강의 - 기본반" });
