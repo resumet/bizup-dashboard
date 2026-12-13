@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { ToastNotice } from "@/components/ui/toast";
 import { AdLandingContent } from "./ad-landing-content";
+import { LandingDirectoryButton } from "./landing-directory-button";
 import { landingTrackingQuery, type Variant } from "@/lib/course-ad-landings/model";
 
 type Query = Record<string, string | string[] | undefined>;
@@ -16,6 +17,7 @@ export async function PublicAdLanding({ landing, ready, courseId, variant, query
   const tracking = landingTrackingQuery(query);
   const result = (await cookies()).get("course_ad_result")?.value || "";
   return <main className="mx-auto max-w-2xl bg-background">
+    <nav className="px-5 pt-4" aria-label="랜딩페이지 목록"><LandingDirectoryButton /></nav>
     <AdLandingContent {...landing} ready={ready} action={`/api/public/ad-landings/${courseId}/${variant}/apply${tracking.size ? "?" + tracking : ""}`} />
     <ToastNotice message={messages[result]} tone={result === "complete" ? "success" : result === "cancelled" ? "info" : "error"} />
   </main>;

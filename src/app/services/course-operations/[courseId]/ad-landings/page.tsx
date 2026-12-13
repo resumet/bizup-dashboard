@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import { AdLandingLinks } from "@/components/course-operations/ad-landing-links";
+import { LandingDirectoryButton } from "@/components/course-operations/landing-directory-button";
 import { salesContext } from "@/lib/post-sales/server";
 import { publicLandingOrigin } from "@/lib/course-ad-landings/server";
 import { sourceLabel, variants, variantLabel, type Variant } from "@/lib/course-ad-landings/model";
@@ -22,7 +23,9 @@ export default async function CourseAdLandings({params, searchParams}: {
   if (settings.error || applicants.error) throw new Error("랜딩페이지와 신청 명단을 불러오지 못했습니다.");
   const date = new Intl.DateTimeFormat("ko-KR",{timeZone:"Asia/Seoul",dateStyle:"short",timeStyle:"medium"});
   return <main className="mx-auto max-w-7xl space-y-6 px-4 py-6">
-    <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold">{course.name} · 광고 랜딩</h1><CourseHeaderActions courseId={courseId} /></header>
+    <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold">{course.name} · 광고 랜딩</h1>
+      <div className="flex flex-wrap items-center gap-2"><LandingDirectoryButton /><CourseHeaderActions courseId={courseId} /></div>
+    </header>
     <div className="grid gap-4 lg:grid-cols-2">{variants.map(variant => {
       const landing = settings.data?.find(row => row.variant === variant);
       return <section key={variant} className="min-w-0 space-y-3 rounded-xl border p-5">
