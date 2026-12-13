@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { RosterRow } from "@/lib/jobs/types";
-import { compareSystemNovaStudents, dashboardComparisonStudents, type ComparisonStudent } from "./systemnova-comparison";
+import { compareSystemNovaStudents, dashboardComparisonStudents, markSystemNovaEmployees, type ComparisonStudent } from "./systemnova-comparison";
 import { resolvePaidCourseId } from "./systemnova-course-link";
 
 function payer(name: string, phone = "", email = ""): ComparisonStudent {
@@ -49,6 +49,25 @@ test("동명이인·충돌하는 연락처는 이름으로 짝짓지 않고 공�
 test("빈 명단도 다른 쪽의 모든 수강생을 돌려준다", () => {
   assert.equal(compareSystemNovaStudents([], [payer("노바만")]).systemNovaOnly.length, 1);
   assert.equal(compareSystemNovaStudents([payer("대시보드만")], []).dashboardOnly.length, 1);
+});
+
+test("시스템노바에만 있는 수강생 중 임직원으로 확인된 행에만 표시한다", () => {
+  const common = payer("양쪽 수강생", "01010001000");
+  const dashboardStudent = payer("결제자", "01020002000");
+  const unmatched = [payer("직원 가"), payer("일반 수강생"), payer("직원 나")];
+  const result = compareSystemNovaStudents([common, dashboardStudent], [common, ...unmatched]);
+  const original = structuredClone(result);
+  const marked = markSystemNovaEmployees(result, new Set([0, 2]));
+  assert.deepEqual(marked, {
+    ...original,
+    systemNovaOnly: [
+      { ...original.systemNovaOnly[0], isEmployee: true },
+      original.systemNovaOnly[1],
+      { ...original.systemNovaOnly[2], isEmployee: true },
+    ],
+  });
+  assert.deepEqual(result, original);
+  assert.deepEqual(markSystemNovaEmployees(result, new Set()), original);
 });
 
 test("등록된 유료 강의 및 허용된 단축 주소에서만 ID를 찾는다", async () => {

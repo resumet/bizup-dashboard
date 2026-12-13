@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { GitCompareArrows, Loader2, RotateCw } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import type { ComparisonStudent, SystemNovaComparison } from "@/lib/course-orders/systemnova-comparison";
@@ -29,7 +30,10 @@ function DifferenceList({ title, students }: { title: string; students: Comparis
           {students.map((student, index) => (
             <li key={index} className="space-y-1 px-3 py-2.5">
               <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-                <span className="min-w-0 wrap-anywhere font-medium">{student.name || "이름 미등록"}</span>
+                <span className="inline-flex min-w-0 items-center gap-1.5 font-medium">
+                  {student.isEmployee && <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">임직원</Badge>}
+                  <span className="min-w-0 wrap-anywhere">{student.name || "이름 미등록"}</span>
+                </span>
                 {student.source !== "시스템노바" && <span className="text-xs text-muted-foreground">{student.source}</span>}
               </div>
               {(student.phone || student.email) && <p className="wrap-anywhere text-xs leading-5 text-muted-foreground">
@@ -48,17 +52,17 @@ function ComparisonResult({ result }: { result: SystemNovaComparison }) {
   return (
     <div className="min-h-0 space-y-4 overflow-y-auto">
       <dl className="grid grid-cols-3 divide-x rounded-lg border py-3 text-center">
-        {([["대시보드", dashboardCount], ["시스템노바", systemNovaCount], ["양쪽 일치", matchedCount]] as const).map(([label, count]) => (
+        {([["비즈업 대시보드", dashboardCount, "(수신 수강생 포함)"], ["시스템노바 어드민", systemNovaCount], ["양쪽 일치", matchedCount]] as const).map(([label, count, note]) => (
           <div key={label} className="flex flex-col justify-end">
-            <dt className="text-xs text-muted-foreground">{label}{label === "대시보드" && <> <span className="inline-block">(수신 수강생 포함)</span></>}</dt>
+            <dt className="text-xs text-muted-foreground">{label}{note && <> <span className="inline-block">{note}</span></>}</dt>
             <dd className="mt-1 font-semibold tabular-nums">{countLabel(count)}</dd>
           </div>
         ))}
       </dl>
       {dashboardOnly.length || systemNovaOnly.length ? (
         <div className="grid gap-3 sm:grid-cols-2">
-          <DifferenceList title="대시보드에만 있는 수강생" students={dashboardOnly} />
-          <DifferenceList title="시스템노바에만 있는 수강생" students={systemNovaOnly} />
+          <DifferenceList title="비즈업 대시보드에만 있는 수강생" students={dashboardOnly} />
+          <DifferenceList title="시스템노바 어드민에만 있는 수강생" students={systemNovaOnly} />
         </div>
       ) : <p className="py-4 text-center text-muted-foreground" role="status">
         {dashboardCount || systemNovaCount ? "두 명단의 수강생이 모두 일치합니다." : "양쪽 명단에 등록된 수강생이 없습니다."}

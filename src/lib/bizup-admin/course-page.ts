@@ -24,25 +24,25 @@ export async function resolveFreeCourseId(link: string, request: typeof fetch = 
 
 export async function fetchAdminCoursePage(source: string, page: AdminCoursePage, request: typeof fetch = fetch) {
   const result = await fetchAdminCoursePageChanges(source, page, undefined, request);
-  if (result.text === null) throw new Error("비즈업 관리자 응답이 비어 있습니다.");
+  if (result.text === null) throw new Error("시스템노바 어드민 응답이 비어 있습니다.");
   return { ...result, text: result.text };
 }
 
 export async function fetchAdminCoursePageChanges(source: string, page: AdminCoursePage, previous?: SourceVersion, request: typeof fetch = fetch) {
   const courseId = page === "students" ? source : await resolveFreeCourseId(source, request);
   if (page === "students" && !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu.test(courseId)) {
-    throw new Error("시스템노바 유료 강의 ID를 확인해 주세요.");
+    throw new Error("시스템노바 어드민의 유료 강의 ID를 확인해 주세요.");
   }
   const id = process.env.SYSTEMNOVA_ADMIN_ID?.trim();
   const password = process.env.SYSTEMNOVA_ADMIN_PASSWORD;
-  if (!id || !password) throw new Error("비즈업 관리자 로그인 정보가 설정되지 않았습니다.");
+  if (!id || !password) throw new Error("시스템노바 어드민 로그인 정보가 설정되지 않았습니다.");
   const login = await request(`${origin}/api/login`, {
     method: "POST", headers: { "content-type": "application/json", "accept": "application/json" },
     body: JSON.stringify({ id, password }), redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(20000),
   });
   const cookie = login.headers.getSetCookie().find(value => value.startsWith("AdminSession="))?.split(";")[0];
   await login.body?.cancel();
-  if (!login.ok || !cookie) throw new Error("비즈업 관리자 로그인에 실패했습니다. 로그인 설정을 확인해 주세요.");
+  if (!login.ok || !cookie) throw new Error("시스템노바 어드민 로그인에 실패했습니다. 로그인 설정을 확인해 주세요.");
   const url = `${origin}/${page === "students" ? "courses" : "free-courses"}/${courseId}/${page}`;
   const conditional = sourceRequestHeaders(url, previous);
   const response = await request(url, {
@@ -50,9 +50,9 @@ export async function fetchAdminCoursePageChanges(source: string, page: AdminCou
     redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(60000),
   });
   if (response.status === 304 && conditional && previous) return { courseId, text: null, version: previous };
-  if (!response.ok) { await response.body?.cancel(); throw new Error("비즈업 관리자 페이지에 접속하지 못했습니다. 강의 링크와 계정 권한을 확인해 주세요."); }
+  if (!response.ok) { await response.body?.cancel(); throw new Error("시스템노바 어드민에 접속하지 못했습니다. 강의 링크와 계정 권한을 확인해 주세요."); }
   const text = await response.text();
-  if (text.includes("NEXT_REDIRECT")) throw new Error("비즈업 관리자 인증이 만료되었습니다. 다시 가져와 주세요.");
+  if (text.includes("NEXT_REDIRECT")) throw new Error("시스템노바 어드민 인증이 만료되었습니다. 다시 가져와 주세요.");
   const version = sourceVersion(url, response, text);
   return { courseId, text: previous?.url === url && previous.digest === version.digest ? null : text, version };
 }

@@ -5,7 +5,7 @@ import { refundDate } from "@/lib/jobs/refund";
 import type { RosterRow } from "@/lib/jobs/types";
 
 type Contact = { name: string; phone: string; email: string };
-export type ComparisonStudent = Contact & { source: "결제자" | "수신 수강생" | "시스템노바" };
+export type ComparisonStudent = Contact & { source: "결제자" | "수신 수강생" | "시스템노바"; isEmployee?: boolean };
 export type SystemNovaComparison = {
   dashboardCount: number;
   systemNovaCount: number;
@@ -108,5 +108,13 @@ export function compareSystemNovaStudents(dashboard: ComparisonStudent[], system
   return {
     dashboardCount: left.length, systemNovaCount: right.length, matchedCount: left.length - leftOnly.size,
     dashboardOnly: [...leftOnly].map(p => p.student), systemNovaOnly: [...rightOnly].map(p => p.student),
+  };
+}
+
+export function markSystemNovaEmployees(result: SystemNovaComparison, employeeIndices: ReadonlySet<number>): SystemNovaComparison {
+  return {
+    ...result,
+    systemNovaOnly: result.systemNovaOnly.map((student, index) =>
+      employeeIndices.has(index) ? { ...student, isEmployee: true } : student),
   };
 }

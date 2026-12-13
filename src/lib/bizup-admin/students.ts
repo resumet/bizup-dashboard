@@ -3,7 +3,7 @@ import { fetchAdminCoursePage } from "./course-page";
 
 export type SystemNovaStudent = { name: string; phone: string; email: string };
 
-const formatError = "시스템노바 수강생 목록을 확인하지 못했습니다. 다시 시도해 주세요.";
+const formatError = "시스템노바 어드민의 수강생 목록을 확인하지 못했습니다. 다시 시도해 주세요.";
 const studentsChunk = /\/courses\/(?:%5BcourseId%5D|\[courseId\])\/students\/page[-.]/iu;
 
 function isRecord(value: unknown): value is Record<string, unknown> {

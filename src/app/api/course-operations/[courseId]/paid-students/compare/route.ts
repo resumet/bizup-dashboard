@@ -1,6 +1,6 @@
 import { fetchSystemNovaStudents } from "@/lib/bizup-admin/students";
 import { authorizeCourseOrders, CourseOrderError, courseOrderErrorResponse } from "@/lib/course-orders/server";
-import { compareSystemNovaStudents, dashboardComparisonStudents } from "@/lib/course-orders/systemnova-comparison";
+import { compareSystemNovaStudents, dashboardComparisonStudents, markSystemNovaEmployees } from "@/lib/course-orders/systemnova-comparison";
 import { resolvePaidCourseId } from "@/lib/course-orders/systemnova-course-link";
 import { loadJobEnrollmentRows } from "@/lib/jobs/server";
 
@@ -23,6 +23,15 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cou
       return job ? dashboardComparisonStudents(await loadJobEnrollmentRows(admin, job.id, job.latest_version, true)) : [];
     }
     const [dashboard, nova] = await Promise.all([loadDashboard(), fetchSystemNovaStudents(novaId)]);
-    return Response.json(compareSystemNovaStudents(dashboard, nova), { headers: { "Cache-Control": "private, no-store" } });
+    let comparison = compareSystemNovaStudents(dashboard, nova);
+    if (comparison.systemNovaOnly.length) {
+      const { data, error } = await admin.rpc("match_paid_roster_employees", {
+        p_workspace_id: course.workspace_id,
+        p_candidates: comparison.systemNovaOnly.map(({ name, phone }) => ({ name, phone })),
+      });
+      if (error || !Array.isArray(data)) throw new CourseOrderError("임직원 여부를 확인하지 못했습니다. 다시 비교해 주세요.", 503);
+      comparison = markSystemNovaEmployees(comparison, new Set<number>(data));
+    }
+    return Response.json(comparison, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return courseOrderErrorResponse(error); }
 }
