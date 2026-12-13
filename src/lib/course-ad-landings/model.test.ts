@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attribution, isLandingImageUrl, paidLinkQuery } from "./model";
+import { attribution, isLandingImageUrl, paidLinkQuery, landingTrackingQuery } from "./model";
 
 test("비즈업 공통 유료 매체 코드를 정확히 생성하고 강의 랜딩에 귀속한다", () => {
   for (const [variant, source, code] of [
@@ -10,7 +10,7 @@ test("비즈업 공통 유료 매체 코드를 정확히 생성하고 강의 랜
     assert.equal(query.toString(), "channel=ownpaid&media=" + code);
     query.set("utm_source", "other");
     assert.deepEqual(attribution(variant, query), {
-      source, medium: "paid", campaign: "ownpaid", placement: code, trackingFormat: "channel-media",
+      source, medium: "paid", campaign: "ownpaid", placement: code,
     });
   }
   assert.equal(attribution("domestic", new URLSearchParams("channel=ownpaid&media=bowsha")).source, "unknown");
@@ -27,12 +27,11 @@ test("편집한 랜딩 폴더에 업로드된 WebP와 GIF를 저장할 수 있�
   assert.equal(isLandingImageUrl(folder + filename + ".gif.html", folder), false);
 });
 
-test("국내 랜딩은 광고 매체와 지면을 카카오 인증과 독립적으로 보존한다", () => {
-  for (const source of ["naver","kakao"]) {
-    assert.deepEqual(attribution("domestic",new URLSearchParams({utm_source:source,utm_medium:"paid",utm_campaign:"winter",utm_content:"feed"})),
-      {source,medium:"paid",campaign:"winter",placement:"feed"});
-  }
-  assert.equal(attribution("google",new URLSearchParams("utm_source=google")).source,"google");
-  assert.equal(attribution("domestic",new URLSearchParams()).source,"unknown");
-  assert.equal(attribution("domestic",new URLSearchParams("utm_source=google")).source,"unknown");
+test("구형 UTM 링크는 매체로 분류하거나 신청 주소에 전달하지 않는다", () => {
+  const old = { utm_source: "google", utm_medium: "paid", utm_campaign: "winter", utm_content: "feed" };
+  assert.deepEqual(attribution("google", new URLSearchParams(old)), {
+    source: "unknown", medium: "", campaign: "", placement: "",
+  });
+  assert.equal(landingTrackingQuery(old).size, 0);
+  assert.equal(landingTrackingQuery({ ...old, channel: "ownpaid", media: "google" }).toString(), paidLinkQuery("google").toString());
 });

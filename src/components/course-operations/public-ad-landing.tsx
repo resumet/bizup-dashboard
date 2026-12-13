@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { ToastNotice } from "@/components/ui/toast";
 import { AdLandingContent } from "./ad-landing-content";
-import type { Variant } from "@/lib/course-ad-landings/model";
+import { landingTrackingQuery, type Variant } from "@/lib/course-ad-landings/model";
 
 type Query = Record<string, string | string[] | undefined>;
 export type LandingPageProps = { params: Promise<{ courseId: string; variant: string }>; searchParams: Promise<Query> };
@@ -13,14 +13,10 @@ const messages: Record<string, string> = {
 export async function PublicAdLanding({ landing, ready, courseId, variant, query }: {
   landing: { name: string; images: string[]; notice: string }; ready: boolean; courseId: string; variant: Variant; query: Query;
 }) {
-  const tracking = new URLSearchParams();
-  for (const key of ["channel","media","utm_source","utm_medium","utm_campaign","utm_content"]) {
-    const value = query[key];
-    if (typeof value === "string") tracking.set(key, value.slice(0, 160));
-  }
+  const tracking = landingTrackingQuery(query);
   const result = (await cookies()).get("course_ad_result")?.value || "";
   return <main className="mx-auto max-w-2xl bg-background">
-    <AdLandingContent {...landing} ready={ready} action={`/api/public/ad-landings/${courseId}/${variant}/apply?${tracking}`} />
+    <AdLandingContent {...landing} ready={ready} action={`/api/public/ad-landings/${courseId}/${variant}/apply${tracking.size ? "?" + tracking : ""}`} />
     <ToastNotice message={messages[result]} tone={result === "complete" ? "success" : result === "cancelled" ? "info" : "error"} />
   </main>;
 }

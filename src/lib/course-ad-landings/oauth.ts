@@ -7,7 +7,6 @@ import { landingOrigin } from "./server";
 export const callbackPath = "/api/kakao/callback";
 export const cookieName = "course_ad_oauth";
 const intentSchema = z.object({
-  trackingFormat: z.literal("channel-media").optional(),
   courseId: z.uuid(), variant: z.enum(variants), source: z.enum(["google","naver","kakao","unknown"]),
   medium: z.string(), campaign: z.string(), placement: z.string(), marketing: z.boolean(),
   origin: z.string().optional(), state: z.string(), expires: z.number(),

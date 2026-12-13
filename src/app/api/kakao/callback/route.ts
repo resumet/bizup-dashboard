@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { consentVersion, landingPath } from "@/lib/course-ad-landings/model";
+import { attribution, consentVersion, landingPath, landingTrackingQuery, paidChannel } from "@/lib/course-ad-landings/model";
 import { callbackPath, cookieName, kakaoApplicant, readIntent } from "@/lib/course-ad-landings/oauth";
 import { landingOrigin, publicLanding } from "@/lib/course-ad-landings/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -10,9 +10,9 @@ export async function GET(request: NextRequest) {
   if (!intent) return new Response("신청 시간이 만료되었습니다. 광고 랜딩페이지에서 다시 신청해 주세요.", { status: 400, headers: { "Cache-Control": "no-store" } });
   const origin = intent.origin || landingOrigin();
   const url = new URL(landingPath(intent.courseId, intent.variant), origin);
-  url.search = new URLSearchParams(intent.trackingFormat === "channel-media"
-    ? { channel: intent.campaign, media: intent.placement }
-    : { utm_source: intent.source, utm_medium: intent.medium, utm_campaign: intent.campaign, utm_content: intent.placement }).toString();
+  const tracking = landingTrackingQuery({ channel: intent.campaign, media: intent.placement });
+  if (intent.campaign === paidChannel) url.search = tracking.toString();
+  const ad = attribution(intent.variant, url.searchParams);
   let result = "cancelled";
   const code = query.get("code");
   if (code && !query.has("error")) {
@@ -21,8 +21,8 @@ export async function GET(request: NextRequest) {
       const profile = open && await kakaoApplicant(code, origin);
       if (profile) {
         const { error } = await createAdminClient().from("course_ad_applications").upsert({
-          ...profile, course_id: intent.courseId, variant: intent.variant, source: intent.source, medium: intent.medium,
-          campaign: intent.campaign, placement: intent.placement, marketing_consent: intent.marketing, consent_version: consentVersion,
+          ...profile, course_id: intent.courseId, variant: intent.variant, source: ad.source, medium: ad.medium,
+          campaign: ad.campaign, placement: ad.placement, marketing_consent: intent.marketing, consent_version: consentVersion,
         }, { onConflict: "course_id,kakao_id", ignoreDuplicates: true });
         result = error ? "failed" : "complete";
       } else result = "missing";
