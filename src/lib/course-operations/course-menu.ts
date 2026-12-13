@@ -10,7 +10,7 @@ export type CourseNavigationItem = {
 };
 
 type CourseMenuItem = CourseNavigationItem
-  | { kind: "progress" | "organic" | "learners"; label: string; children: CourseNavigationItem[] }
+  | { kind: "preparation" | "progress" | "organic" | "learners"; label: string; children: CourseNavigationItem[] }
   | { kind: "status" | "delete"; label: string; href: null };
 
 export type CourseMenuKind = CourseMenuItem["kind"];
@@ -25,12 +25,16 @@ export function getCourseMenuItems(courseId: string): CourseMenuItem[] {
   return [
     { kind: "detail", label: "강의 상세보기", href: detail },
     {
+      kind: "preparation", label: "강의준비", children: [
+        { kind: "intake", label: "강사정보 받기", href: `/services/instructor-intakes?courseId=${id}` },
+        { kind: "information", label: "강의정보 받기", href: `${detail}/information` },
+        { kind: "chat-room-info", label: "단톡방정보 생성", href: `${detail}/chat-room-info` },
+        { kind: "webinar-messages", label: "웨비나 문자/알림 톡 준비", href: `${detail}/webinar-messages` },
+      ],
+    },
+    {
       kind: "progress", label: "강의진행", children: [
         { kind: "webinar-brief", label: "통합 진행정보", href: `${detail}/webinar-brief` },
-        { kind: "intake", label: "강사 정보 받기", href: `/services/instructor-intakes?courseId=${id}` },
-        { kind: "information", label: "강의 정보", href: `${detail}/information` },
-        { kind: "chat-room-info", label: "단톡방 정보 생성하기", href: `${detail}/chat-room-info` },
-        { kind: "webinar-messages", label: "웨비나 문자/알림톡", href: `${detail}/webinar-messages` },
         { kind: "webinar", label: "웨비나 정보/결과", href: `/services/course-webinars/${id}` },
         { kind: "closing-report", label: "종료 보고서", href: `${detail}/closing-report`, prefetch: false },
       ],
