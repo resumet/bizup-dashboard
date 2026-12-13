@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { GripVertical } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { AdLandingContent } from "./ad-landing-content";
 import type { Landing, Variant } from "@/lib/course-ad-landings/model";
@@ -67,7 +68,10 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
   }
   function selectImage(url:string,index:number) {
     setSelectedImage(url);
-    preview.current?.querySelectorAll("article img")[index]?.scrollIntoView({block:"nearest"});
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    preview.current?.querySelectorAll("article img")[index]?.scrollIntoView({
+      block: "nearest", behavior: reducedMotion ? "instant" : "smooth",
+    });
   }
   async function save() {
     setBusy(true);
@@ -125,21 +129,36 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
           if (!draggedImage) return;
           event.preventDefault(); move(draggedImage,url); setDraggedImage(null); setDropTarget(null);
         }}>
-        <span draggable={!busy && images.length > 1} title="드래그하여 순서 변경" aria-hidden="true"
+        <button type="button" draggable={!busy && images.length > 1} disabled={images.length < 2}
+          aria-label={`이미지 ${(index+1).toLocaleString("ko-KR")} 순서 변경`} title="드래그하거나 위·아래 방향키로 순서 변경"
+          onKeyDown={event=>{
+            if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+            event.preventDefault();
+            const target = images[index + (event.key === "ArrowUp" ? -1 : 1)];
+            if (target) move(url,target);
+          }}
           className="flex h-10 w-6 shrink-0 cursor-grab items-center justify-center text-muted-foreground active:cursor-grabbing"
           onDragStart={event=>{
             event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain",url);
             setDraggedImage(url);
           }}
-          onDragEnd={()=>{setDraggedImage(null); setDropTarget(null);}}><GripVertical className="size-4" /></span>
+          onDragEnd={()=>{setDraggedImage(null); setDropTarget(null);}}><GripVertical className="size-4" /></button>
         <button type="button" aria-pressed={selectedImage === url} onClick={()=>selectImage(url,index)}
           className="mr-auto flex items-center gap-2 rounded text-sm focus-visible:outline-2 focus-visible:outline-primary">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={url} alt="" draggable={false} className="h-12 w-12 rounded border object-cover object-top"/>
         이미지 {(index+1).toLocaleString("ko-KR")}
         </button>
-        <Button type="button" size="sm" variant="outline" disabled={!index} onClick={()=>move(url,images[index-1])}>위로</Button>
-        <Button type="button" size="sm" variant="outline" disabled={index===images.length-1} onClick={()=>move(url,images[index+1])}>아래로</Button>
+        <Dialog>
+          <DialogTrigger asChild><Button type="button" size="sm" variant="outline">크게 보기</Button></DialogTrigger>
+          <DialogContent aria-describedby={undefined} className="max-h-[90dvh] w-fit max-w-[95vw] grid-rows-[auto_minmax(0,1fr)] sm:max-w-[95vw]">
+            <DialogTitle className="pr-9">상세 이미지 {(index+1).toLocaleString("ko-KR")}</DialogTitle>
+            <div tabIndex={0} className="min-h-0 min-w-0 overflow-auto overscroll-contain">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={url} alt={name + " 상세 이미지 " + (index+1).toLocaleString("ko-KR")} className="block h-auto w-auto max-w-none" />
+            </div>
+          </DialogContent>
+        </Dialog>
         <Button type="button" size="sm" variant="ghost" onClick={()=>setImages(images.filter((_,i)=>i!==index))}>제거</Button>
       </li>)}</ol>
       <label className="grid gap-2 font-medium">신청 버튼 위 안내문

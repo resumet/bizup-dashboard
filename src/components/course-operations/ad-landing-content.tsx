@@ -14,5 +14,25 @@ export function AdLandingContent({name,images,notice,ready,action,selectedImage}
       {ready && <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="marketing" disabled={!action} className="mt-1"/>{marketingText}</label>}
       <Button type="submit" disabled={!action || !ready} className="w-full bg-[#fee500] text-black hover:bg-[#f5db00]">{ready ? "카카오톡으로 신청하기" : "카카오 신청 준비 중"}</Button>
     </form>
+    <footer className="space-y-5 border-t px-5 py-6 text-sm leading-6 text-muted-foreground">
+      <section className="space-y-2">
+        <h2 className="font-semibold text-foreground">마케팅 수신 동의</h2>
+        <p>마케팅 수신에 동의하면 다음과 같은 안내를 받을 수 있습니다.</p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>신청 여부와 관계없이 제공되는 무료 강의·라이브·이벤트 안내</li>
+          <li>쿠폰, 무료입장권, 체험권, 혜택 제공 및 소멸 안내</li>
+          <li>향후 진행 예정인 관련 강좌·프로그램 안내</li>
+          <li>참여 유도를 위한 일정 안내 및 리마인드 메시지</li>
+        </ul>
+        <p>위 메시지는 본 서비스 운영 및 혜택 제공을 위한 목적으로 발송되며, 일부 알림은 마케팅·홍보 목적의 내용을 포함할 수 있습니다.</p>
+      </section>
+      <section className="space-y-2">
+        <h2 className="font-semibold text-foreground">면책조항</h2>
+        <p>저희는 금전적 이득을 약속하지 않습니다.<br />
+          제시된 모든 지표는 통화나 수익이 아닌 도달 범위, 노출 수 등 참여 관련 지표입니다.<br />
+          이 강의는 &apos;단기간에 부자 되기&apos;가 아닌, 교육 과정과 습득 가능한 기술을 설명합니다.<br />
+          저희는 결과가 사용자의 노력과 적용에 따라 달라진다는 면책 조항을 포함했습니다.</p>
+      </section>
+    </footer>
   </article>;
 }
