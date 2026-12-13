@@ -5,7 +5,7 @@ export type CourseNavigationKind =
 export type CourseNavigationItem = {
   kind: CourseNavigationKind;
   label: string;
-  href: string;
+  href: `/${string}`;
   prefetch?: false;
 };
 
@@ -15,7 +15,7 @@ type CourseMenuItem = CourseNavigationItem
 
 export type CourseMenuKind = CourseMenuItem["kind"];
 
-export function courseDetailPath(courseId: string) {
+export function courseDetailPath(courseId: string): `/${string}` {
   return `/services/course-operations/${encodeURIComponent(courseId)}`;
 }
 
