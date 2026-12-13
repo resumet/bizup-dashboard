@@ -14,7 +14,7 @@ export default async function EditAdLanding({params}:{params:Promise<{courseId:s
   if (error) throw new Error("랜딩페이지를 불러오지 못했습니다.");
   return <main className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-6 lg:h-[calc(100dvh-4rem)]">
     <Link href={`/services/course-operations/${courseId}/ad-landings`} className="text-sm underline">광고 랜딩·신청자 목록</Link>
-    <h1 className="text-2xl font-semibold">{course.name} · {variantLabel[variant]} {variant === "google" ? "랜딩 제작" : "랜딩페이지 제작"}</h1>
+    <h1 className="text-2xl font-semibold">{course.name} · {variantLabel[variant]} 랜딩 제작</h1>
     <AdLandingEditor {...{courseId,variant}} name={course.name} landing={data || undefined} ready={kakaoReady()} />
   </main>;
 }
