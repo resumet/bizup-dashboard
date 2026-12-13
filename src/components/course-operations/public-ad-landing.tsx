@@ -14,7 +14,7 @@ export async function PublicAdLanding({ landing, ready, courseId, variant, query
   landing: { name: string; images: string[]; notice: string }; ready: boolean; courseId: string; variant: Variant; query: Query;
 }) {
   const tracking = new URLSearchParams();
-  for (const key of ["utm_source","utm_medium","utm_campaign","utm_content"]) {
+  for (const key of ["channel","media","utm_source","utm_medium","utm_campaign","utm_content"]) {
     const value = query[key];
     if (typeof value === "string") tracking.set(key, value.slice(0, 160));
   }

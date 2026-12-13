@@ -1,6 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attribution, isLandingImageUrl } from "./model";
+import { attribution, isLandingImageUrl, paidLinkQuery } from "./model";
+
+test("비즈업 공통 유료 매체 코드를 정확히 생성하고 강의 랜딩에 귀속한다", () => {
+  for (const [variant, source, code] of [
+    ["google", "google", "google"], ["domestic", "kakao", "f8eeLc"], ["domestic", "naver", "BOWshA"],
+  ] as const) {
+    const query = paidLinkQuery(source);
+    assert.equal(query.toString(), "channel=ownpaid&media=" + code);
+    query.set("utm_source", "other");
+    assert.deepEqual(attribution(variant, query), {
+      source, medium: "paid", campaign: "ownpaid", placement: code, trackingFormat: "channel-media",
+    });
+  }
+  assert.equal(attribution("domestic", new URLSearchParams("channel=ownpaid&media=bowsha")).source, "unknown");
+  assert.equal(attribution("google", paidLinkQuery("kakao")).source, "unknown");
+});
 
 test("편집한 랜딩 폴더에 업로드된 WebP와 GIF를 저장할 수 있다", () => {
   const folder = "https://storage.example.com/images/workspace/course/ad-landings/google/";

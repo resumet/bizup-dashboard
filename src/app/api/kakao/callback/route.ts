@@ -10,7 +10,9 @@ export async function GET(request: NextRequest) {
   if (!intent) return new Response("신청 시간이 만료되었습니다. 광고 랜딩페이지에서 다시 신청해 주세요.", { status: 400, headers: { "Cache-Control": "no-store" } });
   const origin = intent.origin || landingOrigin();
   const url = new URL(landingPath(intent.courseId, intent.variant), origin);
-  url.search = new URLSearchParams({ utm_source: intent.source, utm_medium: intent.medium, utm_campaign: intent.campaign, utm_content: intent.placement }).toString();
+  url.search = new URLSearchParams(intent.trackingFormat === "channel-media"
+    ? { channel: intent.campaign, media: intent.placement }
+    : { utm_source: intent.source, utm_medium: intent.medium, utm_campaign: intent.campaign, utm_content: intent.placement }).toString();
   let result = "cancelled";
   const code = query.get("code");
   if (code && !query.has("error")) {
