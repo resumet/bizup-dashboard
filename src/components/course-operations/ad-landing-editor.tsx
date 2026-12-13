@@ -51,15 +51,15 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
     } catch (error) { toast(error instanceof Error ? error.message : "저장하지 못했습니다.",{tone:"error"}); }
     finally { setBusy(false); }
   }
-  return <div className="grid items-start gap-6 lg:grid-cols-2">
-    <fieldset disabled={busy} className="space-y-5 rounded-xl border p-5">
+  return <div className="grid items-start gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
+    <fieldset disabled={busy} className="min-w-0 space-y-5 rounded-xl border p-5 lg:max-h-full lg:overflow-y-auto">
       <label className="grid gap-2 font-medium">상세 이미지
         <input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={e=>{
           const files = Array.from(e.target.files || []); e.target.value = ""; void upload(files);
         }} />
         <span className="text-sm font-normal text-muted-foreground">여러 장을 선택할 수 있습니다. JPG·PNG·WEBP, 한 장당 최대 4MB.</span>
       </label>
-      <ol className="space-y-2">{images.map((url,index)=><li key={url} className="flex flex-wrap items-center gap-2">
+      <ol className="space-y-2 lg:max-h-[20dvh] lg:overflow-y-auto">{images.map((url,index)=><li key={url} className="flex flex-wrap items-center gap-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={url} alt="" className="h-12 w-12 rounded border object-cover object-top"/>
         <span className="mr-auto text-sm">이미지 {(index+1).toLocaleString("ko-KR")}</span>
@@ -73,7 +73,7 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
       <label className="flex items-center gap-2"><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)} />페이지 공개</label>
       <Button type="button" disabled={busy || !images.length} onClick={()=>void save()}>{busy ? "처리 중" : "저장"}</Button>
     </fieldset>
-    <section className="space-y-2"><h2 className="text-lg font-semibold">미리보기</h2><div className="overflow-hidden rounded-xl border">
+    <section className="flex min-h-0 flex-col gap-2 lg:h-full"><h2 className="text-lg font-semibold">미리보기</h2><div tabIndex={0} role="region" aria-label="랜딩페이지 미리보기" className="min-h-0 overflow-hidden rounded-xl border lg:overflow-y-auto lg:overscroll-contain">
       <AdLandingContent {...{name,images,notice,ready}} />
     </div></section>
   </div>;

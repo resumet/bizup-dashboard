@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import { AdLandingLinks } from "@/components/course-operations/ad-landing-links";
 import { salesContext } from "@/lib/post-sales/server";
@@ -24,8 +26,16 @@ export default async function CourseAdLandings({params, searchParams}: {
     <div className="grid gap-4 lg:grid-cols-2">{variants.map(variant => {
       const landing = settings.data?.find(row => row.variant === variant);
       return <section key={variant} className="space-y-3 rounded-xl border p-5">
-        <Link href={`/services/course-operations/${courseId}/ad-landings/${variant}/edit`} className="text-lg font-semibold underline">{variantLabel[variant]} 랜딩페이지 제작</Link>
-        <p className="text-sm text-muted-foreground">{landing?.published ? "공개 중" : "비공개"}</p>
+        {variant === "google" ? <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold">구글 전용 랜딩 제작</h2>
+          <div className="ml-auto flex items-center gap-2">
+            <Badge variant="secondary" className="rounded-full">{landing?.published ? "공개 중" : "비공개"}</Badge>
+            <Button asChild size="sm"><Link href={`/services/course-operations/${courseId}/ad-landings/google/edit`}>만들기</Link></Button>
+          </div>
+        </div> : <>
+          <Link href={`/services/course-operations/${courseId}/ad-landings/${variant}/edit`} className="text-lg font-semibold underline">{variantLabel[variant]} 랜딩페이지 제작</Link>
+          <p className="text-sm text-muted-foreground">{landing?.published ? "공개 중" : "비공개"}</p>
+        </>}
         {landing?.published && <AdLandingLinks {...{courseId,variant}} origin={landingOrigin()} />}
       </section>;
     })}</div>
