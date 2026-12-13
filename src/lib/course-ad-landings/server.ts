@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isVariant } from "./model";
+import { isVariant, landingPath, paidLinkQuery, type PaidSource, type Variant } from "./model";
 
 export function landingOrigin() {
   return new URL(process.env.COURSE_AD_LANDING_ORIGIN || "https://bizup-dashboard.vercel.app").origin;
@@ -9,6 +9,17 @@ export function landingOrigin() {
 export function publicLandingOrigin() {
   return new URL(process.env.COURSE_AD_PUBLIC_ORIGIN || landingOrigin()).origin;
 }
+export async function publishedAdUrls(courseId: string, workspaceId: string) {
+  const { data, error } = await createAdminClient().from("course_ad_landings")
+    .select("variant,courses!inner(workspace_id)").eq("course_id", courseId)
+    .eq("courses.workspace_id", workspaceId).eq("published", true);
+  if (error) throw new Error("공개 광고 랜딩 주소를 불러오지 못했습니다.");
+  const variants = new Set(data.map(row => row.variant));
+  const url = (variant: Variant, source: PaidSource) => variants.has(variant)
+    ? publicLandingOrigin() + landingPath(courseId, variant) + "?" + paidLinkQuery(source) : "";
+  return { google: url("google", "google"), kakao: url("domestic", "kakao"), naver: url("domestic", "naver") };
+}
+
 export function kakaoReady() {
   return Boolean(process.env.COURSE_AD_KAKAO_REST_KEY && process.env.COURSE_AD_KAKAO_CLIENT_SECRET);
 }

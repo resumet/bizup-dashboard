@@ -4,6 +4,9 @@ import { FREE_CHAT_TYPE_KEY, ISSUABLE_COURSE_LINKS, isChatShortLinkField, isIssu
 
 test("강의 링크 관리의 발급 대상이 각각의 원본 주소와 연결된다", () => {
   assert.deepEqual(Object.fromEntries(Object.entries(ISSUABLE_COURSE_LINKS).map(([field, row]) => [field, row.sourceField])), {
+    googleAdShortLink: "googleAdLink",
+    kakaoAdShortLink: "kakaoAdLink",
+    naverAdShortLink: "naverAdLink",
     landingPageQrLink: "landingPageLink",
     googleLandingPageQrLink: "googleLandingPageLink",
     paymentLink: "basicPaymentPageLink",

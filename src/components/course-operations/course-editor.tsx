@@ -32,7 +32,7 @@ import {
   type CourseLinkTableRow as LinkRowDefinition,
 } from "@/lib/course-operations/course-link-table-rows";
 import { openableQuickLink as getOpenableLink } from "@/lib/course-operations/quick-links";
-import { ISSUABLE_COURSE_LINKS, isChatShortLinkField, isIssuableCourseLinkField } from "@/lib/short-links/types";
+import { isAdShortLinkField, ISSUABLE_COURSE_LINKS, isChatShortLinkField, isIssuableCourseLinkField } from "@/lib/short-links/types";
 import { useCourseShortLinkIssuer } from "./use-course-short-link-issuer";
 import { ReplayGuideShortLinkField } from "@/components/replay-guide/short-link-field";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -296,6 +296,7 @@ export function CourseOperationsEditor({
     setDraft(current => ({ ...current, freeKakaoRoom1ShortLink: shortUrl }));
     setSwitchVersion(value => value + 1);
   }
+  const savedAdLinks = useRef(initialDraft);
   const savedGoogleLanding = useRef({
     googleLandingPageLink: initialDraft.googleLandingPageLink,
     googleLandingPageQrLink: initialDraft.googleLandingPageQrLink,
@@ -604,6 +605,8 @@ export function CourseOperationsEditor({
 
   function linkAddress({ field, required }: CourseLinkTableField, issuing: boolean): CourseLinkAddress {
     const id = `course-link-${field}`;
+    if (field === "googleAdLink" || field === "kakaoAdLink" || field === "naverAdLink") return { id, value: draft[field], placeholder: "" };
+    if (isAdShortLinkField(field) && !draft[ISSUABLE_COURSE_LINKS[field].sourceField]) return { id, value: "", placeholder: "" };
     if (field === "freeGiftLink") return { id, value: draft.freeGiftLink };
     return {
       id,
@@ -725,6 +728,9 @@ export function CourseOperationsEditor({
           ? googleLandingPageLink : undefined,
         googleLandingPageQrLink: !courseId || saved.googleLandingPageQrLink !== googleLandingPageQrLink
           ? googleLandingPageQrLink : undefined,
+        googleAdShortLink: draft.googleAdShortLink !== savedAdLinks.current.googleAdShortLink ? draft.googleAdShortLink : undefined,
+        kakaoAdShortLink: draft.kakaoAdShortLink !== savedAdLinks.current.kakaoAdShortLink ? draft.kakaoAdShortLink : undefined,
+        naverAdShortLink: draft.naverAdShortLink !== savedAdLinks.current.naverAdShortLink ? draft.naverAdShortLink : undefined,
         freeGiftLink: undefined,
         liveVideos: undefined,
         ...(sourceScheduleDraftId ? { sourceScheduleDraftId } : {}),
@@ -773,6 +779,7 @@ export function CourseOperationsEditor({
         router.push(`/services/course-operations/${body.id}`);
         return;
       }
+      savedAdLinks.current = draft;
       savedGoogleLanding.current = { googleLandingPageLink, googleLandingPageQrLink };
       savedPreQuestionLinks.current = { preQuestionFormLink, preQuestionResponsesLink };
       acceptSwitchDestinations({

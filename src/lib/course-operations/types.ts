@@ -58,6 +58,12 @@ export type CourseOperationsDraft = {
   first50Event: string;
   courseDifferentiation: string;
   landingPageLink: string;
+  googleAdLink: string;
+  googleAdShortLink: string;
+  kakaoAdLink: string;
+  kakaoAdShortLink: string;
+  naverAdLink: string;
+  naverAdShortLink: string;
   googleLandingPageLink: string;
   googleLandingPageQrLink: string;
   landingPageQrLink: string;
@@ -102,7 +108,7 @@ export type CourseOperationsDraft = {
 
 export type CourseOperationsInput = Omit<
   CourseOperationsDraft,
-  "options"
+  "options" | "googleAdLink" | "kakaoAdLink" | "naverAdLink"
 > & {
   options: Array<{
     name: string;

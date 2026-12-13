@@ -1,9 +1,10 @@
+import { publishedAdUrls } from "@/lib/course-ad-landings/server";
 import { z } from "zod";
 import { createShortLink, DuplicateDestinationError, isActiveBizupCourse, ShortLinkError } from "@/lib/short-links/client";
 import { syncCourseYoutubeSlot } from "@/lib/short-links/course-youtube-sync";
 import { courseFreeChat } from "@/lib/short-links/course-free-chat";
 import { courseFieldLinkRequest } from "@/lib/short-links/model";
-import { CHAT_SHORT_LINKS, ISSUABLE_COURSE_LINKS, isChatShortLinkField } from "@/lib/short-links/types";
+import { AD_SHORT_LINKS, isAdShortLinkField, CHAT_SHORT_LINKS, ISSUABLE_COURSE_LINKS, isChatShortLinkField } from "@/lib/short-links/types";
 import { isTemporaryFreeChatUrl } from "@/lib/course-operations/course-page-links";
 import { invalidateCourseOperationsList } from "@/lib/course-operations/list-cache";
 import { requireCourseOperationsMembership } from "@/lib/course-operations/server";
@@ -70,6 +71,10 @@ export async function POST(request: Request, { params }: Context) {
       const savedUrl = course[CHAT_SHORT_LINKS[field].column];
       if (!savedUrl || new URL(savedUrl).href !== new URL(requestedUrl).href) throw new ShortLinkError(`${config.sourceLabel} 주소를 먼저 저장해 주세요.`, 409);
       destination = savedUrl;
+    } else if (isAdShortLinkField(field)) {
+      const urls = await publishedAdUrls(course.id, membership.workspace_id);
+      destination = urls[AD_SHORT_LINKS[field].media];
+      if (!destination || destination !== requestedUrl) throw new ShortLinkError("공개된 광고 랜딩 주소를 확인하고 다시 시도해 주세요.", 409);
     } else if (field === "paymentGuideShortLink") {
       const guide = await loadPaymentGuideLink(course.id, membership.workspace_id);
       if (guide.failed) throw new ShortLinkError("결제 안내 주소를 확인하지 못했습니다. 다시 시도해 주세요.", 503);

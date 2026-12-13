@@ -8,6 +8,7 @@ import { summarizePaidRoster } from "@/lib/jobs/paid-roster-summary";
 import { BackLink } from "@/components/layout/back-link";
 import { CourseOperationsEditor } from "@/components/course-operations/course-editor";
 import { CourseReplayLink, loadCourseReplayGuide, publishedReplayGuideUrl } from "@/components/replay-guide/course-link";
+import { publishedAdUrls } from "@/lib/course-ad-landings/server";
 import { loadPaymentGuideLink } from "@/lib/post-sales/server";
 import { loadCourseChatAudience } from "@/lib/ad-performance/chat-alert-server";
 import { ChatAudienceNotice } from "@/components/ad-performance/chat-audience-notice";
@@ -37,7 +38,7 @@ async function CoursePaymentSummary({ supabase, courseId }: { supabase: ServerSu
 }
 
 const COURSE_DETAIL_COLUMNS =
-  "id,name,instructor_name,instructor_nickname,cohort,banner_image_path,free_webinar_at,starts_at,landing_page_link,landing_page_qr_link,google_landing_page_link,google_landing_page_qr_link,basic_payment_page_link,free_kakao_room_1_link,free_kakao_room_1_short_link,free_kakao_room_2_link,free_kakao_room_2_short_link,paid_kakao_room_link,paid_kakao_room_entry_code,paid_kakao_room_2_link,paid_kakao_room_2_entry_code,paid_chat_question_form_link,paid_chat_question_responses_link,communication_room_link,communication_room_short_link,payment_link,inquiry_link,curriculum_link,pre_blog_link_1,pre_blog_link_2,free_gift_link,free_gift_short_link,payment_guide_short_link,replay_guide_link,replay_guide_short_link,course_viewing_link,encore_zoom_url,course_materials_link,free_gift_folder_link,course_canva_link,pre_question_form_link,pre_question_responses_link,custom_links,free_address_book_id,required_tasks,updated_at";
+  "id,name,instructor_name,instructor_nickname,cohort,banner_image_path,free_webinar_at,starts_at,landing_page_link,landing_page_qr_link,google_landing_page_link,google_landing_page_qr_link,google_ad_short_link,kakao_ad_short_link,naver_ad_short_link,basic_payment_page_link,free_kakao_room_1_link,free_kakao_room_1_short_link,free_kakao_room_2_link,free_kakao_room_2_short_link,paid_kakao_room_link,paid_kakao_room_entry_code,paid_kakao_room_2_link,paid_kakao_room_2_entry_code,paid_chat_question_form_link,paid_chat_question_responses_link,communication_room_link,communication_room_short_link,payment_link,inquiry_link,curriculum_link,pre_blog_link_1,pre_blog_link_2,free_gift_link,free_gift_short_link,payment_guide_short_link,replay_guide_link,replay_guide_short_link,course_viewing_link,encore_zoom_url,course_materials_link,free_gift_folder_link,course_canva_link,pre_question_form_link,pre_question_responses_link,custom_links,free_address_book_id,required_tasks,updated_at";
 
 async function loadCourseData(supabase: ServerSupabaseClient, courseId: string) {
   const [courseResult, linkedJobsResult, linkedProjectsResult] =
@@ -95,6 +96,7 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
     Promise.all([
       loadCourseChatAudience(workspaceId, courseId),
       loadPaymentGuideLink(courseId, workspaceId),
+      publishedAdUrls(courseId, workspaceId),
       loadCourseReplayGuide(courseId, workspaceId),
     ]);
   const configuredWorkspaceId = configuredCourseOperationsWorkspaceId();
@@ -116,7 +118,7 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
     workspaceDataPromise,
     loadCourseData(supabase, courseId),
   ]);
-  const [chatAudience, paymentGuideLink, replayGuide] = workspaceData;
+  const [chatAudience, paymentGuideLink, adUrls, replayGuide] = workspaceData;
   // A first visit can auto-create the membership concurrently, so RLS may
   // not have matched yet; retry once now that membership exists.
   const { courseResult, linkedJobsResult, linkedProjectsResult } =
@@ -149,6 +151,12 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
     courseDifferentiation: "",
     landingPageLink: course.landing_page_link,
     googleLandingPageLink: course.google_landing_page_link ?? "",
+    googleAdLink: adUrls.google,
+    googleAdShortLink: course.google_ad_short_link ?? "",
+    kakaoAdLink: adUrls.kakao,
+    kakaoAdShortLink: course.kakao_ad_short_link ?? "",
+    naverAdLink: adUrls.naver,
+    naverAdShortLink: course.naver_ad_short_link ?? "",
     googleLandingPageQrLink: course.google_landing_page_qr_link ?? "",
     landingPageQrLink: course.landing_page_qr_link,
     basicPaymentPageLink: course.basic_payment_page_link,

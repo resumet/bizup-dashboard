@@ -10,7 +10,18 @@ export function isChatShortLinkField(field: string): field is ChatShortLinkField
   return Object.hasOwn(CHAT_SHORT_LINKS, field);
 }
 
+export const AD_SHORT_LINKS = {
+  googleAdShortLink: { label: "구글 광고 랜딩페이지 짧은 주소", sourceField: "googleAdLink", sourceLabel: "구글 광고 랜딩페이지", media: "google" },
+  kakaoAdShortLink: { label: "카카오 광고 랜딩페이지 짧은 주소", sourceField: "kakaoAdLink", sourceLabel: "카카오 광고 랜딩페이지", media: "kakao" },
+  naverAdShortLink: { label: "네이버애즈 랜딩페이지 짧은 주소", sourceField: "naverAdLink", sourceLabel: "네이버애즈 랜딩페이지", media: "naver" },
+} as const;
+
+export function isAdShortLinkField(field: string): field is keyof typeof AD_SHORT_LINKS {
+  return Object.hasOwn(AD_SHORT_LINKS, field);
+}
+
 export const ISSUABLE_COURSE_LINKS = {
+  ...AD_SHORT_LINKS,
   ...CHAT_SHORT_LINKS,
   landingPageQrLink: {
     label: "기본 랜딩 QR",

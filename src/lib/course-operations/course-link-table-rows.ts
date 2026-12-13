@@ -34,6 +34,9 @@ type CourseLinkTableGroup = { title: string; rows: readonly CourseLinkTableRow[]
 
 export const COURSE_LINK_TABLE_ROWS: readonly CourseLinkTableRow[] = [
   issuableRow("landingPageQrLink", true),
+  issuableRow("googleAdShortLink"),
+  issuableRow("kakaoAdShortLink"),
+  issuableRow("naverAdShortLink"),
   issuableRow("paymentLink", true),
   issuableRow("freeGiftShortLink"),
   issuableRow("paymentGuideShortLink"),
