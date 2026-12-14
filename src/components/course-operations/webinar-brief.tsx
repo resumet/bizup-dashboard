@@ -91,6 +91,7 @@ export async function WebinarBrief({ access, controls }: { access: Access; contr
     ...(course.inquiry_link?.trim() ? [{ label: "문의하기", value: course.inquiry_link }] : []),
     // 저장된 짧은 주소를 항상 우선 사용하고, 없을 때만 원본 주소를 사용합니다.
     { label: "사후세일즈 페이지", value: course.free_gift_short_link?.trim() || course.free_gift_link },
+    { label: "결제하기", value: course.paymentLink || course.basicPaymentPageLink },
     { label: "결제안내 페이지", value: course.payment_guide_short_link?.trim() || paymentGuideUrl },
     { label: "교안 링크", value: courseTeachingLink(course) },
     { label: "무료선물 폴더", value: course.free_gift_folder_link },
