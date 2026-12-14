@@ -14,6 +14,11 @@ export type RedlockPayer = {
 export type RedlockActualPayer = {
   name: string;
   email: string;
+  orderId?: string;
+  paymentAmount?: number;
+  feeAmount?: number;
+  rsLabel?: string;
+  channelName?: string;
 };
 
 export type RedlockImportRow = {
@@ -76,7 +81,7 @@ function parseFee(value: unknown) {
   return Number.isFinite(numberValue) ? Math.round(numberValue) : null;
 }
 
-function normalizedEmail(value: string) {
+export function normalizedEmail(value: string) {
   return value
     .normalize("NFKC")
     .trim()

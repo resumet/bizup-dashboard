@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   checkRedlockChannels,
+  normalizedEmail,
   parseRedlockWorksheet,
   reconcileRedlockPayers,
   summarizeRedlockChannelFees,
@@ -27,6 +28,7 @@ import {
   type RedlockWorksheet,
 } from "@/lib/course-costs/redlock";
 import type { YoutubeRsCostDetails } from "@/lib/course-costs/types";
+import { normalizeYoutubeRsMatchValue } from "@/lib/course-costs/youtube-rs";
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
@@ -110,6 +112,21 @@ export function RedlockExcelDialog({
   );
   const missingPayers = payerReconciliations.flatMap((item) => item.missingPayers.map((payer) => ({ channelName: item.row.rsChannelName, payer })));
   const missingEmailPayers = payerReconciliations.flatMap((item) => item.missingEmailPayers.map((payer) => ({ channelName: item.row.rsChannelName, payer })));
+  const payerAmountComparisons = useMemo(() => rows.flatMap((row) => {
+    if (!row.payers.length || row.rsFee === null) return [];
+    const channel = referenceDetails?.channels.find((item) => normalizeYoutubeRsMatchValue(item.channelName) === normalizeYoutubeRsMatchValue(row.rsChannelName));
+    const dashboardPayers = row.payers.map((payer) => {
+      const email = normalizedEmail(payer.email);
+      const actual = email ? actualPayers.find((item) => normalizedEmail(item.email) === email) : actualPayers.find((item) => item.name === payer.name && normalizeYoutubeRsMatchValue(item.channelName ?? "") === normalizeYoutubeRsMatchValue(row.rsChannelName));
+      const current = channel?.payers.find((item) => item.name === payer.name && normalizeYoutubeRsMatchValue(item.rsLabel) === normalizeYoutubeRsMatchValue(row.rsChannelName))
+        ?? (actual?.feeAmount !== undefined ? { feeAmount: actual.feeAmount } : null);
+      return { payer, actual, feeAmount: current?.feeAmount ?? null };
+    });
+    const dashboardAmount = dashboardPayers.every((item) => item.feeAmount !== null)
+      ? dashboardPayers.reduce((total, item) => total + (item.feeAmount ?? 0), 0)
+      : null;
+    return [{ row, payerNames: row.payers.map((item) => item.name).join(", "), emails: row.payers.map((item) => item.email).join(", "), dashboardAmount, matches: row.channelStatus === "matched" && dashboardAmount !== null && Math.round(dashboardAmount) === Math.round(row.rsFee) }];
+  }), [actualPayers, referenceDetails, rows]);
 
   async function readFile(file: File | undefined) {
     if (!file) return;
@@ -226,6 +243,14 @@ export function RedlockExcelDialog({
             ) : (
               <Alert><AlertTriangle /><AlertTitle>일치하는 강사 항목이 없습니다</AlertTitle><AlertDescription>C열의 강사명이 현재 정산 강사명과 같은 행만 표시합니다.</AlertDescription></Alert>
             )}
+            {payerAmountComparisons.length ? <div className="overflow-x-auto rounded-xl border">
+              <Table>
+                <TableHeader><TableRow><TableHead>강사</TableHead><TableHead>RS 채널</TableHead><TableHead>결제자</TableHead><TableHead>이메일</TableHead><TableHead className="text-right">레드락 RS</TableHead><TableHead className="text-right">대시보드 RS</TableHead><TableHead>비교</TableHead></TableRow></TableHeader>
+                <TableBody>{payerAmountComparisons.map(({ row, payerNames, emails, dashboardAmount, matches }) => <TableRow key={`payer-${row.sheetName}-${row.rowNumber}`} className={matches ? undefined : "bg-red-50 text-red-900 dark:bg-red-950/30 dark:text-red-200"}>
+                  <TableCell>{row.instructorName}</TableCell><TableCell>{row.rsChannelName || "-"}</TableCell><TableCell>{payerNames || "-"}</TableCell><TableCell>{emails || "-"}</TableCell><TableCell className="text-right font-semibold tabular-nums">{won(row.rsFee)}</TableCell><TableCell className="text-right font-semibold tabular-nums">{dashboardAmount === null ? "-" : won(dashboardAmount)}</TableCell><TableCell><Badge variant={matches ? "default" : "destructive"}>{matches ? "일치" : "불일치"}</Badge></TableCell>
+                </TableRow>)}</TableBody>
+              </Table>
+            </div> : null}
             {missingPayers.length ? (
               <div className="rounded-xl border border-destructive/30">
                 <div className="border-b bg-destructive/5 px-4 py-3">

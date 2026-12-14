@@ -71,11 +71,20 @@ export async function GET(_: Request, { params }: Context) {
         status: String(row.status ?? ""),
       })),
     );
+    const ordersById = new Map(orders.map((row) => [String(row.id), row]));
     return Response.json({
       details,
-      actualPayers: orders.filter(row => row.email).map((row) => ({
-        name: String(row.member_name ?? ""),
-        email: String(row.email ?? ""),
+      actualPayers: details.channels.flatMap((channel) => channel.payers.flatMap((payer) => {
+        const order = ordersById.get(payer.orderId);
+        return order?.email ? [{
+          name: String(order.member_name ?? ""),
+          email: String(order.email ?? ""),
+          orderId: payer.orderId,
+          paymentAmount: payer.paymentAmount,
+          feeAmount: payer.feeAmount,
+          rsLabel: payer.rsLabel,
+          channelName: channel.channelName,
+        }] : [];
       })),
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
