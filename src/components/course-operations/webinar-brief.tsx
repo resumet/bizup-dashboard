@@ -131,11 +131,11 @@ export async function WebinarBrief({ access, controls }: { access: Access; contr
         <dl className="text-sm">
           <div className="grid min-h-14 items-center gap-x-4 gap-y-1 border-t py-2 sm:grid-cols-[12rem_minmax(0,1fr)]">
             <dt className="font-medium">유튜브 제목</dt>
-            <dd className="whitespace-pre-wrap break-words">{course.webinar_youtube_title?.trim() || "미등록"}</dd>
+            <dd className="flex min-w-0 items-start gap-2"><span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{course.webinar_youtube_title?.trim() || "미등록"}</span><LinkActions label="유튜브 제목" value={course.webinar_youtube_title?.trim() || ""} action="copy" /></dd>
           </div>
           <div className="grid min-h-14 items-start gap-x-4 gap-y-1 border-t py-2 sm:grid-cols-[12rem_minmax(0,1fr)]">
             <dt className="font-medium">유튜브 설명</dt>
-            <dd className="whitespace-pre-wrap break-words">{course.webinar_youtube_description?.trim() || "미등록"}</dd>
+            <dd className="flex min-w-0 items-start gap-2"><span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{course.webinar_youtube_description?.trim() || "미등록"}</span><LinkActions label="유튜브 설명" value={course.webinar_youtube_description?.trim() || ""} action="copy" /></dd>
           </div>
           <Address label="교안 링크" value={course.course_canva_link} />
           <Address label="웨비나 배너 저장소" value={course.webinar_banner_storage_url} />
