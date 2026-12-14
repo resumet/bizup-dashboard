@@ -37,7 +37,7 @@ function Address({ label, value }: { label: string; value: unknown }) {
   );
 }
 
-const columns = "id,workspace_id,name,instructor_name,free_webinar_at,webinar_command_deck_url,webinar_youtube_live_url,webinar_banner_storage_url,landingPageLink:landing_page_link,landingPageQrLink:landing_page_qr_link,basicPaymentPageLink:basic_payment_page_link,paymentLink:payment_link,inquiry_link,free_kakao_room_1_short_link,free_gift_short_link,free_gift_link,payment_guide_short_link,course_canva_link,custom_links,pre_question_form_link,pre_question_responses_link,free_gift_folder_link";
+const columns = "id,workspace_id,name,instructor_name,free_webinar_at,webinar_command_deck_url,webinar_youtube_live_url,webinar_banner_storage_url,landingPageLink:landing_page_link,landingPageQrLink:landing_page_qr_link,basicPaymentPageLink:basic_payment_page_link,paymentLink:payment_link,inquiry_link,free_kakao_room_1_short_link,free_gift_short_link,free_gift_link,payment_guide_short_link,course_canva_link,custom_links,pre_question_form_link,pre_question_responses_link,free_gift_folder_link,communication_room_link";
 
 type Access = { token: string } | { courseId: string; workspaceId: string };
 
@@ -60,6 +60,7 @@ export async function WebinarBrief({ access, controls }: { access: Access; contr
   const requiredLinks = [
     { label: "무료단톡방-유튜브 라이브 링크", value: course.free_kakao_room_1_short_link },
     { label: "유튜브 라이브 원본 주소", value: course.webinar_youtube_live_url },
+    ...(course.communication_room_link?.trim() ? [{ label: "소통방", value: course.communication_room_link }] : []),
     { label: "사후세일즈 페이지", value: openableQuickLink(course.free_gift_short_link) || course.free_gift_link },
     { label: "결제안내 페이지", value: openableQuickLink(course.payment_guide_short_link) || paymentGuideUrl },
     { label: "교안 링크", value: courseTeachingLink(course) },
