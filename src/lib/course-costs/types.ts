@@ -24,6 +24,7 @@ export type YoutubeRsPayerDetail = {
   orderId: string;
   name: string;
   rsLabel: string;
+  paymentStatus?: "paid" | "partial";
   paymentAmount: number;
   feeAmount: number;
   included: boolean;

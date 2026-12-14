@@ -74,6 +74,10 @@ function isPaidOrder(status: string) {
   return parts.includes("결제완료") || parts.includes("부분환불");
 }
 
+function paymentStatus(status: string): "paid" | "partial" {
+  return status.normalize("NFKC").split("/").map((part) => part.trim()).includes("부분환불") ? "partial" : "paid";
+}
+
 function safePercent(value: number | null) {
   return value !== null && Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
 }
@@ -137,6 +141,7 @@ export function buildYoutubeRsCostDetails(
       orderId: order.id,
       name: order.name,
       rsLabel: order.rsLabel,
+      paymentStatus: paymentStatus(order.status),
       paymentAmount: Math.round(order.currentAmount),
       feeAmount: youtubeRsFee(order.currentAmount, channel.rsPercent),
       included: true,
@@ -194,6 +199,7 @@ function payerFromUnknown(value: unknown): YoutubeRsPayerDetail {
     orderId: requiredString(input.orderId, 100),
     name: requiredString(input.name, 200),
     rsLabel: requiredString(input.rsLabel, 200),
+    paymentStatus: input.paymentStatus === "partial" ? "partial" : "paid",
     paymentAmount,
     feeAmount: 0,
     included: input.included !== false,

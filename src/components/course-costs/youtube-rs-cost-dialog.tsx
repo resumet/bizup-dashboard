@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ExternalLink, Loader2, RefreshCw, Users } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -155,7 +156,7 @@ export function YoutubeRsCostDialog({
               <TableBody>{channel.payers.map((payer, payerIndex) => <TableRow key={payer.orderId} data-state={payer.included ? "selected" : undefined}>
                 <TableCell className="text-center"><Checkbox checked={payer.included} aria-label={`${payer.name} RS 계산 포함`} onCheckedChange={(checked) => togglePayer(channelIndex, payerIndex, checked === true)}/></TableCell>
                 <TableCell className="font-medium">{payer.name}</TableCell>
-                <TableCell>{payer.rsLabel}</TableCell>
+                <TableCell><div className="flex flex-wrap items-center gap-2"><span>{payer.rsLabel}</span><Badge className={payer.paymentStatus === "partial" ? "border-amber-200 bg-amber-100 text-amber-800 hover:bg-amber-100" : "border-blue-200 bg-blue-100 text-blue-800 hover:bg-blue-100"}>{payer.paymentStatus === "partial" ? "부분환불" : "결제자"}</Badge></div></TableCell>
                 <TableCell className="text-right tabular-nums">{won(payer.paymentAmount)}</TableCell>
                 <TableCell className="text-right tabular-nums">{channel.rsPercent === null ? "미설정" : `${channel.rsPercent}%`}</TableCell>
                 <TableCell className="text-right font-semibold tabular-nums">{channel.rsPercent === null ? "—" : won(payer.feeAmount)}</TableCell>
