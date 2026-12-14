@@ -37,7 +37,6 @@ export function getCourseMenuItems(courseId: string): CourseMenuItem[] {
     {
       kind: "progress", label: "강의진행", children: [
         { kind: "webinar-brief", label: "통합 진행정보", href: `${detail}/webinar-brief` },
-        { kind: "webinar", label: "웨비나 정보/결과", href: `/services/course-webinars/${id}` },
         { kind: "closing-report", label: "종료 보고서", href: `${detail}/closing-report`, prefetch: false },
       ],
     },
