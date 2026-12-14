@@ -134,8 +134,9 @@ export async function WebinarBrief({ access, controls }: { access: Access; contr
         </details>
         {paymentGuide.failed && !course.payment_guide_short_link && <p role="alert" className="text-sm text-destructive">결제안내 페이지를 조회하지 못했습니다. 새로고침해 주세요.</p>}
       </section>
-      <section className="rounded-xl border bg-card p-5">
-        <h2 className="mb-3 text-lg font-semibold">웨비나 정보</h2>
+      <details className="rounded-xl border bg-card p-5">
+        <summary className="cursor-pointer text-lg font-semibold">웨비나 정보</summary>
+        <div className="mt-3">
         <dl className="text-sm">
           <div className="grid min-h-14 items-center gap-x-4 gap-y-1 border-t py-2 sm:grid-cols-[12rem_minmax(0,1fr)]">
             <dt className="font-medium">유튜브 제목</dt>
@@ -160,7 +161,8 @@ export async function WebinarBrief({ access, controls }: { access: Access; contr
             ))}
           </dl>
         ) : <p className="border-t pt-3 text-sm text-muted-foreground">등록된 영상이 없습니다.</p>}
-      </section>
+        </div>
+      </details>
       <section className="rounded-xl border bg-card p-5">
         <h2 className="mb-3 text-lg font-semibold">웨비나 운영</h2>
         <dl className="text-sm">
