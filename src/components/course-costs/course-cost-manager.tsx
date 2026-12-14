@@ -572,7 +572,12 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
         </CardHeader>
         <CardContent className="space-y-3">
           <div className={`${COST_ROW_GRID} hidden border-b px-3 pb-2 text-xs font-medium text-muted-foreground xl:grid`}><span>이름</span><span>담당자</span><span>정산금액</span><span>비용상태</span><span>정산일</span><span className="sr-only">관리</span></div>
-          {items.map((draft) => <CostEditor key={draft.key} draft={draft} locked={locked} busy={busy} courseId={courseId} onChange={(patch) => updateDraft(draft.key, patch)} onDelete={() => removeDraft(draft)} onEditCalculation={() => draft.value.calculationDetails?.kind === "YOUTUBE_RS" ? openYoutubeRsDialog(draft) : openYoutubeAppearanceFeeDialog(draft)} onDragStart={(event) => startDragging(event, draft.key)} onDragEnd={finishDragging} onBusy={setBusy} onError={setError} onApply={applyAttachmentResponse}/>)}
+          {(() => {
+            const rsItems = burden.value === "SHARED" ? items.filter((draft) => draft.value.categoryCode === "YOUTUBE_RS") : [];
+            const regularItems = rsItems.length ? items.filter((draft) => draft.value.categoryCode !== "YOUTUBE_RS") : items;
+            const renderItem = (draft: CostDraft) => <CostEditor key={draft.key} draft={draft} locked={locked} busy={busy} courseId={courseId} onChange={(patch) => updateDraft(draft.key, patch)} onDelete={() => removeDraft(draft)} onEditCalculation={() => draft.value.calculationDetails?.kind === "YOUTUBE_RS" ? openYoutubeRsDialog(draft) : openYoutubeAppearanceFeeDialog(draft)} onDragStart={(event) => startDragging(event, draft.key)} onDragEnd={finishDragging} onBusy={setBusy} onError={setError} onApply={applyAttachmentResponse}/>;
+            return <>{regularItems.map(renderItem)}{rsItems.length ? <section className="space-y-3 rounded-xl border border-violet-200 bg-violet-50/40 p-3 dark:border-violet-900 dark:bg-violet-950/20"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold text-violet-900 dark:text-violet-200">유튜브 RS 비용</h3><span className="text-sm font-semibold tabular-nums text-violet-900 dark:text-violet-200">RS 총합계 {money(rsItems.reduce((total, draft) => total + draft.value.grossAmount, 0))}</span></div>{rsItems.map(renderItem)}</section> : null}</>;
+          })()}
           {!items.length ? <p className={`rounded-lg border border-dashed py-8 text-center text-sm ${activeDropTarget ? "border-blue-400 bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-300" : "text-muted-foreground"}`}>{activeDropTarget ? "이곳에 놓아 부담 구분을 변경하세요." : "등록된 비용이 없습니다."}</p> : null}
         </CardContent>
       </Card>;
