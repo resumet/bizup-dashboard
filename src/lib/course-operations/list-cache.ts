@@ -54,18 +54,25 @@ const loadCourseGroupRows = unstable_cache(async (workspaceId: string, status: C
   }
 }, [COURSE_OPERATIONS_LIST_CACHE_TAG, "group-rows"], cacheOptions);
 
-const loadGroupActivity = unstable_cache(async (workspaceId: string, status: CourseStatus, today: string) => {
+// `unstable_cache` serializes its return value between requests. Store plain
+// rows here (rather than a Map), then rebuild the lookup map per request.
+const loadGroupActivityRows = unstable_cache(async (workspaceId: string, status: CourseStatus, today: string) => {
   const admin = createAdminClient();
-  const activity = new Map<string, CourseActivity>();
+  const activity: CourseActivity[] = [];
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await admin.rpc("course_operations_list_activity", {
       p_workspace_id: workspaceId, p_status: status, p_today: today,
     }).order("course_id").range(offset, offset + pageSize - 1);
     if (error) throw new Error(`강의 운영 현황 조회 실패 (${error.code}): ${error.message}`);
-    for (const row of data as CourseActivity[]) activity.set(row.course_id, row);
+    activity.push(...(data as CourseActivity[]));
     if (data.length < pageSize) return activity;
   }
 }, [COURSE_OPERATIONS_LIST_CACHE_TAG, "group-activity"], cacheOptions);
+
+async function loadGroupActivity(workspaceId: string, status: CourseStatus, today: string) {
+  const rows = await loadGroupActivityRows(workspaceId, status, today);
+  return new Map(rows.map(row => [row.course_id, row] as const));
+}
 
 export async function getCourseListGroup(
   workspaceId: string, status: CourseStatus, today = toKoreaDate(new Date().toISOString()),
