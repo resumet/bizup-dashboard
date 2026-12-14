@@ -54,6 +54,11 @@ export type RedlockPayerReconciliation = {
   duplicatePayers: RedlockPayer[];
 };
 
+export function redlockRowRsFee(row: Pick<RedlockImportRow, "payers" | "rsFee">) {
+  const payerFees = row.payers.map((payer) => payer.feeAmount).filter((fee): fee is number => typeof fee === "number" && Number.isFinite(fee));
+  return payerFees.length ? payerFees.reduce((total, fee) => total + fee, 0) : row.rsFee;
+}
+
 function cellText(value: unknown) {
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   return String(value ?? "").replace(/\s+/gu, " ").trim();
@@ -233,8 +238,7 @@ export function summarizeRedlockChannelFees(rows: RedlockImportRow[]): RedlockCh
   for (const row of rows) {
     const channelName = row.rsChannelName.trim();
     if (!channelName) continue;
-    const payerFees = row.payers.map((payer) => payer.feeAmount).filter((fee): fee is number => typeof fee === "number" && Number.isFinite(fee));
-    const rsFee = payerFees.length ? payerFees.reduce((total, fee) => total + fee, 0) : row.rsFee !== null && Number.isFinite(row.rsFee) ? row.rsFee : 0;
+    const rsFee = redlockRowRsFee(row) ?? 0;
     const appearanceFee = typeof row.appearanceFee === "number" && Number.isFinite(row.appearanceFee) ? row.appearanceFee : 0;
     if (!rsFee && !appearanceFee) continue;
     const key = normalizeYoutubeRsMatchValue(channelName);

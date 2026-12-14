@@ -21,6 +21,7 @@ import {
   normalizedEmail,
   parseRedlockWorksheet,
   reconcileRedlockPayers,
+  redlockRowRsFee,
   summarizeRedlockChannelFees,
   type RedlockActualPayer,
   type RedlockChannelFeeSummary,
@@ -97,15 +98,12 @@ export function RedlockExcelDialog({
     return () => controller.abort();
   }, [courseId, open, referenceDetails]);
 
-  const totalFee = useMemo(
-    () => rows.reduce((total, row) => total + (row.rsFee ?? 0), 0),
-    [rows],
-  );
+  const channelFees = useMemo(() => summarizeRedlockChannelFees(rows), [rows]);
+  const totalFee = useMemo(() => channelFees.reduce((total, item) => total + item.rsFee, 0), [channelFees]);
   const totalAppearanceFee = useMemo(
     () => rows.reduce((total, row) => total + (row.appearanceFee ?? 0), 0),
     [rows],
   );
-  const channelFees = useMemo(() => summarizeRedlockChannelFees(rows), [rows]);
   const mismatchedCount = rows.filter((row) => row.channelStatus !== "matched").length;
   const payerReconciliations = useMemo(
     () => reconcileRedlockPayers(rows, actualPayers),
@@ -259,7 +257,7 @@ export function RedlockExcelDialog({
                         <TableCell className="font-medium">{row.rsChannelName || "-"}</TableCell>
                         <TableCell>{row.matchedChannelName || "-"}</TableCell>
                         <TableCell><Badge variant={status.variant}>{status.label}</Badge></TableCell>
-                        <TableCell className="text-right font-semibold tabular-nums">{won(row.rsFee)}</TableCell>
+                        <TableCell className="text-right font-semibold tabular-nums">{won(redlockRowRsFee(row))}</TableCell>
                         <TableCell className="text-right font-semibold tabular-nums">{won(row.appearanceFee ?? null)}</TableCell>
                       </TableRow>;
                     })}
