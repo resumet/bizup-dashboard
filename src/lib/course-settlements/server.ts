@@ -143,16 +143,24 @@ export async function loadSettlementState(
     const snapshot = row.cost_snapshot;
     return typeof snapshot === "object" && snapshot !== null ? [snapshot as CourseCost] : [];
   });
-  const snapshots = await Promise.all(rawSnapshots.map(async (cost) => ({
+  const snapshots = await Promise.all(rawSnapshots.map(async (rawCost) => {
+    const raw = rawCost as CourseCost & Record<string, unknown>;
+    const cost = {
+      ...rawCost,
+      id: String(raw.id ?? rawCost.id),
+      categoryCode: String(raw.categoryCode ?? raw.category_code ?? rawCost.categoryCode ?? "CUSTOM"),
+      grossAmount: Number(raw.grossAmount ?? raw.gross_amount ?? rawCost.grossAmount ?? 0),
+      calculationDetails: raw.calculationDetails ?? raw.calculation_details ?? null,
+    } as CourseCost;
+    return {
     ...cost,
-    calculationDetails: cost.calculationDetails ?? null,
     attachments: await Promise.all((cost.attachments ?? []).map(async (file) => ({
       ...file,
       url: file.storagePath
         ? await signedUrl(admin, "course-cost-evidence", file.storagePath)
         : file.url ?? null,
     }))),
-  })));
+  }; }));
   const legacyDraft = sanitizeSettlementStatementDraft(settlement.statement_draft, "");
   const legacyConfirmed = Boolean(legacyDraft.confirmedAt);
   const legacyCosts = legacyDraft.costs.map((cost): CourseCost => {

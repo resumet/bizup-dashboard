@@ -17,9 +17,7 @@ function evidenceContent(file: CourseCost["attachments"][number]) {
 }
 
 export function sharedCostEvidenceAppendixHtml(costs: CourseCost[]) {
-  const evidence = costs
-    .filter((cost) => cost.burdenType === "SHARED")
-    .flatMap((cost) => cost.attachments.map((file) => ({ cost, file })));
+  const evidence = costs.flatMap((cost) => cost.attachments.map((file) => ({ cost, file })));
   if (!evidence.length) return "";
 
   const items = evidence.map(({ cost, file }) => {

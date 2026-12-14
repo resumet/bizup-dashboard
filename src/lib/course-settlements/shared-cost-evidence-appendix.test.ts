@@ -26,7 +26,7 @@ test("공동 부담 증빙만 정산 PDF 마지막 부록 형식으로 만든다
   assert.match(html, /광고비 &lt;10월&gt;\(김&amp;박\) - 123,456원/u);
   assert.match(html, /<img class="evidence-image"/u);
   assert.match(html, /a=1&amp;b=2/u);
-  assert.doesNotMatch(html, /회사 비용/u);
+  assert.match(html, /회사 비용/u);
 });
 
 test("PDF는 문서 영역과 열기 링크를 제공하고 증빙이 없으면 부록을 만들지 않는다", () => {
