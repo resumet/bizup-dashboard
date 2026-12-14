@@ -320,7 +320,7 @@ export function CourseSettlementManager({
       setScrollRequest({ section: "cumulative" });
       toast(
         pendingCount
-          ? `${pendingCount.toLocaleString("ko-KR")}개 엑셀의 전체 내역과 '${targetInstructor}' 강사 내역을 검증하고 저장했습니다.`
+          ? `${pendingCount.toLocaleString("ko-KR")}개 엑셀 내역을 검증하고 저장했습니다.`
           : "저장된 정산 엑셀을 다시 검증하고 최신 비용을 반영했습니다.",
       );
     } catch (caught) {
@@ -468,10 +468,6 @@ export function CourseSettlementManager({
               <Badge variant="outline">정산 자료 없음</Badge>
             )}
           </div>
-          <h2 className="text-xl font-semibold">강의별 정산</h2>
-          <p className="mt-2 text-muted-foreground">
-            {courseName}의 전체 엑셀과 {targetInstructor || "강사"} 내역을 검증합니다.
-          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Label
