@@ -22,15 +22,23 @@ export function ViewerRecording({ courseId, day, webinarAt, canStart, children }
   const [endedAt, setEndedAt] = useState<string | null>(null);
   const [samples, setSamples] = useState<ViewerSample[]>([]);
   const [peak, setPeak] = useState<{ count: number | null; at: string | null }>({ count: null, at: null });
+  const [expectedPeakMinutes, setExpectedPeakMinutes] = useState<number | null>(null);
   const [now, setNow] = useState(0);
   const [error, setError] = useState(false);
   const [starting, setStarting] = useState(false);
   const sequence = useRef(0);
   const refresh = useCallback(async () => {
     const request = ++sequence.current;
-    const result = await createClient().from("webinar_viewer_recordings")
-      .select("started_at,scheduled_start_at,recording_status,live_ended_at,peak_viewers,peak_measured_at,webinar_viewer_samples(scheduled_at,measured_at,viewers,status)")
-      .eq("course_id", courseId).eq("webinar_day", day).maybeSingle();
+    const client = createClient();
+    const [result, history] = await Promise.all([
+      client.from("webinar_viewer_recordings")
+        .select("started_at,scheduled_start_at,recording_status,live_ended_at,peak_viewers,peak_measured_at,webinar_viewer_samples(scheduled_at,measured_at,viewers,status)")
+        .eq("course_id", courseId).eq("webinar_day", day).maybeSingle(),
+      client.from("webinar_viewer_recordings")
+        .select("webinar_day,scheduled_start_at,peak_measured_at")
+        .eq("course_id", courseId).not("scheduled_start_at", "is", null).not("peak_measured_at", "is", null)
+        .neq("webinar_day", day),
+    ]);
     if (request !== sequence.current) return;
     setNow(Date.now());
     setError(Boolean(result.error));
@@ -41,6 +49,12 @@ export function ViewerRecording({ courseId, day, webinarAt, canStart, children }
       setEndedAt(result.data?.live_ended_at ?? null);
       setPeak({ count: result.data?.peak_viewers ?? null, at: result.data?.peak_measured_at ?? null });
       setSamples((result.data?.webinar_viewer_samples ?? []) as ViewerSample[]);
+      const durations = (history.data ?? []).map(row => {
+        const start = Date.parse(row.scheduled_start_at);
+        const peakAt = Date.parse(row.peak_measured_at);
+        return Number.isFinite(start) && Number.isFinite(peakAt) && peakAt >= start ? (peakAt - start) / 60_000 : null;
+      }).filter((value): value is number => value !== null);
+      setExpectedPeakMinutes(durations.length ? Math.round(durations.reduce((sum, value) => sum + value, 0) / durations.length) : null);
     }
   }, [courseId, day]);
 
@@ -100,7 +114,7 @@ export function ViewerRecording({ courseId, day, webinarAt, canStart, children }
       {!canStart && !startedAt && <p className="mb-3 text-sm text-muted-foreground">유튜브 라이브 영상 주소를 입력하고 저장해 주세요.</p>}
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <div className="min-w-0">
-          {!error && now > 0 && <ViewerTrendChart samples={rows.map(row => row.sample)} peak={peak.count} peakAt={peak.at} interval={schedule.interval} webinarStart={Date.parse(recordingStart ?? webinarAt)} />}
+          {!error && now > 0 && <ViewerTrendChart samples={rows.map(row => row.sample)} peak={peak.count} peakAt={peak.at} expectedPeakMinutes={expectedPeakMinutes} interval={schedule.interval} webinarStart={Date.parse(recordingStart ?? webinarAt)} />}
           {children}
         </div>
         <div className="min-w-0 overflow-x-auto">

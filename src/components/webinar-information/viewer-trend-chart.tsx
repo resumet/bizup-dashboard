@@ -6,7 +6,14 @@ import type { ViewerSample } from "@/lib/webinar-information/viewers";
 const clock = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const stamp = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
-export function ViewerTrendChart({ samples, peak, peakAt, interval, webinarStart }: { samples: ViewerSample[]; peak: number | null; peakAt: string | null; interval: number; webinarStart: number }) {
+function formatDuration(minutes: number) {
+  if (minutes < 60) return `${minutes}분`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours}시간 ${rest}분` : `${hours}시간`;
+}
+
+export function ViewerTrendChart({ samples, peak, peakAt, expectedPeakMinutes, interval, webinarStart }: { samples: ViewerSample[]; peak: number | null; peakAt: string | null; expectedPeakMinutes: number | null; interval: number; webinarStart: number }) {
   const [selected, setSelected] = useState<string | null>(null);
   const active = samples.find(s => s.measured_at === selected);
   const first = Math.min(webinarStart, Date.parse(samples[0]?.scheduled_at ?? ""));
@@ -28,6 +35,7 @@ export function ViewerTrendChart({ samples, peak, peakAt, interval, webinarStart
         <strong className="text-lg tabular-nums">{peak === null ? "—" : `${peak.toLocaleString("ko-KR")}명`}</strong>
       </span>
     </figcaption>
+    {expectedPeakMinutes !== null && <p className="mt-1 text-xs text-muted-foreground">통상 최고 시청자수 도달 예상: 시작 후 약 {formatDuration(expectedPeakMinutes)} (과거 기록 평균)</p>}
     {peak === null || !samples.length ? <div className="py-6 text-center text-sm text-muted-foreground"><p>{startLabel}</p><p>측정된 시청자 수가 없습니다.</p></div> : <>
       <svg viewBox="0 0 760 190" className="w-full" role="group" aria-label="시간대별 동시 시청자 수 그래프">
         {ticks.map(tick => <g key={tick}>
