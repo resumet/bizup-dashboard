@@ -48,6 +48,8 @@ export function RedlockExcelDialog({
   onOpenChange,
   onApplyChannelFees,
   referenceDetails,
+  referenceRsAmount,
+  referenceAppearanceAmount,
 }: {
   courseId: string;
   instructorName: string;
@@ -55,6 +57,8 @@ export function RedlockExcelDialog({
   onOpenChange: (open: boolean) => void;
   onApplyChannelFees: (items: RedlockChannelFeeSummary[]) => void;
   referenceDetails?: YoutubeRsCostDetails | null;
+  referenceRsAmount?: number | null;
+  referenceAppearanceAmount?: number | null;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [parsedRows, setParsedRows] = useState<RedlockImportRow[]>([]);
@@ -63,6 +67,7 @@ export function RedlockExcelDialog({
   const [error, setError] = useState("");
   const [actualChannels, setActualChannels] = useState<string[]>([]);
   const [actualPayers, setActualPayers] = useState<RedlockActualPayer[]>([]);
+  const [dragActive, setDragActive] = useState(false);
   const rows = useMemo(
     () => checkRedlockChannels(parsedRows, actualChannels),
     [actualChannels, parsedRows],
@@ -154,7 +159,10 @@ export function RedlockExcelDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 p-4">
+        <div className={`${dragActive ? "border-primary bg-primary/5" : ""} flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 p-4`}
+          onDragOver={(event) => { event.preventDefault(); setDragActive(true); }}
+          onDragLeave={() => setDragActive(false)}
+          onDrop={(event) => { event.preventDefault(); setDragActive(false); void readFile(event.dataTransfer.files?.[0]); }}>
           <div>
             <p className="font-medium">레드락 정산표</p>
             <p className="mt-1 text-sm text-muted-foreground">채널명과 RS 금액 열을 자동 인식해 실제 출연 채널과 대조합니다.</p>
@@ -173,6 +181,7 @@ export function RedlockExcelDialog({
               {fileName || "엑셀 선택"}
             </Button>
           </div>
+          {dragActive ? <p className="basis-full text-sm font-medium text-primary">여기에 레드락 엑셀 파일을 놓아 주세요.</p> : null}
         </div>
 
         {error ? <Alert variant="destructive"><XCircle /><AlertTitle>엑셀을 확인할 수 없습니다</AlertTitle><AlertDescription>{error}</AlertDescription></Alert> : null}
@@ -187,6 +196,12 @@ export function RedlockExcelDialog({
               <div className="rounded-xl border p-4"><p className="text-sm text-muted-foreground">실제 명단 미등록</p><p className="mt-1 text-xl font-semibold text-destructive">{missingPayers.length.toLocaleString("ko-KR")}명</p></div>
               <div className="rounded-xl border p-4"><p className="text-sm text-muted-foreground">이메일 확인 필요</p><p className="mt-1 text-xl font-semibold">{missingEmailPayers.length.toLocaleString("ko-KR")}명</p></div>
             </div>
+            {referenceRsAmount !== null && referenceRsAmount !== undefined || referenceAppearanceAmount !== null && referenceAppearanceAmount !== undefined ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {referenceRsAmount !== null && referenceRsAmount !== undefined ? <ComparisonCard label="RS 비용" expected={referenceRsAmount} actual={totalFee} /> : null}
+                {referenceAppearanceAmount !== null && referenceAppearanceAmount !== undefined ? <ComparisonCard label="출연료" expected={referenceAppearanceAmount} actual={totalAppearanceFee} /> : null}
+              </div>
+            ) : null}
 
             {rows.length ? (
               <div className="overflow-x-auto rounded-xl border">
@@ -249,5 +264,16 @@ export function RedlockExcelDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+function ComparisonCard({ label, expected, actual }: { label: string; expected: number; actual: number }) {
+  const matches = Math.round(expected) === Math.round(actual);
+  return <div className={`rounded-xl border p-4 ${matches ? "border-emerald-300 bg-emerald-50/70" : "border-destructive/30 bg-destructive/5"}`}>
+    <div className="flex items-center justify-between gap-3">
+      <p className="font-medium">{label}</p>
+      <Badge variant={matches ? "default" : "destructive"}>{matches ? "일치" : "불일치"}</Badge>
+    </div>
+    <p className="mt-2 text-sm text-muted-foreground">현재 입력값 {won(expected)} · 레드락 합계 {won(actual)}</p>
+  </div>;
 }
 

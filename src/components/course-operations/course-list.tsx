@@ -287,13 +287,16 @@ export function CourseOperationsList({
   const preparing = resultFor("preparing");
   const preparingCourses = preparing?.courses;
   const isCalendar = viewMode === "calendar";
+  useEffect(() => {
+    if (selectedMonth) load("preparing");
+  }, [load, selectedMonth]);
   const courses = useMemo(() => {
-    if (!isCalendar || !preparingCourses?.length) return ongoingCourses;
+    if ((!isCalendar && !selectedMonth) || !preparingCourses?.length) return ongoingCourses;
     // A course can change status between the initial page and the preparing group request.
     const byId = new Map(ongoingCourses.map(course => [course.id, course]));
     for (const course of preparingCourses) byId.set(course.id, course);
     return sortByNearestWebinar([...byId.values()], todayKoreaDate);
-  }, [isCalendar, ongoingCourses, preparingCourses, todayKoreaDate]);
+  }, [isCalendar, ongoingCourses, preparingCourses, selectedMonth, todayKoreaDate]);
   const byMonth = useMemo(() => {
     const groups = new Map<string, CourseListItem[]>();
     for (const course of courses) {
