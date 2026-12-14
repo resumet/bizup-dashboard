@@ -40,7 +40,7 @@ function Address({ label, value }: { label: string; value: unknown }) {
   );
 }
 
-const columns = "id,workspace_id,name,instructor_name,free_webinar_at,webinar_command_deck_url,webinar_youtube_live_url,webinar_banner_storage_url,webinar_opening_video_url,webinar_youtube_title,webinar_youtube_description,course_canva_link,landingPageLink:landing_page_link,landingPageQrLink:landing_page_qr_link,basicPaymentPageLink:basic_payment_page_link,paymentLink:payment_link,inquiry_link,free_kakao_room_1_short_link,free_gift_short_link,free_gift_link,payment_guide_short_link,custom_links,pre_question_form_link,pre_question_responses_link,free_gift_folder_link,communication_room_link";
+const columns = "id,workspace_id,name,instructor_name,free_webinar_at,webinar_command_deck_url,webinar_youtube_live_url,webinar_banner_storage_url,webinar_opening_video_url,webinar_youtube_title,webinar_youtube_description,course_canva_link,curriculumLink:curriculum_link,landingPageLink:landing_page_link,landingPageQrLink:landing_page_qr_link,basicPaymentPageLink:basic_payment_page_link,paymentLink:payment_link,inquiry_link,free_kakao_room_1_short_link,free_gift_short_link,free_gift_link,payment_guide_short_link,custom_links,pre_question_form_link,pre_question_responses_link,free_gift_folder_link,communication_room_link";
 
 type Access = { token: string } | { courseId: string; workspaceId: string };
 
@@ -88,12 +88,12 @@ export async function WebinarBrief({ access, controls }: { access: Access; contr
     { label: "무료단톡방-유튜브 라이브 링크", value: course.free_kakao_room_1_short_link },
     { label: "유튜브 라이브 원본 주소", value: course.webinar_youtube_live_url },
     ...(course.communication_room_link?.trim() ? [{ label: "소통방", value: course.communication_room_link }] : []),
-    ...(course.inquiry_link?.trim() ? [{ label: "문의하기", value: course.inquiry_link }] : []),
+    { label: "문의하기", value: course.inquiry_link },
     // 저장된 짧은 주소를 항상 우선 사용하고, 없을 때만 원본 주소를 사용합니다.
-    { label: "사후세일즈 페이지", value: course.free_gift_short_link?.trim() || course.free_gift_link },
+    { label: "선물받기 (사후세일즈)", value: course.free_gift_short_link?.trim() || course.free_gift_link },
     { label: "결제하기", value: course.paymentLink || course.basicPaymentPageLink },
     { label: "결제안내 페이지", value: course.payment_guide_short_link?.trim() || paymentGuideUrl },
-    { label: "교안 링크", value: courseTeachingLink(course) },
+    { label: "커리큘럼 안내", value: course.curriculumLink || courseTeachingLink(course) },
     { label: "무료선물 폴더", value: course.free_gift_folder_link },
     { label: "배너 저장소", value: course.webinar_banner_storage_url },
   ];
@@ -118,7 +118,7 @@ export async function WebinarBrief({ access, controls }: { access: Access; contr
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <LinkCopyDialog showLabel paymentQr={course.paymentLink || course.basicPaymentPageLink || ""} inquiryQr={course.inquiry_link || ""}
+          <LinkCopyDialog showLabel paymentQr={course.paymentLink || course.basicPaymentPageLink || ""} inquiryQr={course.inquiry_link || ""} curriculumLink={course.curriculumLink || courseTeachingLink(course)}
             freeGiftLink={course.free_gift_link || ""} freeGiftShortLink={course.free_gift_short_link || ""}
             paymentGuideLink={paymentGuideUrl} paymentGuideShortLink={course.payment_guide_short_link || ""} />
           {controls}

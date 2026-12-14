@@ -1275,7 +1275,7 @@ export function CourseOperationsEditor({
               onStored={acceptSwitchDestinations}
               onIssued={acceptIssuedChatLink}
               onBusyChange={setSwitchBusy}
-              headerAction={<LinkCopyDialog paymentQr={draft.paymentLink} inquiryQr={draft.inquiryLink}
+              headerAction={<LinkCopyDialog paymentQr={draft.paymentLink} inquiryQr={draft.inquiryLink} curriculumLink={draft.curriculumLink}
                     freeGiftLink={draft.freeGiftLink} freeGiftShortLink={draft.freeGiftShortLink}
                     paymentGuideLink={paymentGuideLink?.url ?? ""} paymentGuideShortLink={draft.paymentGuideShortLink} />}
             />

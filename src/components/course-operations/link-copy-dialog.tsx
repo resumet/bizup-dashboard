@@ -6,18 +6,18 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 
-export function LinkCopyDialog({ paymentQr, inquiryQr, freeGiftLink, freeGiftShortLink, paymentGuideLink, paymentGuideShortLink, showLabel = false }: {
+export function LinkCopyDialog({ paymentQr, inquiryQr, curriculumLink, freeGiftLink, freeGiftShortLink, paymentGuideLink, paymentGuideShortLink, showLabel = false }: {
   showLabel?: boolean;
-  paymentQr: string; inquiryQr: string; freeGiftLink: string; freeGiftShortLink: string; paymentGuideLink: string; paymentGuideShortLink: string;
+  paymentQr: string; inquiryQr: string; curriculumLink: string; freeGiftLink: string; freeGiftShortLink: string; paymentGuideLink: string; paymentGuideShortLink: string;
 }) {
   const [excludeGift, setExcludeGift] = useState(false);
   const links = [
     ["결제하기", paymentQr.trim()],
     ["문의하기", inquiryQr.trim()],
-    ["커리큘럼", paymentQr.trim()],
+    ["커리큘럼 안내", curriculumLink.trim()],
     ["결제 및 할부 안내", paymentGuideShortLink.trim() || paymentGuideLink.trim()],
   ];
-  if (!excludeGift) links.push(["무료선물받기", freeGiftShortLink.trim() || freeGiftLink.trim()]);
+  if (!excludeGift) links.push(["선물받기 (사후세일즈)", freeGiftShortLink.trim() || freeGiftLink.trim()]);
   const messages = [
     { title: "유튜브 전용 문구", text: links.map(([label, url]) => `✅ ${label} ${url}`).join("  ") },
     { title: "줌 전용 문구", text: links.map(([label, url]) => `✅ ${label}\n${url}`).join("\n\n") },
