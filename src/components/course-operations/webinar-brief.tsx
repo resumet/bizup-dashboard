@@ -84,16 +84,18 @@ export async function WebinarBrief({ access, controls }: { access: Access; contr
     timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   }).format(new Date(course.free_webinar_at));
   const paymentGuideUrl = paymentGuide.enabled ? paymentGuide.url : "";
+  const coreLinks = [
+    { label: "결제하기", value: course.paymentLink || course.basicPaymentPageLink },
+    { label: "커리큘럼 안내", value: course.curriculumLink || courseTeachingLink(course) },
+    { label: "문의하기", value: course.inquiry_link },
+    { label: "선물받기 (사후세일즈)", value: course.free_gift_short_link?.trim() || course.free_gift_link },
+  ];
   const requiredLinks = [
     { label: "무료단톡방-유튜브 라이브 링크", value: course.free_kakao_room_1_short_link },
     { label: "유튜브 라이브 원본 주소", value: course.webinar_youtube_live_url },
     ...(course.communication_room_link?.trim() ? [{ label: "소통방", value: course.communication_room_link }] : []),
-    { label: "문의하기", value: course.inquiry_link },
     // 저장된 짧은 주소를 항상 우선 사용하고, 없을 때만 원본 주소를 사용합니다.
-    { label: "선물받기 (사후세일즈)", value: course.free_gift_short_link?.trim() || course.free_gift_link },
-    { label: "결제하기", value: course.paymentLink || course.basicPaymentPageLink },
     { label: "결제안내 페이지", value: course.payment_guide_short_link?.trim() || paymentGuideUrl },
-    { label: "커리큘럼 안내", value: course.curriculumLink || courseTeachingLink(course) },
     { label: "무료선물 폴더", value: course.free_gift_folder_link },
     { label: "배너 저장소", value: course.webinar_banner_storage_url },
   ];
@@ -124,6 +126,11 @@ export async function WebinarBrief({ access, controls }: { access: Access; contr
           {controls}
         </div>
       </header>
+      <section className="rounded-xl border bg-card p-5">
+        <h2 className="mb-3 text-lg font-semibold">핵심 링크</h2>
+        <dl className="text-sm">{coreLinks.map(({ label, value }) =>
+          <Address key={label} label={label} value={value} />)}</dl>
+      </section>
       <section className="rounded-xl border bg-card p-5">
         <h2 className="mb-3 text-lg font-semibold">필수 링크</h2>
         <dl className="text-sm">{requiredLinks.map(({ label, value }) =>
