@@ -84,7 +84,7 @@ export function GlobalDashboardSearch() {
     const closeOutside = (event: Event) => {
       const target = event.target;
       if (!(target instanceof Node) || root.current?.contains(target)) return;
-      if (target instanceof Element && target.closest('[data-slot="dropdown-menu-content"]')) return;
+      if (target instanceof Element && target.closest('[data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"]')) return;
       setOpen(false);
     };
     document.addEventListener("pointerdown", closeOutside);
