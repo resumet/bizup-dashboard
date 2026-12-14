@@ -150,9 +150,9 @@ export function YoutubeRsCostDialog({
               </div>
             </div>
             {!initialDetails && <Button type="button" size="sm" aria-label={`${channel.channelName} RS 등록`}
-              disabled={loading || registeredIds.has(channel.appearanceId) || !channelTotals.count || channel.rsPercent === null}
+              disabled={loading || !channelTotals.count || channel.rsPercent === null}
               onClick={() => onConfirm({ ...details, channels: [channel], calculatedAt: new Date().toISOString() })}>
-              {registeredIds.has(channel.appearanceId) ? "등록됨" : "등록"}
+              {registeredIds.has(channel.appearanceId) ? "업데이트" : "등록"}
             </Button>}
           </div>
           {channel.payers.length ? <>

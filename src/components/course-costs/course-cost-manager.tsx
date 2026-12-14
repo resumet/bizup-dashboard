@@ -306,7 +306,15 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
 
   function applyYoutubeRs(details: YoutubeRsCostDetails) {
     const grossAmount = youtubeRsTotals(details).feeAmount;
-    const target = youtubeRsTargetKey ? drafts.find((draft) => draft.key === youtubeRsTargetKey) : null;
+    // A channel can already have an RS cost registered. Re-registering that
+    // channel must update the existing draft instead of creating a duplicate.
+    const matchedExisting = !youtubeRsTargetKey && details.channels.length === 1
+      ? drafts.find((draft) => draft.value.calculationDetails?.kind === "YOUTUBE_RS"
+        && draft.value.status !== "CANCELED"
+        && draft.value.calculationDetails.channels.some((channel) => channel.appearanceId === details.channels[0]?.appearanceId))
+      : null;
+    const effectiveTargetKey = youtubeRsTargetKey ?? matchedExisting?.key ?? null;
+    const target = effectiveTargetKey ? drafts.find((draft) => draft.key === effectiveTargetKey) : null;
     const patch: Partial<CourseCostInput> = {
       categoryCode: "YOUTUBE_RS",
       name: youtubeRsCostName(details),
@@ -316,8 +324,8 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
       paidDate: target?.value.paidDate || todayInSeoul(),
       calculationDetails: details,
     };
-    if (youtubeRsTargetKey) {
-      updateDraft(youtubeRsTargetKey, patch);
+    if (effectiveTargetKey) {
+      updateDraft(effectiveTargetKey, patch);
       setYoutubeRsOpen(false);
     } else {
       const key = crypto.randomUUID();
@@ -330,7 +338,8 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
       setDirtyKeys((current) => new Set(current).add(key));
       setNotice("");
     }
-    if (!youtubeRsTargetKey) toast(`${details.channels[0].channelName} RS 비용을 추가했습니다. 비용 변경사항을 저장해 주세요.`, { tone: "info" });
+    if (!effectiveTargetKey) toast(`${details.channels[0].channelName} RS 비용을 추가했습니다. 비용 변경사항을 저장해 주세요.`, { tone: "info" });
+    else toast(`${details.channels[0].channelName} RS 비용을 업데이트했습니다. 비용 변경사항을 저장해 주세요.`, { tone: "info" });
   }
 
   function applyYoutubeAppearanceFee(details: YoutubeAppearanceFeeCostDetails) {

@@ -9,6 +9,7 @@ export type RedlockPayer = {
   rowNumber: number;
   name: string;
   email: string;
+  feeAmount?: number | null;
 };
 
 export type RedlockActualPayer = {
@@ -19,6 +20,7 @@ export type RedlockActualPayer = {
   feeAmount?: number;
   rsLabel?: string;
   channelName?: string;
+  paymentStatus?: "paid" | "partial";
 };
 
 export type RedlockImportRow = {
@@ -49,6 +51,7 @@ export type RedlockPayerReconciliation = {
   matchedCount: number;
   missingPayers: RedlockPayer[];
   missingEmailPayers: RedlockPayer[];
+  duplicatePayers: RedlockPayer[];
 };
 
 function cellText(value: unknown) {
@@ -131,7 +134,7 @@ export function parseRedlockWorksheet(
     if (!active) return;
     const name = payerNameIndex >= 0 ? cellText(row[payerNameIndex]) : "";
     const email = payerEmailIndex >= 0 ? cellText(row[payerEmailIndex]) : "";
-    if (name || email) active.payers.push({ rowNumber, name, email });
+    if (name || email) active.payers.push({ rowNumber, name, email, feeAmount: rsFeeIndex >= 0 ? parseFee(row[rsFeeIndex]) : null });
   };
 
   for (let offset = 0; offset < worksheet.rows.length - headerIndex - 1; offset += 1) {
@@ -182,11 +185,21 @@ export function reconcileRedlockPayers(
       const email = normalizedEmail(payer.email);
       return Boolean(email) && !actualEmails.has(email);
     });
+    const counts = new Map<string, number>();
+    for (const payer of row.payers) {
+      const key = normalizedEmail(payer.email) || normalized(payer.name);
+      if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const duplicatePayers = row.payers.filter((payer) => {
+      const key = normalizedEmail(payer.email) || normalized(payer.name);
+      return Boolean(key && (counts.get(key) ?? 0) > 1);
+    });
     return {
       row,
       matchedCount: row.payers.length - missingPayers.length - missingEmailPayers.length,
       missingPayers,
       missingEmailPayers,
+      duplicatePayers,
     };
   });
 }
@@ -220,7 +233,8 @@ export function summarizeRedlockChannelFees(rows: RedlockImportRow[]): RedlockCh
   for (const row of rows) {
     const channelName = row.rsChannelName.trim();
     if (!channelName) continue;
-    const rsFee = row.rsFee !== null && Number.isFinite(row.rsFee) ? row.rsFee : 0;
+    const payerFees = row.payers.map((payer) => payer.feeAmount).filter((fee): fee is number => typeof fee === "number" && Number.isFinite(fee));
+    const rsFee = payerFees.length ? payerFees.reduce((total, fee) => total + fee, 0) : row.rsFee !== null && Number.isFinite(row.rsFee) ? row.rsFee : 0;
     const appearanceFee = typeof row.appearanceFee === "number" && Number.isFinite(row.appearanceFee) ? row.appearanceFee : 0;
     if (!rsFee && !appearanceFee) continue;
     const key = normalizeYoutubeRsMatchValue(channelName);

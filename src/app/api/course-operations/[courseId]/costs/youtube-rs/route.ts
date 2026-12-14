@@ -76,7 +76,7 @@ export async function GET(_: Request, { params }: Context) {
       details,
       actualPayers: details.channels.flatMap((channel) => channel.payers.flatMap((payer) => {
         const order = ordersById.get(payer.orderId);
-        return order?.email ? [{
+        return order ? [{
           name: String(order.member_name ?? ""),
           email: String(order.email ?? ""),
           orderId: payer.orderId,
@@ -84,6 +84,7 @@ export async function GET(_: Request, { params }: Context) {
           feeAmount: payer.feeAmount,
           rsLabel: payer.rsLabel,
           channelName: channel.channelName,
+          paymentStatus: payer.paymentStatus,
         }] : [];
       })),
     }, { headers: { "Cache-Control": "private, no-store" } });
