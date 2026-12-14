@@ -70,6 +70,7 @@ export function RedlockExcelDialog({
   const [actualChannels, setActualChannels] = useState<string[]>([]);
   const [actualPayers, setActualPayers] = useState<RedlockActualPayer[]>([]);
   const [dragActive, setDragActive] = useState(false);
+  const [showMatchingPayers, setShowMatchingPayers] = useState(false);
   const rows = useMemo(
     () => checkRedlockChannels(parsedRows, actualChannels),
     [actualChannels, parsedRows],
@@ -128,7 +129,7 @@ export function RedlockExcelDialog({
     return [{ row, payerNames: row.payers.map((item) => item.name).join(", "), emails: row.payers.map((item) => item.email).join(", "), dashboardAmount, matches: row.channelStatus === "matched" && dashboardAmount !== null && Math.round(dashboardAmount) === Math.round(row.rsFee) }];
   }), [actualPayers, referenceDetails, rows]);
   const payerComparisonRows = useMemo(() => {
-    const keyFor = (name: string, email: string, channelName: string) => `${normalizeYoutubeRsMatchValue(channelName)}::${normalizedEmail(email) || normalizeYoutubeRsMatchValue(name)}`;
+    const keyFor = (name: string, email: string, channelName: string) => `${normalizeYoutubeRsMatchValue(channelName)}::${normalizeYoutubeRsMatchValue(name) || normalizedEmail(email)}`;
     const redlock = rows.flatMap((row) => row.payers.map((payer) => ({ row, payer })));
     const channels = new Set(rows.map((row) => normalizeYoutubeRsMatchValue(row.rsChannelName)).filter(Boolean));
     const dashboard = actualPayers.filter((payer) => !payer.channelName || channels.has(normalizeYoutubeRsMatchValue(payer.channelName)));
@@ -143,12 +144,13 @@ export function RedlockExcelDialog({
     return [...keys].map((key) => {
       const redlockItems = redlock.filter(({ row, payer }) => keyFor(payer.name, payer.email, row.rsChannelName) === key);
       const dashboardItems = dashboard.filter((payer) => keyFor(payer.name, payer.email, payer.channelName ?? "") === key);
-      const redlockFee = redlockItems.length === 1 ? redlockItems[0].payer.feeAmount ?? (redlockItems[0].row.payers.length === 1 ? redlockItems[0].row.rsFee : null) : null;
+      const redlockFee = redlockItems.length ? redlockItems.reduce((total, item) => total + (item.payer.feeAmount ?? (item.row.payers.length === 1 ? item.row.rsFee ?? 0 : 0)), 0) : null;
       const dashboardFee = dashboardItems.length === 1 ? dashboardItems[0].feeAmount ?? null : null;
       const name = redlockItems[0]?.payer.name ?? dashboardItems[0]?.name ?? "";
       const duplicate = redlockItems.length > 1 || dashboardItems.length > 1 || (redlockNameCounts.get(normalizeYoutubeRsMatchValue(name)) ?? 0) > 1 || (dashboardNameCounts.get(normalizeYoutubeRsMatchValue(name)) ?? 0) > 1;
-      const matches = redlockItems.length === 1 && dashboardItems.length === 1 && !duplicate && redlockFee !== null && dashboardFee !== null && Math.round(redlockFee) === Math.round(dashboardFee);
-      return { key, redlockItems, dashboardItems, redlockFee, dashboardFee, duplicate, matches };
+      const matches = dashboardItems.length === 1 && redlockItems.length >= 1 && redlockFee !== null && dashboardFee !== null && Math.round(redlockFee) === Math.round(dashboardFee);
+      const compound = matches && redlockItems.length > 1;
+      return { key, redlockItems, dashboardItems, redlockFee, dashboardFee, duplicate, matches, compound };
     }).sort((left, right) => (left.matches === right.matches ? (left.redlockItems[0]?.payer.name ?? left.dashboardItems[0]?.name ?? "").localeCompare(right.redlockItems[0]?.payer.name ?? right.dashboardItems[0]?.name ?? "", "ko") : left.matches ? 1 : -1));
   }, [actualPayers, rows]);
 
@@ -275,18 +277,25 @@ export function RedlockExcelDialog({
                 </TableRow>)}</TableBody>
               </Table>
             </div> : null}
-            {payerComparisonRows.length ? <div className="overflow-x-auto rounded-xl border">
+            {payerComparisonRows.length ? <div className="space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-sm font-medium">결제자별 RS 비교</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowMatchingPayers((value) => !value)}>
+                  {showMatchingPayers ? "일치 항목 접기" : `일치 항목 더보기 (${payerComparisonRows.filter((item) => item.matches).length.toLocaleString("ko-KR")})`}
+                </Button>
+              </div>
+              <div className="overflow-x-auto rounded-xl border">
               <Table>
                 <TableHeader><TableRow><TableHead colSpan={3}>대시보드 RS 결제자</TableHead><TableHead colSpan={3}>레드락 문서 결제자</TableHead><TableHead>비교</TableHead></TableRow><TableRow><TableHead>이름</TableHead><TableHead>RS 수수료</TableHead><TableHead>상태</TableHead><TableHead>이름</TableHead><TableHead>이메일</TableHead><TableHead>RS 수수료</TableHead><TableHead>비교</TableHead></TableRow></TableHeader>
-                <TableBody>{payerComparisonRows.map(({ key, redlockItems, dashboardItems, redlockFee, dashboardFee, duplicate, matches }) => {
+                <TableBody>{payerComparisonRows.filter((item) => showMatchingPayers || !item.matches).map(({ key, redlockItems, dashboardItems, redlockFee, dashboardFee, duplicate, matches, compound }) => {
                   const dashboard = dashboardItems[0];
-                  const redlock = redlockItems[0];
                   return <TableRow key={`payer-${key}`} className={matches ? undefined : "bg-red-50 text-red-900 dark:bg-red-950/30 dark:text-red-200"}>
                     <TableCell>{dashboard ? dashboard.name || "-" : "없음"}</TableCell><TableCell className="text-right tabular-nums">{dashboardFee === null ? "-" : won(dashboardFee)}</TableCell><TableCell>{dashboard ? <Badge className={dashboard.paymentStatus === "partial" ? "border-amber-200 bg-amber-100 text-amber-800 hover:bg-amber-100" : "border-blue-200 bg-blue-100 text-blue-800 hover:bg-blue-100"}>{dashboard.paymentStatus === "partial" ? "부분환불" : "결제자"}</Badge> : "-"}</TableCell>
-                    <TableCell>{redlock ? redlock.payer.name || "-" : "없음"}</TableCell><TableCell>{redlock?.payer.email || "-"}</TableCell><TableCell className="text-right tabular-nums">{redlockFee === null ? "-" : won(redlockFee)}</TableCell><TableCell><Badge variant={matches ? "default" : "destructive"}>{matches ? "일치" : duplicate ? "중복/확인" : "불일치"}</Badge></TableCell>
+                    <TableCell>{redlockItems.length ? redlockItems.map((item) => item.payer.name || "-").join(", ") : "없음"}</TableCell><TableCell>{redlockItems.length ? redlockItems.map((item) => item.payer.email).filter(Boolean).join(", ") || "-" : "-"}</TableCell><TableCell className="text-right tabular-nums">{redlockFee === null ? "-" : won(redlockFee)}</TableCell><TableCell><Badge className={compound ? "border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-100" : undefined} variant={matches ? "default" : "destructive"}>{matches ? compound ? "복합결제" : "일치" : duplicate ? "중복/확인" : "불일치"}</Badge></TableCell>
                   </TableRow>;
                 })}</TableBody>
               </Table>
+              </div>
             </div> : null}
             {missingPayers.length ? (
               <div className="rounded-xl border border-destructive/30">
