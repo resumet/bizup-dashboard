@@ -177,7 +177,6 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
   const [youtubeRsInitialDetails, setYoutubeRsInitialDetails] = useState<YoutubeRsCostDetails | null>(null);
   const [redlockOpen, setRedlockOpen] = useState(false);
   const [redlockReferenceDetails, setRedlockReferenceDetails] = useState<YoutubeRsCostDetails | null>(null);
-  const [redlockReferenceAppearanceAmount, setRedlockReferenceAppearanceAmount] = useState<number | null>(null);
   const [youtubeAppearanceFeeOpen, setYoutubeAppearanceFeeOpen] = useState(false);
   const [youtubeAppearanceFeeTargetKey, setYoutubeAppearanceFeeTargetKey] = useState<string | null>(null);
   const [youtubeAppearanceFeeInitialDetails, setYoutubeAppearanceFeeInitialDetails] = useState<YoutubeAppearanceFeeCostDetails | null>(null);
@@ -295,11 +294,6 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
 
   function openRedlockComparison(details: YoutubeRsCostDetails) {
     setRedlockReferenceDetails(details);
-    setRedlockReferenceAppearanceAmount(drafts
-      .filter((draft) => draft.value.calculationDetails?.kind === "YOUTUBE_APPEARANCE_FEE")
-      .reduce((total, draft) => total + (draft.value.calculationDetails?.kind === "YOUTUBE_APPEARANCE_FEE"
-        ? youtubeAppearanceFeeTotals(draft.value.calculationDetails).finalAmount
-        : 0), 0));
     setYoutubeRsOpen(false);
     setRedlockOpen(true);
   }
@@ -596,7 +590,7 @@ export function CourseCostManager({ courseId, instructorName }: { courseId: stri
       <Button type="button" size="lg" disabled={busy || changeCount === 0} onClick={() => void saveChanges()}>{busy ? <Loader2 className="animate-spin"/> : <Save/>}비용 변경사항 저장</Button>
     </div>
     {youtubeRsOpen ? <YoutubeRsCostDialog courseId={courseId} open initialDetails={youtubeRsInitialDetails} registeredIds={registeredRsIds} onOpenChange={setYoutubeRsOpen} onConfirm={applyYoutubeRs} onCompareRedlock={openRedlockComparison}/> : null}
-    {redlockOpen ? <RedlockExcelDialog courseId={courseId} instructorName={instructorName} open referenceDetails={redlockReferenceDetails} referenceRsAmount={redlockReferenceDetails ? youtubeRsTotals(redlockReferenceDetails).feeAmount : null} referenceAppearanceAmount={redlockReferenceAppearanceAmount} onOpenChange={(open) => { setRedlockOpen(open); if (!open) { setRedlockReferenceDetails(null); setRedlockReferenceAppearanceAmount(null); } }} onApplyChannelFees={applyRedlockChannelFees}/> : null}
+    {redlockOpen ? <RedlockExcelDialog courseId={courseId} instructorName={instructorName} open referenceDetails={redlockReferenceDetails} referenceRsAmount={redlockReferenceDetails ? youtubeRsTotals(redlockReferenceDetails).feeAmount : null} onOpenChange={(open) => { setRedlockOpen(open); if (!open) setRedlockReferenceDetails(null); }} onApplyChannelFees={applyRedlockChannelFees}/> : null}
     {youtubeAppearanceFeeOpen ? <YoutubeAppearanceFeeDialog courseId={courseId} open initialDetails={youtubeAppearanceFeeInitialDetails} registeredIds={registeredAppearanceIds} onOpenChange={setYoutubeAppearanceFeeOpen} onConfirm={applyYoutubeAppearanceFee}/> : null}
   </div>;
 }
