@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import type { CourseCost, CourseCostBurden } from "@/lib/course-costs/types";
+import type { CourseCost, CourseCostBurden, YoutubeAppearanceFeeCostDetails, YoutubeRsCostDetails } from "@/lib/course-costs/types";
 import { companyCostCalculationRows, sharedCostCalculationRows } from "@/lib/course-settlements/calculation-rows";
 import { calculateCostSettlement, roundWon, type InstructorSettlement, type MonthlyAnalysis, type SettlementCost } from "@/lib/course-settlements/engine";
 import { escapePrintHtml } from "@/lib/course-settlements/print";
@@ -87,6 +87,34 @@ function CostTable({ title, description, burden, costs }: {
       </Table>
     </section>
   );
+}
+
+function YoutubePayoutDetails({ costs }: { costs: CourseCost[] }) {
+  const appearanceCosts = costs.filter((cost): cost is CourseCost & { calculationDetails: YoutubeAppearanceFeeCostDetails } => cost.calculationDetails?.kind === "YOUTUBE_APPEARANCE_FEE");
+  const rsCosts = costs.filter((cost): cost is CourseCost & { calculationDetails: YoutubeRsCostDetails } => cost.calculationDetails?.kind === "YOUTUBE_RS");
+  if (!appearanceCosts.length && !rsCosts.length) return null;
+  return <Card>
+    <CardHeader><CardTitle>유튜브 출연 지급 상세</CardTitle></CardHeader>
+    <CardContent className="space-y-5">
+      {appearanceCosts.map((cost) => {
+        const channels = cost.calculationDetails.channels.filter((channel) => channel.included && channel.appearanceFee !== null);
+        const total = channels.reduce((sum, channel) => sum + (channel.appearanceFee ?? 0) * 1.1, 0);
+        return <section key={cost.id} className="overflow-hidden rounded-xl border">
+          <div className="flex items-center justify-between gap-3 bg-muted/40 px-4 py-3"><h3 className="font-semibold">출연료 · {cost.name}</h3><strong className="tabular-nums">{currency(total)}</strong></div>
+          <Table><TableHeader><TableRow><TableHead>출연 채널</TableHead><TableHead className="text-right">공급가액</TableHead><TableHead className="text-right">부가세</TableHead><TableHead className="text-right">최종 지급액</TableHead></TableRow></TableHeader><TableBody>
+            {channels.map((channel) => { const supply = channel.appearanceFee ?? 0; const vat = Math.round(supply * 0.1); return <TableRow key={channel.appearanceId}><TableCell className="font-medium">{channel.channelName}</TableCell><TableCell className="text-right tabular-nums">{currency(supply)}</TableCell><TableCell className="text-right tabular-nums">{currency(vat)}</TableCell><TableCell className="text-right font-semibold tabular-nums">{currency(supply + vat)}</TableCell></TableRow>; })}
+          </TableBody></Table>
+        </section>;
+      })}
+      {rsCosts.map((cost) => <section key={cost.id} className="overflow-hidden rounded-xl border">
+        <div className="flex items-center justify-between gap-3 bg-muted/40 px-4 py-3"><h3 className="font-semibold">RS 수수료 · {cost.name}</h3><strong className="tabular-nums">{currency(cost.grossAmount)}</strong></div>
+        {cost.calculationDetails.channels.filter((channel) => channel.payers.some((payer) => payer.included)).map((channel) => {
+          const payers = channel.payers.filter((payer) => payer.included); const total = payers.reduce((sum, payer) => sum + payer.feeAmount, 0);
+          return <div key={channel.appearanceId} className="border-t first:border-t-0"><div className="flex items-center justify-between bg-muted/20 px-4 py-2 text-sm"><span className="font-medium">{channel.channelName}</span><span className="font-semibold tabular-nums">채널 합계 {currency(total)}</span></div><Table><TableHeader><TableRow><TableHead>결제자</TableHead><TableHead>결제 상태</TableHead><TableHead className="text-right">결제금액</TableHead><TableHead className="text-right">RS 비율</TableHead><TableHead className="text-right">RS 수수료</TableHead></TableRow></TableHeader><TableBody>{payers.map((payer) => <TableRow key={payer.orderId}><TableCell className="font-medium">{payer.name}</TableCell><TableCell>{payer.paymentStatus === "partial" ? <Badge className="border-amber-200 bg-amber-100 text-amber-800 hover:bg-amber-100">부분환불</Badge> : <Badge variant="secondary">결제자</Badge>}</TableCell><TableCell className="text-right tabular-nums">{currency(payer.paymentAmount)}</TableCell><TableCell className="text-right tabular-nums">{channel.rsPercent === null ? "미설정" : `${channel.rsPercent}%`}</TableCell><TableCell className="text-right font-semibold tabular-nums">{currency(payer.feeAmount)}</TableCell></TableRow>)}</TableBody></Table></div>;
+        })}
+      </section>)}
+    </CardContent>
+  </Card>;
 }
 
 function toSettlementCost(cost: CourseCost): SettlementCost {
@@ -302,6 +330,8 @@ export function SettlementStatement({ instructor, manualCash, monthlyAnalyses, c
         <CostTable title="회사 부담액" description="회사 단독 부담 비용" burden="COMPANY" costs={appliedCourseCosts} />
         <CostTable title="강사 부담액" description="강사 단독 부담 비용" burden="INSTRUCTOR" costs={appliedCourseCosts} />
       </CardContent></Card>
+
+      <YoutubePayoutDetails costs={appliedCourseCosts} />
 
       <Card><CardHeader><div className="flex items-center gap-3"><div className="rounded-xl bg-blue-100 p-2.5 text-blue-700 dark:bg-blue-950 dark:text-blue-300"><ReceiptText className="size-5" /></div><div><CardTitle>최종 정산 계산</CardTitle></div></div></CardHeader><CardContent className="space-y-5">
         <section className="hidden">
