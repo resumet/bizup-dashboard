@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ExternalLink, Loader2, RefreshCw, Users } from "lucide-react";
+import { ExternalLink, FileSpreadsheet, Loader2, RefreshCw, Users } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -34,6 +34,7 @@ export function YoutubeRsCostDialog({
   registeredIds,
   onOpenChange,
   onConfirm,
+  onCompareRedlock,
 }: {
   courseId: string;
   open: boolean;
@@ -41,6 +42,7 @@ export function YoutubeRsCostDialog({
   registeredIds: ReadonlySet<string>;
   onOpenChange: (open: boolean) => void;
   onConfirm: (details: YoutubeRsCostDetails) => void;
+  onCompareRedlock?: (details: YoutubeRsCostDetails) => void;
 }) {
   const [details, setDetails] = useState<YoutubeRsCostDetails | null>(() => initialDetails ? cloneDetails(initialDetails) : null);
   const [loading, setLoading] = useState(!initialDetails);
@@ -116,9 +118,12 @@ export function YoutubeRsCostDialog({
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 px-4 py-3">
         <div className="flex items-center gap-2 text-sm text-muted-foreground"><Users className="size-4"/>저장된 내역을 수정 중이라면 현재 결제자·채널 정보로 다시 계산할 수 있습니다.</div>
-        <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => void loadCurrent()}>
-          {loading ? <Loader2 className="animate-spin"/> : <RefreshCw/>}현재 데이터로 다시 계산
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => void loadCurrent()}>
+            {loading ? <Loader2 className="animate-spin"/> : <RefreshCw/>}현재 데이터로 다시 계산
+          </Button>
+          {onCompareRedlock && details ? <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => onCompareRedlock(details)}><FileSpreadsheet/>레드락 자료와 비교</Button> : null}
+        </div>
       </div>
 
       {error ? <Alert variant="destructive"><AlertTitle>내역을 불러오지 못했습니다</AlertTitle><AlertDescription>{error}</AlertDescription></Alert> : null}

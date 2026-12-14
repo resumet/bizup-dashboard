@@ -47,12 +47,14 @@ export function RedlockExcelDialog({
   open,
   onOpenChange,
   onApplyChannelFees,
+  referenceDetails,
 }: {
   courseId: string;
   instructorName: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onApplyChannelFees: (items: RedlockChannelFeeSummary[]) => void;
+  referenceDetails?: YoutubeRsCostDetails | null;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [parsedRows, setParsedRows] = useState<RedlockImportRow[]>([]);
@@ -76,7 +78,8 @@ export function RedlockExcelDialog({
       .then(async (response) => {
         const body = await response.json() as { details?: YoutubeRsCostDetails; actualPayers?: RedlockActualPayer[]; message?: string };
         if (!response.ok || !body.details) throw new Error(body.message || "실제 RS 채널 정보를 불러오지 못했습니다.");
-        setActualChannels(body.details.channels.map((channel) => channel.channelName).filter(Boolean));
+        const sourceDetails = referenceDetails ?? body.details;
+        setActualChannels(sourceDetails.channels.map((channel) => channel.channelName).filter(Boolean));
         setActualPayers(Array.isArray(body.actualPayers) ? body.actualPayers : []);
       })
       .catch((reason: unknown) => {
@@ -84,7 +87,7 @@ export function RedlockExcelDialog({
         setError(reason instanceof Error ? reason.message : "실제 RS 채널 정보를 불러오지 못했습니다.");
       });
     return () => controller.abort();
-  }, [courseId, open]);
+  }, [courseId, open, referenceDetails]);
 
   const totalFee = useMemo(
     () => rows.reduce((total, row) => total + (row.rsFee ?? 0), 0),
