@@ -17,6 +17,21 @@ async function waitForImages(popup: Window) {
     })));
 }
 
+async function waitForEmbeddedDocuments(popup: Window) {
+  const embeds = Array.from(popup.document.querySelectorAll("object, iframe"));
+  await Promise.all(embeds.map((embed) => new Promise<void>((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    embed.addEventListener("load", done, { once: true });
+    embed.addEventListener("error", done, { once: true });
+    window.setTimeout(done, 10_000);
+  })));
+}
+
 export async function printStatementWithStudents(title: string, body: string, courseId: string, finalAppendix = "") {
   const popup = printHtmlDocument(title, "<p>수강생 목록을 준비하고 있습니다...</p>", undefined, false);
   try {
@@ -27,6 +42,7 @@ export async function printStatementWithStudents(title: string, body: string, co
     printHtmlDocument(title, composeStatementPrintHtml(body, result.students, finalAppendix), popup, false);
     await popup.document.fonts.ready;
     await waitForImages(popup);
+    await waitForEmbeddedDocuments(popup);
     popup.focus();
     popup.print();
   } catch (error) {

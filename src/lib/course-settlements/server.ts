@@ -145,6 +145,22 @@ export async function loadSettlementState(
   });
   const snapshots = await Promise.all(rawSnapshots.map(async (rawCost) => {
     const raw = rawCost as CourseCost & Record<string, unknown>;
+    const snapshotAttachments = Array.isArray(raw.attachments)
+      ? raw.attachments.flatMap((value) => {
+        if (!value || typeof value !== "object") return [];
+        const file = value as Record<string, unknown>;
+        return [{
+          id: String(file.id ?? ""),
+          originalName: String(file.originalName ?? file.original_name ?? "첨부파일"),
+          mimeType: String(file.mimeType ?? file.mime_type ?? "application/octet-stream"),
+          size: Number(file.size ?? file.file_size ?? 0),
+          uploadedAt: String(file.uploadedAt ?? file.uploaded_at ?? settlement.updated_at),
+          uploadedBy: String(file.uploadedBy ?? file.uploaded_by ?? ""),
+          storagePath: String(file.storagePath ?? file.storage_path ?? ""),
+          url: typeof file.url === "string" ? file.url : null,
+        }];
+      })
+      : [];
     const cost = {
       ...rawCost,
       id: String(raw.id ?? rawCost.id),
@@ -152,9 +168,22 @@ export async function loadSettlementState(
       grossAmount: Number(raw.grossAmount ?? raw.gross_amount ?? rawCost.grossAmount ?? 0),
       calculationDetails: raw.calculationDetails ?? raw.calculation_details ?? null,
     } as CourseCost;
+    const linkedAttachments = attachments.filter((file) => file.costId === cost.id).map((file) => ({
+      id: file.id,
+      originalName: file.name,
+      mimeType: file.type,
+      size: file.size,
+      uploadedAt: settlement.updated_at,
+      uploadedBy: "",
+      storagePath: "",
+      url: file.url,
+    }));
+    const mergedAttachments = [...snapshotAttachments, ...linkedAttachments].filter((file, index, all) =>
+      all.findIndex((candidate) => candidate.id && candidate.id === file.id) === index,
+    );
     return {
     ...cost,
-    attachments: await Promise.all((cost.attachments ?? []).map(async (file) => ({
+    attachments: await Promise.all(mergedAttachments.map(async (file) => ({
       ...file,
       url: file.storagePath
         ? await signedUrl(admin, "course-cost-evidence", file.storagePath)
