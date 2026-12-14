@@ -5,6 +5,7 @@ import {
   buildYoutubeRsCostDetails,
   parseYoutubeRsCostDetails,
   youtubeRsMatchScore,
+  youtubeRsFee,
   youtubeRsTotals,
 } from "./youtube-rs";
 import { parseCourseCostInput } from "./calculation";
@@ -78,4 +79,17 @@ test("저장할 상세 내역은 서버에서 수수료를 다시 계산한다",
   assert.throws(() => parseCourseCostInput({ ...input, calculationDetails: grouped }, "create"), /채널별/);
   assert.equal(parseCourseCostInput({ ...input, calculationDetails: grouped }, "update").grossAmount, 46250);
   assert.equal(parseCourseCostInput(input, "create").grossAmount, 23125);
+});
+
+test("부분환불 주문은 남은 결제금액 기준으로 RS를 계산하고 전액환불은 제외한다", () => {
+  assert.equal(youtubeRsFee(70_000, 20), 12_950);
+  const details = buildYoutubeRsCostDetails(
+    [{ id: "appearance-a", channelName: "초월스토리", channelUrl: "" }],
+    [{ channelId: "a", channelName: "초월스토리", channelUrl: "", rsPercent: 20 }],
+    [
+      { id: "partial", name: "부분환불자", rsLabel: "초월스토리", currentAmount: 70_000, status: "부분환불" },
+      { id: "full", name: "전액환불자", rsLabel: "초월스토리", currentAmount: 0, status: "전액환불" },
+    ],
+  );
+  assert.deepEqual(details.channels[0].payers.map((payer) => [payer.name, payer.paymentAmount, payer.feeAmount]), [["부분환불자", 70_000, 12_950]]);
 });

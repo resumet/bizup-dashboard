@@ -110,7 +110,7 @@ export function YoutubeRsCostDialog({
     <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-5xl">
       <DialogHeader>
         <DialogTitle>{initialDetails ? "유튜브 출연 RS 비용 수정" : "유튜브 출연 RS 비용 등록"}</DialogTitle>
-        <DialogDescription>강의에 등록된 출연 채널과 결제완료 명단의 RS 값을 비교합니다. RS 금액은 결제금액에서 토스 수수료 7.5%를 차감한 순매출에 비율을 적용합니다.</DialogDescription>
+        <DialogDescription>강의에 등록된 출연 채널과 결제완료·부분환불 명단의 RS 값을 비교합니다. 부분환불자는 남은 결제금액을 기준으로, 전액환불자는 제외합니다. RS 금액은 토스 수수료 7.5%를 차감한 순매출에 비율을 적용합니다.</DialogDescription>
       </DialogHeader>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 px-4 py-3">

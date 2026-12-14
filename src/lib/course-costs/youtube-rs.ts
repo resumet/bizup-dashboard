@@ -70,7 +70,8 @@ export function youtubeRsMatchScore(leftValue: string, rightValue: string) {
 }
 
 function isPaidOrder(status: string) {
-  return status.normalize("NFKC").trim() === "결제완료";
+  const parts = status.normalize("NFKC").split("/").map((part) => part.trim()).filter(Boolean);
+  return parts.includes("결제완료") || parts.includes("부분환불");
 }
 
 function safePercent(value: number | null) {
