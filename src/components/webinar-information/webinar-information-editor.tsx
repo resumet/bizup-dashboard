@@ -274,7 +274,7 @@ export function WebinarInformationEditor({
       </Card>
     </form>
       {webinarDay ? (
-        <ViewerRecording key={courseId + webinarDay} courseId={courseId} day={webinarDay} webinarAt={webinarAt}
+        <ViewerRecording key={courseId + webinarDay} courseId={courseId} day={webinarDay} webinarAt={webinarAt} instructorName={instructorName}
           canStart={!!youtubeId(savedLiveUrl) && savedLiveUrl === draft.youtubeLiveUrl.trim()}>{children}</ViewerRecording>
       ) : <div className="mt-6 space-y-4"><p className="text-sm text-muted-foreground">시청자 수를 기록하려면 강의 상세에서 웨비나 날짜를 저장해 주세요.</p>{children}</div>}
     </>

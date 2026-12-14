@@ -14,7 +14,7 @@ const timeFormat = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", ho
 const slotFormat = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const statusLabels = { waiting: "방송 대기 중", live: "기록 중", ended: "방송 종료", stopped: "기록 중지", legacy: "이전 일정 기록" };
 
-export function ViewerRecording({ courseId, day, webinarAt, canStart, children }: { courseId: string; day: string; webinarAt: string; canStart: boolean; children: ReactNode }) {
+export function ViewerRecording({ courseId, day, webinarAt, instructorName, canStart, children }: { courseId: string; day: string; webinarAt: string; instructorName: string; canStart: boolean; children: ReactNode }) {
   const [choice, setChoice] = useState<ViewerStartChoice>("course");
   const [scheduledStartAt, setScheduledStartAt] = useState<string | null>(null);
   const [startedAt, setStartedAt] = useState("");
@@ -35,9 +35,9 @@ export function ViewerRecording({ courseId, day, webinarAt, canStart, children }
         .select("started_at,scheduled_start_at,recording_status,live_ended_at,peak_viewers,peak_measured_at,webinar_viewer_samples(scheduled_at,measured_at,viewers,status)")
         .eq("course_id", courseId).eq("webinar_day", day).maybeSingle(),
       client.from("webinar_viewer_recordings")
-        .select("webinar_day,scheduled_start_at,peak_measured_at")
-        .eq("course_id", courseId).not("scheduled_start_at", "is", null).not("peak_measured_at", "is", null)
-        .neq("webinar_day", day),
+        .select("webinar_day,scheduled_start_at,peak_measured_at,courses!inner(instructor_name)")
+        .eq("courses.instructor_name", instructorName).not("scheduled_start_at", "is", null).not("peak_measured_at", "is", null)
+        .neq("course_id", courseId),
     ]);
     if (request !== sequence.current) return;
     setNow(Date.now());
