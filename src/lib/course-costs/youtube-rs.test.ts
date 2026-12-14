@@ -39,7 +39,7 @@ test("RS 이름은 공백·기호·조사 차이를 허용해 채널별로 한 �
     { name: "초월스토리", percent: 20, payers: ["김가람"] },
     { name: "꿈꾸는사람들", percent: 30, payers: ["이누리"] },
   ]);
-  assert.deepEqual(youtubeRsTotals(details), { payerCount: 2, paymentAmount: 300_000, feeAmount: 80_000 });
+  assert.deepEqual(youtubeRsTotals(details), { payerCount: 2, paymentAmount: 300_000, feeAmount: 74_000 });
 });
 
 test("저장할 상세 내역은 서버에서 수수료를 다시 계산한다", () => {
@@ -55,7 +55,7 @@ test("저장할 상세 내역은 서버에서 수수료를 다시 계산한다",
       payers: [{ orderId: "order-a", name: "김가람", rsLabel: "초월스토리", paymentAmount: 100_000, feeAmount: 1, included: true }],
     }],
   });
-  assert.equal(parsed?.channels[0].payers[0].feeAmount, 25_000);
+  assert.equal(parsed?.channels[0].payers[0].feeAmount, 23_125);
 
   const input = parseCourseCostInput({
     name: "변조한 이름",
@@ -69,13 +69,13 @@ test("저장할 상세 내역은 서버에서 수수료를 다시 계산한다",
   assert.deepEqual({ name: input.name, manager: input.managerName, amount: input.grossAmount, status: input.status }, {
     name: "유튜브 RS · 초월스토리",
     manager: "유튜브",
-    amount: 25_000,
+    amount: 23_125,
     status: "PAID",
   });
   assert.match(input.paidDate, /^\d{4}-\d{2}-\d{2}$/u);
   assert.ok(parsed);
   const grouped = { ...parsed, channels: [...parsed.channels, { ...parsed.channels[0], appearanceId: "second", channelName: "다른 채널" }] };
   assert.throws(() => parseCourseCostInput({ ...input, calculationDetails: grouped }, "create"), /채널별/);
-  assert.equal(parseCourseCostInput({ ...input, calculationDetails: grouped }, "update").grossAmount, 50000);
-  assert.equal(parseCourseCostInput(input, "create").grossAmount, 25000);
+  assert.equal(parseCourseCostInput({ ...input, calculationDetails: grouped }, "update").grossAmount, 46250);
+  assert.equal(parseCourseCostInput(input, "create").grossAmount, 23125);
 });

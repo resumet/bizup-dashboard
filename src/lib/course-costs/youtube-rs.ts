@@ -27,6 +27,7 @@ export type YoutubeRsOrderSource = {
 
 const MAX_CHANNELS = 50;
 const MAX_PAYERS = 5_000;
+export const TOSS_FEE_RATE = 7.5;
 
 export function normalizeYoutubeRsMatchValue(value: string) {
   return value
@@ -78,7 +79,8 @@ function safePercent(value: number | null) {
 
 export function youtubeRsFee(paymentAmount: number, rsPercent: number | null) {
   if (!Number.isFinite(paymentAmount) || paymentAmount <= 0 || rsPercent === null) return 0;
-  return Math.max(0, Math.round(paymentAmount * rsPercent / 100));
+  const afterTossFee = paymentAmount * (1 - TOSS_FEE_RATE / 100);
+  return Math.max(0, Math.round(afterTossFee * rsPercent / 100));
 }
 
 function analyzedChannelForAppearance(
