@@ -13,6 +13,8 @@ import { formatDashboardWebinarDate } from "@/lib/dashboard/course-metadata";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULT_WEBINAR_COMMAND_DECK_URL } from "@/lib/webinar-information/model";
 
+const LECTURE_PC_SHARE_URL = "http://docs.google.com/presentation/d/1LMz6rF0DXrg5ZyuB1Mh5nZjO5cRuPZRhqD4QIK5OF6g/edit";
+
 function Address({ label, value }: { label: string; value: unknown }) {
   const href = openableQuickLink(value);
   const tail = href.slice(-12);
@@ -102,6 +104,7 @@ export async function WebinarBrief({ access, controls }: { access: Access; contr
         <h2 className="mb-3 text-lg font-semibold">웨비나 운영</h2>
         <dl className="text-sm">
           <Address label="지령창" value={course.webinar_command_deck_url || DEFAULT_WEBINAR_COMMAND_DECK_URL} />
+          <Address label="강의PC공유" value={LECTURE_PC_SHARE_URL} />
           <Address label="플친 응대" value="https://business.kakao.com/space/10203636/channel/_xomzxgn/chats?t_src=business_partnercenter&t_ch=lnb&t_obj=%EB%82%B4%EC%B1%84%ED%8C%85_%ED%81%B4%EB%A6%AD" />
         </dl>
         <nav className="mt-2 grid gap-2 lg:grid-cols-3" aria-label="강의 운영 페이지">
