@@ -88,14 +88,17 @@ export async function WebinarBrief({ access, controls }: { access: Access; contr
     { label: "무료단톡방-유튜브 라이브 링크", value: course.free_kakao_room_1_short_link },
     { label: "유튜브 라이브 원본 주소", value: course.webinar_youtube_live_url },
     ...(course.communication_room_link?.trim() ? [{ label: "소통방", value: course.communication_room_link }] : []),
+    ...(course.inquiry_link?.trim() ? [{ label: "문의하기", value: course.inquiry_link }] : []),
     // 저장된 짧은 주소를 항상 우선 사용하고, 없을 때만 원본 주소를 사용합니다.
     { label: "사후세일즈 페이지", value: course.free_gift_short_link?.trim() || course.free_gift_link },
     { label: "결제안내 페이지", value: course.payment_guide_short_link?.trim() || paymentGuideUrl },
     { label: "교안 링크", value: courseTeachingLink(course) },
-    { label: "사전질문지", value: course.pre_question_form_link },
-    { label: "응답지 주소", value: course.pre_question_responses_link },
     { label: "무료선물 폴더", value: course.free_gift_folder_link },
     { label: "배너 저장소", value: course.webinar_banner_storage_url },
+  ];
+  const additionalLinks = [
+    { label: "사전질문지", value: course.pre_question_form_link },
+    { label: "응답지 주소", value: course.pre_question_responses_link },
   ];
   const pages = getCourseNavigationItems(courseId).filter(item =>
     item.kind === "webinar-messages" || item.kind === "webinar" || item.kind === "ads");
@@ -124,6 +127,11 @@ export async function WebinarBrief({ access, controls }: { access: Access; contr
         <h2 className="mb-3 text-lg font-semibold">필수 링크</h2>
         <dl className="text-sm">{requiredLinks.map(({ label, value }) =>
           <Address key={label} label={label} value={value} />)}</dl>
+        <details className="mt-2 rounded-lg border px-3">
+          <summary className="cursor-pointer py-2 text-sm font-medium">더보기</summary>
+          <dl className="text-sm">{additionalLinks.map(({ label, value }) =>
+            <Address key={label} label={label} value={value} />)}</dl>
+        </details>
         {paymentGuide.failed && !course.payment_guide_short_link && <p role="alert" className="text-sm text-destructive">결제안내 페이지를 조회하지 못했습니다. 새로고침해 주세요.</p>}
       </section>
       <section className="rounded-xl border bg-card p-5">
