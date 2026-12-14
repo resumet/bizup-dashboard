@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import Link from "next/link";
 
 import { PaidRosterSummaryCards } from "@/components/jobs/paid-roster-summary-cards";
 import { loadJobEnrollmentRows } from "@/lib/jobs/server";
@@ -16,6 +17,9 @@ import { PendingLinkLabel } from "@/components/navigation/pending-link-label";
 import { Button } from "@/components/ui/button";
 import { courseBannerUrl } from "@/lib/course-operations/banner";
 import { formatCourseDetailSubtitle } from "@/lib/course-operations/course-detail-heading";
+import { getWebinarDayDifference } from "@/lib/course-operations/webinar-proximity";
+import { toKoreaDate } from "@/lib/course-operations/schedule";
+import { formatDashboardCohort } from "@/lib/dashboard/course-metadata";
 import type { CourseOperationsDraft } from "@/lib/course-operations/types";
 import { normalizeRequiredTasks } from "@/lib/course-operations/required-tasks";
 import {
@@ -136,6 +140,21 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
   }
   if (!course) notFound();
 
+  const isTodayWebinar = getWebinarDayDifference(
+    course.free_webinar_at ?? "",
+    toKoreaDate(new Date().toISOString()),
+  ) === 0;
+  const todayWebinarNotice = isTodayWebinar ? (
+    <Link
+      href={`/services/course-operations/${encodeURIComponent(courseId)}/webinar-brief`}
+      className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-blue-200 bg-blue-50 px-5 py-4 text-blue-950 hover:border-blue-400"
+    >
+      <strong>오늘 진행되는 웨비나 정보 보기</strong>
+      <span className="text-sm">{[course.instructor_name, course.name, formatDashboardCohort(course.cohort)].filter(Boolean).join(" · ")}</span>
+      <ArrowRight className="ml-auto size-4" aria-hidden="true" />
+    </Link>
+  ) : null;
+
   const loadError =
     linkedJobsResult.error?.message ||
     linkedProjectsResult.error?.message;
@@ -255,7 +274,7 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
                 <CoursePaymentSummary supabase={supabase} courseId={courseId} />
               </Suspense>
             ),
-            notice: <ChatAudienceNotice message={chatAudience[courseId]?.alert} />,
+            notice: <>{todayWebinarNotice}<ChatAudienceNotice message={chatAudience[courseId]?.alert} /></>,
           }}
           initialDraft={draft}
           paymentGuideLink={paymentGuideLink}
