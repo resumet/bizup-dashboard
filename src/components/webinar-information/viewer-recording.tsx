@@ -56,7 +56,7 @@ export function ViewerRecording({ courseId, day, webinarAt, instructorName, canS
       }).filter((value): value is number => value !== null);
       setExpectedPeakMinutes(durations.length ? Math.round(durations.reduce((sum, value) => sum + value, 0) / durations.length) : null);
     }
-  }, [courseId, day]);
+  }, [courseId, day, instructorName]);
 
   useEffect(() => {
     const onVisible = () => { if (document.visibilityState === "visible") void refresh(); };
