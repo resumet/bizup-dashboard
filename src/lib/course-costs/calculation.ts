@@ -10,7 +10,7 @@ import { adCostDefaults } from "./internal-ad";
 import { instagramAgencyCost } from "./instagram-agency";
 
 export function calculateTax(grossAmount: number, taxType: CourseCostTaxType) {
-  const gross = Number.isSafeInteger(grossAmount) && grossAmount >= 0 ? grossAmount : 0;
+  const gross = Number.isSafeInteger(grossAmount) ? grossAmount : 0;
   if (taxType !== "TAXABLE") return { grossAmount: gross, supplyAmount: gross, vatAmount: 0 };
   const supplyAmount = Math.round(gross / 1.1);
   return { grossAmount: gross, supplyAmount, vatAmount: gross - supplyAmount };
@@ -21,7 +21,7 @@ export function calculateBurden(
   burdenType: CourseCostBurden,
   companyShareRate = 50,
 ) {
-  const gross = Math.max(0, Math.round(grossAmount));
+  const gross = Math.round(grossAmount);
   if (burdenType === "COMPANY") {
     return { companyShareRate: 100, instructorShareRate: 0, companyShareAmount: gross, instructorShareAmount: 0 };
   }
@@ -139,7 +139,7 @@ export function parseCourseCostInput(value: unknown, operation: "create" | "upda
   if (!managerName || managerName.length > 100) throw new Error("담당자를 입력해 주세요.");
   if (!BURDENS.has(requestedBurden)) throw new Error("비용 구분을 확인해 주세요.");
   if (!STATUSES.has(status)) throw new Error("비용 상태를 확인해 주세요.");
-  if (!Number.isSafeInteger(grossAmount) || grossAmount < 0) throw new Error("정산금액은 0원 이상 정수여야 합니다.");
+  if (!Number.isSafeInteger(grossAmount) || (grossAmount < 0 && burdenType !== "SHARED")) throw new Error("정산금액은 공동부담일 때만 음수를 사용할 수 있습니다.");
   const requestedPaidDate = typeof input.paidDate === "string" ? input.paidDate.trim() : "";
   const paidDate = autoCompleted && !/^\d{4}-\d{2}-\d{2}$/u.test(requestedPaidDate)
     ? todayInSeoul()
