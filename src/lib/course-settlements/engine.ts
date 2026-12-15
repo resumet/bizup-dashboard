@@ -108,6 +108,8 @@ export type SettlementCost = {
   instructorShareAmount?: number;
 };
 
+export type SettlementTargetCostItem = { label: string; amount: number };
+
 export const DEFAULT_SETTLEMENT_COSTS: Array<Pick<SettlementCost, "name" | "burden">> = [
   { name: "유튜브 출연료(고정비)", burden: "company" },
   { name: "교안 제작비", burden: "company" },
@@ -135,6 +137,7 @@ export function calculateCostSettlement(input: {
   additionalServiceFee?: number;
   /** Costs already reflected in the settlement-target revenue line (for example shared ad/RS costs). */
   settlementTargetCost?: number;
+  settlementTargetCostItems?: SettlementTargetCostItem[];
   manualCashSales?: number;
   costs: Pick<SettlementCost, "burden" | "amount" | "companyShareAmount" | "instructorShareAmount">[];
   instructorRatioPercent: number;
@@ -153,7 +156,12 @@ export function calculateCostSettlement(input: {
   const companyRatioPercent = 100 - instructorRatioPercent;
   const manualCashSales = roundWon(input.manualCashSales ?? 0);
   const additionalServiceFee = roundWon(input.additionalServiceFee ?? 0);
-  const settlementTargetCost = roundWon(input.settlementTargetCost ?? 0);
+  const settlementTargetCostItems = (input.settlementTargetCostItems ?? [])
+    .map(item => ({ label: item.label, amount: roundWon(item.amount) }))
+    .filter(item => item.amount !== 0);
+  const settlementTargetCost = settlementTargetCostItems.length
+    ? roundWon(settlementTargetCostItems.reduce((total, item) => total + item.amount, 0))
+    : roundWon(input.settlementTargetCost ?? 0);
   const totalSales = roundWon(input.totalSales + manualCashSales);
   const settlementTargetRevenue = roundWon(totalSales - input.pgFee - input.novaFee - additionalServiceFee - settlementTargetCost);
   // Target-line costs are moved out of the later shared-cost deduction so they
@@ -173,6 +181,7 @@ export function calculateCostSettlement(input: {
     manualCashSales,
     additionalServiceFee,
     settlementTargetCost,
+    settlementTargetCostItems,
     pgFee: roundWon(input.pgFee),
     novaFee: roundWon(input.novaFee),
     totalFee: roundWon(input.pgFee + input.novaFee + additionalServiceFee),

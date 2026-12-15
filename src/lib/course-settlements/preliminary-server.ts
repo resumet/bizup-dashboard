@@ -23,10 +23,10 @@ async function loadOrderRevenue(admin: SupabaseClient, courseId: string) {
 }
 
 async function loadAppliedCosts(admin: SupabaseClient, courseId: string) {
-  const costs: { burden: CostBurden; amount: number; companyShareAmount: number; instructorShareAmount: number; categoryCode: string }[] = [];
+  const costs: { burden: CostBurden; amount: number; companyShareAmount: number; instructorShareAmount: number; categoryCode: string; name: string }[] = [];
   for (let start = 0; ; start += 1000) {
     const { data, error } = await admin.from("course_costs")
-      .select("burden_type,gross_amount,company_share_amount,instructor_share_amount,category_code")
+      .select("name,burden_type,gross_amount,company_share_amount,instructor_share_amount,category_code")
       .eq("course_id", courseId).is("deleted_at", null).eq("status", "PAID").eq("include_in_settlement", true)
       .order("id").range(start, start + 999);
     if (error) throw new Error("정산 반영 비용을 불러오지 못했습니다.");
@@ -35,6 +35,7 @@ async function loadAppliedCosts(admin: SupabaseClient, courseId: string) {
       amount: Number(row.gross_amount),
       companyShareAmount: Number(row.company_share_amount), instructorShareAmount: Number(row.instructor_share_amount),
       categoryCode: String(row.category_code ?? ""),
+      name: String(row.name ?? "").trim(),
     });
     if (!data || data.length < 1000) return costs;
   }
@@ -54,8 +55,19 @@ export async function loadPreliminarySettlement(admin: SupabaseClient, courseId:
   const targetCost = costs
     .filter(cost => cost.burden === "shared" && ["GOOGLE_AD", "META_AD", "YOUTUBE_RS"].includes(cost.categoryCode))
     .reduce((total, cost) => total + cost.amount, 0);
+  const targetCostItems = costs
+    .filter(cost => cost.burden === "shared" && ["GOOGLE_AD", "META_AD", "YOUTUBE_RS"].includes(cost.categoryCode))
+    .reduce((items, cost) => {
+      const label = cost.categoryCode === "GOOGLE_AD" ? "구글광고비"
+        : cost.categoryCode === "META_AD" ? "메타광고비"
+          : cost.name || "유튜브 RS 비용";
+      const existing = items.find(item => item.label === label);
+      if (existing) existing.amount += cost.amount;
+      else items.push({ label, amount: cost.amount });
+      return items;
+    }, [] as { label: string; amount: number }[]);
   return calculateCostSettlement({
     totalSales: orderRevenue, manualCashSales: cash.amount, costs, instructorRatioPercent: draft.instructorRatioPercent,
-    pgFee: roundWon(fees.pg), novaFee: roundWon(fees.fee), settlementTargetCost: roundWon(targetCost),
+    pgFee: roundWon(fees.pg), novaFee: roundWon(fees.fee), settlementTargetCost: roundWon(targetCost), settlementTargetCostItems: targetCostItems,
   });
 }
