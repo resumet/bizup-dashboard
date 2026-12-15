@@ -7,10 +7,11 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { partialRefundRosterAmounts } from "@/lib/jobs/partial-refund";
 import type { RosterRow } from "@/lib/jobs/types";
+import { PreviousPaidStudentDialog } from "./previous-paid-student-dialog";
 
 const money = (value: number) => `${value.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}원`;
 
-export function PartialRefundRoster({ rows }: { rows: RosterRow[] }) {
+export function PartialRefundRoster({ rows, courseId }: { rows: RosterRow[]; courseId: string }) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const keyword = query.trim().toLocaleLowerCase("ko-KR");
@@ -32,7 +33,7 @@ export function PartialRefundRoster({ rows }: { rows: RosterRow[] }) {
         <TableBody>{filtered.slice((current - 1) * 50, current * 50).map((row) => {
           const amounts = partialRefundRosterAmounts(row);
           return <TableRow key={row.id}>
-            <TableCell>{row.values.customerName || "-"}</TableCell>
+            <TableCell><span className="inline-flex items-center gap-1">{row.values.customerName || "-"}{courseId && <PreviousPaidStudentDialog courseId={courseId} name={row.values.customerName} phone={row.normalizedPhone} email={row.values.email} />}</span></TableCell>
             <TableCell className="whitespace-nowrap tabular-nums">{row.paymentCompletedAt?.replace("T", " ") || "—"}</TableCell>
             <TableCell>{row.normalizedPhone || "-"}</TableCell>
             <TableCell>{row.values.email || "-"}</TableCell>

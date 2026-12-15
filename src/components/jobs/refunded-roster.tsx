@@ -11,6 +11,7 @@ import { formatPhone, matchesRosterPhone } from "@/lib/jobs/filter";
 import { rosterRecipient } from "@/lib/jobs/linked-student";
 import { formatRefundDate, refundAmount, refundDate, refundFraction } from "@/lib/jobs/refund";
 import type { RosterRow } from "@/lib/jobs/types";
+import { PreviousPaidStudentDialog } from "./previous-paid-student-dialog";
 
 type RefundedRow = RosterRow & { sourceJobId?: string; sourceJobName?: string };
 
@@ -20,8 +21,9 @@ function actualStudent(row: RefundedRow) {
   return { name: row.values.refundStudentName ?? recipient.name, phone: row.values.refundStudentPhone ?? recipient.phone };
 }
 
-export function RefundedRoster({ rows, jobId, onRowSaved }: {
+export function RefundedRoster({ rows, courseId, jobId, onRowSaved }: {
   rows: RefundedRow[];
+  courseId: string;
   jobId?: string;
   onRowSaved: (id: string, values: RosterRow["values"]) => void;
 }) {
@@ -70,7 +72,7 @@ export function RefundedRoster({ rows, jobId, onRowSaved }: {
       <TableBody>{filtered.slice((current - 1) * 50, current * 50).map((row) => {
         const student = actualStudent(row);
         return <TableRow key={row.id}>
-          <TableCell>{row.values.customerName || "-"}</TableCell><TableCell>{formatPhone(row.normalizedPhone)}</TableCell>
+          <TableCell><span className="inline-flex items-center gap-1">{row.values.customerName || "-"}{courseId && <PreviousPaidStudentDialog courseId={courseId} name={row.values.customerName} phone={row.normalizedPhone} email={row.values.email} />}</span></TableCell><TableCell>{formatPhone(row.normalizedPhone)}</TableCell>
           <TableCell>{student.name || "-"}</TableCell><TableCell>{formatPhone(student.phone || "") || "-"}</TableCell>
           <TableCell>{row.values.email || "-"}</TableCell><TableCell>{row.sourceJobName || row.values.courseName || "-"}</TableCell>
           <TableCell>{row.values.optionName || "-"}</TableCell><TableCell>{refundAmountLabel(row.values)}</TableCell>

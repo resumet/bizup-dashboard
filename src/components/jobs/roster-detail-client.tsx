@@ -14,6 +14,7 @@ import {
 import { downloadResponseFile } from "@/lib/download-file";
 import { RefundedRoster } from "@/components/jobs/refunded-roster";
 import { PartialRefundRoster } from "@/components/jobs/partial-refund-roster";
+import { PreviousPaidStudentDialog } from "@/components/jobs/previous-paid-student-dialog";
 import { isPartialRefundRosterRow } from "@/lib/jobs/partial-refund";
 import Link from "next/link";
 import { RosterInviteOptionsTable } from "./roster-invite-options-table";
@@ -696,6 +697,7 @@ export function RosterDetailClient({
                         )
                       }
                     />
+                    {paidRoster && <PreviousPaidStudentDialog courseId={shareCourseId ?? jobId} name={row.values.customerName} phone={row.normalizedPhone} email={row.values.email} />}
                     {row.isDuplicate && (
                       <Badge variant="secondary" className="ml-2">
                         중복
@@ -771,8 +773,8 @@ export function RosterDetailClient({
           </div>
         )}
       </Card>
-      {paidRoster ? <PartialRefundRoster rows={partialRefundRows} /> : null}
-      <RefundedRoster rows={refundedRows} jobId={jobId} onRowSaved={(id, values) => {
+      {paidRoster ? <PartialRefundRoster rows={partialRefundRows} courseId={shareCourseId ?? jobId} /> : null}
+      <RefundedRoster rows={refundedRows} courseId={shareCourseId ?? jobId} jobId={jobId} onRowSaved={(id, values) => {
         setRows(current => current.map(row => row.id === id ? { ...row, groupChatJoined: false, values } : row));
         router.refresh();
       }} />

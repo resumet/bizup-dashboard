@@ -369,7 +369,7 @@ export function CombinedCourseRosterClient({
           </div>
         ) : null}
       </Card>
-      <RefundedRoster rows={refundedRows} onRowSaved={() => router.refresh()} />
+      <RefundedRoster rows={refundedRows} courseId={courseId} onRowSaved={() => router.refresh()} />
     </div>
   );
 }
