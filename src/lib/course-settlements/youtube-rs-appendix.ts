@@ -53,13 +53,13 @@ function combinedAppearanceFeeHtml(costs: CourseCost[]) {
     ? cost.calculationDetails.channels.filter((channel) => channel.included && channel.appearanceFee !== null)
     : []);
   if (!channels.length) return "";
-  const rows = channels.map((channel, index) => {
+  const rows = channels.map((channel) => {
     const supply = channel.appearanceFee ?? 0;
     const vat = Math.round(supply * 0.1);
-    return `<tr><td>${index + 1}.</td><td>${escapePrintHtml(channel.channelName)}</td><td class="number">${currency(supply)}</td><td class="number">${currency(vat)}</td><td class="number strong">${currency(supply + vat)}</td></tr>`;
+    return `<tr><td>${escapePrintHtml(channel.channelName)}</td><td class="number">${currency(supply)}</td><td class="number">${currency(vat)}</td><td class="number strong">${currency(supply + vat)}</td></tr>`;
   }).join("");
   const total = channels.reduce((sum, channel) => sum + (channel.appearanceFee ?? 0) * 1.1, 0);
-  return `<article class="youtube-cost"><div class="youtube-cost-heading"><h3>유튜브 출연료 지급 상세</h3><strong>${currency(total)}</strong></div><table class="youtube-appearance-table"><thead><tr><th>번호</th><th>채널이름</th><th class="number">공급가액</th><th class="number">부가세</th><th class="number">최종지급액</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="4">합계 최종지급액</td><td class="number strong">${currency(total)}</td></tr></tfoot></table></article>`;
+  return `<article class="youtube-cost"><div class="youtube-cost-heading"><h3>유튜브 출연료 지급 상세</h3><strong>${currency(total)}</strong></div><table class="youtube-appearance-table"><thead><tr><th>채널이름</th><th class="number">공급가액</th><th class="number">부가세</th><th class="number">최종지급액</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="3">합계 최종지급액</td><td class="number strong">${currency(total)}</td></tr></tfoot></table></article>`;
 }
 
 function rsCostHtml(cost: CourseCost) {
