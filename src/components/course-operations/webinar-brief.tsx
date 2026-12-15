@@ -86,7 +86,7 @@ export async function WebinarBrief({ access, controls }: { access: Access; contr
   const paymentGuideUrl = paymentGuide.enabled ? paymentGuide.url : "";
   const coreLinks = [
     { label: "결제하기", value: course.paymentLink || course.basicPaymentPageLink },
-    { label: "커리큘럼 안내", value: course.curriculumLink || courseTeachingLink(course) },
+    { label: "커리큘럼", value: course.paymentLink || course.basicPaymentPageLink },
     { label: "문의하기", value: course.inquiry_link },
     { label: "선물받기 (사후세일즈)", value: course.free_gift_short_link?.trim() || course.free_gift_link },
   ];
