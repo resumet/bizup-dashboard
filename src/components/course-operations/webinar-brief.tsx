@@ -7,7 +7,7 @@ import { LinkActions } from "@/components/course-operations/link-actions";
 import { LinkCopyDialog } from "@/components/course-operations/link-copy-dialog";
 import { loadPaymentGuideLink } from "@/lib/post-sales/server";
 import { courseDetailPath, getCourseNavigationItems } from "@/lib/course-operations/course-menu";
-import { courseTeachingLink, openableQuickLink } from "@/lib/course-operations/quick-links";
+import { openableQuickLink } from "@/lib/course-operations/quick-links";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatDashboardWebinarDate } from "@/lib/dashboard/course-metadata";
 import { toKoreaDate } from "@/lib/course-operations/schedule";
@@ -84,9 +84,11 @@ export async function WebinarBrief({ access, controls }: { access: Access; contr
     timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   }).format(new Date(course.free_webinar_at));
   const paymentGuideUrl = paymentGuide.enabled ? paymentGuide.url : "";
+  const paymentUrl = course.paymentLink || course.basicPaymentPageLink || "";
+  const curriculum = { label: "커리큘럼", value: paymentUrl };
   const coreLinks = [
-    { label: "결제하기", value: course.paymentLink || course.basicPaymentPageLink },
-    { label: "커리큘럼", value: course.paymentLink || course.basicPaymentPageLink },
+    { label: "결제하기", value: paymentUrl },
+    curriculum,
     { label: "문의하기", value: course.inquiry_link },
     { label: "선물받기 (사후세일즈)", value: course.free_gift_short_link?.trim() || course.free_gift_link },
   ];
@@ -120,7 +122,7 @@ export async function WebinarBrief({ access, controls }: { access: Access; contr
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <LinkCopyDialog showLabel paymentQr={course.paymentLink || course.basicPaymentPageLink || ""} inquiryQr={course.inquiry_link || ""} curriculumLink={course.curriculumLink || courseTeachingLink(course)}
+          <LinkCopyDialog showLabel paymentQr={paymentUrl} inquiryQr={course.inquiry_link || ""} curriculumLink={curriculum.value} curriculumLabel={curriculum.label}
             freeGiftLink={course.free_gift_link || ""} freeGiftShortLink={course.free_gift_short_link || ""}
             paymentGuideLink={paymentGuideUrl} paymentGuideShortLink={course.payment_guide_short_link || ""} />
           {controls}

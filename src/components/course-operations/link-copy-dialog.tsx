@@ -6,7 +6,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 
-export function LinkCopyDialog({ paymentQr, inquiryQr, curriculumLink, freeGiftLink, freeGiftShortLink, paymentGuideLink, paymentGuideShortLink, showLabel = false }: {
+export function LinkCopyDialog({ paymentQr, inquiryQr, curriculumLink, curriculumLabel = "커리큘럼 안내", freeGiftLink, freeGiftShortLink, paymentGuideLink, paymentGuideShortLink, showLabel = false }: {
+  curriculumLabel?: string;
   showLabel?: boolean;
   paymentQr: string; inquiryQr: string; curriculumLink: string; freeGiftLink: string; freeGiftShortLink: string; paymentGuideLink: string; paymentGuideShortLink: string;
 }) {
@@ -14,7 +15,7 @@ export function LinkCopyDialog({ paymentQr, inquiryQr, curriculumLink, freeGiftL
   const links = [
     ["결제하기", paymentQr.trim()],
     ["문의하기", inquiryQr.trim()],
-    ["커리큘럼 안내", curriculumLink.trim()],
+    [curriculumLabel, curriculumLink.trim()],
     ["결제 및 할부 안내", paymentGuideShortLink.trim() || paymentGuideLink.trim()],
   ];
   if (!excludeGift) links.push(["선물받기 (사후세일즈)", freeGiftShortLink.trim() || freeGiftLink.trim()]);
