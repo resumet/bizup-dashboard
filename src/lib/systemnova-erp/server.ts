@@ -207,10 +207,21 @@ export async function fetchErpOrderWorkbook(query: ErpOrderQuery) {
     await page.locator("form input[type=email]").fill(email);
     await page.locator("form input[type=password]").fill(password);
     try {
-      await Promise.all([
-        page.waitForURL(url => url.origin === ERP && url.pathname !== "/login"),
-        page.getByRole("button", { name: "로그인", exact: true }).click(),
-      ]);
+      const loginButton = page.getByRole("button", { name: "로그인", exact: true });
+      await loginButton.click();
+      // The ERP now uses a server action. A successful action can set the
+      // session cookie without navigating away from /login, so URL change
+      // alone is not a reliable success signal.
+      await page.waitForFunction(() => {
+        const button = document.querySelector('button[type="submit"]');
+        return button instanceof HTMLButtonElement && !button.disabled;
+      }, undefined, { timeout: 15_000 });
+      if (new URL(page.url()).pathname === "/login") {
+        await page.goto(orderUrl(query).href, { waitUntil: "domcontentloaded" });
+      }
+      if (new URL(page.url()).pathname === "/login") {
+        throw new Error("login-not-established");
+      }
     } catch {
       throw new ErpOrderError("ERP 로그인에 실패했습니다. ERP 계정이나 추가 인증 설정을 확인해 주세요.");
     }
