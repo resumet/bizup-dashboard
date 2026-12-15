@@ -92,7 +92,8 @@ function CostTable({ title, description, burden, costs }: {
 function YoutubePayoutDetails({ costs }: { costs: CourseCost[] }) {
   const appearanceCosts = costs.filter((cost): cost is CourseCost & { calculationDetails: YoutubeAppearanceFeeCostDetails } => cost.calculationDetails?.kind === "YOUTUBE_APPEARANCE_FEE");
   const rsCosts = costs.filter((cost): cost is CourseCost & { calculationDetails: YoutubeRsCostDetails } => cost.calculationDetails?.kind === "YOUTUBE_RS");
-  if (!appearanceCosts.length && !rsCosts.length) return null;
+  const legacyYoutubeCosts = costs.filter((cost) => !cost.calculationDetails && (cost.categoryCode === "YOUTUBE_RS" || cost.categoryCode === "YOUTUBE_FIXED"));
+  if (!appearanceCosts.length && !rsCosts.length && !legacyYoutubeCosts.length) return null;
   return <Card>
     <CardHeader><CardTitle>유튜브 출연 지급 상세</CardTitle></CardHeader>
     <CardContent className="space-y-5">
@@ -114,6 +115,7 @@ function YoutubePayoutDetails({ costs }: { costs: CourseCost[] }) {
         })}
       </section>)}
       {rsCosts.map((cost) => cost.calculationDetails.channels.flatMap((channel) => channel.payers.filter((payer) => payer.included).map((payer) => <div key={`${cost.id}-${channel.appearanceId}-${payer.orderId}`} className="rounded-lg border px-3 py-2"><div className="mb-2 flex items-center justify-between text-sm font-semibold"><span>{payer.name}</span><span>{channel.channelName}</span></div><div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-muted-foreground sm:grid-cols-5"><span>결제금액 <b className="text-foreground">{currency(payer.paymentAmount)}</b></span><span>PG 수수료(7.5%) <b className="text-foreground">{currency(Math.round(payer.paymentAmount * 0.075))}</b></span><span>RS 수수료율 <b className="text-foreground">{channel.rsPercent === null ? "미설정" : `${channel.rsPercent}%`}</b></span><span>RS 수수료 <b className="text-foreground">{currency(payer.feeAmount)}</b></span><span>{payer.paymentStatus === "partial" ? "부분환불" : "결제"}</span></div></div>)))}
+      {legacyYoutubeCosts.length ? <section className="rounded-lg border border-amber-200 bg-amber-50/60 p-4"><h3 className="mb-3 font-semibold">기존 유튜브 비용</h3><p className="mb-3 text-xs text-muted-foreground">기존에 저장된 비용은 결제자·채널별 상세 데이터가 없어 비용 항목과 금액만 표시됩니다.</p><div className="space-y-2">{legacyYoutubeCosts.map((cost) => <div key={cost.id} className="flex items-center justify-between rounded border bg-background px-3 py-2 text-sm"><span>{cost.name}</span><strong>{currency(cost.grossAmount)}</strong></div>)}</div></section> : null}
     </CardContent>
   </Card>;
 }
