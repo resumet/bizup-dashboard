@@ -18,7 +18,7 @@ export function LinkCopyDialog({ paymentQr, inquiryQr, curriculumLink, curriculu
     [curriculumLabel, curriculumLink.trim()],
     ["결제 및 할부 안내", paymentGuideShortLink.trim() || paymentGuideLink.trim()],
   ];
-  if (!excludeGift) links.push(["선물받기 (사후세일즈)", freeGiftShortLink.trim() || freeGiftLink.trim()]);
+  if (!excludeGift) links.push(["특강참여 선물받기", freeGiftShortLink.trim() || freeGiftLink.trim()]);
   const messages = [
     { title: "유튜브 전용 문구", text: links.map(([label, url]) => `✅ ${label} ${url}`).join("  ") },
     { title: "줌 전용 문구", text: links.map(([label, url]) => `✅ ${label}\n${url}`).join("\n\n") },

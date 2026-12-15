@@ -90,7 +90,7 @@ export async function WebinarBrief({ access, controls }: { access: Access; contr
     { label: "결제하기", value: paymentUrl },
     curriculum,
     { label: "문의하기", value: course.inquiry_link },
-    { label: "선물받기 (사후세일즈)", value: course.free_gift_short_link?.trim() || course.free_gift_link },
+    { label: "특강참여 선물받기", value: course.free_gift_short_link?.trim() || course.free_gift_link },
   ];
   const requiredLinks = [
     { label: "무료단톡방-유튜브 라이브 링크", value: course.free_kakao_room_1_short_link },
