@@ -107,7 +107,7 @@ function YoutubePayoutDetails({ costs }: { costs: CourseCost[] }) {
           </TableBody></Table>
         </section>;
       })}
-      {rsCosts.map((cost) => <section key={cost.id} className="overflow-hidden rounded-xl border">
+      {rsCosts.map((cost) => <section key={cost.id} className="hidden">
         <div className="flex items-center justify-between gap-3 bg-muted/40 px-4 py-3"><h3 className="font-semibold">RS 수수료 · {cost.name}</h3><strong className="tabular-nums">{currency(cost.grossAmount)}</strong></div>
         {cost.calculationDetails.channels.filter((channel) => channel.payers.some((payer) => payer.included)).map((channel) => {
           const payers = channel.payers.filter((payer) => payer.included); const total = payers.reduce((sum, payer) => sum + payer.feeAmount, 0);
