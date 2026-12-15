@@ -3,6 +3,16 @@ import { escapePrintHtml } from "./print";
 
 const currency = (value: number) => `${Math.round(value).toLocaleString("ko-KR")}원`;
 
+function channelHtmlDetailed(channel: YoutubeRsChannelDetail) {
+  const payers = channel.payers.filter((payer) => payer.included);
+  if (!payers.length) return "";
+  const paymentTotal = payers.reduce((sum, payer) => sum + payer.paymentAmount, 0);
+  const pgTotal = payers.reduce((sum, payer) => sum + Math.round(payer.paymentAmount * 0.075), 0);
+  const feeTotal = payers.reduce((sum, payer) => sum + payer.feeAmount, 0);
+  const rows = payers.map((payer) => `<tr><td>${escapePrintHtml(payer.name)}</td><td>${escapePrintHtml(channel.channelName)}</td><td>${escapePrintHtml(payer.rsLabel)}</td><td class="number">${currency(payer.paymentAmount)}</td><td class="number">${currency(Math.round(payer.paymentAmount * 0.075))}</td><td class="number">${channel.rsPercent === null ? "미설정" : `${channel.rsPercent}%`}</td><td class="number strong">${currency(payer.feeAmount)}</td></tr>`).join("");
+  return `<section class="youtube-rs-channel"><div class="youtube-rs-channel-heading"><h4>${escapePrintHtml(channel.channelName)}</h4><span>${payers.length.toLocaleString("ko-KR")}명</span></div><table class="youtube-rs-table"><thead><tr><th>결제자</th><th>채널</th><th>RS 항목</th><th class="number">결제금액</th><th class="number">PG 수수료(7.5%)</th><th class="number">RS 수수료율</th><th class="number">RS 수수료</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="3">채널 합계</td><td class="number">${currency(paymentTotal)}</td><td class="number">${currency(pgTotal)}</td><td></td><td class="number strong">${currency(feeTotal)}</td></tr></tfoot></table></section>`;
+}
+
 function channelHtml(channel: YoutubeRsChannelDetail) {
   const payers = channel.payers.filter((payer) => payer.included);
   if (!payers.length) return "";
@@ -40,7 +50,7 @@ function appearanceFeeCostHtml(cost: CourseCost) {
 
 function rsCostHtml(cost: CourseCost) {
   if (cost.calculationDetails?.kind !== "YOUTUBE_RS") return "";
-  const channels = cost.calculationDetails.channels.map(channelHtml).filter(Boolean).join("");
+  const channels = cost.calculationDetails.channels.map(channelHtmlDetailed).filter(Boolean).join("");
   if (!channels) return "";
   const includedPayers = cost.calculationDetails.channels.flatMap((channel) => channel.payers.filter((payer) => payer.included));
   const paymentTotal = includedPayers.reduce((sum, payer) => sum + payer.paymentAmount, 0);
@@ -100,6 +110,13 @@ section.youtube-cost-appendix{break-before:page;break-inside:auto}
 .youtube-rs-table th:nth-child(3){width:20%}
 .youtube-rs-table th:nth-child(4){width:16%}
 .youtube-rs-table th:nth-child(5){width:22%}
+.youtube-rs-table th:nth-child(1){width:14%}
+.youtube-rs-table th:nth-child(2){width:16%}
+.youtube-rs-table th:nth-child(3){width:15%}
+.youtube-rs-table th:nth-child(4){width:14%}
+.youtube-rs-table th:nth-child(5){width:15%}
+.youtube-rs-table th:nth-child(6){width:11%}
+.youtube-rs-table th:nth-child(7){width:15%}
 .youtube-rs-table .strong{font-weight:700}
 .youtube-rs-grand-total{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:16px;margin-top:12px;padding:10px 12px;background:#f1f5f9;border-radius:8px;text-align:right}
 .youtube-rs-grand-total strong{color:#1d4ed8}
