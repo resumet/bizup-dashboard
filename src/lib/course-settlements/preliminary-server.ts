@@ -23,10 +23,10 @@ async function loadOrderRevenue(admin: SupabaseClient, courseId: string) {
 }
 
 async function loadAppliedCosts(admin: SupabaseClient, courseId: string) {
-  const costs: { burden: CostBurden; amount: number; companyShareAmount: number; instructorShareAmount: number }[] = [];
+  const costs: { burden: CostBurden; amount: number; companyShareAmount: number; instructorShareAmount: number; categoryCode: string }[] = [];
   for (let start = 0; ; start += 1000) {
     const { data, error } = await admin.from("course_costs")
-      .select("burden_type,gross_amount,company_share_amount,instructor_share_amount")
+      .select("burden_type,gross_amount,company_share_amount,instructor_share_amount,category_code")
       .eq("course_id", courseId).is("deleted_at", null).eq("status", "PAID").eq("include_in_settlement", true)
       .order("id").range(start, start + 999);
     if (error) throw new Error("정산 반영 비용을 불러오지 못했습니다.");
@@ -34,6 +34,7 @@ async function loadAppliedCosts(admin: SupabaseClient, courseId: string) {
       burden: row.burden_type === "INSTRUCTOR" ? "instructor" : row.burden_type === "SHARED" ? "shared" : "company",
       amount: Number(row.gross_amount),
       companyShareAmount: Number(row.company_share_amount), instructorShareAmount: Number(row.instructor_share_amount),
+      categoryCode: String(row.category_code ?? ""),
     });
     if (!data || data.length < 1000) return costs;
   }
@@ -50,8 +51,11 @@ export async function loadPreliminarySettlement(admin: SupabaseClient, courseId:
   if (project.error) throw new Error("정산 배분율을 불러오지 못했습니다.");
   const draft = sanitizeSettlementStatementDraft(project.data?.statement_draft, "");
   const fees = estimatedSettlementFees(orderRevenue);
+  const targetCost = costs
+    .filter(cost => cost.burden === "shared" && ["GOOGLE_AD", "META_AD", "YOUTUBE_RS"].includes(cost.categoryCode))
+    .reduce((total, cost) => total + cost.amount, 0);
   return calculateCostSettlement({
     totalSales: orderRevenue, manualCashSales: cash.amount, costs, instructorRatioPercent: draft.instructorRatioPercent,
-    pgFee: roundWon(fees.pg), novaFee: roundWon(fees.fee),
+    pgFee: roundWon(fees.pg), novaFee: roundWon(fees.fee), settlementTargetCost: roundWon(targetCost),
   });
 }

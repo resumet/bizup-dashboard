@@ -263,3 +263,13 @@ test("공동비용의 강사 40% 계약 비율을 정산액에 반영한다", ()
   assert.equal(result.costs.sharedInstructor, 40_000);
   assert.equal(result.costs.sharedCompany, 60_000);
 });
+
+test("예비정산의 광고비·RS 비용을 정산 대상 매출에 포함하되 비용을 중복 차감하지 않는다", () => {
+  const result = calculateCostSettlement({
+    totalSales: 1_000_000, pgFee: 75_000, novaFee: 30_525, settlementTargetCost: 100_000,
+    costs: [{ burden: "shared", amount: 100_000, companyShareAmount: 50_000, instructorShareAmount: 50_000 }],
+    instructorRatioPercent: 50,
+  });
+  assert.equal(result.settlementTargetRevenue, 794_475);
+  assert.equal(result.distributionBase, 794_475);
+});

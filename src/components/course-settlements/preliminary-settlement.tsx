@@ -61,6 +61,7 @@ export function PreliminarySettlement({ courseId }: { courseId: string }) {
         <AmountRow label="전체 매출" amount={result.totalSales} />
         <AmountRow label="예상 PG 수수료 (주문 매출의 7.5%)" amount={result.pgFee} />
         <AmountRow label="예상 노바 수수료 (PG 차감 후 주문 매출의 3.3%)" amount={result.novaFee} />
+        <AmountRow label="광고비·RS 비용" amount={result.settlementTargetCost} />
         <AmountRow label="정산 대상 매출" amount={result.settlementTargetRevenue} />
       </dl></CardContent></Card>
       <Card><CardHeader><CardTitle>지급완료 비용</CardTitle></CardHeader><CardContent><dl className="text-sm">

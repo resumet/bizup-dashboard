@@ -133,6 +133,8 @@ export function calculateCostSettlement(input: {
   pgFee: number;
   novaFee: number;
   additionalServiceFee?: number;
+  /** Costs already reflected in the settlement-target revenue line (for example shared ad/RS costs). */
+  settlementTargetCost?: number;
   manualCashSales?: number;
   costs: Pick<SettlementCost, "burden" | "amount" | "companyShareAmount" | "instructorShareAmount">[];
   instructorRatioPercent: number;
@@ -151,9 +153,12 @@ export function calculateCostSettlement(input: {
   const companyRatioPercent = 100 - instructorRatioPercent;
   const manualCashSales = roundWon(input.manualCashSales ?? 0);
   const additionalServiceFee = roundWon(input.additionalServiceFee ?? 0);
+  const settlementTargetCost = roundWon(input.settlementTargetCost ?? 0);
   const totalSales = roundWon(input.totalSales + manualCashSales);
-  const settlementTargetRevenue = roundWon(totalSales - input.pgFee - input.novaFee - additionalServiceFee);
-  const distributionBase = roundWon(settlementTargetRevenue - costs.shared);
+  const settlementTargetRevenue = roundWon(totalSales - input.pgFee - input.novaFee - additionalServiceFee - settlementTargetCost);
+  // Target-line costs are moved out of the later shared-cost deduction so they
+  // are counted once while preserving the existing payout calculation.
+  const distributionBase = roundWon(settlementTargetRevenue - Math.max(0, costs.shared - settlementTargetCost));
   const instructorBase = roundWon(distributionBase * instructorRatioPercent / 100);
   const companyBase = roundWon(distributionBase * companyRatioPercent / 100);
   const defaultInstructorShared = roundWon(costs.shared * instructorRatioPercent / 100);
@@ -167,6 +172,7 @@ export function calculateCostSettlement(input: {
     originalSales: roundWon(input.totalSales),
     manualCashSales,
     additionalServiceFee,
+    settlementTargetCost,
     pgFee: roundWon(input.pgFee),
     novaFee: roundWon(input.novaFee),
     totalFee: roundWon(input.pgFee + input.novaFee + additionalServiceFee),
