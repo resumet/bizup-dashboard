@@ -54,7 +54,18 @@ export function youtubeChannelCostAppendixHtml(costs: CourseCost[]) {
     const html = rsCostHtml(cost);
     return html ? [html] : [];
   });
-  if (!appearanceFeeCosts.length && !rsCosts.length) return "";
+  // 상세 JSON이 없는 과거 비용도 인쇄물에서 사라지지 않도록 요약 행을 남긴다.
+  const detailedIds = new Set(costs
+    .filter((cost) => cost.calculationDetails?.kind === "YOUTUBE_RS" || cost.calculationDetails?.kind === "YOUTUBE_APPEARANCE_FEE")
+    .map((cost) => cost.id));
+  const fallbackRows = costs
+    .filter((cost) => (cost.categoryCode === "YOUTUBE_RS" || cost.categoryCode === "YOUTUBE_FIXED") && !detailedIds.has(cost.id))
+    .map((cost) => `<tr><td>${escapePrintHtml(cost.name || (cost.categoryCode === "YOUTUBE_RS" ? "유튜브 RS" : "유튜브 출연료"))}</td><td>${escapePrintHtml(cost.managerName || "-")}</td><td class="number strong">${currency(cost.grossAmount)}</td></tr>`)
+    .join("");
+  const fallbackBlock = fallbackRows
+    ? `<article class="youtube-cost youtube-cost-fallback"><div class="youtube-cost-heading"><h3>유튜브 비용 요약</h3></div><table><thead><tr><th>비용 항목</th><th>담당자</th><th class="number">금액</th></tr></thead><tbody>${fallbackRows}</tbody></table></article>`
+    : "";
+  if (!appearanceFeeCosts.length && !rsCosts.length && !fallbackBlock) return "";
   const appearanceBlock = appearanceFeeCosts.length ? `<div class="youtube-appearance-group">${appearanceFeeCosts.join("")}</div>` : "";
 
   return `<style>
@@ -92,7 +103,7 @@ section.youtube-cost-appendix{break-before:page;break-inside:auto}
 .youtube-rs-table .strong{font-weight:700}
 .youtube-rs-grand-total{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:16px;margin-top:12px;padding:10px 12px;background:#f1f5f9;border-radius:8px;text-align:right}
 .youtube-rs-grand-total strong{color:#1d4ed8}
-</style><section class="youtube-cost-appendix"><h2>유튜브 채널 출연료 / RS 비용 상세 내역</h2>${appearanceBlock}${rsCosts.join("")}</section>`;
+</style><section class="youtube-cost-appendix"><h2>유튜브 채널 출연료 / RS 비용 상세 내역</h2>${appearanceBlock}${rsCosts.join("")}${fallbackBlock}</section>`;
 }
 
 export const youtubeRsAppendixHtml = youtubeChannelCostAppendixHtml;
