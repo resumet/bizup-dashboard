@@ -96,7 +96,7 @@ function YoutubePayoutDetails({ costs }: { costs: CourseCost[] }) {
   if (!appearanceCosts.length && !rsCosts.length && !legacyYoutubeCosts.length) return null;
   return <Card>
     <CardHeader><CardTitle>유튜브 출연 지급 상세</CardTitle></CardHeader>
-    <CardContent className="space-y-5">
+    <CardContent className="space-y-5 [&>div.rounded-lg.border.px-3.py-2]:hidden">
       {appearanceCosts.map((cost) => {
         const channels = cost.calculationDetails.channels.filter((channel) => channel.included && channel.appearanceFee !== null);
         const total = channels.reduce((sum, channel) => sum + (channel.appearanceFee ?? 0) * 1.1, 0);
@@ -107,7 +107,7 @@ function YoutubePayoutDetails({ costs }: { costs: CourseCost[] }) {
           </TableBody></Table>
         </section>;
       })}
-      {rsCosts.map((cost) => <section key={cost.id} className="hidden">
+      {rsCosts.map((cost) => <section key={cost.id} className="overflow-hidden rounded-xl border">
         <div className="flex items-center justify-between gap-3 bg-muted/40 px-4 py-3"><h3 className="font-semibold">RS 수수료 · {cost.name}</h3><strong className="tabular-nums">{currency(cost.grossAmount)}</strong></div>
         {cost.calculationDetails.channels.filter((channel) => channel.payers.some((payer) => payer.included)).map((channel) => {
           const payers = channel.payers.filter((payer) => payer.included); const total = payers.reduce((sum, payer) => sum + payer.feeAmount, 0);
