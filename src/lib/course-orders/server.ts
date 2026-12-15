@@ -120,6 +120,9 @@ export async function syncPaidRosterAfterOrderImport(
   courseId: string,
   userId: string,
 ): Promise<PaidRosterImportSyncResult> {
+  async function syncPaymentMetadata() {
+    try { await admin.rpc("sync_paid_roster_order_metadata", { p_course_id: courseId, p_actor_id: userId }); } catch { /* Older databases apply the roster sync without the metadata backfill. */ }
+  }
   const snapshot = await loadPaidRosterSnapshot(admin, courseId, userId);
   const plan = planAutomaticPaidRosterSync(snapshot);
   const summary: PaidRosterImportSyncResult = {
@@ -127,7 +130,10 @@ export async function syncPaidRosterAfterOrderImport(
     reviewRequiredCount: plan.reviewRequiredCount,
     beforeWebinarExcludedCount: plan.beforeWebinarExcludedCount,
   };
-  if (!plan.changes.length) return summary;
+  if (!plan.changes.length) {
+    await syncPaymentMetadata();
+    return summary;
+  }
   const hasRemovals = plan.changes.some((change) => change.kind === "remove");
   const { data: jobId, error: syncError } = await admin.rpc(
     hasRemovals ? "apply_paid_roster_review" : "apply_paid_roster_changes",
@@ -160,6 +166,7 @@ export async function syncPaidRosterAfterOrderImport(
       summary.inviteWarning = "신규 수강생의 카톡방 안내 대상은 유료수강생 탭에서 확인해 주세요.";
     }
   }
+  await syncPaymentMetadata();
   return summary;
 }
 
