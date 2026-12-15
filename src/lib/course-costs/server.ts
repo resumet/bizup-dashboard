@@ -3,7 +3,7 @@ import { readAllPerformanceRows } from "@/lib/ad-performance/bulk-server";
 import { currentSeoulDate } from "@/lib/ad-performance/sheet-workspace";
 
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { CourseCost, CourseCostAttachment, CourseCostAudit } from "./types";
+import type { CourseCost, CourseCostAttachment, CourseCostAudit, YoutubeRsCostDetails } from "./types";
 
 export async function authorizeCourseCosts(courseId: string, userId: string) {
   const admin = createAdminClient();
@@ -58,7 +58,7 @@ export async function loadCourseCosts(
     url: (await admin.storage.from("course-cost-evidence").createSignedUrl(item.storage_path, 3600)).data?.signedUrl ?? null,
   })));
   const attachmentCostId = new Map((attachments ?? []).map((item) => [item.id as string, item.course_cost_id as string]));
-  return (costs ?? []).map((item): CourseCost => ({
+  const rawCosts = (costs ?? []).map((item): CourseCost => ({
     id: item.id, courseId: item.course_id, categoryCode: item.category_code, name: item.name,
     burdenType: item.burden_type, managerUserId: item.manager_user_id, managerName: item.manager_name,
     grossAmount: Number(item.gross_amount), supplyAmount: Number(item.supply_amount), vatAmount: Number(item.vat_amount), taxType: item.tax_type,
@@ -71,6 +71,32 @@ export async function loadCourseCosts(
     cashLedgerEntryId: ledgerEntryByCostId.get(item.id as string) ?? null,
     attachments: attachmentItems.filter((attachment) => attachmentCostId.get(attachment.id) === item.id),
   }));
+  const legacyRsCosts = rawCosts.filter((cost) => cost.categoryCode === "YOUTUBE_RS" && !cost.calculationDetails);
+  if (!legacyRsCosts.length) return rawCosts;
+  const { data: orders } = await admin.from("course_orders")
+    .select("id,member_name,payment_amount,refund_amount,current_amount,status,rs")
+    .eq("course_id", courseId);
+  const orderRows = orders ?? [];
+  return rawCosts.map((cost) => {
+    if (cost.categoryCode !== "YOUTUBE_RS" || cost.calculationDetails) return cost;
+    const channelName = cost.name.match(/[（(](.*?)[）)]/)?.[1]?.trim() || cost.name;
+    const matched = orderRows.filter((order) => String(order.rs ?? "").trim() === channelName && Number(order.current_amount ?? 0) > 0);
+    if (!matched.length) return cost;
+    const payers = matched.map((order) => ({
+      orderId: String(order.id), name: String(order.member_name ?? "-"), rsLabel: channelName,
+      paymentStatus: Number(order.refund_amount ?? 0) > 0 ? "partial" as const : "paid" as const,
+      paymentAmount: Number(order.current_amount ?? order.payment_amount ?? 0), included: true,
+      feeAmount: 0,
+    }));
+    const netTotal = payers.reduce((sum, payer) => sum + payer.paymentAmount * 0.925, 0);
+    const rsPercent = netTotal > 0 ? (cost.grossAmount / netTotal) * 100 : null;
+    const details: YoutubeRsCostDetails = {
+      kind: "YOUTUBE_RS", version: 1, calculatedAt: cost.updatedAt || new Date().toISOString(),
+      channels: [{ appearanceId: `legacy-${cost.id}`, channelName, channelUrl: "", rsPercent,
+        payers: payers.map((payer) => ({ ...payer, feeAmount: Math.round(payer.paymentAmount * 0.925 * (rsPercent ?? 0) / 100) })) }],
+    };
+    return { ...cost, calculationDetails: details };
+  });
 }
 
 export async function loadInternalAdSpend(admin: ReturnType<typeof createAdminClient>, workspaceId: string, courseId: string) {
