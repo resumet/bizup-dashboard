@@ -93,11 +93,13 @@ function YoutubePayoutDetails({ costs }: { costs: CourseCost[] }) {
   const appearanceCosts = costs.filter((cost): cost is CourseCost & { calculationDetails: YoutubeAppearanceFeeCostDetails } => cost.calculationDetails?.kind === "YOUTUBE_APPEARANCE_FEE");
   const rsCosts = costs.filter((cost): cost is CourseCost & { calculationDetails: YoutubeRsCostDetails } => cost.calculationDetails?.kind === "YOUTUBE_RS");
   const legacyYoutubeCosts = costs.filter((cost) => !cost.calculationDetails && (cost.categoryCode === "YOUTUBE_RS" || cost.categoryCode === "YOUTUBE_FIXED"));
+  const appearanceChannels = appearanceCosts.flatMap((cost) => cost.calculationDetails.channels.filter((channel) => channel.included && channel.appearanceFee !== null));
+  const appearanceTotal = appearanceChannels.reduce((sum, channel) => sum + (channel.appearanceFee ?? 0) * 1.1, 0);
   if (!appearanceCosts.length && !rsCosts.length && !legacyYoutubeCosts.length) return null;
   return <Card>
     <CardHeader><CardTitle>유튜브 출연 지급 상세</CardTitle></CardHeader>
     <CardContent className="space-y-5 [&>div.rounded-lg.border.px-3.py-2]:hidden">
-      {appearanceCosts.map((cost) => {
+      {false && appearanceCosts.map((cost) => {
         const channels = cost.calculationDetails.channels.filter((channel) => channel.included && channel.appearanceFee !== null);
         const total = channels.reduce((sum, channel) => sum + (channel.appearanceFee ?? 0) * 1.1, 0);
         return <section key={cost.id} className="overflow-hidden rounded-xl border">
@@ -107,6 +109,7 @@ function YoutubePayoutDetails({ costs }: { costs: CourseCost[] }) {
           </TableBody></Table>
         </section>;
       })}
+      {appearanceChannels.length ? <section className="overflow-hidden rounded-xl border"><div className="flex items-center justify-between gap-3 bg-muted/40 px-4 py-3"><h3 className="font-semibold">유튜브 출연료 지급 상세</h3><strong className="tabular-nums">합계 {currency(appearanceTotal)}</strong></div><Table><TableHeader><TableRow><TableHead className="w-16 text-center">번호</TableHead><TableHead>채널이름</TableHead><TableHead className="text-right">공급가액</TableHead><TableHead className="text-right">부가세</TableHead><TableHead className="text-right">최종지급액</TableHead></TableRow></TableHeader><TableBody>{appearanceChannels.map((channel, index) => { const supply = channel.appearanceFee ?? 0; const vat = Math.round(supply * 0.1); return <TableRow key={channel.appearanceId}><TableCell className="text-center">{index + 1}.</TableCell><TableCell className="font-medium">{channel.channelName}</TableCell><TableCell className="text-right tabular-nums">{currency(supply)}</TableCell><TableCell className="text-right tabular-nums">{currency(vat)}</TableCell><TableCell className="text-right font-semibold tabular-nums">{currency(supply + vat)}</TableCell></TableRow>; })}</TableBody><TableFooter><TableRow><TableCell colSpan={4} className="text-right font-semibold">합계 최종지급액</TableCell><TableCell className="text-right text-base font-bold tabular-nums">{currency(appearanceTotal)}</TableCell></TableRow></TableFooter></Table></section> : null}
       {rsCosts.map((cost) => <section key={cost.id} className="overflow-hidden rounded-xl border">
         <div className="flex items-center justify-between gap-3 bg-muted/40 px-4 py-3"><h3 className="font-semibold">RS 수수료 · {cost.name}</h3><strong className="tabular-nums">{currency(cost.grossAmount)}</strong></div>
         {cost.calculationDetails.channels.filter((channel) => channel.payers.some((payer) => payer.included)).map((channel) => {

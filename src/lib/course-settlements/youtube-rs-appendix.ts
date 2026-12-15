@@ -48,6 +48,20 @@ function appearanceFeeCostHtml(cost: CourseCost) {
   return `<article class="youtube-cost"><div class="youtube-cost-heading"><div><h3>${escapePrintHtml(cost.name)}</h3><p>${escapePrintHtml(cost.managerName || "-")} · ${channels.length.toLocaleString("ko-KR")}개 채널</p></div><strong>${currency(cost.grossAmount)}</strong></div><table class="youtube-appearance-table"><thead><tr><th>출연 채널</th><th class="number">공급가액</th><th class="number">부가세 10%</th><th class="number">최종 지급액</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td>출연료 합계</td><td class="number">${currency(totals.supplyAmount)}</td><td class="number">${currency(totals.vatAmount)}</td><td class="number strong">${currency(totals.finalAmount)}</td></tr></tfoot></table></article>`;
 }
 
+function combinedAppearanceFeeHtml(costs: CourseCost[]) {
+  const channels = costs.flatMap((cost) => cost.calculationDetails?.kind === "YOUTUBE_APPEARANCE_FEE"
+    ? cost.calculationDetails.channels.filter((channel) => channel.included && channel.appearanceFee !== null)
+    : []);
+  if (!channels.length) return "";
+  const rows = channels.map((channel, index) => {
+    const supply = channel.appearanceFee ?? 0;
+    const vat = Math.round(supply * 0.1);
+    return `<tr><td>${index + 1}.</td><td>${escapePrintHtml(channel.channelName)}</td><td class="number">${currency(supply)}</td><td class="number">${currency(vat)}</td><td class="number strong">${currency(supply + vat)}</td></tr>`;
+  }).join("");
+  const total = channels.reduce((sum, channel) => sum + (channel.appearanceFee ?? 0) * 1.1, 0);
+  return `<article class="youtube-cost"><div class="youtube-cost-heading"><h3>유튜브 출연료 지급 상세</h3><strong>${currency(total)}</strong></div><table class="youtube-appearance-table"><thead><tr><th>번호</th><th>채널이름</th><th class="number">공급가액</th><th class="number">부가세</th><th class="number">최종지급액</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="4">합계 최종지급액</td><td class="number strong">${currency(total)}</td></tr></tfoot></table></article>`;
+}
+
 function rsCostHtml(cost: CourseCost) {
   if (cost.calculationDetails?.kind !== "YOUTUBE_RS") return "";
   const channels = cost.calculationDetails.channels.map(channelHtmlDetailed).filter(Boolean).join("");
@@ -59,7 +73,7 @@ function rsCostHtml(cost: CourseCost) {
 }
 
 export function youtubeChannelCostAppendixHtml(costs: CourseCost[]) {
-  const appearanceFeeCosts = costs.map(appearanceFeeCostHtml).filter(Boolean);
+  const appearanceFeeCosts = [combinedAppearanceFeeHtml(costs)].filter(Boolean);
   const rsCosts = costs.flatMap((cost) => {
     const html = rsCostHtml(cost);
     return html ? [html] : [];
