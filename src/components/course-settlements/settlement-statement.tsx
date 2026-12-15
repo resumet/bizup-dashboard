@@ -167,6 +167,15 @@ export function SettlementStatement({ instructor, manualCash, monthlyAnalyses, c
   const [notice, setNotice] = useState("");
   const [printing, setPrinting] = useState(false);
   const settlementCosts = useMemo(() => appliedCourseCosts.map(toSettlementCost), [appliedCourseCosts]);
+  const displayCosts = useMemo(() => {
+    const currentById = new Map(courseCosts.map((cost) => [cost.id, cost]));
+    const mapped = appliedCourseCosts.map((cost) => {
+      const current = currentById.get(cost.id);
+      return current?.calculationDetails ? { ...cost, calculationDetails: current.calculationDetails } : cost;
+    });
+    const ids = new Set(mapped.map((cost) => cost.id));
+    return [...mapped, ...courseCosts.filter((cost) => !ids.has(cost.id) && (cost.categoryCode === "YOUTUBE_RS" || cost.categoryCode === "YOUTUBE_FIXED"))];
+  }, [appliedCourseCosts, courseCosts]);
   const calculation = useMemo(() => calculateCostSettlement({
     totalSales: instructor.totalSales,
     pgFee: instructor.pgFee,
@@ -341,7 +350,7 @@ export function SettlementStatement({ instructor, manualCash, monthlyAnalyses, c
         <CostTable title="강사 부담액" description="강사 단독 부담 비용" burden="INSTRUCTOR" costs={appliedCourseCosts} />
       </CardContent></Card>
 
-      <YoutubePayoutDetails costs={appliedCourseCosts} />
+      <YoutubePayoutDetails costs={displayCosts} />
 
       <Card><CardHeader><div className="flex items-center gap-3"><div className="rounded-xl bg-blue-100 p-2.5 text-blue-700 dark:bg-blue-950 dark:text-blue-300"><ReceiptText className="size-5" /></div><div><CardTitle>최종 정산 계산</CardTitle></div></div></CardHeader><CardContent className="space-y-5">
         <section className="hidden">
