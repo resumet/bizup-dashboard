@@ -26,7 +26,7 @@ export async function authorizeCourseOrders(courseId: string) {
   if (!user) throw new CourseOrderError("로그인이 필요합니다.", 401);
   if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu.test(courseId)) throw new CourseOrderError("강의 ID가 올바르지 않습니다.");
   const admin = createAdminClient();
-  const { data: course, error } = await admin.from("courses").select("id,name,workspace_id,free_webinar_at,order_matched_products,basic_payment_page_link,payment_link").eq("id", courseId).maybeSingle();
+  const { data: course, error } = await admin.from("courses").select("id,name,instructor_name,workspace_id,free_webinar_at,order_matched_products,basic_payment_page_link,payment_link").eq("id", courseId).maybeSingle();
   if (error) throw new CourseOrderError("강의를 조회하지 못했습니다.", 500);
   if (!course) throw new CourseOrderError("강의를 찾을 수 없습니다.", 404);
   const { data: member, error: memberError } = await admin.from("workspace_members").select("user_id").eq("workspace_id", course.workspace_id).eq("user_id", user.id).maybeSingle();

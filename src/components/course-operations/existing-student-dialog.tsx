@@ -7,13 +7,21 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
-type Course = { id: string; name: string; instructorName: string; cohort: string; status: string; webinarAt: string | null };
+type Course = { id: string; name: string; instructorName: string; cohort: string; status: string; webinarAt: string | null; sameInstructor: boolean };
 type Match = { name: string; phone: string; email: string; previousCourses: { courseId: string; courseName: string; cohort: string }[] };
 type State = { status: "idle" | "loading" | "ready" | "error"; message?: string; courses?: Course[]; matches?: Match[] };
 
 const statusLabel: Record<string, string> = { preparing: "준비중", in_progress: "진행", encore: "앵콜", on_hold: "보류", completed: "완료", canceled: "취소" };
 const dateValue = (value: string | null) => value ? new Date(value).getTime() : Number.NEGATIVE_INFINITY;
 const courseLabel = (course: Course) => `${course.cohort ? `(${course.cohort}기) ` : ""}${course.instructorName ? `${course.instructorName} - ` : ""}${course.name}`;
+
+function CourseChoice({ course, selected, onChange }: { course: Course; selected: boolean; onChange: (checked: boolean) => void }) {
+  return <label className="flex cursor-pointer items-center gap-3 border-t px-3 py-3 hover:bg-muted/40">
+    <Checkbox checked={selected} onCheckedChange={(checked) => onChange(checked === true)} />
+    <span className="min-w-0 flex-1 truncate font-medium">{courseLabel(course)}</span>
+    <Badge variant="secondary" className="shrink-0">완료</Badge>
+  </label>;
+}
 
 export function ExistingStudentDialog({ courseId }: { courseId: string }) {
   const [open, setOpen] = useState(false);
@@ -26,7 +34,7 @@ export function ExistingStudentDialog({ courseId }: { courseId: string }) {
       const response = await fetch(`/api/course-operations/${encodeURIComponent(courseId)}/paid-students/existing`, { cache: "no-store" });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message || "기존 강의 목록을 불러오지 못했습니다.");
-      const courses = [...(body.courses ?? [])].sort((a: Course, b: Course) => dateValue(b.webinarAt) - dateValue(a.webinarAt));
+      const courses = [...(body.courses ?? [])].sort((a: Course, b: Course) => Number(b.sameInstructor) - Number(a.sameInstructor) || dateValue(b.webinarAt) - dateValue(a.webinarAt));
       setState({ status: "ready", courses });
       setSelected([]);
     } catch (error) { setState({ status: "error", message: error instanceof Error ? error.message : "기존 강의 목록을 불러오지 못했습니다." }); }
@@ -56,7 +64,13 @@ export function ExistingStudentDialog({ courseId }: { courseId: string }) {
       {courses.length > 0 && !hasResult && <>
         <p className="text-sm text-muted-foreground">이번 강의와 비교할 기존 강의를 선택하세요. 완료된 강의도 선택할 수 있습니다.</p>
         <div className="min-h-0 overflow-y-auto rounded-lg border divide-y">
-          {courses.map((course) => <label key={course.id} className="flex cursor-pointer items-center gap-3 px-3 py-3 hover:bg-muted/40">
+          <div className="px-3 py-2 text-xs font-semibold text-muted-foreground">같은 강사 강의 ({courses.filter((course) => course.sameInstructor).length})</div>
+          {courses.filter((course) => course.sameInstructor).map((course) => <CourseChoice key={course.id} course={course} selected={selected.includes(course.id)} onChange={(checked) => setSelected((current) => checked ? [...current, course.id] : current.filter((id) => id !== course.id))} />)}
+          {courses.some((course) => !course.sameInstructor) && <details>
+            <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted/40">다른 강사 강의 ({courses.filter((course) => !course.sameInstructor).length})</summary>
+            {courses.filter((course) => !course.sameInstructor).map((course) => <CourseChoice key={course.id} course={course} selected={selected.includes(course.id)} onChange={(checked) => setSelected((current) => checked ? [...current, course.id] : current.filter((id) => id !== course.id))} />)}
+          </details>}
+          {false && courses.map((course) => <label key={course.id} className="flex cursor-pointer items-center gap-3 px-3 py-3 hover:bg-muted/40">
             <Checkbox checked={selected.includes(course.id)} onCheckedChange={(checked) => setSelected((current) => checked ? [...current, course.id] : current.filter((id) => id !== course.id))} />
             <span className="min-w-0 flex-1 truncate font-medium">{courseLabel(course)}</span>
             <Badge variant="secondary" className="shrink-0">{statusLabel[course.status] ?? (course.status || "상태 미지정")}</Badge>

@@ -5,7 +5,7 @@ export const runtime = "nodejs";
 
 const inputSchema = z.object({ courseIds: z.array(z.uuid()).min(1).max(100) });
 
-type Course = { id: string; name: string; instructorName: string; cohort: string; status: string; webinarAt: string | null };
+type Course = { id: string; name: string; instructorName: string; cohort: string; status: string; webinarAt: string | null; sameInstructor: boolean };
 type Order = { member_name: string | null; phone: string | null; email: string | null; payment_amount: number | null; current_amount: number | null; refund_amount: number | null };
 
 const text = (value: unknown) => String(value ?? "").normalize("NFKC").trim();
@@ -35,10 +35,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cou
       .select("id,name,instructor_name,cohort,status,free_webinar_at")
       .eq("workspace_id", course.workspace_id).neq("id", courseId);
     if (error) throw new CourseOrderError("기존 강의 목록을 불러오지 못했습니다.", 500);
-    const courses: Course[] = (data ?? []).map((item) => ({
+    const courses: Course[] = (data ?? []).filter((item) => item.status === "completed").map((item) => ({
       id: item.id, name: text(item.name), instructorName: text(item.instructor_name),
       cohort: text(item.cohort), status: text(item.status), webinarAt: item.free_webinar_at ?? null,
-    }));
+      sameInstructor: text(item.instructor_name) === text(course.instructor_name),
+    })).sort((a, b) => Number(b.sameInstructor) - Number(a.sameInstructor) || (b.webinarAt ?? "").localeCompare(a.webinarAt ?? ""));
     return Response.json({ courses }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return courseOrderErrorResponse(error); }
 }
@@ -55,7 +56,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
     const [{ data: currentRows, error: currentError }, { data: previousRows, error: previousError }, { data: selectedCourses, error: coursesError }] = await Promise.all([
       admin.from("course_orders").select("member_name,phone,email,payment_amount,current_amount,refund_amount").eq("course_id", courseId),
       admin.from("course_orders").select("course_id,member_name,phone,email,payment_amount,current_amount,refund_amount").in("course_id", courseIds),
-      admin.from("courses").select("id,name,instructor_name,cohort,status,free_webinar_at").eq("workspace_id", course.workspace_id).in("id", courseIds),
+      admin.from("courses").select("id,name,instructor_name,cohort,status,free_webinar_at").eq("workspace_id", course.workspace_id).in("id", courseIds).eq("status", "completed"),
     ]);
     if (currentError || previousError || coursesError) throw new CourseOrderError("기존 수강생을 비교하지 못했습니다.", 500);
 
