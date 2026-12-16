@@ -2,7 +2,6 @@ import "server-only";
 import { readAllPerformanceRows } from "@/lib/ad-performance/bulk-server";
 import type { DailySpend } from "./closing-report-daily";
 
-import { summarizeApplicants } from "@/lib/free-students/summary";
 import { toKoreaDate } from "./schedule";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadPaidRosterSnapshot } from "@/lib/course-orders/server";
@@ -29,10 +28,8 @@ async function loadClosingAds(admin: ReturnType<typeof createAdminClient>, cours
 export type CourseClosingReportData = ReturnType<typeof summarizeClosingReport> & {
   ads: Awaited<ReturnType<typeof loadClosingAds>>;
   adsFailed: boolean;
-  applicationSummary: ReturnType<typeof summarizeApplicants>;
   liveDay: string | null;
   hasRoster: boolean;
-  applicantCount: number;
   channelLoadFailed: boolean;
 };
 
@@ -47,7 +44,6 @@ export async function loadCourseClosingReport(
   const applicants = roster?.rows ?? [];
   const webinarDay = course.free_webinar_at && toKoreaDate(course.free_webinar_at);
   const liveDay = webinarDay && webinarDay <= toKoreaDate(new Date().toISOString()) ? webinarDay : null;
-  const applicationSummary = summarizeApplicants(applicants, liveDay);
   const [payments, youtube, ads] = await Promise.allSettled([
     loadPaidRosterSnapshot(admin, course.id, userId),
     applicants.length ? loadClosingYoutubeContext(admin, course.workspace_id, course.id, applicants, getCatalog?.()) : Promise.resolve(null),
@@ -58,13 +54,11 @@ export async function loadCourseClosingReport(
     console.error("종료 보고서 유튜브 성과 조회 실패", course.id, youtube.reason instanceof Error ? youtube.reason.message : "조회 오류");
   }
   return {
-    ...summarizeClosingReport(applicants, payments.value, youtube.status === "fulfilled" ? youtube.value : null),
-    applicationSummary,
+    ...summarizeClosingReport(applicants, payments.value, youtube.status === "fulfilled" ? youtube.value : null, ads.status === "fulfilled" ? ads.value?.start : undefined, liveDay),
     liveDay,
     ads: ads.status === "fulfilled" ? ads.value : null,
     adsFailed: ads.status === "rejected",
     hasRoster: roster !== null,
-    applicantCount: applicants.length,
     channelLoadFailed: youtube.status === "rejected",
   };
 }

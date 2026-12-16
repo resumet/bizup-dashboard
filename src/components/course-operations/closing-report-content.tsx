@@ -66,6 +66,14 @@ export function ClosingReportContent({ courseId, webinarAt, report, headingAs: H
           </tr></tfoot>
         </table>
       </details>
+      {report.excluded.applicants > 0 && <footer className="space-y-1 text-xs text-muted-foreground">
+        <p>광고 시작일({report.ads?.start}) 이전 최초 신청으로 통계에서 제외된 신청자 {report.excluded.applicants.toLocaleString("ko-KR")}명
+          {" · "}결제자 {report.excluded.payers.length.toLocaleString("ko-KR")}명
+          {" · "}결제금액 {report.excluded.revenue.toLocaleString("ko-KR")}원</p>
+        {report.excluded.payers.length > 0 && <details><summary className="cursor-pointer">제외된 결제자 내역</summary>
+          <ul>{report.excluded.payers.map((payer, index) => <li key={index}>{payer.day} · {payer.name} · {payer.amount.toLocaleString("ko-KR")}원</li>)}</ul>
+        </details>}
+      </footer>}
     </>
   );
 }

@@ -4,7 +4,9 @@ function addCount(counts: Map<string, number>, key: string) {
   counts.set(key, (counts.get(key) ?? 0) + 1);
 }
 
-function inflowLabel(row: Applicant) {
+type SummaryApplicant = Pick<Applicant, "inflowPath" | "mediaChannel" | "appliedAt">;
+
+function inflowLabel(row: SummaryApplicant) {
   const value = row.inflowPath;
   const path = typeof value === "boolean" ? applicantValue("inflowPath", value) : value?.trim() || "미기재";
   if (path.replace(/\s/gu, "") !== "그로스임팩트") return path;
@@ -18,7 +20,7 @@ function ranked(counts: Map<string, number>) {
   return Array.from(counts).sort(([a, aCount], [b, bCount]) => bCount - aCount || a.localeCompare(b, "ko"));
 }
 
-export function summarizeApplicants(rows: readonly Applicant[], liveDay: string | null) {
+export function summarizeApplicants(rows: readonly SummaryApplicant[], liveDay: string | null) {
   const paths = new Map<string, number>();
   const days = new Map<string, number>();
   if (liveDay && rows.length) days.set(liveDay, 0);

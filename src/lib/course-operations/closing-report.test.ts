@@ -28,6 +28,26 @@ function applicationDays(applicants: ReturnType<typeof application>[], payments:
   return summarizeClosingReport(applicants, payments, youtube).days;
 }
 
+test("광고 시작 전 최초 신청자는 재신청과 결제도 제외하고 한국 시간 시작일 자정부터 포함한다", () => {
+  const early = { ...order(1), member_name: "사전 신청" };
+  const included = order(2);
+  const report = summarizeClosingReport([
+    application("2026-09-24T14:59:59Z", early.phone, "", "이전", "youtube"),
+    application("2026-09-26", early.phone, "", "재신청", "youtube"),
+    application("2026-09-24", "01012347777"),
+    application("2026-09-24T15:00:00Z", included.phone, "", "시작일", "youtube"),
+  ], snapshot([early, included]), youtube, "2026-09-25");
+  assert.deepEqual(report.excluded, { applicants: 2, payers: [{ day: "2026-09-24", name: "사전 신청", amount: 10000 }], revenue: 10000 });
+  assert.equal(report.applicantCount, 1);
+  assert.equal(report.totalPayers, 1);
+  assert.equal(report.totalRevenue, 10000);
+  assert.deepEqual(report.undatedPayers, []);
+  assert.deepEqual(report.applicationSummary.days, [["2026-09-25", 1]]);
+  assert.deepEqual([...report.dailyChannels.keys()], ["2026-09-25"]);
+  assert.deepEqual(report.utms.map(row => row.source), ["시작일"]);
+  assert.deepEqual(report.channels.map(row => row.name), ["시작일"]);
+});
+
 test("신청일 미확인 명단은 중복 결제를 합산하고 연락처 없는 결제자의 이름도 보존한다", () => {
   const missingDate = { ...order(1), member_name: "가" };
   const unmatched = { ...order(2), member_name: "나" };
