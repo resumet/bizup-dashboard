@@ -6,6 +6,7 @@ import { isPartialRefundRosterRow } from "./partial-refund";
 export type PaidRosterSummary = {
   payerCount: number;
   cashPayerCount: number;
+  cashReceiptMissingCount: number;
   cashPaymentAmount: number;
   refundedPayerCount: number;
   refundAmount: number;
@@ -30,6 +31,7 @@ function payerKey(row: RosterRow) {
 export function summarizePaidRoster(rows: RosterRow[]): PaidRosterSummary {
   const payers = new Set<string>();
   const cashPayers = new Set<string>();
+  const missingCashReceipts = new Set<string>();
   const refundedPayers = new Set<string>();
   const partialRefundPayers = new Set<string>();
   const optionPayers = new Map<string, Set<string>>();
@@ -61,6 +63,7 @@ export function summarizePaidRoster(rows: RosterRow[]): PaidRosterSummary {
     payers.add(payer);
     if (isCashPaymentMethod(row.values.paymentMethod)) {
       cashPayers.add(payer);
+      if (!row.values.cashReceiptIssued) missingCashReceipts.add(payer);
       cashPaymentCents += cents;
     }
     paymentCents += cents;
@@ -77,6 +80,7 @@ export function summarizePaidRoster(rows: RosterRow[]): PaidRosterSummary {
   return {
     payerCount: payers.size,
     cashPayerCount: cashPayers.size,
+    cashReceiptMissingCount: missingCashReceipts.size,
     cashPaymentAmount: cashPaymentCents / 100,
     refundedPayerCount: refundedPayers.size,
     refundAmount: refundCents / 100,

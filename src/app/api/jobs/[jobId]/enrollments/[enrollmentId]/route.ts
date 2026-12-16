@@ -24,6 +24,8 @@ const MANUAL_DETAIL_FIELDS = [
   "adMedia",
   "paymentMethod",
   "paymentId",
+  "cashReceiptIssued",
+  "cashReceiptNumber",
   "paymentAmount",
   "rs",
   "hasDifferentStudent",
@@ -112,6 +114,11 @@ export async function PATCH(request: Request, { params }: Context) {
     );
   }
 
+  const hasReceipt = hasOwn(body, "cashReceiptIssued") || hasOwn(body, "cashReceiptNumber");
+  if (hasReceipt && (!job.is_order_roster || typeof body.cashReceiptIssued !== "boolean" ||
+      typeof body.cashReceiptNumber !== "string" || body.cashReceiptNumber.length > 64)) {
+    return Response.json({ message: "현금영수증 정보를 확인해 주세요." }, { status: 400 });
+  }
   const admin = createAdminClient();
   if (hasStudentLink && !job.is_order_roster) {
     return Response.json({ message: "결제자와 수강생 연결은 유료수강생 명단에서 설정해 주세요." }, { status: 400 });
@@ -295,6 +302,7 @@ export async function PATCH(request: Request, { params }: Context) {
         }
       : {}),
     ...linkedStudent,
+    ...(hasReceipt ? { cashReceiptIssued: body.cashReceiptIssued as boolean, cashReceiptNumber: (body.cashReceiptNumber as string).trim() } : {}),
     ...(hasGroupChatJoined
       ? { groupChatJoined: body.groupChatJoined }
       : {}),

@@ -1,6 +1,7 @@
 "use client";
 
 import { EncoreCourseChip } from "@/components/course-operations/encore-course-chip";
+import { BulkPayerUpdate } from "./bulk-payer-update";
 import Image from "next/image";
 import { ChatAudienceNotice } from "@/components/ad-performance/chat-audience-notice";
 import Link from "next/link";
@@ -348,11 +349,14 @@ export function CourseOperationsList({
             캘린더
           </Button>
         </div>
+        <div className="flex flex-wrap gap-2">
         <Button asChild className="min-h-10">
           <Link href="/services/course-operations/new">
             <Plus />새 강의 만들기
           </Link>
         </Button>
+        <BulkPayerUpdate ongoing={ongoingCourses} today={todayKoreaDate} loadGroup={fetchCoursesByStatus} />
+        </div>
       </div>
 
       <div className="space-y-10">

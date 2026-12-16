@@ -20,7 +20,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import type { RosterRow } from "@/lib/jobs/types";
 import { formatPaymentAmount } from "@/lib/jobs/payment-fields";
 import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
-import { formatOrderStudentPhone } from "@/lib/course-orders/student-roster";
+import { formatOrderStudentPhone, isCashPaymentMethod } from "@/lib/course-orders/student-roster";
 import { RefundApplicationForm } from "@/components/jobs/refund-application-form";
 import { refundApplicationDate, type RefundApplicationInput } from "@/lib/jobs/refund-application";
 
@@ -35,6 +35,8 @@ type ManualForm = {
   paymentMethod: string;
   paymentId: string;
   paymentAmount: string;
+  cashReceiptIssued: boolean;
+  cashReceiptNumber: string;
   rs: string;
   hasDifferentStudent: boolean;
   studentName: string;
@@ -106,6 +108,7 @@ export function ManualEnrollmentName({
       if (!response.ok || !body.enrollment) {
         throw new Error(body.message ?? "수강생 정보를 저장하지 못했습니다.");
       }
+      toast("수강생 정보를 저장했습니다.");
       onSaved(body.enrollment);
       setOpen(false);
     } catch (caught) {
@@ -227,6 +230,10 @@ export function ManualEnrollmentName({
               {paidRoster ? <>
                 <FormField id={`${fieldPrefix}-rs`} label="RS" value={form.rs} onChange={(value) => setField("rs", value)} />
                 <PaymentMethodField id={`${fieldPrefix}-payment-method`} value={form.paymentMethod} onChange={(value) => setField("paymentMethod", value)} />
+                {isCashPaymentMethod(form.paymentMethod) && <>
+                  <label className="flex items-center gap-2"><Checkbox checked={form.cashReceiptIssued} onCheckedChange={value => setField("cashReceiptIssued", value === true)} />현금영수증 발행</label>
+                  <FormField id={`${fieldPrefix}-cash-receipt`} label="현금영수증 번호" maxLength={64} value={form.cashReceiptNumber} onChange={value => setField("cashReceiptNumber", value)} />
+                </>}
                 <FormField id={`${fieldPrefix}-payment-amount`} label="결제금액" inputMode="decimal" value={form.paymentAmount} onChange={(value) => setField("paymentAmount", value)} onBlur={() => setField("paymentAmount", formatPaymentAmount(form.paymentAmount))} />
                 <FormField id={`${fieldPrefix}-payment-id`} label="결제ID" value={form.paymentId} onChange={(value) => setField("paymentId", value)} />
               </> : <><FormField
@@ -291,6 +298,8 @@ function createForm(
     source: values.source,
     adMedia: values.adMedia,
     rs: values.rs ?? "",
+    cashReceiptIssued: values.cashReceiptIssued === true,
+    cashReceiptNumber: values.cashReceiptNumber ?? "",
     paymentMethod: values.paymentMethod ?? "",
     paymentId: values.paymentId ?? "",
     paymentAmount: formatPaymentAmount(values.paymentAmount ?? ""),

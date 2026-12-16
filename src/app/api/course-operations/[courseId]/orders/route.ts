@@ -53,7 +53,7 @@ export async function POST(request: Request, { params }: Context) {
     const products = provided ? readProductNames(form, "products") : saved;
     const expected = form.has("expectedProducts") ? readProductNames(form, "expectedProducts") : saved;
     const selected = selectCourseOrders(rows, provided ? products : matched);
-    const courseName = provided ? shortestSelectedCourseName(products) : course.name;
+    const courseName = provided && form.get("preserveCourseName") !== "true" ? shortestSelectedCourseName(products) : course.name;
     if (provided && (!courseName || courseName.length > 200)) throw new CourseOrderError("선택한 주문항목의 강의명은 1~200자여야 합니다.");
     if (JSON.stringify(expected) !== JSON.stringify(saved)) throw new CourseOrderError("연결 항목이 변경되었습니다. 파일을 다시 선택해 주세요.", 409);
     const snapshot = await loadPaidRosterSnapshot(admin, courseId, user.id);

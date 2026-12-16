@@ -43,6 +43,7 @@ export function PaidRosterSummaryCards({ summary, detailed = false }: { summary:
             <p className="text-sm text-muted-foreground">현금입금자 수</p>
             <p className="mt-2 text-2xl font-semibold tabular-nums">{summary.cashPayerCount.toLocaleString("ko-KR")}<span className="ml-1 text-sm font-normal text-muted-foreground">명</span></p>
             <p className="mt-3 text-sm tabular-nums">입금액 {money(summary.cashPaymentAmount)}</p>
+            <span className="mt-2 inline-block rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">현금영수증 미발행 {summary.cashReceiptMissingCount.toLocaleString("ko-KR")}명</span>
           </CardContent>
         </Card>
       </>}

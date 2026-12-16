@@ -78,9 +78,19 @@ test("현금결제자는 기존 결제자 기준으로 중복 제외하고 복�
     cash(row("6", "01077778888", "기본반", "100000"), "무통장입금"),
   ]);
   assert.equal(summary.cashPayerCount, 2);
+  assert.equal(summary.cashReceiptMissingCount, 2);
   assert.equal(summary.cashPaymentAmount, 600000);
   assert.equal(summary.payerCount, 4);
   assert.equal(summary.paymentAmount, 800000);
+});
+
+test("현금영수증이 한 건이라도 미발행인 결제자만 집계한다", () => {
+  const issued = row("1", "01012345678", "기본반", "30000");
+  Object.assign(issued.values, { paymentMethod: "현금결제", cashReceiptIssued: true, cashReceiptNumber: "000123" });
+  const pending = row("2", issued.normalizedPhone, "심화반", "50000");
+  pending.values.paymentMethod = "현금입금";
+  assert.equal(summarizePaidRoster([issued]).cashReceiptMissingCount, 0);
+  assert.equal(summarizePaidRoster([issued, pending]).cashReceiptMissingCount, 1);
 });
 
 test("결제방법이 미입력이거나 현금결제자가 없으면 0명을 반환한다", () => {
@@ -111,7 +121,7 @@ test("환불 기록이 있는 기존 명단에서 전액환불은 제외하고 �
   partial.values.refundedAt = "2026-12-02";
   partial.values.refundSource = "partial_refund";
   assert.deepEqual(summarizePaidRoster([full, partial]), {
-    payerCount: 1, cashPayerCount: 0, paymentAmount: 70000,
+    payerCount: 1, cashPayerCount: 0, cashReceiptMissingCount: 0, paymentAmount: 70000,
     cashPaymentAmount: 0, refundedPayerCount: 2, refundAmount: 0, missingRefundAmountCount: 2,
     partialRefundPayerCount: 1, partialRefundAmount: 70000,
     options: [{ optionName: "심화반", payerCount: 1 }],
