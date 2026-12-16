@@ -1,3 +1,5 @@
+import { ClosingReportDailyTable } from "./closing-report-daily-table";
+import { toKoreaDate } from "@/lib/course-operations/schedule";
 import { FreeApplicationSummary } from "./free-students-summary";
 import Link from "next/link";
 import { ClosingReportUtmTable } from "./closing-report-utm-table";
@@ -15,6 +17,7 @@ export function ClosingReportContent({ courseId, webinarAt, report, headingAs: H
   return (
     <>
       <FreeApplicationSummary summary={report.applicationSummary} total={report.applicantCount} liveDay={report.liveDay}
+        campaign={{ start: report.ads?.start, webinarDay: webinarAt ? toKoreaDate(webinarAt) : "", failed: report.adsFailed }}
         id={`free-applications-${courseId}`} headingAs={Heading} title="무료수강생 신청내역" />
       <section aria-labelledby={dateHeadingId} className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5">
         <Heading id={dateHeadingId} className="text-lg font-semibold">무료강의 신청일별 유료 결제자 수 <span className="ml-2 whitespace-nowrap text-sm">총 결제자 {report.totalPayers.toLocaleString("ko-KR")}명</span></Heading>
@@ -41,6 +44,10 @@ export function ClosingReportContent({ courseId, webinarAt, report, headingAs: H
         <Heading id={`utm-results-${courseId}`} className="text-lg font-semibold">UTM별 신청·결제 결과</Heading>
         {report.utms.length ? <ClosingReportUtmTable rows={report.utms} totalRevenue={report.totalRevenue} />
           : <p className="text-sm text-muted-foreground">집계할 무료 신청자가 없습니다.</p>}
+      </section>
+      <section className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5">
+        <Heading className="text-lg font-semibold">일별 광고비 및 UTM별 신청·결제 결과</Heading>
+        <ClosingReportDailyTable report={report} />
       </section>
     </>
   );

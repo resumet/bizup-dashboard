@@ -5,7 +5,7 @@ import { isExcludedVirtualAccountOrder } from "./filter";
 export type ReconcileOrder = {
   id: string; record_key: string; member_name: string; phone: string; email: string;
   status: string; current_amount: number; refund_amount: number; payment_amount: number; option_name: string;
-  payment_date: string | null; refund_date?: string | null; payment_method?: string;
+  payment_date: string | null; payment_completed_at?: string | null; refund_date?: string | null; payment_method?: string;
   product_name?: string; order_id?: string; payment_id?: string;
 };
 export type ReconcileEnrollment = {

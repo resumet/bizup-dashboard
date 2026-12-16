@@ -1,3 +1,4 @@
+import { summarizeDailyChannels } from "./closing-report-daily";
 import type { RosterSnapshot } from "@/lib/course-orders/reconcile-roster";
 import { formatApplicantDateTime, type Applicant } from "@/lib/free-students/model";
 import { applicantEmailKey, applicantPhoneKey } from "@/lib/free-students/unpaid";
@@ -63,6 +64,8 @@ export function summarizeClosingReport(applicants: readonly Application[], payme
     }
   }
 
+  const applicationsByDay: { day: string; channel: string }[] = [];
+  const channelByPayer = new Map<string, string>();
   const payersByDay: Record<string, ClosingDayPayer[]> = {};
   const totals = new Map<string, { applicants: number; payers: number; revenueCents: number }>();
   type Detail = { name: string; phone: string; email: string; amount: number };
@@ -73,6 +76,13 @@ export function summarizeClosingReport(applicants: readonly Application[], payme
     const medium = String(row.mediaChannel ?? "").trim() || "미기재";
     const key = JSON.stringify([source, medium]);
     const group = utmGroups.get(key) ?? { source, medium, applicants: 0, payers: 0, revenue: 0, details: [] as Detail[] };
+    const normalizedSource = source.replace(/\s/gu, "").toLowerCase();
+    const normalizedMedium = medium.replace(/\s/gu, "").toLowerCase();
+    const platform = ["그로스임팩트", "grossimpact"].includes(normalizedSource) ? normalizedMedium : normalizedSource;
+    const dailyChannel = ["google", "구글"].includes(platform) ? "구글"
+      : ["meta", "메타"].includes(platform) ? "메타" : `${source} · ${medium}`;
+    applicationsByDay.push({ day: date.slice(0, 10), channel: dailyChannel });
+    if (payer) channelByPayer.set(payer, dailyChannel);
     group.applicants++;
     if (payer) {
       group.payers++;
@@ -109,6 +119,7 @@ export function summarizeClosingReport(applicants: readonly Application[], payme
     };
   });
   return {
+    dailyChannels: summarizeDailyChannels(applicationsByDay, payers.transactions, channelByPayer),
     payersByDay,
     totalPayers: payers.revenueByPayer.size + payers.unidentifiedPayments,
     totalRevenue: payers.totalRevenue,

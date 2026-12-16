@@ -4,7 +4,7 @@ import { courseOrderRevenueAmount, isPartiallyRefundedCourseOrder } from "@/lib/
 import type { RosterSnapshot } from "@/lib/course-orders/reconcile-roster";
 import { normalizePhoneForStorage } from "@/lib/import/roster";
 import { refundAmount, refundDate, refundFraction } from "@/lib/jobs/refund";
-import { filterApplicants, type Applicant } from "./model";
+import { filterApplicants, formatApplicantDateTime, type Applicant } from "./model";
 
 export function applicantPhoneKey(value: unknown) {
   const raw = String(value ?? "").normalize("NFKC").trim();
@@ -104,7 +104,7 @@ export function coursePayerContacts(snapshot: RosterSnapshot) {
       const remaining = courseOrderRevenueAmount(amounts);
       revenue = isAwaitingDeposit(order) && revenue > 0 ? Math.min(remaining, revenue) : remaining;
     }
-    return [order.record_key, { ...contactKeys(order.phone, order.email), name: order.member_name.trim(), revenue }];
+    return [order.record_key, { ...contactKeys(order.phone, order.email), name: order.member_name.trim(), day: formatApplicantDateTime(order.payment_completed_at || order.payment_date).slice(0, 10), revenue }];
   }));
   const contacts = [...byOrder.values()];
   for (const row of enrollments) {
@@ -114,7 +114,10 @@ export function coursePayerContacts(snapshot: RosterSnapshot) {
     const payer = contactKeys(row.normalized_phone || values.phone, values.email);
     const amountText = String(values.paymentAmount ?? "").trim().replace(/,/gu, "");
     const amount = amountText ? Number(amountText) : NaN;
+    const rosterDate = values.paymentCompletedAt || values.paymentDate || row.original_values["결제완료일시"] || row.original_values["결제일"];
+    const day = typeof rosterDate === "string" ? formatApplicantDateTime(rosterDate).slice(0, 10) : "";
     if (linked) {
+      linked.day ||= day;
       linked.name ||= String(values.customerName ?? "").trim();
       for (const number of payer.phones) if (!linked.phones.includes(number)) linked.phones.push(number);
       for (const address of payer.emails) if (!linked.emails.includes(address)) linked.emails.push(address);
@@ -123,7 +126,7 @@ export function coursePayerContacts(snapshot: RosterSnapshot) {
         linked.revenue = Math.min(linked.revenue, amount);
       }
     } else if (Number.isFinite(amount) && amount > 0) {
-      const payment = { ...payer, name: String(values.customerName ?? "").trim(), revenue: amount };
+      const payment = { ...payer, name: String(values.customerName ?? "").trim(), day, revenue: amount };
       contacts.push(payment);
       if (orderKey) byOrder.set(orderKey, payment);
     }

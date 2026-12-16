@@ -40,6 +40,13 @@ test("한 요청에서 완료 강의별 명단 조회를 제한하고 공용 채
     const request = new URL(input.toString());
     const id = request.searchParams.get("course_id")?.slice(3) ?? "";
     switch (request.pathname.split("/").at(-1)) {
+      case "ad_performance_dashboards":
+        assert.equal(request.searchParams.get("workspace_id"), "eq.workspace");
+        assert.equal(request.searchParams.get("service_scope"), "eq.bizup");
+        return Response.json([{ id: "ads", start_date: "2026-12-01" }]);
+      case "ad_performance_dashboard_metrics":
+        assert.equal(request.searchParams.get("dashboard_id"), "eq.ads");
+        return Response.json([{ metric_date: "2026-12-02", google_spend: 100, meta_spend: 200 }]);
       case "course_free_students":
         requestedRosters.push(id);
         if (requestedRosters.length === 3) signalStarted();
@@ -79,6 +86,7 @@ test("한 요청에서 완료 강의별 명단 조회를 제한하고 공용 채
   assert.deepEqual(requestedPayments.sort(), ids.filter(id => id !== "roster-error").sort());
   assert.deepEqual(a?.channels.map(row => [row.applicants, row.payers, row.revenue]), [[1, 1, 10000]]);
   assert.deepEqual(a, b);
+  assert.deepEqual(a?.ads, { start: "2026-12-01", rows: [{ metric_date: "2026-12-02", google_spend: 100, meta_spend: 200 }] });
   assert.deepEqual(failedChannel?.days, [{ day: "2026-12-01", count: 1 }]);
   assert.equal(failedChannel?.channelLoadFailed, true);
   assert.equal(failedRoster, null);

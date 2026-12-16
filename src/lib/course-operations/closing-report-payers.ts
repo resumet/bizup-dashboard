@@ -49,12 +49,14 @@ export function buildClosingPayerIndex(snapshot: RosterSnapshot) {
 
   const centsByPayer = new Map<string, number>();
   const profiles = new Map<string, { name: string; phone: string; email: string }>();
+  const transactions: { payer: string | null; day: string; revenue: number }[] = [];
   let totalCents = 0;
   let unidentifiedPayments = 0;
   for (const payment of payments) {
     const payer = resolve(payment.phones[0], payment.emails[0]);
     const cents = Math.round(payment.revenue * 100);
     totalCents += cents;
+    if (cents > 0) transactions.push({ payer, day: payment.day, revenue: cents / 100 });
     if (payer) {
       centsByPayer.set(payer, (centsByPayer.get(payer) ?? 0) + cents);
       const profile = profiles.get(payer) ?? { name: "", phone: "", email: "" };
@@ -66,5 +68,5 @@ export function buildClosingPayerIndex(snapshot: RosterSnapshot) {
     else if (cents > 0) unidentifiedPayments++;
   }
   const revenueByPayer = new Map(Array.from(centsByPayer, ([payer, cents]) => [payer, cents / 100]));
-  return { resolve, profiles, revenueByPayer, totalRevenue: totalCents / 100, unidentifiedPayments };
+  return { transactions, resolve, profiles, revenueByPayer, totalRevenue: totalCents / 100, unidentifiedPayments };
 }
