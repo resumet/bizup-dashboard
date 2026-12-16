@@ -24,7 +24,8 @@ export async function loadCourseClosingReport(
   const roster = await loadFreeStudents(admin, course.id);
   const applicants = roster?.rows ?? [];
   if (!applicants.length) {
-    return { hasRoster: roster !== null, applicantCount: 0, days: [], channels: [], unmatchedFees: 0, channelLoadFailed: false };
+    const payments = await loadPaidRosterSnapshot(admin, course.id, userId);
+    return { ...summarizeClosingReport([], payments, null), hasRoster: roster !== null, applicantCount: 0, channelLoadFailed: false };
   }
 
   const [payments, youtube] = await Promise.allSettled([

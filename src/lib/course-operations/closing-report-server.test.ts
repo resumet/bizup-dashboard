@@ -76,7 +76,7 @@ test("한 요청에서 완료 강의별 명단 조회를 제한하고 공용 채
   assert.deepEqual(sections.map(section => section.course.id), ids);
   const [a, b, failedChannel, failedRoster, empty, absent] = await Promise.all(sections.map(section => section.report));
   assert.equal(catalogReads, 1);
-  assert.deepEqual(requestedPayments.sort(), ids.slice(0, 3).sort());
+  assert.deepEqual(requestedPayments.sort(), ids.filter(id => id !== "roster-error").sort());
   assert.deepEqual(a?.channels.map(row => [row.applicants, row.payers, row.revenue]), [[1, 1, 10000]]);
   assert.deepEqual(a, b);
   assert.deepEqual(failedChannel?.days, [{ day: "2026-12-01", count: 1 }]);
@@ -85,4 +85,6 @@ test("한 요청에서 완료 강의별 명단 조회를 제한하고 공용 채
   assert.equal(empty?.hasRoster, true);
   assert.equal(absent?.hasRoster, false);
   assert.equal(empty?.applicantCount, 0);
+  assert.equal(empty?.totalPayers, 1);
+  assert.deepEqual(a?.utms, [{ source: "채널", medium: "유튜브", applicants: 1, payers: 1, revenue: 10000 }]);
 });

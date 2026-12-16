@@ -62,8 +62,19 @@ export function summarizeClosingReport(applicants: readonly Application[], payme
   }
 
   const totals = new Map<string, { applicants: number; payers: number; revenueCents: number }>();
+  const utmGroups = new Map<string, { source: string; medium: string; applicants: number; payers: number; revenue: number }>();
   for (const name of youtube?.costs.keys() ?? []) totals.set(name, { applicants: 0, payers: 0, revenueCents: 0 });
   for (const { date, row, payer } of firstApplications.values()) {
+    const source = String(row.inflowPath ?? "").trim() || "미기재";
+    const medium = String(row.mediaChannel ?? "").trim() || "미기재";
+    const key = JSON.stringify([source, medium]);
+    const group = utmGroups.get(key) ?? { source, medium, applicants: 0, payers: 0, revenue: 0 };
+    group.applicants++;
+    if (payer) {
+      group.payers++;
+      group.revenue += payers.revenueByPayer.get(payer) ?? 0;
+    }
+    utmGroups.set(key, group);
     if (date && payer) {
       const day = date.slice(0, 10);
       days.set(day, (days.get(day) ?? 0) + 1);
@@ -90,6 +101,8 @@ export function summarizeClosingReport(applicants: readonly Application[], payme
     };
   });
   return {
+    totalPayers: payers.revenueByPayer.size + payers.unidentifiedPayments,
+    utms: [...utmGroups.values()].sort((a, b) => b.applicants - a.applicants || b.payers - a.payers || a.source.localeCompare(b.source, "ko") || a.medium.localeCompare(b.medium, "ko")),
     days: Array.from(days, ([day, count]) => ({ day, count })).sort((a, b) => b.count - a.count || a.day.localeCompare(b.day)),
     channels: channels.sort((a, b) => b.applicants - a.applicants || b.payers - a.payers || a.name.localeCompare(b.name, "ko")),
     unmatchedFees: youtube?.unmatchedFees ?? 0,
