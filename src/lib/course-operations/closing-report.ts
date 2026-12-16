@@ -102,6 +102,7 @@ export function summarizeClosingReport(applicants: readonly Application[], payme
   });
   return {
     totalPayers: payers.revenueByPayer.size + payers.unidentifiedPayments,
+    totalRevenue: payers.totalRevenue,
     utms: [...utmGroups.values()].sort((a, b) => b.applicants - a.applicants || b.payers - a.payers || a.source.localeCompare(b.source, "ko") || a.medium.localeCompare(b.medium, "ko")),
     days: Array.from(days, ([day, count]) => ({ day, count })).sort((a, b) => b.count - a.count || a.day.localeCompare(b.day)),
     channels: channels.sort((a, b) => b.applicants - a.applicants || b.payers - a.payers || a.name.localeCompare(b.name, "ko")),

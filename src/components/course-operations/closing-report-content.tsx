@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ClosingReportUtmTable } from "./closing-report-utm-table";
 import type { CourseClosingReportData } from "@/lib/course-operations/closing-report-server";
 import { ClosingReportApplicationDays } from "./closing-report-application-days";
 import { ClosingReportYoutube } from "./closing-report-youtube";
@@ -36,22 +36,8 @@ export function ClosingReportContent({ courseId, webinarAt, report, headingAs: H
       />
       <section aria-labelledby={`utm-results-${courseId}`} className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5">
         <Heading id={`utm-results-${courseId}`} className="text-lg font-semibold">UTM별 신청·결제 결과</Heading>
-        {report.utms.length ? <Table>
-          <TableHeader><TableRow>
-            <TableHead>유입경로</TableHead><TableHead>매체/채널</TableHead>
-            <TableHead className="text-right">신청자</TableHead><TableHead className="text-right">결제자</TableHead>
-            <TableHead className="text-right">결제 전환율</TableHead><TableHead className="text-right">결제금액</TableHead>
-          </TableRow></TableHeader>
-          <TableBody>{report.utms.map(row => (
-            <TableRow key={JSON.stringify([row.source, row.medium])}>
-              <TableCell>{row.source}</TableCell><TableCell>{row.medium}</TableCell>
-              <TableCell className="text-right">{row.applicants.toLocaleString("ko-KR")}명</TableCell>
-              <TableCell className="text-right">{row.payers.toLocaleString("ko-KR")}명</TableCell>
-              <TableCell className="text-right">{(row.payers / row.applicants * 100).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}%</TableCell>
-              <TableCell className="text-right">{row.revenue.toLocaleString("ko-KR")}원</TableCell>
-            </TableRow>
-          ))}</TableBody>
-        </Table> : <p className="text-sm text-muted-foreground">집계할 무료 신청자가 없습니다.</p>}
+        {report.utms.length ? <ClosingReportUtmTable rows={report.utms} totalRevenue={report.totalRevenue} />
+          : <p className="text-sm text-muted-foreground">집계할 무료 신청자가 없습니다.</p>}
       </section>
     </>
   );

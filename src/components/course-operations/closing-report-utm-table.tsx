@@ -1,0 +1,49 @@
+"use client";
+
+import { useState } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import type { CourseClosingReportData } from "@/lib/course-operations/closing-report-server";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+
+const columns = [
+  ["source", "유입경로"], ["medium", "매체/채널"], ["applicants", "신청자"], ["payers", "결제자"],
+  ["conversion", "결제 전환율"], ["revenue", "결제금액"], ["share", "전체 매출 기여율"],
+] as const;
+type Column = typeof columns[number][0];
+const percent = new Intl.NumberFormat("ko-KR", { style: "percent", maximumFractionDigits: 2 });
+
+export function ClosingReportUtmTable({ rows, totalRevenue }: { rows: CourseClosingReportData["utms"]; totalRevenue: number }) {
+  const [sort, setSort] = useState<{ key: Column; ascending: boolean }>({ key: "applicants", ascending: false });
+  const sorted = rows.map(row => ({
+    ...row, conversion: row.payers / row.applicants, share: totalRevenue > 0 ? row.revenue / totalRevenue : 0,
+  })).sort((a, b) => {
+    const left = a[sort.key], right = b[sort.key];
+    const comparison = typeof left === "string" ? left.localeCompare(String(right), "ko", { numeric: true }) : left - Number(right);
+    return sort.ascending ? comparison : -comparison;
+  });
+
+  return <Table>
+    <TableHeader><TableRow>{columns.map(([key, label]) => {
+      const active = key === sort.key;
+      const isText = key === "source" || key === "medium";
+      const Icon = active ? (sort.ascending ? ArrowUp : ArrowDown) : ArrowUpDown;
+      return <TableHead key={key} scope="col" aria-sort={active ? (sort.ascending ? "ascending" : "descending") : undefined}
+        className={isText ? "text-left" : "text-right"}>
+        <button type="button" className="inline-flex items-center gap-1 whitespace-nowrap py-2"
+          onClick={() => setSort({ key, ascending: active ? !sort.ascending : isText })}>
+          {label}<Icon className="size-3.5" aria-hidden="true" />
+        </button>
+      </TableHead>;
+    })}</TableRow></TableHeader>
+    <TableBody>{sorted.map(row => (
+      <TableRow key={JSON.stringify([row.source, row.medium])}>
+        <TableCell>{row.source}</TableCell><TableCell>{row.medium}</TableCell>
+        <TableCell className="text-right">{row.applicants.toLocaleString("ko-KR")}명</TableCell>
+        <TableCell className="text-right">{row.payers.toLocaleString("ko-KR")}명</TableCell>
+        <TableCell className="text-right">{percent.format(row.conversion)}</TableCell>
+        <TableCell className="text-right">{row.revenue.toLocaleString("ko-KR")}원</TableCell>
+        <TableCell className="text-right">{totalRevenue > 0 ? percent.format(row.share) : "—"}</TableCell>
+      </TableRow>
+    ))}</TableBody>
+  </Table>;
+}
