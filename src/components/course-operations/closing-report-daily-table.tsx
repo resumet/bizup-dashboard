@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Slider } from "radix-ui";
-import { calendarDays, campaignPeriods } from "@/lib/course-operations/closing-report-daily";
+import { calendarDays, campaignPeriods, firstPayerMetrics } from "@/lib/course-operations/closing-report-daily";
 import type { CourseClosingReportData } from "@/lib/course-operations/closing-report-server";
 
 const milestones = [
@@ -20,9 +20,13 @@ function channelSpend(channel: string, meta: number, google: number) {
   return 0;
 }
 
-function AdCells({ cost, revenue }: { cost: number; revenue: number }) {
+function AdCells({ cost, revenue, breakdown }: { cost: number; revenue: number; breakdown?: { meta: number; google: number } }) {
   return <>
-    <td className="px-3">{cost > 0 ? number.format(cost) + "원" : ""}</td>
+    <td className="px-3">{cost > 0 ? number.format(cost) + "원" : ""}
+      {breakdown && <div className="text-xs font-normal text-muted-foreground">
+        <div>메타 {number.format(breakdown.meta)}원</div><div>구글 {number.format(breakdown.google)}원</div>
+      </div>}
+    </td>
     <td className="px-3">{cost > 0 ? share.format(revenue / cost) : ""}</td>
   </>;
 }
@@ -52,9 +56,8 @@ type DailyTableProps = Pick<CourseClosingReportData, "ads" | "adsFailed" | "dail
 export function ClosingReportDailyTable({ ads, adsFailed, dailyChannels, liveDay, totalRevenue, webinarDay, headingAs: Heading = "h2" }: DailyTableProps) {
   const [hideZero, setHideZero] = useState(true);
   const [selectedDay, setSelectedDay] = useState(14);
-  const firstDay = Array.from(dailyChannels.keys()).filter(day =>
-    day && Array.from(dailyChannels.get(day)!.values()).some(counts => counts.payers > 0)
-  ).sort()[0];
+  const metrics = firstPayerMetrics(dailyChannels, webinarDay, ads);
+  const firstDay = metrics.firstDay;
   const firstDayLabel = webinarOffsetLabel(firstDay, webinarDay);
   const periodHeading = <div className="flex flex-wrap items-center gap-2">
     <Heading className="text-lg font-semibold">{periodTitle}</Heading>
@@ -62,11 +65,19 @@ export function ClosingReportDailyTable({ ads, adsFailed, dailyChannels, liveDay
       첫 결제자 신청일 {firstDayLabel}
     </span>}
   </div>;
+  const firstCosts = <dl className="grid gap-3 sm:grid-cols-2">
+    {([["메타", metrics.meta], ["구글", metrics.google]] as const).map(([channel, metric]) => <div key={channel} className="rounded-lg border p-3">
+      <dt className="text-sm">{channel} 첫 결제자 신청일까지 누적 광고비</dt>
+      <dd className="mt-1 font-semibold">{metric.cost === null ? "—" : number.format(metric.cost) + "원"}
+        <span className="ml-2 text-xs font-normal text-muted-foreground">{metric.day ?? "확인된 신청일 없음"}</span>
+      </dd>
+    </div>)}
+  </dl>;
   if (!ads) {
     const message = <p className="text-sm text-muted-foreground">{adsFailed ? "광고 성과 데이터를 불러오지 못했습니다." : "이 강의에 연결된 광고 시작일이 없습니다."}</p>;
     return <>
       <section className={card}><Heading className="text-lg font-semibold">{dailyTitle}</Heading>{message}</section>
-      <section className={card}>{periodHeading}{message}</section>
+      <section className={card}>{periodHeading}{firstCosts}{message}</section>
     </>;
   }
   const spend = new Map(ads.rows.map(row => [row.metric_date, row]));
@@ -160,6 +171,7 @@ export function ClosingReportDailyTable({ ads, adsFailed, dailyChannels, liveDay
     </section>
     <section className={card}>
       {periodHeading}
+      {firstCosts}
     <div className="space-y-2">
       {dates.length > 1 && <div className="max-w-xl space-y-1 text-sm">
         <span>첫 구간 종료일 <strong>{dates[splitDay - 1]}</strong> · 광고 {number.format(splitDay)}일차</span>
@@ -215,7 +227,7 @@ export function ClosingReportDailyTable({ ads, adsFailed, dailyChannels, liveDay
                 <div className="text-xs font-normal text-muted-foreground">총 {number.format(period.dayCount)}일</div>
               </th>
               <th scope="row" className="px-3 py-2">구간 합계</th>
-              <AdCells cost={period.meta + period.google} revenue={paidRevenue(period.channels)} />
+              <AdCells cost={period.meta + period.google} revenue={paidRevenue(period.channels)} breakdown={period.hasSpend ? period : undefined} />
               <td className="px-3">{number.format(period.applicants)}명</td>
               <td className="px-3">{number.format(period.payers)}명</td>
               <td className="px-3">{number.format(period.revenue)}원</td>

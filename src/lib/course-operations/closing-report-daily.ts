@@ -34,6 +34,26 @@ export function calendarDays(start: string, end: string) {
   return days;
 }
 
+export function firstPayerMetrics(dailyChannels: ReadonlyMap<string, Map<string, Counts>>, webinarDay: string,
+  ads: { start: string; rows: DailySpend[] } | null) {
+  const days = Array.from(dailyChannels.keys()).filter(Boolean).sort();
+  const firstDay = days.find(day => Array.from(dailyChannels.get(day)!.values()).some(counts => counts.payers > 0));
+  const spend = new Map(ads?.rows.map(row => [row.metric_date, row]));
+  function channelCost(channel: string, field: "meta_spend" | "google_spend") {
+    const day = days.find(date => (dailyChannels.get(date)?.get(channel)?.payers ?? 0) > 0);
+    if (!day || !ads) return { day, cost: null };
+    let cost = 0;
+    for (const date of calendarDays(ads.start, day)) {
+      const row = spend.get(date);
+      if (!row || row[field] == null) return { day, cost: null };
+      cost += Number(row[field]);
+    }
+    return { day, cost };
+  }
+  return { firstDay, offset: firstDay && webinarDay ? (Date.parse(firstDay) - Date.parse(webinarDay)) / 86_400_000 : null,
+    meta: channelCost("메타", "meta_spend"), google: channelCost("구글", "google_spend") };
+}
+
 export function campaignPeriods(dates: string[], splitDay: number, dailyChannels: ReadonlyMap<string, Map<string, Counts>>, spend: ReadonlyMap<string, DailySpend>) {
   return [dates.slice(0, splitDay), dates.slice(splitDay)].filter(range => range.length).map(range => {
     const result = { dayCount: range.length, start: range[0], end: range[range.length - 1], channels: new Map<string, Counts>(),

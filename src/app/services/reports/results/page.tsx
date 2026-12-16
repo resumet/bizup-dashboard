@@ -7,6 +7,8 @@ import { ClosingReportContent } from "@/components/course-operations/closing-rep
 import { Button } from "@/components/ui/button";
 import { loadCompletedCourseReports, type CourseClosingReportData } from "@/lib/course-operations/closing-report-server";
 import { courseDetailPath, getCourseNavigationItems } from "@/lib/course-operations/course-menu";
+import { firstPayerMetrics } from "@/lib/course-operations/closing-report-daily";
+import { toKoreaDate } from "@/lib/course-operations/schedule";
 import { formatWebinarDate } from "@/lib/course-operations/webinar-proximity";
 import { formatDashboardCohort } from "@/lib/dashboard/course-metadata";
 import { getCurrentUser } from "@/lib/supabase/current-user";
@@ -35,6 +37,29 @@ async function CourseResults({ courseId, webinarAt, report }: {
   return <ClosingReportContent courseId={courseId} webinarAt={webinarAt} report={data} headingAs="h3" />;
 }
 
+async function OverallSummary({ sections }: { sections: NonNullable<Awaited<ReturnType<typeof loadCompletedCourseReports>>> }) {
+  const metrics = await Promise.all(sections.map(async ({ course, report }) => {
+    const data = await report;
+    return data && firstPayerMetrics(data.dailyChannels, course.free_webinar_at ? toKoreaDate(course.free_webinar_at) : "", data.ads);
+  }));
+  const cards = [
+    { title: "첫 결제자 무료 신청일 평균", values: metrics.map(m => m?.offset), days: true },
+    { title: "메타 첫 결제자 신청일까지 평균 광고비", values: metrics.map(m => m?.meta.cost), days: false },
+    { title: "구글 첫 결제자 신청일까지 평균 광고비", values: metrics.map(m => m?.google.cost), days: false },
+  ];
+  return <dl aria-label="전체 요약" className="grid gap-3 md:grid-cols-3">{cards.map(card => {
+    const values = card.values.filter((value): value is number => value != null);
+    const mean = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+    const rounded = mean === null ? null : Number(mean.toFixed(card.days ? 1 : 0));
+    const label = rounded === null ? "—" : !card.days ? rounded.toLocaleString("ko-KR") + "원"
+      : rounded === 0 ? "D-Day" : `D${rounded > 0 ? "+" : ""}${rounded}`;
+    return <div key={card.title} className="rounded-xl border bg-card p-4">
+      <dt className="text-sm">{card.title}</dt><dd className="mt-2 text-xl font-semibold">{label}</dd>
+      <dd className="mt-1 text-xs text-muted-foreground">집계 강의 {values.length.toLocaleString("ko-KR")}개</dd>
+    </div>;
+  })}</dl>;
+}
+
 export default async function ResultReportsPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
@@ -49,6 +74,9 @@ export default async function ResultReportsPage() {
         </Button>
         <h1 className="text-2xl font-semibold tracking-tight">결과 보고서</h1>
       </header>
+      <Suspense fallback={<p role="status">전체 요약 집계 중…</p>}>
+        <OverallSummary sections={sections} />
+      </Suspense>
       {sections.length ? (
         <div className="space-y-3">
           {sections.map(({ course, report }) => (
