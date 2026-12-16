@@ -16,7 +16,8 @@ function relativeDay(day: string, reference: string) {
 type DailyTableProps = Pick<CourseClosingReportData, "ads" | "adsFailed" | "dailyChannels" | "liveDay" | "totalRevenue"> & { webinarDay: string };
 
 export function ClosingReportDailyTable({ ads, adsFailed, dailyChannels, liveDay, totalRevenue, webinarDay }: DailyTableProps) {
-  const [hideZero, setHideZero] = useState(false);
+  const [hideZero, setHideZero] = useState(true);
+  const [selectedDay, setSelectedDay] = useState(14);
   if (!ads) return <p className="text-sm text-muted-foreground">
     {adsFailed ? "광고 성과 데이터를 불러오지 못했습니다." : "이 강의에 연결된 광고 시작일이 없습니다."}
   </p>;
@@ -36,7 +37,11 @@ export function ClosingReportDailyTable({ ads, adsFailed, dailyChannels, liveDay
   const peak = days.reduce((max, day) => day ? Math.max(max, totalsByDay.get(day)!.payers) : max, 0);
   const isVisible = (revenue: number) => !hideZero || totalRevenue <= 0 || share.format(revenue / totalRevenue) !== share.format(0);
   const visibleDays = days.filter(day => isVisible(totalsByDay.get(day)!.revenue));
-  const periods = campaignPeriods(ads.start, webinarDay, totalsByDay, spend);
+  const periodEnd = webinarDay ? new Date(Date.parse(webinarDay) + 86_400_000).toISOString().slice(0, 10) : end;
+  const dates = calendarDays(ads.start, periodEnd);
+  const maxSplit = Math.max(1, dates.length - 1);
+  const splitDay = Math.min(selectedDay, maxSplit);
+  const periods = campaignPeriods(dates, splitDay, dailyChannels, spend);
   return <>
     <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
       <input type="checkbox" checked={hideZero} onChange={event => setHideZero(event.target.checked)} />
@@ -98,24 +103,46 @@ export function ClosingReportDailyTable({ ads, adsFailed, dailyChannels, liveDay
       {!visibleDays.length && <tbody><tr><td className="p-4 text-center" colSpan={8}>표시할 일별 결과가 없습니다.</td></tr></tbody>}
     </table>
     </div>
+    <div className="space-y-2">
+      <h4 className="text-base font-semibold">광고 기간별 합계</h4>
+      {dates.length > 1 && <label className="block max-w-xl space-y-1 text-sm">
+        <span>첫 구간 종료일 <strong>{dates[splitDay - 1]}</strong> · 광고 {number.format(splitDay)}일차</span>
+        <input type="range" aria-label="첫 구간 종료일" aria-valuetext={dates[splitDay - 1]} min={1} max={maxSplit}
+          value={splitDay} onChange={event => setSelectedDay(event.currentTarget.valueAsNumber)} className="block w-full accent-primary" />
+      </label>}
+    </div>
     <div className="overflow-x-auto">
-      <table className="w-full whitespace-nowrap text-right text-sm tabular-nums">
-        <caption className="pb-3 text-left text-base font-semibold">광고 기간별 합계</caption>
+      <table aria-label="광고 기간별 합계" className="w-full whitespace-nowrap text-right text-sm tabular-nums">
         <thead className="border-b bg-muted"><tr>
-          {["집계 기간", "메타 광고비", "구글 광고비", "무료 신청자", "결제자", "결제금액", "전체 매출 기여율"].map(label =>
+          {["집계 기간", "메타 광고비", "구글 광고비", "유입경로 · 매체", "무료 신청자", "결제자", "결제금액", "전체 매출 기여율"].map(label =>
             <th key={label} scope="col" className="px-3 py-2">{label}</th>)}
         </tr></thead>
-        <tbody>{periods.map(period => <tr key={period.label} className="border-b">
-          <th scope="row" className="px-3 py-2 text-left">{period.label}
-            <div className="text-xs font-normal text-muted-foreground">{period.valid ? `${period.start} ~ ${period.end}` : period.end ? "해당 기간 없음" : "웨비나 일정 미등록"}</div>
-          </th>
-          <td className="px-3">{period.hasSpend ? number.format(period.meta) + "원" : "—"}</td>
-          <td className="px-3">{period.hasSpend ? number.format(period.google) + "원" : "—"}</td>
-          <td className="px-3">{period.valid ? number.format(period.applicants) + "명" : "—"}</td>
-          <td className="px-3">{period.valid ? number.format(period.payers) + "명" : "—"}</td>
-          <td className="px-3">{period.valid ? number.format(period.revenue) + "원" : "—"}</td>
-          <td className="px-3">{period.valid && totalRevenue > 0 ? share.format(period.revenue / totalRevenue) : "—"}</td>
-        </tr>)}</tbody>
+        {periods.map((period, index) => {
+          const channels = Array.from(period.channels).filter(([, counts]) => isVisible(counts.revenue))
+            .sort(([a], [b]) => a.localeCompare(b, "ko"));
+          return <tbody key={index} className="border-b">
+            <tr className="font-semibold">
+              <th rowSpan={channels.length + 1} scope="rowgroup" className="px-3 py-2 text-left align-top">
+                {index + 1}구간<div className="text-xs font-normal text-muted-foreground">{period.start} ~ {period.end}</div>
+              </th>
+              <td rowSpan={channels.length + 1} className="px-3 py-2 align-top">{period.hasSpend ? number.format(period.meta) + "원" : "—"}</td>
+              <td rowSpan={channels.length + 1} className="px-3 py-2 align-top">{period.hasSpend ? number.format(period.google) + "원" : "—"}</td>
+              <th scope="row" className="px-3 py-2">구간 합계</th>
+              <td className="px-3">{number.format(period.applicants)}명</td>
+              <td className="px-3">{number.format(period.payers)}명</td>
+              <td className="px-3">{number.format(period.revenue)}원</td>
+              <td className="px-3">{totalRevenue > 0 ? share.format(period.revenue / totalRevenue) : "—"}</td>
+            </tr>
+            {channels.map(([channel, counts]) => <tr key={channel}>
+              <th scope="row" className="px-3 py-1 font-normal">{channel}</th>
+              <td className="px-3">{number.format(counts.applicants)}명</td>
+              <td className="px-3">{number.format(counts.payers)}명</td>
+              <td className="px-3">{number.format(counts.revenue)}원</td>
+              <td className="px-3">{totalRevenue > 0 ? share.format(counts.revenue / totalRevenue) : "—"}</td>
+            </tr>)}
+          </tbody>;
+        })}
+        {!periods.length && <tbody><tr><td colSpan={8} className="p-4 text-center">집계할 광고 기간이 없습니다.</td></tr></tbody>}
       </table>
     </div>
   </>;
