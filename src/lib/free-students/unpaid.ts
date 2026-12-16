@@ -104,7 +104,7 @@ export function coursePayerContacts(snapshot: RosterSnapshot) {
       const remaining = courseOrderRevenueAmount(amounts);
       revenue = isAwaitingDeposit(order) && revenue > 0 ? Math.min(remaining, revenue) : remaining;
     }
-    return [order.record_key, { ...contactKeys(order.phone, order.email), revenue }];
+    return [order.record_key, { ...contactKeys(order.phone, order.email), name: order.member_name.trim(), revenue }];
   }));
   const contacts = [...byOrder.values()];
   for (const row of enrollments) {
@@ -115,6 +115,7 @@ export function coursePayerContacts(snapshot: RosterSnapshot) {
     const amountText = String(values.paymentAmount ?? "").trim().replace(/,/gu, "");
     const amount = amountText ? Number(amountText) : NaN;
     if (linked) {
+      linked.name ||= String(values.customerName ?? "").trim();
       for (const number of payer.phones) if (!linked.phones.includes(number)) linked.phones.push(number);
       for (const address of payer.emails) if (!linked.emails.includes(address)) linked.emails.push(address);
       // The roster's paymentAmount is the remaining revenue after a partial refund.
@@ -122,7 +123,7 @@ export function coursePayerContacts(snapshot: RosterSnapshot) {
         linked.revenue = Math.min(linked.revenue, amount);
       }
     } else if (Number.isFinite(amount) && amount > 0) {
-      const payment = { ...payer, revenue: amount };
+      const payment = { ...payer, name: String(values.customerName ?? "").trim(), revenue: amount };
       contacts.push(payment);
       if (orderKey) byOrder.set(orderKey, payment);
     }

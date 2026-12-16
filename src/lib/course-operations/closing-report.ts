@@ -62,17 +62,21 @@ export function summarizeClosingReport(applicants: readonly Application[], payme
   }
 
   const totals = new Map<string, { applicants: number; payers: number; revenueCents: number }>();
-  const utmGroups = new Map<string, { source: string; medium: string; applicants: number; payers: number; revenue: number }>();
+  type Detail = { name: string; phone: string; email: string; amount: number };
+  const utmGroups = new Map<string, { source: string; medium: string; applicants: number; payers: number; revenue: number; details: Detail[] }>();
   for (const name of youtube?.costs.keys() ?? []) totals.set(name, { applicants: 0, payers: 0, revenueCents: 0 });
   for (const { date, row, payer } of firstApplications.values()) {
     const source = String(row.inflowPath ?? "").trim() || "미기재";
     const medium = String(row.mediaChannel ?? "").trim() || "미기재";
     const key = JSON.stringify([source, medium]);
-    const group = utmGroups.get(key) ?? { source, medium, applicants: 0, payers: 0, revenue: 0 };
+    const group = utmGroups.get(key) ?? { source, medium, applicants: 0, payers: 0, revenue: 0, details: [] as Detail[] };
     group.applicants++;
     if (payer) {
       group.payers++;
-      group.revenue += payers.revenueByPayer.get(payer) ?? 0;
+      const amount = payers.revenueByPayer.get(payer) ?? 0;
+      const profile = payers.profiles.get(payer)!;
+      group.details.push({ ...profile, amount });
+      group.revenue += amount;
     }
     utmGroups.set(key, group);
     if (date && payer) {

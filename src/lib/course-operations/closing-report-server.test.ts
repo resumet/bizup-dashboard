@@ -32,7 +32,7 @@ test("한 요청에서 완료 강의별 명단 조회를 제한하고 공용 채
   let allowRosters!: () => void;
   const rosterGate = new Promise<void>(resolve => { allowRosters = resolve; });
   const applicant = { appliedAt: "2026-12-01", phone: "01012340001", email: "", inflowPath: "채널", mediaChannel: "유튜브" };
-  const payment = { id: "o", record_key: "o", member_name: "", phone: applicant.phone, email: "",
+  const payment = { id: "o", record_key: "o", member_name: "결제자", phone: applicant.phone, email: "payer@example.test",
     status: "결제완료", payment_amount: 10000, refund_amount: 0, current_amount: 10000, payment_date: null };
   const fail = () => Response.json({ message: "fixture failure", code: "22023" }, { status: 400 });
   t.mock.method(console, "error", () => {});
@@ -86,5 +86,6 @@ test("한 요청에서 완료 강의별 명단 조회를 제한하고 공용 채
   assert.equal(absent?.hasRoster, false);
   assert.equal(empty?.applicantCount, 0);
   assert.equal(empty?.totalPayers, 1);
-  assert.deepEqual(a?.utms, [{ source: "채널", medium: "유튜브", applicants: 1, payers: 1, revenue: 10000 }]);
+  assert.deepEqual(a?.utms, [{ source: "채널", medium: "유튜브", applicants: 1, payers: 1, revenue: 10000,
+    details: [{ name: "결제자", phone: applicant.phone, email: "payer@example.test", amount: 10000 }] }]);
 });

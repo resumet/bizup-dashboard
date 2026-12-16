@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import type { CourseClosingReportData } from "@/lib/course-operations/closing-report-server";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -39,7 +40,29 @@ export function ClosingReportUtmTable({ rows, totalRevenue }: { rows: CourseClos
       <TableRow key={JSON.stringify([row.source, row.medium])}>
         <TableCell>{row.source}</TableCell><TableCell>{row.medium}</TableCell>
         <TableCell className="text-right">{row.applicants.toLocaleString("ko-KR")}명</TableCell>
-        <TableCell className="text-right">{row.payers.toLocaleString("ko-KR")}명</TableCell>
+        <TableCell className="text-right">{row.payers ? <Dialog>
+          <DialogTrigger asChild>
+            <button type="button" aria-label={`${row.source} / ${row.medium} 결제자 명단 보기`} className="text-primary underline underline-offset-4">
+              {row.payers.toLocaleString("ko-KR")}명
+            </button>
+          </DialogTrigger>
+          <DialogContent aria-describedby={undefined} className="sm:max-w-3xl">
+            <DialogHeader><DialogTitle>{row.source} / {row.medium} 결제자 {row.payers.toLocaleString("ko-KR")}명</DialogTitle></DialogHeader>
+            <div className="max-h-[65vh] overflow-auto">
+              <Table>
+                <TableHeader><TableRow>
+                  <TableHead>이름</TableHead><TableHead>전화번호</TableHead><TableHead>이메일</TableHead><TableHead className="text-right">결제금액</TableHead>
+                </TableRow></TableHeader>
+                <TableBody>{row.details.map(person => (
+                  <TableRow key={JSON.stringify([person.phone, person.email])}>
+                    <TableCell>{person.name || "—"}</TableCell><TableCell>{person.phone || "—"}</TableCell>
+                    <TableCell>{person.email || "—"}</TableCell><TableCell className="text-right">{person.amount.toLocaleString("ko-KR")}원</TableCell>
+                  </TableRow>
+                ))}</TableBody>
+              </Table>
+            </div>
+          </DialogContent>
+        </Dialog> : "0명"}</TableCell>
         <TableCell className="text-right">{percent.format(row.conversion)}</TableCell>
         <TableCell className="text-right">{row.revenue.toLocaleString("ko-KR")}원</TableCell>
         <TableCell className="text-right">{totalRevenue > 0 ? percent.format(row.share) : "—"}</TableCell>
