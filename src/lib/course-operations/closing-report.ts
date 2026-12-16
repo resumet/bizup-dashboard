@@ -119,7 +119,15 @@ export function summarizeClosingReport(applicants: readonly Application[], payme
       revenueToSpendPercent: spend !== null && spend > 0 && !youtube?.unmatchedFees ? revenue / spend * 100 : null,
     };
   });
+  const undatedPayers = Array.from(payers.revenueByPayer)
+    .filter(([payer, amount]) => amount > 0 && !applicationByPayer.get(payer)?.day)
+    .map(([payer, amount]) => ({ name: payers.profiles.get(payer)?.name || "이름 미기재", amount }));
+  for (const payment of payers.transactions) {
+    if (!payment.payer) undatedPayers.push({ name: payment.name || "이름 미기재", amount: payment.revenue });
+  }
+  undatedPayers.sort((a, b) => a.name.localeCompare(b.name, "ko"));
   return {
+    undatedPayers,
     dailyChannels: summarizeDailyChannels(applicationsByDay, payers.transactions, applicationByPayer),
     payersByDay,
     totalPayers: payers.revenueByPayer.size + payers.unidentifiedPayments,

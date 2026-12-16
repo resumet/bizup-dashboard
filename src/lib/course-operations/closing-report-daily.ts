@@ -36,7 +36,7 @@ export function calendarDays(start: string, end: string) {
 
 export function campaignPeriods(dates: string[], splitDay: number, dailyChannels: ReadonlyMap<string, Map<string, Counts>>, spend: ReadonlyMap<string, DailySpend>) {
   return [dates.slice(0, splitDay), dates.slice(splitDay)].filter(range => range.length).map(range => {
-    const result = { start: range[0], end: range[range.length - 1], channels: new Map<string, Counts>(),
+    const result = { dayCount: range.length, start: range[0], end: range[range.length - 1], channels: new Map<string, Counts>(),
       applicants: 0, payers: 0, revenue: 0, hasSpend: false, meta: 0, google: 0 };
     for (const day of range) {
       for (const [channel, counts] of dailyChannels.get(day) ?? []) {

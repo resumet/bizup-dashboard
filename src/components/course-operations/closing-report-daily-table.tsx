@@ -4,6 +4,12 @@ import { useState } from "react";
 import { calendarDays, campaignPeriods } from "@/lib/course-operations/closing-report-daily";
 import type { CourseClosingReportData } from "@/lib/course-operations/closing-report-server";
 
+const milestones = [
+  { days: 21, line: "bg-violet-600", text: "text-violet-700 dark:text-violet-300" },
+  { days: 14, line: "bg-blue-600", text: "text-blue-700 dark:text-blue-300" },
+  { days: 7, line: "bg-amber-600", text: "text-amber-700 dark:text-amber-300" },
+];
+
 const number = new Intl.NumberFormat("ko-KR");
 const share = new Intl.NumberFormat("ko-KR", { style: "percent", maximumFractionDigits: 2 });
 
@@ -124,11 +130,26 @@ export function ClosingReportDailyTable({ ads, adsFailed, dailyChannels, liveDay
     </div>
     <div className="space-y-2">
       <h4 className="text-base font-semibold">광고 기간별 합계</h4>
-      {dates.length > 1 && <label className="block max-w-xl space-y-1 text-sm">
+      {dates.length > 1 && <div className="max-w-xl space-y-1 text-sm">
         <span>첫 구간 종료일 <strong>{dates[splitDay - 1]}</strong> · 광고 {number.format(splitDay)}일차</span>
         <input type="range" aria-label="첫 구간 종료일" aria-valuetext={dates[splitDay - 1]} min={1} max={maxSplit}
           value={splitDay} onChange={event => setSelectedDay(event.currentTarget.valueAsNumber)} className="block w-full accent-primary" />
-      </label>}
+        <div className="relative mx-2 h-6">
+          {milestones.map(marker => {
+            if (!webinarDay) return null;
+            const date = new Date(Date.parse(webinarDay) - marker.days * 86_400_000).toISOString().slice(0, 10);
+            const index = dates.indexOf(date);
+            if (index < 0 || index >= maxSplit) return null;
+            return <button type="button" key={marker.days}
+              aria-label={`웨비나 ${marker.days}일 전 · ${date}`} title={date}
+              className={`absolute top-0 flex -translate-x-1/2 flex-col items-center whitespace-nowrap text-xs font-semibold ${marker.text}`}
+              style={{ left: `${index / Math.max(1, maxSplit - 1) * 100}%` }}
+              onClick={() => setSelectedDay(index + 1)}>
+              <span aria-hidden="true" className={`h-2 w-0.5 ${marker.line}`} />D-{marker.days}
+            </button>;
+          })}
+        </div>
+      </div>}
     </div>
     <div className="overflow-x-auto">
       <table aria-label="광고 기간별 합계" className="w-full whitespace-nowrap text-right text-sm tabular-nums">
@@ -149,6 +170,7 @@ export function ClosingReportDailyTable({ ads, adsFailed, dailyChannels, liveDay
             <tr className="font-semibold">
               <th rowSpan={visibleChannels.length + 1} scope="rowgroup" className="px-3 py-2 text-left align-top">
                 {index + 1}구간<div className="text-xs font-normal text-muted-foreground">{period.start} ~ {period.end}</div>
+                <div className="text-xs font-normal text-muted-foreground">총 {number.format(period.dayCount)}일</div>
               </th>
               <th scope="row" className="px-3 py-2">구간 합계</th>
               <AdCells cost={period.meta + period.google} revenue={paidRevenue(period.channels)} />

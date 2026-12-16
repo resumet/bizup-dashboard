@@ -50,6 +50,22 @@ export function ClosingReportContent({ courseId, webinarAt, report, headingAs: H
         <Heading className="text-lg font-semibold">일별 광고비 및 UTM별 신청·결제 결과</Heading>
         <ClosingReportDailyTable ads={report.ads} adsFailed={report.adsFailed} liveDay={report.liveDay}
           dailyChannels={report.dailyChannels} totalRevenue={report.totalRevenue} webinarDay={webinarDay} />
+        <table className="w-full max-w-xl text-sm tabular-nums">
+          <caption className="pb-2 text-left text-base font-semibold">무료 신청일 미확인 결제자 · {report.undatedPayers.length.toLocaleString("ko-KR")}명</caption>
+          <thead className="border-b bg-muted"><tr>
+            <th scope="col" className="px-3 py-2 text-left">결제자 이름</th>
+            <th scope="col" className="px-3 py-2 text-right">결제금액</th>
+          </tr></thead>
+          <tbody>{report.undatedPayers.map(({ name, amount }, index) =>
+            <tr key={index} className="border-b">
+              <td className="px-3 py-1.5">{name}</td>
+              <td className="px-3 py-1.5 text-right">{amount.toLocaleString("ko-KR")}원</td>
+            </tr>)}</tbody>
+          <tfoot><tr className="font-semibold">
+            <th scope="row" className="px-3 py-2 text-left">합계</th>
+            <td className="px-3 py-2 text-right">{report.undatedPayers.reduce((sum, row) => sum + row.amount, 0).toLocaleString("ko-KR")}원</td>
+          </tr></tfoot>
+        </table>
       </section>
     </>
   );

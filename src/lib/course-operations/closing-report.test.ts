@@ -28,6 +28,18 @@ function applicationDays(applicants: ReturnType<typeof application>[], payments:
   return summarizeClosingReport(applicants, payments, youtube).days;
 }
 
+test("신청일 미확인 명단은 중복 결제를 합산하고 연락처 없는 결제자의 이름도 보존한다", () => {
+  const missingDate = { ...order(1), member_name: "가" };
+  const unmatched = { ...order(2), member_name: "나" };
+  const anonymous = { ...order(3, "", ""), member_name: "다" };
+  const dated = order(4);
+  const report = summarizeClosingReport([application("", missingDate.phone), application("2026-12-05", dated.phone)],
+    snapshot([missingDate, { ...missingDate, id: "5", record_key: "5" }, unmatched, anonymous, dated]), null);
+  assert.deepEqual(report.undatedPayers, [
+    { name: "가", amount: 20000 }, { name: "나", amount: 10000 }, { name: "다", amount: 10000 },
+  ]);
+});
+
 test("일별 UTM은 서로 다른 날짜의 복수 결제를 최초 무료 신청일에 한 명으로 집계한다", () => {
   const payer = { ...order(1), payment_date: "2026-12-05" };
   const report = summarizeClosingReport([
