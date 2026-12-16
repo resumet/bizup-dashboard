@@ -37,14 +37,38 @@ function relativeDay(day: string, reference: string) {
   return `${number.format(Math.abs(offset))}일 ${offset < 0 ? "전" : "후"}`;
 }
 
-type DailyTableProps = Pick<CourseClosingReportData, "ads" | "adsFailed" | "dailyChannels" | "liveDay" | "totalRevenue"> & { webinarDay: string };
+function webinarOffsetLabel(day: string | undefined, webinarDay: string) {
+  if (!day || !webinarDay) return null;
+  const offset = (Date.parse(day) - Date.parse(webinarDay)) / 86_400_000;
+  return offset === 0 ? "D-Day" : `D${offset > 0 ? "+" : ""}${offset}`;
+}
 
-export function ClosingReportDailyTable({ ads, adsFailed, dailyChannels, liveDay, totalRevenue, webinarDay }: DailyTableProps) {
+const card = "min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5";
+const dailyTitle = "일별 광고비 및 UTM별 신청·결제 결과";
+const periodTitle = "광고 기간별 합계";
+
+type DailyTableProps = Pick<CourseClosingReportData, "ads" | "adsFailed" | "dailyChannels" | "liveDay" | "totalRevenue"> & { webinarDay: string; headingAs?: "h2" | "h3" };
+
+export function ClosingReportDailyTable({ ads, adsFailed, dailyChannels, liveDay, totalRevenue, webinarDay, headingAs: Heading = "h2" }: DailyTableProps) {
   const [hideZero, setHideZero] = useState(true);
   const [selectedDay, setSelectedDay] = useState(14);
-  if (!ads) return <p className="text-sm text-muted-foreground">
-    {adsFailed ? "광고 성과 데이터를 불러오지 못했습니다." : "이 강의에 연결된 광고 시작일이 없습니다."}
-  </p>;
+  const firstDay = Array.from(dailyChannels.keys()).filter(day =>
+    day && Array.from(dailyChannels.get(day)!.values()).some(counts => counts.payers > 0)
+  ).sort()[0];
+  const firstDayLabel = webinarOffsetLabel(firstDay, webinarDay);
+  const periodHeading = <div className="flex flex-wrap items-center gap-2">
+    <Heading className="text-lg font-semibold">{periodTitle}</Heading>
+    {firstDayLabel && <span title={firstDay} className="rounded-full bg-red-600 px-2.5 py-1 text-xs font-semibold text-white">
+      첫 결제자 신청일 {firstDayLabel}
+    </span>}
+  </div>;
+  if (!ads) {
+    const message = <p className="text-sm text-muted-foreground">{adsFailed ? "광고 성과 데이터를 불러오지 못했습니다." : "이 강의에 연결된 광고 시작일이 없습니다."}</p>;
+    return <>
+      <section className={card}><Heading className="text-lg font-semibold">{dailyTitle}</Heading>{message}</section>
+      <section className={card}>{periodHeading}{message}</section>
+    </>;
+  }
   const spend = new Map(ads.rows.map(row => [row.metric_date, row]));
   const end = [ads.start, liveDay ?? "", ...spend.keys(), ...dailyChannels.keys()].sort().at(-1)!;
   const days = calendarDays(ads.start, end);
@@ -66,10 +90,11 @@ export function ClosingReportDailyTable({ ads, adsFailed, dailyChannels, liveDay
   const maxSplit = Math.max(1, dates.length - 1);
   const splitDay = Math.min(selectedDay, maxSplit);
   const selectedDate = dates[splitDay - 1];
-  const offset = webinarDay && selectedDate ? (Date.parse(selectedDate) - Date.parse(webinarDay)) / 86_400_000 : null;
-  const dayChip = offset === null ? null : offset === 0 ? "D-Day" : `D${offset > 0 ? "+" : ""}${offset}`;
+  const dayChip = webinarOffsetLabel(selectedDate, webinarDay);
   const periods = campaignPeriods(dates, splitDay, dailyChannels, spend);
   return <>
+    <section className={card}>
+    <Heading className="text-lg font-semibold">{dailyTitle}</Heading>
     <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
       <input type="checkbox" checked={hideZero} onChange={event => setHideZero(event.target.checked)} />
       0% 값 보기 제외
@@ -132,8 +157,10 @@ export function ClosingReportDailyTable({ ads, adsFailed, dailyChannels, liveDay
       {!visibleDays.length && <tbody><tr><td className="p-4 text-center" colSpan={8}>표시할 일별 결과가 없습니다.</td></tr></tbody>}
     </table>
     </div>
+    </section>
+    <section className={card}>
+      {periodHeading}
     <div className="space-y-2">
-      <h4 className="text-base font-semibold">광고 기간별 합계</h4>
       {dates.length > 1 && <div className="max-w-xl space-y-1 text-sm">
         <span>첫 구간 종료일 <strong>{dates[splitDay - 1]}</strong> · 광고 {number.format(splitDay)}일차</span>
         <div className="pt-7">
@@ -207,5 +234,6 @@ export function ClosingReportDailyTable({ ads, adsFailed, dailyChannels, liveDay
         {!periods.length && <tbody><tr><td colSpan={8} className="p-4 text-center">집계할 광고 기간이 없습니다.</td></tr></tbody>}
       </table>
     </div>
+    </section>
   </>;
 }

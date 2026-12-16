@@ -46,12 +46,11 @@ export function ClosingReportContent({ courseId, webinarAt, report, headingAs: H
         {report.utms.length ? <ClosingReportUtmTable rows={report.utms} totalRevenue={report.totalRevenue} />
           : <p className="text-sm text-muted-foreground">집계할 무료 신청자가 없습니다.</p>}
       </section>
-      <section className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5">
-        <Heading className="text-lg font-semibold">일별 광고비 및 UTM별 신청·결제 결과</Heading>
-        <ClosingReportDailyTable ads={report.ads} adsFailed={report.adsFailed} liveDay={report.liveDay}
-          dailyChannels={report.dailyChannels} totalRevenue={report.totalRevenue} webinarDay={webinarDay} />
-        <table className="w-full max-w-xl text-sm tabular-nums">
-          <caption className="pb-2 text-left text-base font-semibold">무료 신청일 미확인 결제자 · {report.undatedPayers.length.toLocaleString("ko-KR")}명</caption>
+      <ClosingReportDailyTable ads={report.ads} adsFailed={report.adsFailed} liveDay={report.liveDay}
+        dailyChannels={report.dailyChannels} totalRevenue={report.totalRevenue} webinarDay={webinarDay} headingAs={Heading} />
+      <details className="min-w-0 rounded-xl border bg-card p-4 sm:p-5">
+        <summary className="cursor-pointer text-lg font-semibold">무료 신청일 미확인 결제자 · {report.undatedPayers.length.toLocaleString("ko-KR")}명</summary>
+        <table aria-label="무료 신청일 미확인 결제자 목록" className="mt-4 w-full max-w-xl text-sm tabular-nums">
           <thead className="border-b bg-muted"><tr>
             <th scope="col" className="px-3 py-2 text-left">결제자 이름</th>
             <th scope="col" className="px-3 py-2 text-right">결제금액</th>
@@ -66,7 +65,7 @@ export function ClosingReportContent({ courseId, webinarAt, report, headingAs: H
             <td className="px-3 py-2 text-right">{report.undatedPayers.reduce((sum, row) => sum + row.amount, 0).toLocaleString("ko-KR")}원</td>
           </tr></tfoot>
         </table>
-      </section>
+      </details>
     </>
   );
 }
