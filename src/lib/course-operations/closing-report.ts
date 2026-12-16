@@ -65,7 +65,7 @@ export function summarizeClosingReport(applicants: readonly Application[], payme
   }
 
   const applicationsByDay: { day: string; channel: string }[] = [];
-  const channelByPayer = new Map<string, string>();
+  const applicationByPayer = new Map<string, { day: string; channel: string }>();
   const payersByDay: Record<string, ClosingDayPayer[]> = {};
   const totals = new Map<string, { applicants: number; payers: number; revenueCents: number }>();
   type Detail = { name: string; phone: string; email: string; amount: number };
@@ -81,8 +81,9 @@ export function summarizeClosingReport(applicants: readonly Application[], payme
     const platform = ["그로스임팩트", "grossimpact"].includes(normalizedSource) ? normalizedMedium : normalizedSource;
     const dailyChannel = ["google", "구글"].includes(platform) ? "구글"
       : ["meta", "메타"].includes(platform) ? "메타" : `${source} · ${medium}`;
-    applicationsByDay.push({ day: date.slice(0, 10), channel: dailyChannel });
-    if (payer) channelByPayer.set(payer, dailyChannel);
+    const application = { day: date.slice(0, 10), channel: dailyChannel };
+    applicationsByDay.push(application);
+    if (payer) applicationByPayer.set(payer, application);
     group.applicants++;
     if (payer) {
       group.payers++;
@@ -119,7 +120,7 @@ export function summarizeClosingReport(applicants: readonly Application[], payme
     };
   });
   return {
-    dailyChannels: summarizeDailyChannels(applicationsByDay, payers.transactions, channelByPayer),
+    dailyChannels: summarizeDailyChannels(applicationsByDay, payers.transactions, applicationByPayer),
     payersByDay,
     totalPayers: payers.revenueByPayer.size + payers.unidentifiedPayments,
     totalRevenue: payers.totalRevenue,

@@ -3,8 +3,8 @@ export type DailySpend = { metric_date: string; google_spend: number; meta_spend
 
 export function summarizeDailyChannels(
   applications: { day: string; channel: string }[],
-  payments: { day: string; payer: string | null; revenue: number }[],
-  channelByPayer: ReadonlyMap<string, string>,
+  payments: { payer: string | null; revenue: number }[],
+  applicationByPayer: ReadonlyMap<string, { day: string; channel: string }>,
 ) {
   const days = new Map<string, Map<string, Counts>>();
   function counts(day: string, channel: string) {
@@ -16,13 +16,12 @@ export function summarizeDailyChannels(
   }
   for (const { day, channel } of applications) counts(day, channel).applicants++;
   const seen = new Set<string>();
-  for (const { day, payer, revenue } of payments) {
-    const channel = (payer && channelByPayer.get(payer)) || "UTM 미확인";
-    const current = counts(day, channel);
+  for (const { payer, revenue } of payments) {
+    const application = payer ? applicationByPayer.get(payer) : undefined;
+    const current = counts(application?.day ?? "", application?.channel ?? "UTM 미확인");
     current.revenue += revenue;
-    const key = JSON.stringify([day, payer]);
-    if (!payer || !seen.has(key)) current.payers++;
-    seen.add(key);
+    if (!payer || !seen.has(payer)) current.payers++;
+    if (payer) seen.add(payer);
   }
   return days;
 }

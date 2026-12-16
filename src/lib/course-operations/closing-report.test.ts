@@ -28,15 +28,16 @@ function applicationDays(applicants: ReturnType<typeof application>[], payments:
   return summarizeClosingReport(applicants, payments, youtube).days;
 }
 
-test("일별 UTM은 최초 신청일과 결제일을 구분하고 같은 날 복수 결제는 한 명으로 센다", () => {
+test("일별 UTM은 서로 다른 날짜의 복수 결제를 최초 무료 신청일에 한 명으로 집계한다", () => {
   const payer = { ...order(1), payment_date: "2026-12-05" };
   const report = summarizeClosingReport([
     application("2026-12-01", payer.phone, "", "그로스임팩트", "메타"),
     application("2026-12-04", payer.phone, "", "그로스임팩트", "구글"),
     application("2026-12-03", "01098765432", "", "유튜브", "구글"),
-  ], snapshot([payer, { ...payer, id: "2", record_key: "2" }, { ...order(3), payment_date: null }]), null);
-  assert.deepEqual(report.dailyChannels.get("2026-12-01")?.get("메타"), { applicants: 1, payers: 0, revenue: 0 });
-  assert.deepEqual(report.dailyChannels.get("2026-12-05")?.get("메타"), { applicants: 0, payers: 1, revenue: 20000 });
+  ], snapshot([payer, { ...payer, id: "2", record_key: "2", payment_date: "2026-12-14" }, { ...order(3), payment_date: null }]), null);
+  assert.deepEqual(report.dailyChannels.get("2026-12-01")?.get("메타"), { applicants: 1, payers: 1, revenue: 20000 });
+  assert.equal(report.dailyChannels.has("2026-12-05"), false);
+  assert.equal(report.dailyChannels.has("2026-12-14"), false);
   assert.equal(report.dailyChannels.get("2026-12-03")?.get("유튜브 · 구글")?.applicants, 1);
   assert.equal(report.dailyChannels.get("")?.get("UTM 미확인")?.revenue, 10000);
 });
