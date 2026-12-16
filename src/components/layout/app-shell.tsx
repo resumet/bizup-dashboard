@@ -13,6 +13,7 @@ import {
 } from "react";
 import {
   BarChart3,
+  ChartNoAxesCombined,
   BookOpenCheck,
   CalendarClock,
   CalendarRange,
@@ -93,6 +94,11 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     ],
   },
   {
+    label: "데이터 분석",
+    icon: ChartNoAxesCombined,
+    items: [{ label: "웨비나 결과", href: "/services/reports/results" }],
+  },
+  {
     label: "기타",
     icon: Ellipsis,
     items: [
@@ -108,7 +114,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       { label: "안내 페이지 만들기", href: "/services/guide-pages" },
       { label: "공통문구 제작", href: "/services/tools/links/phrases" },
-      { label: "보고서", href: "/services/reports" },
+      { label: "보고서", href: "/services/reports", excludeHrefs: ["/services/reports/results"] },
     ],
   },
 ];

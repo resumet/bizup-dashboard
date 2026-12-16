@@ -66,9 +66,9 @@ test("출장보고서를 업무 관리 하위 메뉴로 추천한다", () => {
 
 test("기타의 보고서 메뉴와 종료 강의의 결과 보고서를 찾을 수 있다", () => {
   assert.ok(filterDashboardMenus("보고서").some(item => item.group === "기타" && item.href === "/services/reports"));
-  for (const query of ["결과 보고서", "종료보고서"]) {
+  for (const query of ["결과 보고서", "종료보고서", "웨비나 결과", "데이터 분석"]) {
     const result = filterDashboardMenus(query)[0];
-    assert.equal(result?.group, "보고서");
+    assert.equal(result?.group, "데이터 분석");
     assert.equal(result?.href, "/services/reports/results");
   }
 });

@@ -1,15 +1,15 @@
 import { calendarDays } from "@/lib/course-operations/closing-report-daily";
 import { relativeApplicationDayLabel } from "@/lib/course-operations/closing-report-chart";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { Applicant } from "@/lib/free-students/model";
 import { summarizeApplicants } from "@/lib/free-students/summary";
 
 const number = new Intl.NumberFormat("ko-KR");
 
-function CategoryCounts({ title, counts }: { title: string; counts: [string, number][] }) {
+function CategoryCounts({ title, counts, total }: { title: string; counts: [string, number][]; total?: number }) {
   return <div className="min-w-0 rounded-xl border bg-card p-4">
-    <h3 className="mb-3 text-sm font-semibold">{title}</h3>
-    <dl className="max-h-56 divide-y overflow-y-auto">
+    <h3 className="mb-3 text-sm font-semibold">{title}{total !== undefined && <span className="ml-2 whitespace-nowrap font-normal text-muted-foreground">전체 {number.format(total)}명</span>}</h3>
+    <dl className={total === undefined ? "max-h-56 divide-y overflow-y-auto" : "divide-y"}>
       {counts.map(([label, count]) => <div key={label} className="flex items-baseline justify-between gap-3 py-2 text-sm">
         <dt className="min-w-0 break-words">{label}</dt>
         <dd className="shrink-0 font-medium tabular-nums">{number.format(count)}명</dd>
@@ -23,11 +23,12 @@ export function FreeStudentsSummary({ rows, liveDay }: { rows: Applicant[]; live
   return <FreeApplicationSummary summary={summary} total={rows.length} liveDay={liveDay} />;
 }
 
-export function FreeApplicationSummary({ summary, total, liveDay, campaign, id = "free-students-summary", title = "무료 수강생 요약", headingAs: Heading = "h2" }: {
+export function FreeApplicationSummary({ summary, total, liveDay, campaign, children, id = "free-students-summary", title = "무료 수강생 요약", headingAs: Heading = "h2" }: {
   summary: ReturnType<typeof summarizeApplicants>;
   total: number;
   liveDay: string | null;
   campaign?: { start?: string; webinarDay: string; failed: boolean };
+  children?: ReactNode;
   id?: string;
   title?: string;
   headingAs?: "h2" | "h3";
@@ -37,13 +38,7 @@ export function FreeApplicationSummary({ summary, total, liveDay, campaign, id =
   const end = summary.days.at(-1)?.[0] ?? "";
   const days = campaign ? calendarDays(campaign.start ?? "", end).map(day => [day, daily.get(day) ?? 0] as const) : summary.days;
   const peak = days.reduce((max, [, count]) => Math.max(max, count), 0);
-  return <section aria-labelledby={id} className="min-w-0 space-y-3">
-    <div className="flex items-baseline justify-between gap-3">
-      <Heading id={id} className="text-lg font-semibold">{title}</Heading>
-      <span className="text-sm tabular-nums text-muted-foreground">전체 {number.format(total)}명</span>
-    </div>
-    {total ? <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(13rem,1fr)_minmax(0,3fr)]">
-      <CategoryCounts title="유입경로별 인원" counts={paths} />
+  const chart = (
       <figure className="min-w-0 rounded-xl border bg-card p-4">
         <figcaption className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
           <span className="text-sm font-semibold">신청일별 인원 <span className="font-normal text-muted-foreground">(한국 시간)</span></span>
@@ -72,6 +67,19 @@ export function FreeApplicationSummary({ summary, total, liveDay, campaign, id =
         </div> : <p className="text-sm text-muted-foreground">{campaign?.failed ? "광고 시작일을 불러오지 못했습니다." : campaign && !campaign.start ? "등록된 광고 시작일이 없습니다." : "표시할 신청일이 없습니다."}</p>}
         {undated > 0 && <p className="mt-3 text-xs text-muted-foreground">신청일 미확인 {number.format(undated)}명</p>}
       </figure>
-    </div> : <p className="rounded-lg border py-5 text-center text-sm text-muted-foreground">집계할 무료 수강생이 없습니다.</p>}
+  );
+  const empty = <p className="rounded-lg border py-5 text-center text-sm text-muted-foreground">집계할 무료 수강생이 없습니다.</p>;
+  if (campaign) return <div className="grid min-w-0 items-stretch gap-3 md:grid-cols-[minmax(13rem,1fr)_minmax(0,3fr)]">
+    <CategoryCounts title="유입경로별 인원" counts={paths} total={total} />
+    <div className="min-w-0 space-y-3">{total ? chart : empty}{children}</div>
+  </div>;
+  return <section aria-labelledby={id} className="min-w-0 space-y-3">
+    <div className="flex items-baseline justify-between gap-3">
+      <Heading id={id} className="text-lg font-semibold">{title}</Heading>
+      <span className="text-sm tabular-nums text-muted-foreground">전체 {number.format(total)}명</span>
+    </div>
+    {total ? <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(13rem,1fr)_minmax(0,3fr)]">
+      <CategoryCounts title="유입경로별 인원" counts={paths} />{chart}
+    </div> : empty}
   </section>;
 }
