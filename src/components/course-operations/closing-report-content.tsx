@@ -1,3 +1,4 @@
+import { FreeApplicationSummary } from "./free-students-summary";
 import Link from "next/link";
 import { ClosingReportUtmTable } from "./closing-report-utm-table";
 import type { CourseClosingReportData } from "@/lib/course-operations/closing-report-server";
@@ -13,10 +14,12 @@ export function ClosingReportContent({ courseId, webinarAt, report, headingAs: H
   const dateHeadingId = `application-days-${courseId}`;
   return (
     <>
+      <FreeApplicationSummary summary={report.applicationSummary} total={report.applicantCount} liveDay={report.liveDay}
+        id={`free-applications-${courseId}`} headingAs={Heading} title="무료수강생 신청내역" />
       <section aria-labelledby={dateHeadingId} className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5">
         <Heading id={dateHeadingId} className="text-lg font-semibold">무료강의 신청일별 유료 결제자 수 <span className="ml-2 whitespace-nowrap text-sm">총 결제자 {report.totalPayers.toLocaleString("ko-KR")}명</span></Heading>
         {report.days.length > 0 ? (
-          <ClosingReportApplicationDays days={report.days} webinarAt={webinarAt} />
+          <ClosingReportApplicationDays days={report.days} payersByDay={report.payersByDay} webinarAt={webinarAt} />
         ) : report.hasRoster ? (
           <p className="text-sm text-muted-foreground">{report.applicantCount ? "무료 신청 명단에 유효한 신청일이 없습니다." : "저장된 명단에 무료 신청자가 없습니다."}</p>
         ) : (

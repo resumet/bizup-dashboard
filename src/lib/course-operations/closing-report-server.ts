@@ -1,4 +1,6 @@
 import "server-only";
+import { summarizeApplicants } from "@/lib/free-students/summary";
+import { toKoreaDate } from "./schedule";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadPaidRosterSnapshot } from "@/lib/course-orders/server";
 import { loadFreeStudents } from "@/lib/free-students/server";
@@ -9,6 +11,8 @@ import { loadClosingYoutubeContext } from "./closing-report-channels";
 import { loadReportCourses } from "@/lib/reports/courses-server";
 
 export type CourseClosingReportData = ReturnType<typeof summarizeClosingReport> & {
+  applicationSummary: ReturnType<typeof summarizeApplicants>;
+  liveDay: string | null;
   hasRoster: boolean;
   applicantCount: number;
   channelLoadFailed: boolean;
@@ -17,15 +21,18 @@ export type CourseClosingReportData = ReturnType<typeof summarizeClosingReport> 
 // Both callers obtain the course and its workspace through the viewer's membership before reading roster data.
 export async function loadCourseClosingReport(
   admin: ReturnType<typeof createAdminClient>,
-  course: { id: string; workspace_id: string },
+  course: { id: string; workspace_id: string; free_webinar_at?: string | null },
   userId: string,
   getCatalog?: () => ReturnType<typeof loadChannelSuggestions>,
 ): Promise<CourseClosingReportData> {
   const roster = await loadFreeStudents(admin, course.id);
   const applicants = roster?.rows ?? [];
+  const webinarDay = course.free_webinar_at && toKoreaDate(course.free_webinar_at);
+  const liveDay = webinarDay && webinarDay <= toKoreaDate(new Date().toISOString()) ? webinarDay : null;
+  const applicationSummary = summarizeApplicants(applicants, liveDay);
   if (!applicants.length) {
     const payments = await loadPaidRosterSnapshot(admin, course.id, userId);
-    return { ...summarizeClosingReport([], payments, null), hasRoster: roster !== null, applicantCount: 0, channelLoadFailed: false };
+    return { ...summarizeClosingReport([], payments, null), applicationSummary, liveDay, hasRoster: roster !== null, applicantCount: 0, channelLoadFailed: false };
   }
 
   const [payments, youtube] = await Promise.allSettled([
@@ -38,6 +45,8 @@ export async function loadCourseClosingReport(
   }
   return {
     ...summarizeClosingReport(applicants, payments.value, youtube.status === "fulfilled" ? youtube.value : null),
+    applicationSummary,
+    liveDay,
     hasRoster: true,
     applicantCount: applicants.length,
     channelLoadFailed: youtube.status === "rejected",

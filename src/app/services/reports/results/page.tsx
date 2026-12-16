@@ -5,11 +5,17 @@ import { BackLink } from "@/components/layout/back-link";
 import { ClosingReportContent } from "@/components/course-operations/closing-report-content";
 import { Button } from "@/components/ui/button";
 import { loadCompletedCourseReports, type CourseClosingReportData } from "@/lib/course-operations/closing-report-server";
-import { courseDetailPath } from "@/lib/course-operations/course-menu";
+import { courseDetailPath, getCourseNavigationItems } from "@/lib/course-operations/course-menu";
 import { formatWebinarDate } from "@/lib/course-operations/webinar-proximity";
 import { formatDashboardCohort } from "@/lib/dashboard/course-metadata";
 import { getCurrentUser } from "@/lib/supabase/current-user";
 import { createClient } from "@/lib/supabase/server";
+
+const shortcutLabels = new Map([
+  ["ad-landings", "광고 무료수강생"],
+  ["students", "유료수강생 및 정산"],
+  ["ads", "광고성과관리"],
+]);
 
 async function CourseResults({ courseId, webinarAt, report }: {
   courseId: string;
@@ -64,13 +70,24 @@ export default async function ResultReportsPage() {
               className="scroll-mt-6 space-y-4 border-t pt-7 first:border-0 first:pt-0"
             >
               <header className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-                <h2 id={`course-title-${course.id}`} className="text-xl font-semibold tracking-tight">{course.name}</h2>
+                <h2 id={`course-title-${course.id}`} className="text-xl font-semibold tracking-tight">
+                  <Link href={courseDetailPath(course.id)} prefetch={false} className="hover:underline underline-offset-4">{course.name}</Link>
+                </h2>
                 <dl className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
                   <div className="flex gap-1.5"><dt className="text-muted-foreground">강사</dt><dd>{course.instructor_name || "—"}</dd></div>
                   <div><dt className="sr-only">기수</dt><dd>{formatDashboardCohort(course.cohort)}</dd></div>
                   <div className="flex gap-1.5"><dt className="text-muted-foreground">웨비나</dt><dd>{formatWebinarDate(course.free_webinar_at)}</dd></div>
                 </dl>
               </header>
+              <nav aria-label={`${course.name} 관리 바로가기`} className="flex flex-wrap gap-2">
+                {getCourseNavigationItems(course.id).filter(item => shortcutLabels.has(item.kind)).map(item => (
+                  <Button key={item.kind} asChild variant="outline" size="sm">
+                    <Link href={item.href} target="_blank" rel="noopener noreferrer" prefetch={false}>
+                      {shortcutLabels.get(item.kind)}<span className="sr-only"> (새 창)</span>
+                    </Link>
+                  </Button>
+                ))}
+              </nav>
               <Suspense fallback={<p role="status" className="rounded-xl border p-5 text-sm text-muted-foreground">강의 결과를 불러오는 중입니다.</p>}>
                 <CourseResults courseId={course.id} webinarAt={course.free_webinar_at} report={report} />
               </Suspense>

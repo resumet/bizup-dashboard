@@ -28,6 +28,18 @@ function applicationDays(applicants: ReturnType<typeof application>[], payments:
   return summarizeClosingReport(applicants, payments, youtube).days;
 }
 
+test("그래프 상세는 최초 신청일과 UTM에 결제자를 한 번 표시하고 복수 결제액을 합산한다", () => {
+  const payer = { ...order(1), member_name: "홍길동" };
+  const report = summarizeClosingReport([
+    application("2026-12-05", payer.phone, "", "그로스임팩트", "구글"),
+    application("2026-12-04", payer.phone, "", "오가닉", "릴스트리"),
+    application("2026-12-04", "01022223333"),
+  ], snapshot([payer, { ...payer, id: "2", record_key: "2" }]), null);
+  assert.deepEqual(report.payersByDay, {
+    "2026-12-04": [{ name: "홍길동", phone: payer.phone, amount: 20000, utm: "오가닉-릴스트리" }],
+  });
+});
+
 test("모든 한국 시간 신청일을 결제자 실인원순으로, 동률이면 이른 날짜부터 표시한다", () => {
   const payers = Array.from({ length: 6 }, (_, index) => order(index + 1));
   const payments = snapshot([...payers, { ...payers[0], id: "repeat", record_key: "repeat" }]);

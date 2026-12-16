@@ -5,6 +5,8 @@ import type { YoutubeChannelCosts } from "@/lib/instructors/youtube-attribution"
 import { buildClosingPayerIndex } from "./closing-report-payers";
 
 type Application = Pick<Applicant, "phone" | "email" | "appliedAt" | "inflowPath" | "mediaChannel">;
+export type ClosingDayPayer = { name: string; phone: string; amount: number; utm: string };
+
 export type ClosingYoutubeContext = {
   resolveChannel: (source: string, medium: string) => string | null;
   costs: ReadonlyMap<string, YoutubeChannelCosts>;
@@ -61,6 +63,7 @@ export function summarizeClosingReport(applicants: readonly Application[], payme
     }
   }
 
+  const payersByDay: Record<string, ClosingDayPayer[]> = {};
   const totals = new Map<string, { applicants: number; payers: number; revenueCents: number }>();
   type Detail = { name: string; phone: string; email: string; amount: number };
   const utmGroups = new Map<string, { source: string; medium: string; applicants: number; payers: number; revenue: number; details: Detail[] }>();
@@ -77,12 +80,13 @@ export function summarizeClosingReport(applicants: readonly Application[], payme
       const profile = payers.profiles.get(payer)!;
       group.details.push({ ...profile, amount });
       group.revenue += amount;
+      if (date) {
+        const day = date.slice(0, 10);
+        (payersByDay[day] ??= []).push({ name: profile.name, phone: profile.phone, amount, utm: `${source}-${medium}` });
+        days.set(day, (days.get(day) ?? 0) + 1);
+      }
     }
     utmGroups.set(key, group);
-    if (date && payer) {
-      const day = date.slice(0, 10);
-      days.set(day, (days.get(day) ?? 0) + 1);
-    }
     const channel = youtube?.resolveChannel(String(row.inflowPath ?? ""), String(row.mediaChannel ?? ""));
     if (!channel) continue;
     const total = totals.get(channel) ?? { applicants: 0, payers: 0, revenueCents: 0 };
@@ -105,6 +109,7 @@ export function summarizeClosingReport(applicants: readonly Application[], payme
     };
   });
   return {
+    payersByDay,
     totalPayers: payers.revenueByPayer.size + payers.unidentifiedPayments,
     totalRevenue: payers.totalRevenue,
     utms: [...utmGroups.values()].sort((a, b) => b.applicants - a.applicants || b.payers - a.payers || a.source.localeCompare(b.source, "ko") || a.medium.localeCompare(b.medium, "ko")),

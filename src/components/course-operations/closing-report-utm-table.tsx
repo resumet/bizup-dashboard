@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import type { CourseClosingReportData } from "@/lib/course-operations/closing-report-server";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const columns = [
   ["source", "유입경로"], ["medium", "매체/채널"], ["applicants", "신청자"], ["payers", "결제자"],
@@ -22,6 +22,13 @@ export function ClosingReportUtmTable({ rows, totalRevenue }: { rows: CourseClos
     const comparison = typeof left === "string" ? left.localeCompare(String(right), "ko", { numeric: true }) : left - Number(right);
     return sort.ascending ? comparison : -comparison;
   });
+
+  const totals = sorted.reduce((sum, row) => ({
+    applicants: sum.applicants + row.applicants,
+    payers: sum.payers + row.payers,
+    revenue: sum.revenue + row.revenue,
+    conversion: sum.conversion + row.conversion,
+  }), { applicants: 0, payers: 0, revenue: 0, conversion: 0 });
 
   return <Table>
     <TableHeader><TableRow>{columns.map(([key, label]) => {
@@ -68,5 +75,13 @@ export function ClosingReportUtmTable({ rows, totalRevenue }: { rows: CourseClos
         <TableCell className="text-right">{totalRevenue > 0 ? percent.format(row.share) : "—"}</TableCell>
       </TableRow>
     ))}</TableBody>
+    <TableFooter><TableRow>
+      <th scope="row" colSpan={2} className="p-2 text-left">총합</th>
+      <TableCell className="text-right">{totals.applicants.toLocaleString("ko-KR")}명</TableCell>
+      <TableCell className="text-right">{totals.payers.toLocaleString("ko-KR")}명</TableCell>
+      <TableCell className="text-right">평균 {rows.length ? percent.format(totals.conversion / rows.length) : "—"}</TableCell>
+      <TableCell className="text-right">{totals.revenue.toLocaleString("ko-KR")}원</TableCell>
+      <TableCell className="text-right">{totalRevenue > 0 ? percent.format(totals.revenue / totalRevenue) : "—"}</TableCell>
+    </TableRow></TableFooter>
   </Table>;
 }

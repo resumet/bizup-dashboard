@@ -17,14 +17,26 @@ function CategoryCounts({ title, counts }: { title: string; counts: [string, num
 }
 
 export function FreeStudentsSummary({ rows, liveDay }: { rows: Applicant[]; liveDay: string | null }) {
-  const { paths, days, undated } = useMemo(() => summarizeApplicants(rows, liveDay), [rows, liveDay]);
+  const summary = useMemo(() => summarizeApplicants(rows, liveDay), [rows, liveDay]);
+  return <FreeApplicationSummary summary={summary} total={rows.length} liveDay={liveDay} />;
+}
+
+export function FreeApplicationSummary({ summary, total, liveDay, id = "free-students-summary", title = "무료 수강생 요약", headingAs: Heading = "h2" }: {
+  summary: ReturnType<typeof summarizeApplicants>;
+  total: number;
+  liveDay: string | null;
+  id?: string;
+  title?: string;
+  headingAs?: "h2" | "h3";
+}) {
+  const { paths, days, undated } = summary;
   const peak = days.reduce((max, [, count]) => Math.max(max, count), 0);
-  return <section aria-labelledby="free-students-summary" className="min-w-0 space-y-3">
+  return <section aria-labelledby={id} className="min-w-0 space-y-3">
     <div className="flex items-baseline justify-between gap-3">
-      <h2 id="free-students-summary" className="text-lg font-semibold">무료 수강생 요약</h2>
-      <span className="text-sm tabular-nums text-muted-foreground">전체 {number.format(rows.length)}명</span>
+      <Heading id={id} className="text-lg font-semibold">{title}</Heading>
+      <span className="text-sm tabular-nums text-muted-foreground">전체 {number.format(total)}명</span>
     </div>
-    {rows.length ? <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(13rem,1fr)_minmax(0,3fr)]">
+    {total ? <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(13rem,1fr)_minmax(0,3fr)]">
       <CategoryCounts title="유입경로별 인원" counts={paths} />
       <figure className="min-w-0 rounded-xl border bg-card p-4">
         <figcaption className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
