@@ -14,10 +14,11 @@ export function ClosingReportContent({ courseId, webinarAt, report, headingAs: H
   headingAs?: "h2" | "h3";
 }) {
   const dateHeadingId = `application-days-${courseId}`;
+  const webinarDay = webinarAt ? toKoreaDate(webinarAt) : "";
   return (
     <>
       <FreeApplicationSummary summary={report.applicationSummary} total={report.applicantCount} liveDay={report.liveDay}
-        campaign={{ start: report.ads?.start, webinarDay: webinarAt ? toKoreaDate(webinarAt) : "", failed: report.adsFailed }}
+        campaign={{ start: report.ads?.start, webinarDay, failed: report.adsFailed }}
         id={`free-applications-${courseId}`} headingAs={Heading} title="무료수강생 신청내역" />
       <section aria-labelledby={dateHeadingId} className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5">
         <Heading id={dateHeadingId} className="text-lg font-semibold">무료강의 신청일별 유료 결제자 수 <span className="ml-2 whitespace-nowrap text-sm">총 결제자 {report.totalPayers.toLocaleString("ko-KR")}명</span></Heading>
@@ -47,7 +48,7 @@ export function ClosingReportContent({ courseId, webinarAt, report, headingAs: H
       </section>
       <section className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5">
         <Heading className="text-lg font-semibold">일별 광고비 및 UTM별 신청·결제 결과</Heading>
-        <ClosingReportDailyTable report={report} />
+        <ClosingReportDailyTable report={report} webinarDay={webinarDay} />
       </section>
     </>
   );

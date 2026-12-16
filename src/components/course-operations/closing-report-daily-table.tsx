@@ -4,7 +4,13 @@ import type { CourseClosingReportData } from "@/lib/course-operations/closing-re
 const number = new Intl.NumberFormat("ko-KR");
 const share = new Intl.NumberFormat("ko-KR", { style: "percent", maximumFractionDigits: 2 });
 
-export function ClosingReportDailyTable({ report }: { report: CourseClosingReportData }) {
+function relativeDay(day: string, reference: string) {
+  const offset = (Date.parse(day) - Date.parse(reference)) / 86_400_000;
+  if (offset === 0) return "당일";
+  return `${number.format(Math.abs(offset))}일 ${offset < 0 ? "전" : "후"}`;
+}
+
+export function ClosingReportDailyTable({ report, webinarDay }: { report: CourseClosingReportData; webinarDay: string }) {
   const { ads, adsFailed, dailyChannels, totalRevenue } = report;
   if (!ads) return <p className="text-sm text-muted-foreground">
     {adsFailed ? "광고 성과 데이터를 불러오지 못했습니다." : "이 강의에 연결된 광고 시작일이 없습니다."}
@@ -33,7 +39,13 @@ export function ClosingReportDailyTable({ report }: { report: CourseClosingRepor
             const revenue = counts?.revenue ?? 0;
             return <tr key={label} className="hover:bg-muted/40">
               {index === 0 && <>
-                <th rowSpan={labels.length} scope="rowgroup" className="px-3 py-2 align-top">{day || "날짜 미확인"}</th>
+                <th rowSpan={labels.length} scope="rowgroup" className="px-3 py-2 align-top">
+                  {day || "날짜 미확인"}
+                  {day && <div className="mt-1 space-y-0.5 text-xs font-normal text-muted-foreground">
+                    {webinarDay && <div>웨비나 {relativeDay(day, webinarDay)}</div>}
+                    <div>광고 시작 {relativeDay(day, ads.start)}</div>
+                  </div>}
+                </th>
                 <td rowSpan={labels.length} className="px-3 py-2 align-top">{costs ? number.format(costs.meta_spend) + "원" : "—"}</td>
                 <td rowSpan={labels.length} className="px-3 py-2 align-top">{costs ? number.format(costs.google_spend) + "원" : "—"}</td>
               </>}
