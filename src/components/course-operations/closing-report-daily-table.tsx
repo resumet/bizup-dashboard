@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Slider } from "radix-ui";
 import { calendarDays, campaignPeriods } from "@/lib/course-operations/closing-report-daily";
 import type { CourseClosingReportData } from "@/lib/course-operations/closing-report-server";
 
@@ -64,6 +65,9 @@ export function ClosingReportDailyTable({ ads, adsFailed, dailyChannels, liveDay
   const dates = calendarDays(ads.start, periodEnd);
   const maxSplit = Math.max(1, dates.length - 1);
   const splitDay = Math.min(selectedDay, maxSplit);
+  const selectedDate = dates[splitDay - 1];
+  const offset = webinarDay && selectedDate ? (Date.parse(selectedDate) - Date.parse(webinarDay)) / 86_400_000 : null;
+  const dayChip = offset === null ? null : offset === 0 ? "D-Day" : `D${offset > 0 ? "+" : ""}${offset}`;
   const periods = campaignPeriods(dates, splitDay, dailyChannels, spend);
   return <>
     <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
@@ -132,9 +136,20 @@ export function ClosingReportDailyTable({ ads, adsFailed, dailyChannels, liveDay
       <h4 className="text-base font-semibold">광고 기간별 합계</h4>
       {dates.length > 1 && <div className="max-w-xl space-y-1 text-sm">
         <span>첫 구간 종료일 <strong>{dates[splitDay - 1]}</strong> · 광고 {number.format(splitDay)}일차</span>
-        <input type="range" aria-label="첫 구간 종료일" aria-valuetext={dates[splitDay - 1]} min={1} max={maxSplit}
-          value={splitDay} onChange={event => setSelectedDay(event.currentTarget.valueAsNumber)} className="block w-full accent-primary" />
-        <div className="relative mx-2 h-6">
+        <div className="pt-7">
+          <Slider.Root min={1} max={maxSplit} step={1} disabled={maxSplit === 1} value={[splitDay]}
+            onValueChange={([day]) => setSelectedDay(day)}
+            className="relative flex h-9 w-full touch-none select-none items-center">
+            <Slider.Track className="relative h-2 w-full rounded-full bg-muted-foreground/30">
+              <Slider.Range className="absolute h-full rounded-full bg-primary" />
+            </Slider.Track>
+            <Slider.Thumb aria-label="첫 구간 종료일" aria-valuetext={[selectedDate, dayChip].filter(Boolean).join(" · ")}
+              className="relative block size-5 cursor-grab rounded-full border-2 border-primary bg-background shadow-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring active:cursor-grabbing">
+              {dayChip && <span aria-hidden="true" className="pointer-events-none absolute bottom-full left-1/2 mb-1 -translate-x-1/2 whitespace-nowrap rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">{dayChip}</span>}
+            </Slider.Thumb>
+          </Slider.Root>
+        </div>
+        <div className="relative mx-2.5 h-6">
           {milestones.map(marker => {
             if (!webinarDay) return null;
             const date = new Date(Date.parse(webinarDay) - marker.days * 86_400_000).toISOString().slice(0, 10);
