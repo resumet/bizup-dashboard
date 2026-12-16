@@ -48,7 +48,8 @@ export function ClosingReportContent({ courseId, webinarAt, report, headingAs: H
       </section>
       <section className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5">
         <Heading className="text-lg font-semibold">일별 광고비 및 UTM별 신청·결제 결과</Heading>
-        <ClosingReportDailyTable report={report} webinarDay={webinarDay} />
+        <ClosingReportDailyTable ads={report.ads} adsFailed={report.adsFailed} liveDay={report.liveDay}
+          dailyChannels={report.dailyChannels} totalRevenue={report.totalRevenue} webinarDay={webinarDay} />
       </section>
     </>
   );

@@ -33,3 +33,28 @@ export function calendarDays(start: string, end: string) {
   }
   return days;
 }
+
+export function campaignPeriods(start: string, webinarDay: string, totals: ReadonlyMap<string, Counts>, spend: ReadonlyMap<string, DailySpend>) {
+  function shift(day: string, offset: number) {
+    return new Date(Date.parse(day) + offset * 86_400_000).toISOString().slice(0, 10);
+  }
+  return [
+    { label: "광고 1~14일차", start, end: shift(start, 13) },
+    { label: "광고 15일차~웨비나 다음 날", start: shift(start, 14), end: webinarDay ? shift(webinarDay, 1) : "" },
+  ].map(period => {
+    const result = { ...period, valid: period.start <= period.end, applicants: 0, payers: 0, revenue: 0, hasSpend: false, meta: 0, google: 0 };
+    for (const [day, counts] of totals) {
+      if (day < period.start || day > period.end) continue;
+      result.applicants += counts.applicants;
+      result.payers += counts.payers;
+      result.revenue += counts.revenue;
+    }
+    for (const [day, costs] of spend) {
+      if (day < period.start || day > period.end) continue;
+      result.hasSpend = true;
+      result.meta += Number(costs.meta_spend);
+      result.google += Number(costs.google_spend);
+    }
+    return result;
+  });
+}
