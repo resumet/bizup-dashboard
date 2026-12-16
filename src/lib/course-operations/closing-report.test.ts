@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ReconcileOrder, RosterSnapshot } from "@/lib/course-orders/reconcile-roster";
+import { firstPayerMetrics } from "./closing-report-daily";
 import { summarizeClosingReport, type ClosingYoutubeContext } from "./closing-report";
+
+test("연결된 광고 시작일이 없는 강의는 첫 결제자와 전체 평균 집계에서 제외한다", () => {
+  const channels = new Map([["2026-12-01", new Map([["메타", { applicants: 1, payers: 1, revenue: 10000 }]])]]);
+  for (const ads of [null, { start: "", rows: [] }, { start: "2026-02-30", rows: [] }]) {
+    assert.equal(firstPayerMetrics(channels, "2026-12-14", ads), null);
+  }
+  assert.equal(firstPayerMetrics(channels, "2026-12-14", { start: "2026-12-01", rows: [] })?.offset, -13);
+});
 
 function order(id: number, phone = `0101234${String(id).padStart(4, "0")}`, email = `user${id}@example.test`): ReconcileOrder {
   return {

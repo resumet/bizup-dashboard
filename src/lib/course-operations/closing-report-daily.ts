@@ -1,3 +1,5 @@
+import { parseDateOnly } from "./webinar-proximity";
+
 type Counts = { applicants: number; payers: number; revenue: number };
 export type DailySpend = { metric_date: string; google_spend: number; meta_spend: number };
 
@@ -36,9 +38,10 @@ export function calendarDays(start: string, end: string) {
 
 export function firstPayerMetrics(dailyChannels: ReadonlyMap<string, Map<string, Counts>>, webinarDay: string,
   ads: { start: string; rows: DailySpend[] } | null) {
-  const days = Array.from(dailyChannels.keys()).filter(Boolean).sort();
+  if (!ads || !parseDateOnly(ads.start)) return null;
+  const days = Array.from(dailyChannels.keys()).filter(day => day >= ads.start).sort();
   const firstDay = days.find(day => Array.from(dailyChannels.get(day)!.values()).some(counts => counts.payers > 0));
-  const spend = new Map(ads?.rows.map(row => [row.metric_date, row]));
+  const spend = new Map(ads.rows.map(row => [row.metric_date, row]));
   function channelCost(channel: string, field: "meta_spend" | "google_spend") {
     const day = days.find(date => (dailyChannels.get(date)?.get(channel)?.payers ?? 0) > 0);
     if (!day || !ads) return { day, cost: null };

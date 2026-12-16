@@ -57,6 +57,14 @@ export function ClosingReportDailyTable({ ads, adsFailed, dailyChannels, liveDay
   const [hideZero, setHideZero] = useState(true);
   const [selectedDay, setSelectedDay] = useState(14);
   const metrics = firstPayerMetrics(dailyChannels, webinarDay, ads);
+  if (!ads || !metrics) {
+    const message = <p className="text-sm text-muted-foreground">{adsFailed ? "광고 성과 데이터를 불러오지 못했습니다." : "이 강의에 연결된 광고 시작일이 없습니다."}</p>;
+    return <>
+      <section className={card}><Heading className="text-lg font-semibold">{dailyTitle}</Heading>{message}</section>
+      <section className={card}><Heading className="text-lg font-semibold">{periodTitle}</Heading>
+        <p className="text-sm font-medium">첫 결제자 신청일: 구할 수 없음</p>{message}</section>
+    </>;
+  }
   const firstDay = metrics.firstDay;
   const firstDayLabel = webinarOffsetLabel(firstDay, webinarDay);
   const periodHeading = <div className="flex flex-wrap items-center gap-2">
@@ -73,13 +81,6 @@ export function ClosingReportDailyTable({ ads, adsFailed, dailyChannels, liveDay
       </dd>
     </div>)}
   </dl>;
-  if (!ads) {
-    const message = <p className="text-sm text-muted-foreground">{adsFailed ? "광고 성과 데이터를 불러오지 못했습니다." : "이 강의에 연결된 광고 시작일이 없습니다."}</p>;
-    return <>
-      <section className={card}><Heading className="text-lg font-semibold">{dailyTitle}</Heading>{message}</section>
-      <section className={card}>{periodHeading}{firstCosts}{message}</section>
-    </>;
-  }
   const spend = new Map(ads.rows.map(row => [row.metric_date, row]));
   const end = [ads.start, liveDay ?? "", ...spend.keys(), ...dailyChannels.keys()].sort().at(-1)!;
   const days = calendarDays(ads.start, end);
