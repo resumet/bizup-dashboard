@@ -52,7 +52,7 @@ export function LiveVideoLinks({ courseId, initial }: { courseId: string; initia
           {rows.map((row, index) => {
             const url = openableQuickLink(row.videoUrl);
             const label = `${index + 1}번 영상`;
-            return <TableRow key={row.id}>
+            return <TableRow key={row.id} id={`live-video-${row.id}`} className="scroll-mt-20 target:bg-accent">
               <TableCell><Input className="h-9" aria-label={label + " 이름"} required disabled={saving} maxLength={200} value={row.name} onChange={event => edit(row.id, "name", event.target.value)} /></TableCell>
               <TableCell><Input className="h-9" aria-label={label + " 주소"} required disabled={saving} type="url" maxLength={2000} value={row.videoUrl} onChange={event => edit(row.id, "videoUrl", event.target.value)} /></TableCell>
               <TableCell><Input className="h-9" aria-label={label + " 비고"} disabled={saving} maxLength={500} value={row.note} onChange={event => edit(row.id, "note", event.target.value)} /></TableCell>

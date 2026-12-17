@@ -45,7 +45,11 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     create table shared_calendar_events(id uuid primary key, workspace_id uuid, meeting_type_id uuid, course_id uuid,
       title text, event_date date, notes text, location_text text, participant_ids uuid[]);
     create table instructor_directory_profiles(workspace_id uuid, instructor_key text, name text, email text, phone text);
-    create table course_youtube_appearances(id uuid, course_id uuid, channel_name text, request_status text);
+    create table course_youtube_appearances(id uuid, course_id uuid, channel_name text, request_status text, video_url text);
+    create table youtube_analyzed_channels(workspace_id uuid, channel_id text, channel jsonb, alias text, memo text,
+      excluded_from_updates boolean default false, primary key(workspace_id,channel_id));
+    create table youtube_channel_videos(workspace_id uuid,channel_id text,video_id text,data jsonb,primary key(workspace_id,channel_id,video_id));
+    create table course_live_videos(id uuid primary key, course_id uuid references courses(id), name text, video_url text, note text, sort_order integer);
     create table course_costs(id uuid, course_id uuid, name text, category_code text, gross_amount numeric, paid_date date);
     create table instructor_contracts(id uuid, workspace_id uuid, title text, instructor_name text, lecture_name text, template_name text, rendered_content jsonb);
     create table business_trip_reports(id uuid primary key, workspace_id uuid, title text, author_name text, final_cost bigint, payment_completed boolean, document jsonb, created_at timestamptz default now());
@@ -79,6 +83,7 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
   await db.query("insert into job_enrollments values ($1,$2,$3,'010-0000-4918',1)",[paidEnrollment,paidJob,
     {studentName:"윤결%표본",customerName:"윤결_신청",studentPhone:"010-0000-7139",email:"qa-enroll@example.invalid"}]);
   await db.exec(await readFile("supabase/migrations/20261217202818_search_keyword_performance.sql","utf8"));
+  await db.exec(await readFile("supabase/migrations/20261217204616_search_youtube_records.sql","utf8"));
   async function search(q: string, type: string, actor = user, team = workspace) {
     return db.transaction(async tx => {
       await tx.exec("set local role service_role");
@@ -378,6 +383,83 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     await db.query("delete from course_schedule_drafts where id=$1",[draft]);
     for (const q of ["개정된조항","변경출장지","변경작업명","변경예비메모"]) assert.equal((await results(q)).length,0,q);
     assert.deepEqual((await results("말쌤 미팅",["schedule"])).map(hit=>hit.source_id),[event]);
+  });
+  await t.test("유튜브 채널·라이브 영상의 원본 검색, 내부 주소, 워크스페이스 격리 및 변경 반영",async () => {
+    await db.exec("delete from search_private.request_windows");
+    const localCourse = id(510), remoteCourse = id(511), video = id(512), remoteVideo = id(513);
+    const channel = "UC_qa-local", remoteChannel = "UC_qa-other";
+    const channelUrl = "/services/youtube-channels?channel="+channel;
+    const videoUrl = "/services/youtube-management/"+localCourse+"#live-video-"+video;
+    const rawUrl = "https://example.invalid/privatewatchfixture";
+    await db.query("insert into courses(id,workspace_id,name,instructor_name) values ($1,$2,'합성방송강의','합성방송강사'),($3,$4,'외부방송강의','외부방송강사')",
+      [localCourse,workspace,remoteCourse,otherWorkspace]);
+    await db.query("insert into youtube_analyzed_channels(workspace_id,channel_id,channel,alias,memo) values ($1,$2,$3,$4,$5),($6,$7,$3,$4,$5),($1,'unsafe&id',$8,null,null)",
+      [workspace,channel,{name:"검증채널제목",url:rawUrl},"채널별칭표본","채널내부메모",otherWorkspace,remoteChannel,{name:"무효식별채널"}]);
+    await db.query("insert into course_live_videos(id,course_id,name,video_url,note) values ($1,$2,$3,$4,$5),($6,$7,$3,$4,$5)",
+      [video,localCourse,"검색용라이브영상",rawUrl,"제작메모표본 https://example.invalid/memofixture",remoteVideo,remoteCourse]);
+    const appearance = id(515), youtubeVideoId = "Qa1vF4xL9k2", foreignOnlyId = "AbcQAFx1234", spoofId = "01234QaVide";
+    const appearanceUrl = "/services/youtube-management/"+localCourse+"#appearance-"+appearance;
+    await db.query(`insert into youtube_channel_videos values ($1,$2,$3,$4),($1,$2,'Qa1vF4xL9k3',$5),($1,$2,$6,$7),
+      ($8,$9,$3,$10),($8,$9,$11,$12)`,[workspace,channel,youtubeVideoId,{title:"합성출연영상제목",description:"출연비공개설명",url:rawUrl},
+      {title:"비출연영상제목"},spoofId,{title:"위장주소영상제목"},otherWorkspace,remoteChannel,{title:"타워크스페이스동일영상"},
+      foreignOnlyId,{title:"타워크스페이스단독영상"}]);
+    await db.query(`insert into course_youtube_appearances(id,course_id,channel_name,request_status,video_url) values
+      ($1,$2,'출연채널','confirmed',$3),($4,$2,'다른 출연채널','confirmed',$5),($6,$2,'다른 서비스','confirmed',$7)`,
+      [appearance,localCourse,"https://www.youtube.com/watch?v="+youtubeVideoId,id(516),"https://youtu.be/"+foreignOnlyId,
+        id(517),"https://example.invalid/watch?v="+spoofId]);
+    async function run(q: string, types: string[] | null = ["course_info"], actor = user, team = workspace) {
+      return db.transaction(async tx => {
+        await tx.exec("set local role service_role");
+        return (await tx.query<{reply:{status:number;results?:SearchHit[]}}>(
+          "select public.run_dashboard_search($1,$2,$3,$4,20,'[]') reply",[actor,team,q,types])).rows[0].reply;
+      });
+    }
+    async function hits(q: string, types: string[] | null = ["course_info"], actor = user, team = workspace) {
+      const reply = await run(q,types,actor,team);
+      assert.equal(reply.status,200);
+      assert.ok(reply.results);
+      return reply.results;
+    }
+    for (const [q,url] of [["검증채널제목",channelUrl],["채널별칭표본",channelUrl],["검색용라이브영상",videoUrl],["제작메모표본",videoUrl],
+      ["합성방송강의",videoUrl],["합성방송강사",videoUrl]]) {
+      const result = await hits(q);
+      assert.ok(result.some(hit=>hit.url===url && hit.source_type==="course_info"),q);
+      assert.doesNotMatch(JSON.stringify(result),/example\.invalid|privatewatchfixture|채널내부메모|제작메모표본/);
+    }
+    assert.deepEqual((await hits("검증채널제목",null)).map(hit=>hit.url),[channelUrl]);
+    assert.deepEqual((await hits("검색용라이브영상",null)).map(hit=>hit.url),[videoUrl]);
+    const appeared = await hits("합성출연영상제목",null);
+    assert.deepEqual(appeared.map(hit=>[hit.source_type,hit.url]),[["course_info",appearanceUrl]]);
+    assert.doesNotMatch(JSON.stringify(appeared),/https?:|출연비공개설명|privatewatchfixture/);
+    assert.deepEqual(await hits("합성출연영상제목",["document"]),[]);
+    for (const q of ["비출연영상제목","타워크스페이스동일영상","타워크스페이스단독영상","위장주소영상제목","출연비공개설명"]) {
+      assert.deepEqual(await hits(q),[],q);
+    }
+    assert.deepEqual((await hits("검증채널제목",null,otherUser,otherWorkspace)).map(hit=>hit.url),["/services/youtube-channels?channel="+remoteChannel]);
+    assert.deepEqual((await hits("검색용라이브영상",null,otherUser,otherWorkspace)).map(hit=>hit.url),
+      ["/services/youtube-management/"+remoteCourse+"#live-video-"+remoteVideo]);
+    assert.equal((await run("채널별칭표본",null,otherUser,workspace)).status,403);
+    for (const q of ["검증채널제목","검색용라이브영상"]) assert.deepEqual(await hits(q,["schedule"]),[]);
+    for (const q of ["무효식별채널","채널내부메모","privatewatchfixture"]) assert.deepEqual(await hits(q),[]);
+    await db.query("update youtube_analyzed_channels set excluded_from_updates=true where workspace_id=$1 and channel_id=$2",[workspace,channel]);
+    assert.deepEqual(await hits("채널별칭표본"),[]);
+    assert.deepEqual(await hits("합성출연영상제목"),[]);
+    await db.query("update youtube_analyzed_channels set excluded_from_updates=false,channel=$3,alias=$4 where workspace_id=$1 and channel_id=$2",
+      [workspace,channel,{name:"변경채널제목"},"변경채널별칭"]);
+    await db.query("update youtube_channel_videos set data=$1 where workspace_id=$2 and channel_id=$3 and video_id=$4",
+      [{title:"변경출연영상제목"},workspace,channel,youtubeVideoId]);
+    assert.deepEqual(await hits("합성출연영상제목"),[]);
+    assert.deepEqual((await hits("변경출연영상제목")).map(hit=>hit.url),[appearanceUrl]);
+    await db.query("delete from course_youtube_appearances where id=$1",[appearance]);
+    assert.deepEqual(await hits("변경출연영상제목"),[]);
+    await db.query("update course_live_videos set name='수정방송영상',note='수정메모검색어' where id=$1",[video]);
+    for (const q of ["검증채널제목","채널별칭표본","검색용라이브영상","제작메모표본"]) assert.deepEqual(await hits(q),[]);
+    for (const [q,url] of [["변경채널제목",channelUrl],["변경채널별칭",channelUrl],["수정방송영상",videoUrl],["수정메모검색어",videoUrl]]) {
+      assert.deepEqual((await hits(q)).map(hit=>hit.url),[url]);
+    }
+    await db.query("delete from youtube_analyzed_channels where workspace_id=$1 and channel_id=$2",[workspace,channel]);
+    await db.query("delete from course_live_videos where id=$1",[video]);
+    for (const q of ["변경채널별칭","수정메모검색어"]) assert.deepEqual(await hits(q),[]);
   });
   await t.test("환불자 수 순위가 현재 유료 명단 집계와 일치하고 동점 강의는 웨비나 순이다", async () => {
     await db.exec("delete from search_private.request_windows");

@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Copy, ExternalLink, LoaderCircle, Mail, Pause, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { ChannelDetailsEditor } from "@/components/youtube-analyzer/channel-details-editor";
@@ -76,7 +77,8 @@ function displayUrl(url: string) {
   try { return decodeURI(url); } catch { return url; }
 }
 
-export function YoutubeChannels({ maxUrls = 50 }: { maxUrls?: number }) {
+export function YoutubeChannels({ maxUrls = 50, initialDetail = null }: { maxUrls?: number; initialDetail?: Analysis | null }) {
+  const router = useRouter();
   const [excludedOpen, setExcludedOpen] = useState(false);
   const [text,setText] = useState("");
   const [addOpen,setAddOpen] = useState(false);
@@ -116,7 +118,7 @@ export function YoutubeChannels({ maxUrls = 50 }: { maxUrls?: number }) {
   const [selectedEmailCourseId,setSelectedEmailCourseId] = useState("");
   const [emailComposeError,setEmailComposeError] = useState("");
   const viewVersion = useRef(0);
-  const [detail,setDetail] = useState<Analysis | null>(null);
+  const [detail,setDetail] = useState<Analysis | null>(initialDetail);
   const [videos,setVideos] = useState<Video[] | null>(null);
   const [detailError,setDetailError] = useState("");
   const [deleteTarget,setDeleteTarget] = useState<Analysis | null>(null);
@@ -248,6 +250,15 @@ export function YoutubeChannels({ maxUrls = 50 }: { maxUrls?: number }) {
     setVideos(null);
     setDetailError("");
     setDetail(run);
+  }
+
+  function closeDetail() {
+    setDetail(null);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("channel")) {
+      url.searchParams.delete("channel");
+      router.replace(url.pathname + url.search + url.hash, { scroll: false });
+    }
   }
 
   async function loadMore() {
@@ -589,7 +600,7 @@ export function YoutubeChannels({ maxUrls = 50 }: { maxUrls?: number }) {
       </DialogContent>
     </Dialog>
 
-    <Dialog open={!!detail} onOpenChange={open=>{if(!open) setDetail(null);}}>
+    <Dialog open={!!detail} onOpenChange={open=>{if(!open) closeDetail();}}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-4xl">
         <DialogHeader><div className="flex flex-wrap items-center justify-between gap-3"><DialogTitle>{detail?.channel.name}</DialogTitle>{detail ? <Button type="button" size="sm" disabled={reanalyzingChannelId===detail.channel_id || active(batch)} onClick={()=>void reanalyzeChannel(detail)}>{reanalyzingChannelId===detail.channel_id ? <LoaderCircle className="size-4 animate-spin"/> : <RefreshCw className="size-4"/>}채널 재분석</Button> : null}</div><DialogDescription>최근 분석 영상 {Math.min(detail?.metrics.count ?? 0,50).toLocaleString("ko-KR")}개 · {detail ? date(detail.last_analyzed_at) : ""} 기준</DialogDescription></DialogHeader>
         {detail && <section aria-label="최고 조회 영상 요약" className="grid gap-3 sm:grid-cols-3">
