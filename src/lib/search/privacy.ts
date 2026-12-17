@@ -13,8 +13,13 @@ const accountGroups = /(?<![\d-])\d{2,6}(?:-\d{2,8}){1,4}(?![\d-])/gu;
 const longNumber = /(?<![\d,])\d{9,}(?![\d,]|\s*원)/gu;
 const marker = /\[(?:링크|이메일|연락처|식별정보|계좌번호|이름)\]/gu;
 
+const accessCode = /(?:입장\s*(?:코드|번호)|인증\s*(?:코드|번호)|비밀\s*번호|비번|pass(?:word|code)|entry\s*code)(?:(?:은|는|이|가)\s*[:=#]?\s*|\s*[:=#]\s*|\s+)["']?[^\s"'&,;<>]+/giu;
+const phoneSuffix = /(?:(?:휴대폰|핸드폰|휴대전화|전화번호|연락처|전화)\s*(?:의\s*)?)?(?:뒤|뒷|끝)\s*(?:네|4)?\s*자리(?:는|가)?\s*[:=#]?\s*\d{4}(?!\d)/gu;
+
 export function redactSearchText(value: string) {
   return canonical(value)
+    .replace(accessCode, match => /\s(?:설정|재설정|변경|확인|안내|관리|입력|찾기)$/u.test(match) ? match : "[식별정보]")
+    .replace(phoneSuffix, "[연락처]")
     .replace(credential, "[식별정보]")
     .replace(/(?:[a-z][a-z0-9+.-]{0,15}:\/\/|www\.)[^\s<>"']+/giu, "[링크]")
     .replace(email, "[이메일]")
@@ -27,14 +32,60 @@ export function redactSearchText(value: string) {
     .replace(longNumber, "[식별정보]");
 }
 
-export function prepareEmbeddingText(value: string, identifiers: readonly string[] = []): string | null {
-  let text = redactSearchText(value);
-  const names = [...new Set(identifiers.map(name => canonical(name).trim()).filter(Boolean))]
-    .sort((a, b) => b.length - a.length);
+type NameNode = { children: Map<string, NameNode>; complete?: boolean };
+export type EmbeddingNameMask = (text: string, sourceNames?: readonly string[]) => string;
+
+function nameTree(names: readonly string[]) {
+  const root: NameNode = { children: new Map() };
   for (const name of names) {
-    const escaped = name.replace(/[.*+?$^{}()|[\]\\]/gu, "\\$&");
-    text = text.replace(new RegExp(escaped, "giu"), "[이름]");
+    const key = canonical(name).toLowerCase().replace(/\s/gu, "");
+    if (!key) continue;
+    let node = root;
+    for (const ch of key) {
+      let next = node.children.get(ch);
+      if (!next) {
+        next = { children: new Map() };
+        node.children.set(ch, next);
+      }
+      node = next;
+    }
+    node.complete = true;
   }
+  return root;
+}
+
+export function createEmbeddingNameMask(names: readonly string[]): EmbeddingNameMask {
+  const root = nameTree(names);
+  return (text, sourceNames) => {
+    const roots = sourceNames?.length ? [root, nameTree(sourceNames)] : [root];
+    if (roots.every(tree => !tree.children.size)) return text;
+    const chars = Array.from(text);
+    const masked: string[] = [];
+    let coveredUntil = 0;
+    for (let i = 0; i < chars.length; i++) {
+      const alreadyMasked = i < coveredUntil;
+      // Evaluate both dictionaries against the original text. Overlapping names
+      // can extend a previous match, including names that start inside it.
+      for (let node of roots) {
+        for (let j = i; j < chars.length; j++) {
+          if (j > i && /\s/u.test(chars[j])) continue;
+          const next = node.children.get(chars[j].toLowerCase());
+          if (!next) break;
+          node = next;
+          if (node.complete) coveredUntil = Math.max(coveredUntil, j + 1);
+        }
+      }
+      if (i >= coveredUntil) masked.push(chars[i]);
+      else if (!alreadyMasked) masked.push("[이름]");
+    }
+    return masked.join("");
+  };
+}
+
+export function prepareEmbeddingText(value: string, identifiers: readonly string[] = [], workspaceMask?: EmbeddingNameMask): string | null {
+  let text = redactSearchText(value).replace(accessCode, "[식별정보]");
+  if (workspaceMask) text = workspaceMask(text, identifiers);
+  else if (identifiers.length) text = createEmbeddingNameMask(identifiers)(text);
   // A phone suffix, ID, or a bare label attached to an identifier belongs to
   // local exact search. The provider receives only queries with useful words.
   const words = text.replace(marker, " ")
@@ -42,8 +93,8 @@ export function prepareEmbeddingText(value: string, identifiers: readonly string
   return /[\p{L}]{2,}/u.test(words) ? text.trim() : null;
 }
 
-export function prepareEmbeddingChunks(value: string, identifiers: readonly string[] = []): string[] {
-  const sanitized = prepareEmbeddingText(value, identifiers);
+export function prepareEmbeddingChunks(value: string, identifiers: readonly string[] = [], workspaceMask?: EmbeddingNameMask): string[] {
+  const sanitized = prepareEmbeddingText(value, identifiers, workspaceMask);
   if (!sanitized) return [];
   const chars = Array.from(sanitized);
   const chunks: string[] = [];

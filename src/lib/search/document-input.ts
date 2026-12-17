@@ -1,5 +1,5 @@
 import { Parser } from "htmlparser2";
-import { prepareEmbeddingChunks } from "./privacy";
+import { prepareEmbeddingChunks, type EmbeddingNameMask } from "./privacy";
 
 export type SearchSourceInput = {
   body: string | null;
@@ -29,9 +29,9 @@ function htmlText(html: string) {
   return parts.join("").replace(/\s+/gu, " ").trim();
 }
 
-export function prepareSourceChunks(source: SearchSourceInput) {
+export function prepareSourceChunks(source: SearchSourceInput, workspaceMask?: EmbeddingNameMask) {
   if (source.format !== "html" && source.format !== "text") throw new Error("지원하지 않는 검색 원본 형식입니다.");
   const body = source.format === "html" ? htmlText(source.body ?? "") : source.body;
   const text = [source.title, body].filter(Boolean).join("\n");
-  return prepareEmbeddingChunks(text, source.identifiers.filter((name): name is string => Boolean(name)));
+  return prepareEmbeddingChunks(text, source.identifiers.filter((name): name is string => Boolean(name)), workspaceMask);
 }

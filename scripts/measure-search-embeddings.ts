@@ -1,5 +1,6 @@
 import { createAdminClient } from "../src/lib/supabase/admin";
 import { prepareSourceChunks, type SearchSourceInput } from "../src/lib/search/document-input";
+import { readEmbeddingNameMask } from "../src/lib/search/embedding-names-server";
 
 type Source = SearchSourceInput & { generation: string; kind: string };
 
@@ -15,6 +16,7 @@ async function main() {
   const totals = new Map<string, { records: number; skipped: number; chunks: number; characters: number }>();
   let after: string | null = null;
   const pageSize = 10;
+  const mask = await readEmbeddingNameMask(db, workspace, null);
   do {
     const { data, error }: { data: Source[] | null; error: unknown } = await db.rpc("read_search_source_batch", {
       p_workspace: workspace, p_after: after, p_limit: pageSize,
@@ -22,7 +24,7 @@ async function main() {
     if (error || !Array.isArray(data)) throw new Error("검색 원본을 읽을 수 없습니다.");
     for (const source of data) {
       const total = totals.get(source.kind) ?? { records: 0, skipped: 0, chunks: 0, characters: 0 };
-      const chunks = prepareSourceChunks(source);
+      const chunks = prepareSourceChunks(source, mask);
       total.records++;
       if (!chunks.length) total.skipped++;
       total.chunks += chunks.length;

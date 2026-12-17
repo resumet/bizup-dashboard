@@ -100,12 +100,54 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     refundStudentName:legacyName,refundStudentPhone:"010-0000-1204",
   }]);
   await db.exec(await readFile("supabase/migrations/20261217211030_search_roster_destinations.sql","utf8"));
+  await db.exec(await readFile("supabase/migrations/20261217211839_search_embedding_name_mask.sql","utf8"));
   async function search(q: string, type: string, actor = user, team = workspace) {
     return db.transaction(async tx => {
       await tx.exec("set local role service_role");
       return (await tx.query<SearchHit>("select * from public.search_dashboard_keywords($1,$2,$3,$4,20)", [actor, team, q, [type]])).rows;
     });
   }
+  await t.test("외부 임베딩 이름 사전은 서버에서 작업공간의 현재 원본만 조회한다",async () => {
+    const team = id(901), foreign = id(902), localCourse = id(903), remoteCourse = id(904), job = id(905), pupil = id(906);
+    await db.query("insert into workspaces values ($1,false),($2,false)",[team,foreign]);
+    await db.query("insert into courses(id,workspace_id,name,instructor_name,instructor_nickname) values ($1,$2,'가상수업','표본강사','QA 튜터'),($3,$4,'타사수업','타사강사','타사별칭')",
+      [localCourse,team,remoteCourse,foreign]);
+    await db.query("insert into instructor_directory_profiles values ($1,'프로필별칭','프로필표본','not-in-dictionary@example.invalid','010-0000-4500')",[team]);
+    await db.query("insert into instructor_intakes values ($1,$2,$3,$4,now())",[id(907),team,localCourse,{realName:"인테이크표본"}]);
+    await db.query("insert into fixture_people values ($1,$2,'직원표본')",[team,id(908)]);
+    await db.query("insert into course_free_students values ($1,$2::jsonb)",[localCourse,JSON.stringify([{username:"무료표본"}])]);
+    await db.query("insert into course_jobs values ($1,$2,'검증 명단',true,$3,2)",[job,team,localCourse]);
+    const current = {customerName:"결제표본",studentName:"실수강표본",refundStudentName:"환불실수강표본",refundedAt:"2026-12-01"};
+    await db.query("insert into job_enrollments values ($1,$2,$3,'',2),($4,$2,$5,'',1)",
+      [pupil,job,current,id(909),{customerName:"과거명단표본"}]);
+    async function names(text:string|null,ws=team) {
+      return db.transaction(async tx=>{
+        await tx.exec("set local role service_role");
+        return (await tx.query<{names:string[]}>("select public.search_embedding_mask_names($1,$2) names",[ws,text])).rows[0].names;
+      });
+    }
+    const compact = (value:string) => value.normalize("NFKC").replace(/\s+/gu,"").toLowerCase();
+    const all = (await names(null)).map(compact);
+    assert.deepEqual(all.sort(),["표본강사","QA 튜터","프로필별칭","프로필표본","인테이크표본","직원표본","무료표본","결제표본","실수강표본","환불실수강표본"].map(compact).sort());
+    assert.deepEqual((await names("ＱＡ튜터 정산과 직 원\u200B표 본의 일정")).map(compact).sort(),["qa튜터","직원표본"].sort());
+    assert.deepEqual(await names("타사강사와 과거명단표본의 행사"),[]);
+    assert.deepEqual((await names(null,foreign)).sort(),["타사강사","타사별칭"].sort());
+    await db.query("update course_free_students set rows=$1 where course_id=$2",[JSON.stringify([{username:"개정무료표본"}]),localCourse]);
+    await db.query("delete from instructor_directory_profiles where workspace_id=$1",[team]);
+    await db.query("update course_jobs set latest_version=1 where id=$1",[job]);
+    const changed = (await names(null)).map(compact);
+    for (const removed of ["무료표본","프로필표본","결제표본","실수강표본","환불실수강표본"]) assert.ok(!changed.includes(removed));
+    for (const added of ["개정무료표본","과거명단표본"]) assert.ok(changed.includes(added));
+    await db.query("update course_jobs set latest_version=2 where id=$1",[job]);
+    await db.query("update job_enrollments set normalized_values=normalized_values-'refundedAt' where id=$1",[pupil]);
+    assert.ok(!(await names(null)).includes("환불실수강표본"));
+    for (const role of ["anon","authenticated"]) {
+      await assert.rejects(db.transaction(async tx=>{
+        await tx.exec("set local role "+role);
+        await tx.query("select public.search_embedding_mask_names($1,null)",[team]);
+      }),/permission denied/i);
+    }
+  });
   await t.test("초기 메뉴 RPC는 허용된 워크스페이스 내 강의·설정만 반환하고 소속을 만들지 않는다",async () => {
     const missing = id(470), pending = id(471), held = id(472), elsewhere = id(473);
     await db.query(`insert into courses(id,workspace_id,name,status) values ($1,$4,'준비 표본','preparing'),

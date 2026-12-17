@@ -3,6 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SemanticHit } from "./hybrid";
 import type { SearchType } from "./model";
 import { prepareSourceChunks, type SearchSourceInput } from "./document-input";
+import { readEmbeddingNameMask } from "./embedding-names-server";
+import { prepareEmbeddingText, type EmbeddingNameMask } from "./privacy";
 
 export function embeddingSettings() {
   if (process.env.SEARCH_SEMANTIC_ENABLED !== "true") return null;
@@ -45,7 +47,10 @@ export async function lookupSemanticHits(db: SupabaseClient, user: string, works
   const readiness = await db.rpc("search_vectors_ready", scope);
   if (readiness.error) throw new Error("의미 검색 색인을 확인할 수 없습니다.");
   if (!readiness.data) return [];
-  const [vector] = await requestVectors(settings, [sanitized], 1500);
+  const mask = await readEmbeddingNameMask(db, workspace, sanitized);
+  const input = prepareEmbeddingText(sanitized, [], mask);
+  if (!input) return [];
+  const [vector] = await requestVectors(settings, [input], 1500);
   const { data, error } = await db.rpc("match_search", { ...scope, p_vector: JSON.stringify(vector), p_limit: limit, p_min_similarity: 0.45 });
   if (error) throw new Error("의미 검색 조회에 실패했습니다.");
   return data ?? [];
@@ -54,13 +59,15 @@ export async function lookupSemanticHits(db: SupabaseClient, user: string, works
 type Claimed = SearchSourceInput & { generation: string; token: string };
 export async function indexSearchBatch(db: SupabaseClient, settings: Settings, limit: number, provide: Provider = requestVectors) {
   const totals = { saved: 0, superseded: 0, deferred: 0 };
+  let mask: EmbeddingNameMask | undefined;
   for (let i = 0; i < limit; i++) {
     const claim = await db.rpc("claim_search_source_v2", { p_workspace: settings.workspace, p_model: settings.model, p_dimensions: settings.dimensions });
     if (claim.error) throw new Error("색인 대상을 조회할 수 없습니다.");
     const source: Claimed | undefined = claim.data?.[0];
     if (!source) break;
     try {
-      const chunks = prepareSourceChunks(source);
+      mask ??= await readEmbeddingNameMask(db, settings.workspace, null);
+      const chunks = prepareSourceChunks(source, mask);
       const vectors: number[][] = [];
       for (let start = 0; start < chunks.length; start += 16) {
         vectors.push(...await provide(settings, chunks.slice(start, start + 16), 15000));
