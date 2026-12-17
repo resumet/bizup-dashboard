@@ -89,6 +89,7 @@ export function AddressBookDetail({
   mode,
   courseId,
   book,
+  focusedContactId,
   contacts,
   totalContacts,
   currentPage,
@@ -102,6 +103,7 @@ export function AddressBookDetail({
   mode: "manager" | "automation";
   courseId?: string;
   book: { id: string; name: string; contact_count: number; updated_at: string };
+  focusedContactId?: string;
   contacts: Contact[];
   totalContacts: number;
   currentPage: number;
@@ -497,9 +499,12 @@ export function AddressBookDetail({
       ) : null}
       <Card className="overflow-hidden">
         <CardHeader>
-          <CardTitle className="text-base">
-            연락처 {totalContacts.toLocaleString("ko-KR")}명
-          </CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-base">연락처 {totalContacts.toLocaleString("ko-KR")}명</CardTitle>
+            {focusedContactId && <Button variant="outline" size="sm" asChild>
+              <Link href={contactsHref(1, "")}>전체 연락처 보기</Link>
+            </Button>}
+          </div>
         </CardHeader>
         <CardContent>
           <form
@@ -556,7 +561,7 @@ export function AddressBookDetail({
           </TableHeader>
           <TableBody>
             {contacts.map((c) => (
-              <TableRow key={c.id}>
+              <TableRow key={c.id} data-state={focusedContactId === c.id ? "selected" : undefined}>
                 <TableCell><button type="button" className="text-left font-medium underline underline-offset-4 hover:text-primary" onClick={() => setSelectedContact(c)}>{c.name || "이름 없음"}</button></TableCell>
                 <TableCell className="font-mono">
                   {formatPhone(c.normalized_phone)}

@@ -18,11 +18,13 @@ export async function loadAddressBookContactsPage(
     page,
     pageSize,
     keyword,
+    contactId,
     sort = "nameAsc",
   }: {
     page: number;
     pageSize: number;
     keyword: string;
+    contactId?: string;
     sort?: "nameAsc" | "nameDesc";
   },
 ) {
@@ -41,6 +43,7 @@ export async function loadAddressBookContactsPage(
         .from("address_book_contacts")
         .select("id,name,email,normalized_phone")
         .eq("address_book_id", addressBookId);
+  if (contactId) query = query.eq("id", contactId);
   if (safeKeyword || phoneKeyword) {
     const filters = [
       safeKeyword && `name.ilike.%${safeKeyword}%`,

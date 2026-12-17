@@ -12,7 +12,7 @@ import { koreaToday } from "@/lib/shared-calendar/calendar";
 
 const inputSchema = z.object({
   q: z.string().trim().max(150),
-  types: z.array(z.enum(Object.keys(searchLabels) as [SearchType, ...SearchType[]])).max(7).optional(),
+  types: z.array(z.enum(Object.keys(searchLabels) as [SearchType, ...SearchType[]])).max(Object.keys(searchLabels).length).optional(),
   limit: z.number().int().min(1).max(100).default(20),
 }).strict();
 const respond = (body: unknown, status = 200, timing?: string) => Response.json(body, {

@@ -36,6 +36,10 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   let sourceCalls = 0, eventCalls = 0, instructorCalls = 0;
   let storageReads = 0, storageFailed = false;
   const semanticScopes:string[][]=[];
+  const contactQuery = "합성 주소록 이름 질의";
+  const contactId = "93000000-0000-4000-8000-000000000005";
+  const contactHit = {source_type:"contact",source_id:"contact:"+contactId,title:"합성 이름 qa-contact@example.invalid",snippet:"합성 주소록 010-0000-9876",
+    url:"/services/address-books/"+contextCourse.id+"?contact="+contactId,score:85};
   const curriculumHit = {source_type:"course_info",source_id:"info:"+contextCourse.id,title:"수업 구성",snippet:"수강 혜택",
     url:"/services/course-operations/"+contextCourse.id+"/information",similarity:0.9};
   const agendaQuery = "이번주 팀 일정";
@@ -63,6 +67,7 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
       await onAuthorization?.();
       return Response.json(!member ? {status:403} : !allowed ? {status:429} :
         {status:200, workspace_id:workspaceId, role:"operator", results:[],
+          ...(payload.p_query===contactQuery && {results:[contactHit]}),
           ...(payload.p_query===commonQuery && (!payload.p_types || payload.p_types.includes("link")) &&
             {common_link_revision:storageFailed?"api-broken":"api-loaded",results:[fallbackHit]}),
           ...(agendaRevision && payload.p_query===agendaQuery && {common_link_revision:agendaRevision,results:[fallbackHit]}),
@@ -260,6 +265,15 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
     const {results} = await courseInfo.json() as {results:SearchHit[]};
     assert.deepEqual(semanticScopes.at(-1),["course_info"]);
     assert.deepEqual(results.map(h=>[h.source_type,h.source_id,h.url]),[["course_info",curriculumHit.source_id,curriculumHit.url]]);
+    const lookupCount=semanticScopes.length;
+    for (const types of [undefined,["contact"],["course","document","course_info","schedule","student","teacher","link","contact"]]) {
+      const response=await send({q:contactQuery,types});
+      assert.equal(response.status,200);
+      const reply=await response.json() as {results:SearchHit[]};
+      assert.deepEqual(reply.results.map(h=>[h.source_type,h.url]),[["contact",contactHit.url]]);
+      assert.doesNotMatch(JSON.stringify(reply),/qa-contact|example\.invalid|9876/);
+      assert.equal(semanticScopes.length,lookupCount);
+    }
   } finally {
     if (previousSemantic===undefined) delete process.env.SEARCH_SEMANTIC_ENABLED;
     else process.env.SEARCH_SEMANTIC_ENABLED=previousSemantic;

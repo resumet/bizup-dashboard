@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
@@ -12,7 +13,7 @@ import { createClient } from "@/lib/supabase/server";
 
 type Props = {
   params: Promise<{ bookId: string }>;
-  searchParams: Promise<{ page?: string; q?: string; sort?: string; courseId?: string }>;
+  searchParams: Promise<{ page?: string; q?: string; sort?: string; courseId?: string; contact?: string }>;
 };
 
 const CONTACTS_PER_PAGE = 100;
@@ -23,10 +24,12 @@ export default async function AddressBookDetailPage({
 }: Props) {
   const { bookId } = await params;
   const queryParams = await searchParams;
+  const contactId = queryParams.contact;
+  if (contactId !== undefined && !z.uuid().safeParse(contactId).success) notFound();
   const requestedPage = Number.parseInt(queryParams.page ?? "1", 10);
   const page =
-    Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1;
-  const keyword = (queryParams.q ?? "").trim();
+    !contactId && Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const keyword = contactId ? "" : (queryParams.q ?? "").trim();
   const sort = queryParams.sort === "nameDesc" ? "nameDesc" : "nameAsc";
   const supabase = await createClient();
   const user = await getAuthenticatedUser(supabase);
@@ -44,10 +47,12 @@ export default async function AddressBookDetailPage({
   const contactsResult = await loadAddressBookContactsPage(supabase, bookId, {
     page,
     pageSize: CONTACTS_PER_PAGE,
+    contactId,
     keyword,
     sort,
   });
-  const totalContacts = keyword
+  if (contactId && !contactsResult.contacts.length) notFound();
+  const totalContacts = contactId ? contactsResult.contacts.length : keyword
     ? contactsResult.totalCount
     : Math.max(book.contact_count, contactsResult.totalCount);
 
@@ -78,6 +83,7 @@ export default async function AddressBookDetailPage({
           mode="manager"
           courseId={course?.id}
           book={book}
+          focusedContactId={contactId}
           contacts={contactsResult.contacts}
           totalContacts={totalContacts}
           currentPage={page}
