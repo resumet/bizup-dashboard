@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import Module, { createRequire } from "node:module";
 import test from "node:test";
+import "next/dist/server/node-environment-baseline";
 import { createClient } from "@supabase/supabase-js";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { config } from "../../proxy";
@@ -48,6 +49,9 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   let onStorage: (()=>Promise<void>) | undefined;
   let onAuthorization: (()=>Promise<void>) | undefined;
   const commonQuery = "합성공통자료실";
+  let catalogRevision="", projectedLinks:Array<{title:string;anchor:string}>|undefined;
+  let rejectCatalogWrite=false;
+  const writes:Array<{p_revision:string;p_entries:Array<{title:string;anchor:string}>}>=[];
   const fallbackHit:SearchHit = {source_type:"link",source_id:"fixture-fallback",title:commonQuery+" 강의 링크",snippet:"",
     url:"/services/course-operations/"+contextCourse.id,score:60};
   const calls: Array<{p_user: string; p_workspace: string | null; p_query: string; p_types: string[] | null;
@@ -57,10 +61,14 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
     fetch: async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : String(input));
       const operation = url.pathname.replace("/rest/v1/rpc/","");
+      const payload = JSON.parse(String(init?.body));
+      if (operation==="save_search_common_link_catalog") {
+        writes.push(payload);
+        return rejectCatalogWrite ? Response.json({message:"fixture catalog unavailable"},{status:500}) : Response.json(true);
+      }
       assert.ok(["run_dashboard_search","run_dashboard_search_with_context"].includes(operation));
       paths.push(operation);
       assert.equal(url.search, "");
-      const payload = JSON.parse(String(init?.body));
       assert.equal(payload.p_user, userId);
       assert.equal(payload.p_workspace, configured);
       calls.push(payload);
@@ -69,14 +77,17 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
         {status:200, workspace_id:workspaceId, role:"operator", results:[],
           ...(payload.p_query===contactQuery && {results:[contactHit]}),
           ...(payload.p_query===commonQuery && (!payload.p_types || payload.p_types.includes("link")) &&
-            {common_link_revision:storageFailed?"api-broken":"api-loaded",results:[fallbackHit]}),
+            {common_link_revision:catalogRevision || (storageFailed?"api-broken":"api-loaded"),results:[fallbackHit],
+              ...(projectedLinks!==undefined && {common_link_entries:projectedLinks})}),
           ...(agendaRevision && payload.p_query===agendaQuery && {common_link_revision:agendaRevision,results:[fallbackHit]}),
           ...(operation==="run_dashboard_search_with_context" && {matched_courses:[contextCourse],matched_instructors:["뒤쪽후보강사"]})});
     },
   } });
   const load = createRequire(import.meta.url);
+  const afterResponse:Array<()=>Promise<void>>=[];
   // Replace only request-scoped environment boundaries in this isolated test process.
   const dependencies = {
+    "next/server":{after:(work:()=>Promise<void>)=>afterResponse.push(work)},
     "../supabase/server": { createClient: async () => admin },
     "../supabase/admin": { createAdminClient: () => admin },
     "../supabase/auth": { getAuthenticatedUser: () => loggedIn ? { id: userId } : null },
@@ -254,8 +265,43 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   assert.equal(partialAgenda.commonLinksUnavailable,true);
   assert.deepEqual((partialAgenda.results as SearchHit[]).map(hit=>hit.source_type).sort(),["link","schedule"]);
   storageFailed = false;
-  agendaFailed = true;
-  agendaRevision = "parallel-calendar-failure";
+  agendaRevision="";
+  for (const work of afterResponse.splice(0)) await work();
+  const anchor="common-link-"+"a".repeat(64);
+  const coldReads=storageReads;
+  catalogRevision="catalog-hit-never-loaded";
+  projectedLinks=[{title:commonQuery,anchor}];
+  const cached=await send({q:commonQuery,types:["link"]});
+  assert.equal(cached.status,200);
+  const cachedBody=await cached.json();
+  assert.deepEqual((cachedBody.results as SearchHit[]).map(h=>h.url),["/services/tools/links#"+anchor,fallbackHit.url]);
+  assert.equal(storageReads,coldReads);
+  assert.equal(afterResponse.length,0);
+  catalogRevision="catalog-known-empty";
+  projectedLinks=[];
+  assert.deepEqual((await (await send({q:commonQuery,types:["link"]})).json()).results,[fallbackHit]);
+  assert.equal(storageReads,coldReads);
+  catalogRevision="catalog-save-failed";
+  projectedLinks=undefined;
+  rejectCatalogWrite=true;
+  const uncached=await send({q:commonQuery,types:["link"]});
+  assert.equal(uncached.status,200);
+  const uncachedBody=await uncached.json();
+  assert.ok(!uncachedBody.commonLinksUnavailable);
+  assert.ok((uncachedBody.results as SearchHit[]).some(h=>h.url.startsWith("/services/tools/links#common-link-")));
+  assert.ok((uncachedBody.results as SearchHit[]).some(h=>h.source_id===fallbackHit.source_id));
+  assert.equal(storageReads,coldReads+1);
+  assert.equal(writes.some(c=>c.p_revision===catalogRevision),false);
+  assert.equal(afterResponse.length,1);
+  for (const work of afterResponse.splice(0)) await work();
+  const attempted=writes.find(c=>c.p_revision===catalogRevision);
+  assert.ok(attempted);
+  assert.ok(attempted.p_entries.length>0);
+  for (const row of attempted.p_entries) assert.deepEqual(Object.keys(row).sort(),["anchor","title"]);
+  assert.doesNotMatch(JSON.stringify([cachedBody,uncachedBody,attempted]),/example\.invalid|private-api-destination|https?:\/\//);
+  rejectCatalogWrite=false;
+  agendaFailed=true;
+  agendaRevision="parallel-calendar-failure";
   assert.equal((await send({q:agendaQuery,types:["schedule","link"]})).status,500);
   const previousSemantic = process.env.SEARCH_SEMANTIC_ENABLED;
   try {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
@@ -67,7 +68,15 @@ export async function POST(request: Request) {
       ))
       : Promise.resolve([]);
     const linkResults = typeof data.common_link_revision === "string"
-      ? import("@/lib/search/common-links").then(({ searchCommonLinks }) => searchCommonLinks(q, data.common_link_revision))
+      ? import("@/lib/search/common-links").then(({ searchCommonLinks }) => searchCommonLinks(q, data.common_link_revision, undefined, {
+        entries: data.common_link_entries,
+        onLoad: entries => after(async () => {
+          const { error } = await admin.rpc("save_search_common_link_catalog", {
+            p_revision: data.common_link_revision, p_entries: entries,
+          });
+          if (error) console.warn("공통 링크 검색 캐시를 갱신하지 못했습니다.");
+        }),
+      }))
         .catch(() => null)
       : Promise.resolve([]);
     const [questions, sharedLinks] = await Promise.all([questionResults, linkResults]);

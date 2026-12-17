@@ -8,10 +8,11 @@ function isMissing(error: { message: string; statusCode?: string | number }) {
   return String(error.statusCode) === "404" || /^(bucket|object) not found$/i.test(error.message);
 }
 
-export async function loadCommonLinks(admin = createAdminClient()): Promise<CommonLink[]> {
-  const { data, error } = await admin.storage.from(BUCKET).download(PATH);
+export async function loadCommonLinks(admin = createAdminClient(), revision?: string): Promise<CommonLink[]> {
+  const { data, error } = await admin.storage.from(BUCKET).download(PATH,
+    revision ? { cacheNonce: revision } : undefined, { cache: "no-store" });
   if (error) {
-    if (isMissing(error)) return DEFAULT_COMMON_LINKS;
+    if (!revision && isMissing(error)) return DEFAULT_COMMON_LINKS;
     throw new Error("공통 링크를 불러오지 못했습니다. 다시 시도해 주세요.");
   }
   return commonLinksSchema.parse(JSON.parse(await data.text()));
