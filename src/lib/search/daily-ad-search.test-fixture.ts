@@ -49,6 +49,7 @@ export async function testDailyAdSearch(db:PGlite) {
     [localChannel,local,externalChannel,external]);
   await db.query("insert into ad_performance_organic_metric_values values ($1,$2,$3,46),($4,$5,$3,57),($1,$2,$6,487),($1,$5,$3,899)",
     [local,localChannel,yesterday,external,externalChannel,older]);
+  await compareAdPlans(db,yesterday);
   const run=(q:string,types:string[]|null=["ad"],actor=user,team=ws)=>db.transaction(async tx=>{
     await tx.exec("set local role service_role");
     return (await tx.query<{reply:{status:number;results?:SearchHit[]}}>(
@@ -104,4 +105,63 @@ export async function testDailyAdSearch(db:PGlite) {
   assert.deepEqual(await hits(yesterday),[]);
   await db.query("delete from workspace_members where user_id=$1",[user]);
   assert.equal((await run(yesterday)).status,403);
+}
+
+async function compareAdPlans(db:PGlite,day:string) {
+  const migration=await readFile("supabase/migrations/20261217225139_search_daily_ad_query_plan.sql","utf8");
+  type Case={q:string;types:string[]|null;scope?:string;actor?:string;limit?:number};
+  const formatted=day.split("-");
+  const month=Number(formatted[1]), date=Number(formatted[2]);
+  const title="기획표본".repeat(31)+"끝이름";
+  const scenarios:Case[]=[
+    {q:day,types:null},{q:day,types:["ad"]},{q:day,types:["course_info","ad"]},
+    {q:day,types:[]},{q:day,types:["document"]},{q:day,types:null,limit:1},
+    {q:"광고집행표본",types:null},{q:"광고집행표본",types:["ad","course"]},
+    ...["1,234,567원","1,234,567","1234567","23명","4567회","1원","12명","1명","Google","META","메","광고",
+      "메타 메타","광고집행표본 메타","매체강사 구글 1,234,567원","구글 광고비","구글Google광고비","234명랜딩",
+      day.replaceAll("-","."),month+"/"+date,month+"월 "+date+"일","1기"+day,
+      "%","_","%_","없음%","끝이름","기획표본".repeat(20),"마지막장식","HTML표본","사전표본꼬리",
+      "secret.url","hiddenpayload","외부마케팅대행", "가", "    ", ""].map(q=>({q,types:["ad"]})),
+    {q:day,types:["ad"],scope:remoteWs,actor:other},{q:day,types:null,scope:ws,actor:other},
+  ];
+  await db.transaction(async tx=>{
+    await tx.exec("savepoint comparison_fixture");
+    // Repeated labels, stripped markup/URLs, wildcard characters, and no-metric channels.
+    const special=id(25);
+    await tx.query("insert into ad_performance_organic_channels(id,dashboard_id,name) values ($1,$2,$3)",
+      [special,local,title+" <b>마지막장식</b> HTML표본 사전표본 <i></i> 꼬리 %_ https://secret.url/hiddenpayload"]);
+    await tx.query("insert into ad_performance_organic_metric_values values ($1,$2,$3,23)",[local,special,day]);
+    await tx.exec("analyze public.ad_performance_dashboard_metrics; analyze public.ad_performance_dashboards; analyze public.ad_performance_organic_metric_values");
+    async function snapshot() {
+      await tx.exec("reset role; delete from search_private.request_windows; set local role service_role");
+      const rows=[];
+      for (const s of scenarios) {
+        const params=[s.scope??ws,s.q,s.limit??100];
+        const helper=await tx.query<SearchHit>("select * from search_private.daily_ad_hits($1,$2,$3)",params);
+        const response=(await tx.query<{reply:{status:number;results?:SearchHit[]}}>(
+          "select public.run_dashboard_search($1,$2,$3,$4,$5,'[]') reply",[s.actor??user,s.scope??ws,s.q,s.types,s.limit??100])).rows[0].reply;
+        rows.push({helper:helper.rows,response});
+      }
+      await tx.exec("reset role");
+      return rows;
+    }
+    const prior=await snapshot();
+    assert.equal(prior.at(-1)?.response.status,403);
+    assert.equal(prior[0].helper.length,7);
+    assert.equal(prior[3].response.results?.length,0);
+    for (const q of ["1,234,567원","23명","4567회","메타 메타","끝이름","마지막장식","HTML표본","%","_"]) {
+      const i=scenarios.findIndex(s=>s.q===q);
+      assert.ok(prior[i].helper.length>0,q);
+    }
+    await tx.exec(migration);
+    const next=await snapshot();
+    for (const [i,s] of scenarios.entries()) assert.deepEqual(next[i],prior[i],JSON.stringify(s));
+    for (const role of ["anon","authenticated"]) {
+      const {rows}=await tx.query<{priv:boolean}>("select has_function_privilege($1,'search_private.daily_ad_hits(uuid,text,integer)','execute') priv",[role]);
+      assert.equal(rows[0].priv,false);
+    }
+    await tx.exec("rollback to savepoint comparison_fixture");
+  });
+  // The remainder of the lifecycle checks run against the production version.
+  await db.exec(migration);
 }
