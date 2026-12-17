@@ -60,6 +60,7 @@ export type AdPerformanceSheetState = {
 };
 
 export type AdPerformanceDashboardData = {
+  adSourceUrl?: string;
   endDate: string | null;
   applicantListUrl?: string;
   id: string;

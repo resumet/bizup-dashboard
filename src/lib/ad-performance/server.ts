@@ -195,13 +195,14 @@ export async function loadAdPerformanceDashboard(
   if (!dashboardResult.data) return null;
   const dashboard = dashboardResult.data as DashboardRow;
   const exclusiveEndDate = currentSeoulDate();
-  const [coursesResult, linkedDashboardsResult, metricsResult, channelsResult, organicValuesResult, sheetState] = await Promise.all([
+  const [coursesResult, linkedDashboardsResult, metricsResult, channelsResult, organicValuesResult, sheetState, adSource] = await Promise.all([
     admin.from("courses").select("id,name,cohort,status,instructor_name,instructor_nickname,starts_at,free_webinar_at,free_kakao_room_1_link,free_kakao_room_2_link").eq("workspace_id", workspaceId).order("starts_at", { ascending: false }),
     admin.from("ad_performance_dashboards").select("course_id").eq("workspace_id", workspaceId).neq("id", dashboardId),
     admin.from("ad_performance_dashboard_metrics").select(metricColumns).eq("dashboard_id", dashboardId).order("metric_date", { ascending: true }),
     admin.from("ad_performance_organic_channels").select("id,name,sort_order").eq("dashboard_id", dashboardId).order("sort_order", { ascending: true }).order("created_at", { ascending: true }),
     admin.from("ad_performance_organic_metric_values").select("channel_id,metric_date,lead_count").eq("dashboard_id", dashboardId),
     loadAdPerformanceSheetState(dashboardId, dashboard.start_date),
+    serviceScope === "bizup" ? admin.from("ad_creative_sources").select("spreadsheet_url").eq("workspace_id", workspaceId).maybeSingle() : null,
   ]);
   if (coursesResult.error) throw new Error(`강의 목록 조회 실패: ${coursesResult.error.code}`);
   if (linkedDashboardsResult.error) throw new Error(`연결 강의 조회 실패: ${linkedDashboardsResult.error.code}`);
@@ -229,6 +230,7 @@ export async function loadAdPerformanceDashboard(
   return {
     id: dashboard.id,
     applicantListUrl: dashboard.applicant_list_url ?? "",
+    adSourceUrl: adSource?.data?.spreadsheet_url ?? "",
     course,
     courses,
     startDate: dashboard.start_date,

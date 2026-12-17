@@ -2,11 +2,12 @@
 import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import { isSelectableCourse } from "@/lib/course-operations/course-status";
 import { formatDashboardCohort } from "@/lib/dashboard/course-metadata";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
+  ExternalLink,
   Loader2,
   Save,
   Settings2
@@ -41,7 +42,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { AdPerformanceCourse, AdPerformanceDashboardData } from "@/lib/ad-performance/types";
-import { ToastNotice } from "@/components/ui/toast";
+import { toast } from "@/components/ui/toast";
 import { toKoreaDate } from "@/lib/course-operations/schedule";
 import { formatWebinarDate, getWebinarDayDifference } from "@/lib/course-operations/webinar-proximity";
 
@@ -85,10 +86,36 @@ export function AdPerformanceDashboard({
   );
   const [saving, setSaving] = useState(false);
   const [settingsError, setSettingsError] = useState("");
-  const [notice, setNotice] = useState("");
   const [sheetToolbarContainer, setSheetToolbarContainer] =
     useState<HTMLDivElement | null>(null);
-  const [sourceConnectionContainer, setSourceConnectionContainer] = useState<HTMLDivElement | null>(null);
+  const [sheetList, setSheetList] = useState<{ url: string; spreadsheetId: string; sheets: { name: string }[] } | null>(null);
+  const [sheetListError, setSheetListError] = useState("");
+  const [sheetRetry, setSheetRetry] = useState(0);
+  const [draftSheet, setDraftSheet] = useState("");
+  const savedSheet = initialData.sheetState;
+  const sourceUrl = sheetList?.url || initialData.adSourceUrl || "";
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const controller = new AbortController();
+    async function loadSheets() {
+      try {
+        const response = await fetch(`/api/ad-performance/${initialData.id}/source-sheets/preview`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source: "workspace" }), signal: controller.signal,
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || "시트 목록을 불러오지 못했습니다.");
+        if (!controller.signal.aborted) {
+          setSheetList(result);
+          setDraftSheet(savedSheet?.spreadsheetId === result.spreadsheetId ? savedSheet?.sheetName ?? "" : "");
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) setSheetListError(error instanceof Error ? error.message : "시트 목록을 불러오지 못했습니다.");
+      }
+    }
+    void loadSheets();
+    return () => controller.abort();
+  }, [settingsOpen, sheetRetry, initialData.id, savedSheet?.sheetName, savedSheet?.spreadsheetId]);
   const pageError = initialData.loadError ?? "";
   const course = initialData.courses.find((item) => item.id === courseId) ?? null;
   const days = getWebinarDayDifference(course?.freeWebinarAt ?? "", toKoreaDate(new Date().toISOString()));
@@ -117,39 +144,56 @@ export function AdPerformanceDashboard({
     }
     setSaving(true);
     setSettingsError("");
-    setNotice("");
+    const sheetChanged = sheetList && draftSheet && (draftSheet !== savedSheet?.sheetName || sheetList.spreadsheetId !== savedSheet?.spreadsheetId);
+    const settingsChanged = courseId !== draftCourseId || startDate !== draftStartDate || endDate !== draftEndDate || totalBudget !== draftTotalBudget;
+    let settingsSaved = false;
     try {
-      const response = await fetch(`/api/ad-performance/${initialData.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          courseId: draftCourseId,
-          startDate: draftStartDate,
-          endDate: draftEndDate,
-          totalBudget: draftTotalBudget,
-        }),
-      });
-      const result = (await response.json()) as { message?: string };
-      if (!response.ok) {
-        throw new Error(result.message || "광고 설정을 저장하지 못했습니다.");
+      if (settingsChanged) {
+        const response = await fetch(`/api/ad-performance/${initialData.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            courseId: draftCourseId,
+            startDate: draftStartDate,
+            endDate: draftEndDate,
+            totalBudget: draftTotalBudget,
+          }),
+        });
+        const result = (await response.json()) as { message?: string };
+        if (!response.ok) {
+          throw new Error(result.message || "광고 설정을 저장하지 못했습니다.");
+        }
+        setCourseId(draftCourseId);
+        setStartDate(draftStartDate);
+        setEndDate(draftEndDate);
+        setTotalBudget(draftTotalBudget);
+        settingsSaved = true;
       }
-      setCourseId(draftCourseId);
-      setStartDate(draftStartDate);
-      setEndDate(draftEndDate);
-      setTotalBudget(draftTotalBudget);
-      setNotice("광고 설정을 저장했습니다.");
+      if (sheetChanged && sheetList) {
+        const response = await fetch(`/api/ad-performance/${initialData.id}/source-sheet`, {
+          method: "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source: "workspace", spreadsheetId: sheetList.spreadsheetId, sheetName: draftSheet, expectedVersion: savedSheet?.version ?? 0 }),
+        });
+        if (!response.ok) {
+          const result = await response.json();
+          throw new Error(result.message || "시트 연결을 저장하지 못했습니다.");
+        }
+      }
+      toast("광고 설정을 저장했습니다.");
       setSettingsOpen(false);
       router.refresh();
     } catch (caught) {
-      setSettingsError(
-        caught instanceof Error ? caught.message : "광고 설정을 저장하지 못했습니다.",
-      );
+      const message = caught instanceof Error ? caught.message : "광고 설정을 저장하지 못했습니다.";
+      toast(settingsSaved ? `강의·기간·예산은 저장했습니다. ${message}` : message, { tone: "error" });
     } finally {
       setSaving(false);
     }
   }
 
   function openSettings() {
+    setSheetList(null);
+    setSheetListError("");
+    setDraftSheet(savedSheet?.sheetName ?? "");
     setDraftCourseId(courseId);
     setDraftStartDate(startDate);
     setDraftEndDate(endDate);
@@ -193,7 +237,6 @@ export function AdPerformanceDashboard({
             <AlertDescription>{pageError}</AlertDescription>
           </Alert>
         ) : null}
-        <ToastNotice message={notice} onDismiss={() => setNotice("")} />
 
         <AdPerformanceSummaryCards metrics={initialData.metrics} totalBudget={totalBudget} organicChannels={initialData.organicChannels} showPaidMetrics={false} />
         <section aria-labelledby="creative-media-summary-title" className="mt-6 space-y-3">
@@ -209,8 +252,6 @@ export function AdPerformanceDashboard({
           dashboardStartDate={startDate}
           sheetState={initialData.sheetState}
           toolbarContainer={sheetToolbarContainer}
-          sourceConnectionContainer={sourceConnectionContainer}
-          onSourceConnectionOpen={() => setSettingsOpen(false)}
           unifiedUpdate
           trackingImportLabel="업데이트"
           freeChatRoomLinks={[course?.freeKakaoRoom1Link ?? "", course?.freeKakaoRoom2Link ?? ""]}
@@ -221,8 +262,8 @@ export function AdPerformanceDashboard({
         </section>
       </div>
 
-      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-md">
+      <Dialog open={settingsOpen} onOpenChange={open => { if (!saving) setSettingsOpen(open); }}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto grid-cols-[minmax(0,1fr)] sm:max-w-md">
           <DialogHeader>
             <DialogTitle>광고 사전설정</DialogTitle>
             <DialogDescription className="sr-only">
@@ -238,7 +279,7 @@ export function AdPerformanceDashboard({
             </Alert>
           ) : null}
 
-          <div className="space-y-4">
+          <fieldset disabled={saving} className="min-w-0 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="ad-settings-course">강의</Label>
               <Select value={draftCourseId} onValueChange={id => {
@@ -299,9 +340,28 @@ export function AdPerformanceDashboard({
                 />
               </div>
             </div>
-          </div>
-
-          <div ref={setSourceConnectionContainer} className="flex flex-wrap gap-2" />
+            <div className="space-y-2">
+              <Label htmlFor="ad-settings-source">광고 원본 데이터 주소</Label>
+              <div className="flex gap-2">
+                <Input id="ad-settings-source" readOnly value={sourceUrl} placeholder="등록된 원본 주소가 없습니다." />
+                {sourceUrl && <Button asChild variant="outline">
+                  <a href={sourceUrl} target="_blank" rel="noopener noreferrer"><ExternalLink />바로가기</a>
+                </Button>}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="ad-settings-sheet">광고성과 시트</Label>
+              <Select value={draftSheet} onValueChange={setDraftSheet} disabled={saving || !sheetList?.sheets.length}>
+                <SelectTrigger id="ad-settings-sheet" className="w-full">
+                  <SelectValue placeholder={sheetListError ? "목록 조회 실패" : !sheetList ? "시트 목록을 불러오는 중…" : "시트 선택"}>{draftSheet || undefined}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>{sheetList?.sheets.map(({ name }) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
+              </Select>
+              {sheetListError && <div className="flex items-center gap-2 text-sm"><span role="alert">{sheetListError}</span>
+                <Button variant="outline" size="sm" onClick={() => { setSheetListError(""); setSheetRetry(n => n + 1); }}>다시 불러오기</Button>
+              </div>}
+            </div>
+          </fieldset>
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline" disabled={saving}>

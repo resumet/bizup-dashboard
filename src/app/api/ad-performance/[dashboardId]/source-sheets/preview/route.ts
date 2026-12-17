@@ -32,7 +32,7 @@ export async function POST(request: Request, { params }: Context) {
     if ("source" in input) {
       const url = await loadSharedAdSpreadsheetUrl(context);
       const { spreadsheetId, names } = await listGoogleSheetNames(url, context.startDate);
-      return Response.json({ spreadsheetId, sheets: names.map(name => ({ name })) });
+      return Response.json({ url, spreadsheetId, sheets: names.map(name => ({ name })) });
     }
     const workbook = await loadGoogleWorkbook(input.url, context.startDate);
     return Response.json({
