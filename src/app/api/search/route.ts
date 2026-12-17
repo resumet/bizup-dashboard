@@ -77,7 +77,7 @@ export async function POST(request: Request) {
     }
     const keywordHits = [...(data.results as SearchHit[]), ...commonLinks, ...questions.filter(h => !types || types.includes(h.source_type))];
     const enableSemantic = process.env.SEARCH_SEMANTIC_ENABLED === "true" && data.result_mode !== "refund_ranking"
-      && (!types || types.some(t => t === "course" || t === "schedule" || t === "document"));
+      && (!types || types.some(t => t === "course" || t === "schedule" || t === "document" || t === "teacher"));
     const result = await hybridSearch(keywordHits, q, limit, enableSemantic ? async sanitized => {
       const { lookupSemanticHits } = await import("@/lib/search/embeddings-server");
       return lookupSemanticHits(admin, user.id, workspaceId, types, limit, sanitized);

@@ -6,6 +6,7 @@ import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import type { SearchHit } from "./model";
 import { summarizePaidRoster } from "../jobs/paid-roster-summary";
 import type { RosterRow } from "../jobs/types";
+import { jobFields, privateProfileMarkers, profileAnswers } from "./instructor-intake.test-fixture";
 
 const id = (n: number) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 const workspace = id(1), otherWorkspace = id(2), user = id(3), otherUser = id(4);
@@ -47,7 +48,8 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     create table course_ad_landings(course_id uuid,variant text,published boolean);
     create table course_post_sales_pages(course_id uuid,public_url text,public_enabled boolean);
     create table course_options(id uuid, course_id uuid, name text, list_price numeric, sale_price numeric);
-    create table instructor_intakes(id uuid, workspace_id uuid, course_id uuid, answers jsonb, updated_at timestamptz);
+    create table instructor_intakes(id uuid primary key, workspace_id uuid, course_id uuid, answers jsonb, updated_at timestamptz,
+      title text,photo_paths text[],access_token text,share_enabled boolean default false);
     create table course_free_students(course_id uuid primary key, rows jsonb);
     create table course_phrase_templates(id uuid primary key,workspace_id uuid,title text,body text,revision integer default 1);
     create table workspace_guide_pages(id uuid primary key, workspace_id uuid, title text, editor_mode text, html_source text, content jsonb);
@@ -114,6 +116,11 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
   await db.query("insert into course_phrase_templates(id,workspace_id,title,body) values ($1,$2,$3,$4)",
     [existingPhrase,workspace,"마이그레이션전문구","사전등록본문"]);
   await db.exec(await readFile("supabase/migrations/20261217213232_search_shared_resources.sql","utf8"));
+  const oldIntake = id(980);
+  await db.query("insert into instructor_intakes(id,workspace_id,title,answers,photo_paths,access_token,share_enabled) values ($1,$2,$3,$4,$5,$6,false)",
+    [oldIntake,workspace,"가상강사이력서",profileAnswers,["private-photo-fixture"],"private-token-fixture"]);
+  await db.exec(await readFile("supabase/migrations/20261217214245_search_instructor_intakes.sql","utf8"));
+  await db.exec(await readFile("supabase/migrations/20261217214317_search_intake_keywords.sql","utf8"));
   async function search(q: string, type: string, actor = user, team = workspace) {
     return db.transaction(async tx => {
       await tx.exec("set local role service_role");
@@ -160,6 +167,42 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
         await tx.query("select public.search_embedding_mask_names($1,null)",[team]);
       }),/permission denied/i);
     }
+  });
+  await t.test("강사 정보 수집 원본은 소속 작업공간의 강사 검색에서만 내부 상세로 연결된다",async()=>{
+    await db.exec("delete from search_private.request_windows");
+    const remote = id(981), created = id(982);
+    await db.query("insert into instructor_intakes(id,workspace_id,title,answers) values ($1,$2,'타사강사이력서',$3),($4,$5,'신규강사이력서',$6)",
+      [remote,otherWorkspace,profileAnswers,created,workspace,{...jobFields,lectureItem:"신규수업분야"}]);
+    async function lookup(q:string,types:string[]|null=["teacher"],actor=user,ws=workspace) {
+      return db.transaction(async tx=>{
+        await tx.exec("set local role service_role");
+        const reply = (await tx.query<{reply:{status:number;results:SearchHit[]}}>(
+          "select public.run_dashboard_search($1,$2,$3,$4,20,'[]') reply",[actor,ws,q,types])).rows[0].reply;
+        assert.equal(reply.status,200);
+        assert.doesNotMatch(JSON.stringify(reply.results),privateProfileMarkers);
+        return reply.results;
+      });
+    }
+    const path = "/services/instructor-intakes/"+oldIntake;
+    for (const q of ["가상강사이력서",profileAnswers.realName,profileAnswers.nickname,"3901","010-0000-3901","QA-PROFILE@EXAMPLE.INVALID",
+      ...Object.values(jobFields)]) {
+      const hits = await lookup(q);
+      assert.equal(hits.filter(hit=>hit.source_type==="teacher" && hit.source_id==="intake:"+oldIntake && hit.url===path).length,1,q);
+      assert.ok(hits.every(hit=>hit.source_id!=="intake:"+remote));
+    }
+    assert.deepEqual((await lookup("실무도구소개",null,otherUser,otherWorkspace)).map(h=>h.url),["/services/instructor-intakes/"+remote]);
+    assert.deepEqual(await lookup("가상강사이력서",["course_info","document"]),[]);
+    assert.ok((await lookup("신규수업분야")).some(hit=>hit.url==="/services/instructor-intakes/"+created));
+    for (const q of ["후보실명표본","3902",profileAnswers.residence,profileAnswers.instagramAccountId,profileAnswers.instagramAccountPassword,
+      "private-material-fixture","private-photo-fixture","private-token-fixture","미포함희망표본"]) assert.deepEqual(await lookup(q),[],q);
+    await db.query("update instructor_intakes set answers=$1,title='개정강사이력서' where id=$2",[
+      {...profileAnswers,lectureItem:"개정업무분야",email:"qa-updated@example.invalid"},oldIntake]);
+    for (const q of ["가상강사이력서","실무도구소개",profileAnswers.email]) assert.deepEqual(await lookup(q),[]);
+    for (const q of ["개정업무분야","개정강사이력서","QA-UPDATED@EXAMPLE.INVALID"]) {
+      assert.deepEqual((await lookup(q)).map(hit=>hit.url),[path]);
+    }
+    await db.query("delete from instructor_intakes where id=$1",[oldIntake]);
+    assert.deepEqual(await lookup("개정업무분야"),[]);
   });
   await t.test("공통문구 제목과 본문은 작업공간의 상세 페이지에 연결되고 원본 변경을 반영한다",async () => {
     const local = id(971), remote = id(972);
