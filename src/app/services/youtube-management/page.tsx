@@ -14,7 +14,7 @@ export default async function YoutubeManagementPage() {
   const [{ data, error }, channelSuggestions] = await Promise.all([
     admin
       .from("courses")
-      .select("id,name,instructor_name,cohort,status,free_webinar_at,course_youtube_appearances(channel_name,channel_url,request_status,note),course_youtube_settings(appearance_not_required)")
+      .select("id,name,instructor_name,cohort,status,free_webinar_at,course_youtube_appearances(id,revision,channel_name,channel_url,request_status,note),course_youtube_settings(appearance_not_required)")
       .eq("workspace_id", membership.workspace_id)
       .order("created_at", { ascending: false }),
     loadChannelSuggestions(admin, membership.workspace_id),

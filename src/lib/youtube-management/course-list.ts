@@ -12,13 +12,14 @@ export const YOUTUBE_COURSE_GROUPS = [
 
 type YoutubeCourseGroupKey = (typeof YOUTUBE_COURSE_GROUPS)[number]["key"];
 
-export type AppearanceChannel = { channelKey: string; note?: string; name: string; href: string | null; appearanceFee: number | null; confirmed: boolean; declined: boolean };
+export type AppearanceChannel = { id?: string; revision?: number; channelKey: string; note?: string; name: string; href: string | null; appearanceFee: number | null; confirmed: boolean; declined: boolean };
 
-type AppearanceRow = { note?: string | null; channel_name: string; channel_url: string | null; request_status: string };
+type AppearanceRow = { id?: string; revision?: number; note?: string | null; channel_name: string; channel_url: string | null; request_status: string };
 
 export function courseAppearanceChannels(suggestions: YoutubeChannelSuggestion[], rows: AppearanceRow[]): AppearanceChannel[] {
   const channels = rows.map(row => ({
     ...resolveYoutubeAppearanceChannel(suggestions, row.channel_name, row.channel_url),
+    id: row.id, revision: row.revision,
     note: row.note ?? "",
     confirmed: row.request_status === "confirmed",
     declined: row.request_status === "declined",

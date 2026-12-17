@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "@/components/ui/toast";
 
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -49,6 +51,21 @@ const rowLayout = "lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(9rem,.55f
 
 function CourseAppearanceRow({ course }: { course: YoutubeCourse }) {
   const [expanded, setExpanded] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const router = useRouter();
+  async function changeStatus(channel: AppearanceChannel, status: "confirmed" | "requested" | "declined") {
+    if(saving || !channel.id || channel.revision === undefined) return;
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/youtube-management/${course.id}`, {method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action:"status",id:channel.id,revision:channel.revision,status})});
+      const data = await response.json();
+      if(!response.ok) throw new Error(data.message || "출연 상태를 저장하지 못했습니다.");
+      toast("출연 상태를 저장했습니다.");
+      router.refresh();
+    } catch(error) { toast(error instanceof Error ? error.message : "저장하지 못했습니다.", {tone:"error"}); }
+    finally { setSaving(false); }
+  }
   const channels = new Map<string, AppearanceChannel>();
   for (const channel of course.appearanceChannels) {
     if (!channel.name.trim()) continue;
@@ -70,7 +87,7 @@ function CourseAppearanceRow({ course }: { course: YoutubeCourse }) {
       <div className="min-w-0 text-sm">
         {course.appearanceNotRequired ? "출연 진행하지 않음" : ordered.length ? <>
           <button aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(!expanded)} className="inline-flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm font-medium hover:bg-muted">
-            채널 {ordered.length.toLocaleString("ko-KR")}개 <span className={confirmed.length ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>확정 {confirmed.length.toLocaleString("ko-KR")}개</span>
+            <span className={confirmed.length ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>확정 {confirmed.length.toLocaleString("ko-KR")}개</span>
             <ChevronDown aria-hidden="true" className={expanded ? "size-4 rotate-180" : "size-4"} />
           </button>
           {confirmed.length > 0 && <p className="mt-1.5 break-words text-xs text-muted-foreground">{confirmed.map(channel => channel.name).join(" · ")}</p>}
@@ -83,7 +100,7 @@ function CourseAppearanceRow({ course }: { course: YoutubeCourse }) {
       </div>
 
     </div>
-    <div id={panelId} hidden={!expanded} className="mx-4 mb-4 overflow-hidden rounded-lg border">
+    <div id={panelId} hidden={!expanded} className="mx-4 mb-4 max-w-5xl overflow-hidden rounded-lg border">
       {expanded && <Table>
         <TableHeader><TableRow className="bg-muted/50"><TableHead>채널</TableHead><TableHead>출연 상태</TableHead><TableHead>메모</TableHead><TableHead className="text-right">공급가액</TableHead><TableHead className="text-right">확정액 (부가세 포함)</TableHead></TableRow></TableHeader>
         {[false, true].map(declined => {
@@ -93,7 +110,15 @@ function CourseAppearanceRow({ course }: { course: YoutubeCourse }) {
           {declined && <TableRow><th scope="rowgroup" colSpan={5} className="bg-muted/50 px-2 py-2 text-left">출연 불가 채널</th></TableRow>}
           {members.map(channel => <TableRow key={channel.channelKey}>
           <TableCell className="whitespace-normal font-medium">{channel.href ? <a className="inline-flex items-center gap-1 hover:underline" href={channel.href} target="_blank" rel="noopener noreferrer">{channel.name}<ExternalLink className="size-3 shrink-0" /><span className="sr-only">새 탭에서 열기</span></a> : channel.name}</TableCell>
-          <TableCell className={channel.confirmed ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>{channel.confirmed ? "확정" : channel.declined ? "출연 불가" : "미확정"}</TableCell>
+          <TableCell><div role="group" aria-label={`${channel.name} 출연 상태`} className="flex gap-1">
+            {(["confirmed","requested","declined"] as const).map(status => {
+              const selected = status === "confirmed" ? channel.confirmed : status === "declined" ? channel.declined : !channel.confirmed && !channel.declined;
+              const label = {confirmed:"확정",requested:"문의중",declined:"불가"}[status];
+              const color = {confirmed:"bg-emerald-100 text-emerald-800 border-emerald-500",requested:"bg-amber-100 text-amber-800 border-amber-500",declined:"bg-red-100 text-red-800 border-red-500"}[status];
+              return <button key={status} type="button" aria-pressed={selected} disabled={saving || !channel.id || selected}
+                onClick={()=>void changeStatus(channel,status)} className={`rounded-full border px-2.5 py-1 text-xs font-medium disabled:cursor-default ${selected ? color : "bg-background text-muted-foreground hover:bg-muted"}`}>{label}</button>;
+            })}
+          </div></TableCell>
           <TableCell className="min-w-32 max-w-96 whitespace-pre-wrap break-words">{channel.note || "—"}</TableCell>
           <TableCell className="text-right tabular-nums">{formatAppearanceFee(channel.appearanceFee)}</TableCell>
           <TableCell className="text-right tabular-nums">{channel.confirmed ? formatAppearanceFee(channel.appearanceFee === null ? null : appearanceFeeWithVat(channel.appearanceFee)) : "—"}</TableCell>
