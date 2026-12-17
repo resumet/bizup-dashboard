@@ -230,10 +230,10 @@ export function ManualEnrollmentName({
               {paidRoster ? <>
                 <FormField id={`${fieldPrefix}-rs`} label="RS" value={form.rs} onChange={(value) => setField("rs", value)} />
                 <PaymentMethodField id={`${fieldPrefix}-payment-method`} value={form.paymentMethod} onChange={(value) => setField("paymentMethod", value)} />
-                {isCashPaymentMethod(form.paymentMethod) && <>
+                <fieldset aria-label="현금영수증" disabled={!isCashPaymentMethod(form.paymentMethod)} className="grid gap-4 disabled:text-muted-foreground sm:col-span-2 sm:grid-cols-2">
                   <label className="flex items-center gap-2"><Checkbox checked={form.cashReceiptIssued} onCheckedChange={value => setField("cashReceiptIssued", value === true)} />현금영수증 발행</label>
                   <FormField id={`${fieldPrefix}-cash-receipt`} label="현금영수증 번호" maxLength={64} value={form.cashReceiptNumber} onChange={value => setField("cashReceiptNumber", value)} />
-                </>}
+                </fieldset>
                 <FormField id={`${fieldPrefix}-payment-amount`} label="결제금액" inputMode="decimal" value={form.paymentAmount} onChange={(value) => setField("paymentAmount", value)} onBlur={() => setField("paymentAmount", formatPaymentAmount(form.paymentAmount))} />
                 <FormField id={`${fieldPrefix}-payment-id`} label="결제ID" value={form.paymentId} onChange={(value) => setField("paymentId", value)} />
               </> : <><FormField
