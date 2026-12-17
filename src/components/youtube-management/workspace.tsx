@@ -2,8 +2,6 @@
 import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import { useState } from "react";
 import Link from "next/link";
-import { AlertTriangle } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/components/ui/toast";
@@ -14,12 +12,9 @@ import { PublicEditingPageDialog } from "@/components/ui/public-editing-page-dia
 import { ChannelShareDialog } from "./channel-share-dialog";
 import { LiveVideoLinks } from "./live-video-links";
 import type { Appearance, MediaData } from "@/lib/youtube-management/model";
-import { formatYoutubeFilmingDeadline, getYoutubeFilmingAlert } from "@/lib/youtube-management/filming-alert";
 import { youtubeShortPath } from "@/lib/youtube-management/short-link";
 export function YoutubeWorkspace({initial,embedded=false,todayKoreaDate}:{initial:MediaData;embedded?:boolean;todayKoreaDate:string}){
   const [settings,setSettings]=useState(initial.settings);const [busy,setBusy]=useState(false);
-  const [savedAppearances,setSavedAppearances]=useState(initial.appearances);
-  const filmingAlert=settings.appearance_not_required ? null : getYoutubeFilmingAlert(initial.course.free_webinar_at,savedAppearances,todayKoreaDate,initial.filmingAlertWeeks);
   const endpoint=`/api/youtube-management/${initial.course.id}`;
   const enabled=settings.public_enabled;
   const appearanceActionsDisabled = busy || settings.appearance_not_required;
@@ -74,10 +69,9 @@ export function YoutubeWorkspace({initial,embedded=false,todayKoreaDate}:{initia
         <span className="shrink-0 whitespace-nowrap text-sm text-muted-foreground">{enabled?"공개 · 외부 작성 허용":"비공개 · 외부 작성 비활성화"}</span>
       </div>
     </header>
-    {filmingAlert&&filmingAlert.alertCount>0?<Alert variant="destructive" className="border-destructive/40 bg-destructive/5 px-4 py-3"><AlertTriangle /><AlertTitle>촬영 일정 미확정 {filmingAlert.alertCount.toLocaleString("ko-KR")}건</AlertTitle><AlertDescription>무료강의 {initial.filmingAlertWeeks}주 전인 <time dateTime={filmingAlert.deadlineDate??undefined}>{formatYoutubeFilmingDeadline(filmingAlert.deadlineDate)}</time>까지 촬영 일정이 확정되지 않은 출연이 있습니다.</AlertDescription></Alert>:null}
     <AppearanceEditor initial={initial.appearances} suggestions={initial.suggestions} landingUtms={initial.landingUtms} addDisabled={appearanceActionsDisabled}
       onBatchSave={channels => mediaRequest(endpoint, { action: "batchAppearances", channels }) as Promise<Appearance[]>}
-      onSave={async(row)=>mediaRequest(endpoint,{action:"appearance",id:row.id||undefined,revision:row.revision,appearance:row}) as Promise<Appearance>} onDelete={async(row)=>{await mediaRequest(endpoint,{action:"delete",id:row.id,revision:row.revision});}} onSaved={(saved)=>setSavedAppearances(current=>current.some(row=>row.id===saved.id)?current.map(row=>row.id===saved.id?saved:row):[...current,saved])} onDeleted={(id)=>setSavedAppearances(current=>current.filter(row=>row.id!==id))} />
+      onSave={async(row)=>mediaRequest(endpoint,{action:"appearance",id:row.id||undefined,revision:row.revision,appearance:row}) as Promise<Appearance>} onDelete={async(row)=>{await mediaRequest(endpoint,{action:"delete",id:row.id,revision:row.revision});}} />
     <LiveVideoLinks key={course.id} courseId={course.id} initial={initial.liveVideos} />
   </div>;
 }

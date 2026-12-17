@@ -10,7 +10,7 @@ export function PublicYoutubeWorkspace({kind,token,initial}:{kind:"schedule";tok
     <AppearanceEditor key={JSON.stringify(initial.appearances.map(row=>[row.id,row.revision]))} initial={initial.appearances} publicMode onSave={async row=>({...row,...await mediaRequest(endpoint,row)})}
       renderHeader={(saveButton, busy) => <header className="mb-6 space-y-2">
         <div className="flex items-start justify-between gap-2 sm:items-center sm:gap-4">
-          <h1 className="min-w-0 break-words text-lg font-semibold sm:text-2xl">{initial.course.instructor_name} · {initial.course.name} 출연 및 촬영 일정</h1>
+          <h1 className="min-w-0 break-words text-lg font-semibold sm:text-2xl">{initial.course.instructor_name} · {initial.course.name} 유튜브 출연 관리</h1>
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => {
               if (window.confirm("저장하지 않은 내용은 사라집니다. 최신 내용을 불러올까요?")) window.location.reload();
