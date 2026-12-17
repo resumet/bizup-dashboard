@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SemanticHit } from "./hybrid";
 import type { SearchType } from "./model";
-import { prepareEmbeddingChunks } from "./privacy";
+import { prepareSourceChunks, type SearchSourceInput } from "./document-input";
 
 export function embeddingSettings() {
   if (process.env.SEARCH_SEMANTIC_ENABLED !== "true") return null;
@@ -51,16 +51,16 @@ export async function lookupSemanticHits(db: SupabaseClient, user: string, works
   return data ?? [];
 }
 
-type Claimed = { generation: string; token: string; body: string; identifiers: (string | null)[] };
+type Claimed = SearchSourceInput & { generation: string; token: string };
 export async function indexSearchBatch(db: SupabaseClient, settings: Settings, limit: number, provide: Provider = requestVectors) {
   const totals = { saved: 0, superseded: 0, deferred: 0 };
   for (let i = 0; i < limit; i++) {
-    const claim = await db.rpc("claim_search_source", { p_workspace: settings.workspace, p_model: settings.model, p_dimensions: settings.dimensions });
+    const claim = await db.rpc("claim_search_source_v2", { p_workspace: settings.workspace, p_model: settings.model, p_dimensions: settings.dimensions });
     if (claim.error) throw new Error("색인 대상을 조회할 수 없습니다.");
     const source: Claimed | undefined = claim.data?.[0];
     if (!source) break;
     try {
-      const chunks = prepareEmbeddingChunks(source.body ?? "", source.identifiers.filter((id): id is string => Boolean(id)));
+      const chunks = prepareSourceChunks(source);
       const vectors: number[][] = [];
       for (let start = 0; start < chunks.length; start += 16) {
         vectors.push(...await provide(settings, chunks.slice(start, start + 16), 15000));

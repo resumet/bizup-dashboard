@@ -7,7 +7,7 @@ const settings = {
   apiKey:"non-secret-fixture", project:"project-fixture", workspace:"workspace-fixture",
   model:"embedding-fixture", dimensions:3,
 };
-const claimed = {generation:"generation-fixture", token:"lease-fixture", identifiers:["가상작성",null],
+const claimed = {generation:"generation-fixture", token:"lease-fixture", identifiers:["가상작성",null], format:"text",title:"",
   body:"가상작성 qa-employee@example.invalid 010-0000-0246 " + "수강 일정과 강의 안내. ".repeat(210)};
 
 function rpcFixture(responses: Record<string,unknown[]>) {
@@ -27,7 +27,8 @@ function rpcFixture(responses: Record<string,unknown[]>) {
 }
 
 test("인덱싱 워커가 마스킹한 청크를 전송하고 결과 index 순으로 같은 generation에 저장한다",async t => {
-  const {db,calls} = rpcFixture({claim_search_source:[[claimed],[]], save_search_vectors:[true]});
+  const html = {...claimed,format:"html",title:"안내 제목",body:"<p data-marker='hiddenattr'>" + claimed.body + "</p><script>hiddenfixture</script>"};
+  const {db,calls} = rpcFixture({claim_search_source_v2:[[html],[]], save_search_vectors:[true]});
   const expected:number[][] = [];
   const http = t.mock.method(globalThis,"fetch",async (input:RequestInfo | URL,init?: RequestInit) => {
     assert.equal(String(input),"https://api.openai.com/v1/embeddings");
@@ -43,7 +44,7 @@ test("인덱싱 워커가 마스킹한 청크를 전송하고 결과 index 순�
     assert.ok(body.input.length>1);
     const data = (body.input as string[]).map((text,index) => {
       assert.match(text,/강의 안내/);
-      assert.doesNotMatch(text,/가상작성|qa-employee|example\.invalid|0246/);
+      assert.doesNotMatch(text,/가상작성|qa-employee|example\.invalid|0246|hiddenattr|hiddenfixture|<p|script/);
       const embedding = [index+1,0,1];
       expected.push(embedding);
       return {index,embedding};
@@ -52,7 +53,7 @@ test("인덱싱 워커가 마스킹한 청크를 전송하고 결과 index 순�
   });
   assert.deepEqual(await indexSearchBatch(db,settings,6),{saved:1,superseded:0,deferred:0});
   assert.equal(http.mock.callCount(),1);
-  assert.deepEqual(calls.map(call=>call.name),["claim_search_source","save_search_vectors","claim_search_source"]);
+  assert.deepEqual(calls.map(call=>call.name),["claim_search_source_v2","save_search_vectors","claim_search_source_v2"]);
   assert.deepEqual(calls[0].body,{p_workspace:settings.workspace,p_model:settings.model,p_dimensions:3});
   assert.deepEqual(calls[1].body,{p_generation:claimed.generation,p_model:settings.model,p_dimensions:3,p_vectors:expected});
 });
@@ -65,9 +66,9 @@ test("공급자 실패와 손상된 응답에서 저장을 생략하고 그 작�
   ]) {
     await t.test(label,async child => {
       child.mock.method(globalThis,"fetch",async () => response);
-      const {db,calls} = rpcFixture({claim_search_source:[[{...claimed,body:"단일 문서 본문"}]],defer_search_source:[null]});
+      const {db,calls} = rpcFixture({claim_search_source_v2:[[{...claimed,body:"단일 문서 본문"}]],defer_search_source:[null]});
       assert.deepEqual(await indexSearchBatch(db,settings,8),{saved:0,superseded:0,deferred:1});
-      assert.deepEqual(calls.map(call=>call.name),["claim_search_source","defer_search_source"]);
+      assert.deepEqual(calls.map(call=>call.name),["claim_search_source_v2","defer_search_source"]);
       assert.deepEqual(calls[1].body,{p_token:claimed.token});
     });
   }
@@ -75,7 +76,7 @@ test("공급자 실패와 손상된 응답에서 저장을 생략하고 그 작�
 
 test("빈 문서와 식별정보뿐인 문서는 외부 전송 없이 빈 벡터 버전을 저장한다",async t => {
   const http = t.mock.method(globalThis,"fetch",async () => {throw new Error("Unexpected external request");});
-  const {db,calls} = rpcFixture({claim_search_source:[
+  const {db,calls} = rpcFixture({claim_search_source_v2:[
     [{...claimed,body:""}],[{...claimed,body:"qa-empty@example.invalid",generation:"replaced"}],[],
   ],save_search_vectors:[true,false]});
   assert.deepEqual(await indexSearchBatch(db,settings,4),{saved:1,superseded:1,deferred:0});

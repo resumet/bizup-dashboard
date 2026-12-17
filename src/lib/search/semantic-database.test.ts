@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
+import { prepareSourceChunks } from "./document-input";
 
 const uuid = (n: number) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 const team = uuid(1), otherTeam = uuid(2), user = uuid(3), otherUser = uuid(4);
@@ -22,12 +23,36 @@ test("pgvector 의미 검색의 원본 생명주기, 코사인 순위와 열람 
       instructor_nickname text, cohort text, course_differentiation text);
     create table public.workspace_notes (id uuid primary key,workspace_id uuid,summary text,search_text text,author_name text);
     create table public.shared_calendar_events (id uuid primary key,workspace_id uuid,title text,event_date date,notes text);
+    create table public.workspace_guide_pages(id uuid primary key,workspace_id uuid,title text,editor_mode text,content jsonb,html_source text,created_by_name text,updated_by_name text);
+    create table public.course_documents(id uuid primary key,workspace_id uuid,course_id uuid,title text,content jsonb,deleted_at timestamptz,instructor_name text);
+    create table public.guide_readers(workspace_id uuid,user_id uuid);
+    create function public.personnel_access(ws uuid, actor uuid) returns boolean language sql stable as $$
+      select exists(select from public.guide_readers where workspace_id=ws and user_id=actor)
+    $$;
     grant select on all tables in schema public to service_role;
   `);
   await db.query("insert into workspaces values ($1),($2)",[team,otherTeam]);
   await db.query("insert into workspace_members values ($1,$2,'viewer'),($3,$4,'operator')",[team,user,otherTeam,otherUser]);
   await db.query("insert into courses values ($1,$2,'기존 강의','합성강사','','1','운영 방법')",[course,team]);
   await db.exec(await readFile("supabase/migrations/20261217201153_search_semantic_vectors.sql","utf8"));
+  const docTeam = uuid(20), docUser = uuid(21), guideId = uuid(22), docId = uuid(23), docCourse = uuid(24);
+  await db.query("insert into workspaces values ($1)",[docTeam]);
+  await db.query("insert into workspace_members values ($1,$2,'viewer')",[docTeam,docUser]);
+  await db.query("insert into guide_readers values ($1,$2)",[docTeam,docUser]);
+  await db.query("insert into courses values ($1,$2,'문서 강의','합성강사','','1','합성 수업')",[docCourse,docTeam]);
+  await db.query("insert into workspace_guide_pages values ($1,$2,'안내 제목','html',null,'<p>안내 본문</p>','작성표본','수정표본')",[guideId,docTeam]);
+  await db.query("insert into course_documents values ($1,$2,$3,'문서 제목',$4,null,'합성강사')",[docId,docTeam,docCourse,
+    JSON.stringify({type:"doc",content:[
+      {type:"paragraph",content:[
+        {type:"text",text:"강의문서 본문 "},
+        {type:"text",text:"synthetic-mail",marks:[{type:"bold"}]},
+        {type:"text",text:"@example.invalid",marks:[{type:"italic"}]},
+      ]},
+      {type:"linkPreview",attrs:{title:"자료 카드 제목",description:"자료 카드 설명",href:"https://card.example.invalid/private",image:"card-image-secret"}},
+      {type:"buttonLink",attrs:{label:"자료 열기",href:"https://button.example.invalid/private"}},
+      {type:"image",attrs:{src:"https://image.example.invalid/private",title:"image-attribute-secret"}},
+    ]})]);
+  await db.exec(await readFile("supabase/migrations/20261217203629_search_semantic_documents.sql","utf8"));
   await db.query("insert into courses values ($1,$2,'타사 강의','다른강사','','1','별도 자료')",[otherCourse,otherTeam]);
   await db.query("insert into workspace_notes values ($1,$2,'새 업무 노트','회의 기록','작성표본')",[note,team]);
   await db.query("insert into shared_calendar_events values ($1,$2,'예정된 미팅','2026-12-15','회의 안건')",[event,team]);
@@ -153,12 +178,80 @@ test("pgvector 의미 검색의 원본 생명주기, 코사인 순위와 열람 
     assert.equal(replacement.generation,otherGen);
     assert.notEqual(replacement.token,second.token);
   });
+  await t.test("문서 v2 워커·기존 워커 호환, 안내 열람 회수, 삭제 후 복원 시 세대 교체",async () => {
+    const docModel = "doc-model";
+    const guideGen = await generation("guide",guideId), docGen = await generation("document",docId);
+    assert.ok(guideGen && docGen);
+    const scope = {actor:docUser,workspace:docTeam,model:docModel,types:["document"]};
+    async function claim(v2: boolean) {
+      return db.transaction(async tx => {
+        await tx.exec("set local role service_role");
+        type Claimed = {generation:string; token:string; title:string; body:string; format:"text"|"html"; identifiers:(string|null)[]};
+        const rpc = v2 ? "public.claim_search_source_v2" : "public.claim_search_source";
+        return (await tx.query<Claimed>("select * from "+rpc+"($1,$2,3)",[docTeam,docModel])).rows;
+      });
+    }
+    const [legacy] = await claim(false);
+    assert.equal(legacy.generation,await generation("course",docCourse));
+    const generic = await db.transaction(async tx => {
+      await tx.exec("set local role service_role");
+      return (await tx.query<{format:string;title:string}>(
+        "select format,title from public.claim_search_source_v2($1,'format-fixture',3)",[team])).rows[0];
+    });
+    assert.deepEqual(generic,{format:"text",title:""});
+    assert.equal(await save(legacy.generation,[[1,0,0]],docModel),true);
+    assert.deepEqual(await claim(false),[]);
+    const v2 = [...await claim(true),...await claim(true)];
+    assert.equal(v2.length,2);
+    const guide = v2.find(row=>row.generation===guideGen), doc = v2.find(row=>row.generation===docGen);
+    assert.ok(guide?.token && doc?.token);
+    assert.equal(guide.format,"html");
+    assert.equal(guide.title,"안내 제목");
+    assert.match(guide.body,/<p>안내 본문<\/p>/);
+    assert.ok(guide.identifiers.includes("작성표본") && guide.identifiers.includes("수정표본"));
+    assert.equal(doc.format,"text");
+    assert.equal(doc.title,"문서 제목");
+    assert.match(doc.body,/강의문서 본문/);
+    assert.ok(doc.body.includes("synthetic-mail@example.invalid"));
+    const chunks = prepareSourceChunks(doc).join(" ");
+    for (const visible of ["자료 카드 제목","자료 카드 설명","자료 열기"]) {
+      assert.ok(doc.body.includes(visible));
+      assert.ok(chunks.includes(visible));
+    }
+    assert.doesNotMatch(doc.body,/https?:|card-image-secret|image-attribute-secret/);
+    assert.doesNotMatch(chunks,/synthetic-mail|example\.invalid/);
+    assert.ok(doc.identifiers.includes("합성강사"));
+    assert.deepEqual(await claim(true),[]);
+    assert.equal(await save(guideGen,[[1,0,0]],docModel),true);
+    assert.equal(await ready(docUser,docTeam,docModel,3,["document"]),true);
+    assert.deepEqual((await match(scope)).map(hit=>[hit.source_id,hit.url]),[["guide:"+guideId+":0","/services/guide-pages/"+guideId]]);
+    await db.query("delete from guide_readers where workspace_id=$1 and user_id=$2",[docTeam,docUser]);
+    assert.deepEqual(await match(scope),[]);
+    assert.equal(await ready(docUser,docTeam,docModel,3,["document"]),false);
+    assert.equal(await save(docGen,[[1,0,0]],docModel),true);
+    assert.deepEqual((await match(scope)).map(hit=>[hit.source_id,hit.url]),[["document:"+docId+":0","/services/instagram-management/documents/"+docId]]);
+    await db.query("update course_documents set deleted_at=now() where id=$1",[docId]);
+    assert.deepEqual(await match(scope),[]);
+    assert.equal(await ready(docUser,docTeam,docModel,3,["document"]),false);
+    assert.equal(await save(docGen,[[1,0,0]],docModel),false);
+    await db.query("update course_documents set deleted_at=null where id=$1",[docId]);
+    const restored = await generation("document",docId);
+    assert.ok(restored && restored!==docGen);
+    assert.equal(await save(docGen,[[1,0,0]],docModel),false);
+    assert.equal(await save(restored,[[1,0,0]],docModel),true);
+    assert.deepEqual((await match(scope)).map(hit=>hit.title),["문서 제목"]);
+    await db.query("update courses set workspace_id=$1 where id=$2",[otherTeam,docCourse]);
+    assert.deepEqual(await match(scope),[]);
+    assert.equal(await ready(docUser,docTeam,docModel,3,["document"]),false);
+  });
   for (const role of ["anon","authenticated"]) {
     for (const sql of [
       "select * from search_private.semantic_sources",
       "select public.save_search_vectors(null,'fixture-model',3,'[]')",
       "select * from public.match_search(null,null,'fixture-model',3,null,null,1,0.1)",
       "select * from public.claim_search_source(null,'fixture-model',3)",
+      "select * from public.claim_search_source_v2(null,'fixture-model',3)",
+      "select * from public.read_search_source_batch(null,null,1)",
       "select public.defer_search_source(null)",
       "select public.search_vectors_ready(null,null,'fixture-model',3,null)",
     ]) {
