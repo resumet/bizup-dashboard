@@ -74,7 +74,7 @@ export async function POST(request: Request) {
     const keywordHits = [...(data.results as SearchHit[]), ...(sharedLinks ?? []), ...questions.filter(h => !types || types.includes(h.source_type))];
     // A resolved destination question already identifies the exact course link.
     const semanticTypes = (types ?? Object.keys(searchLabels) as SearchType[]).filter(t =>
-      t === "course" || t === "schedule" || t === "document" || t === "teacher" || (t === "link" && links.length === 0));
+      t === "course" || t === "course_info" || t === "schedule" || t === "document" || t === "teacher" || (t === "link" && links.length === 0));
     const enableSemantic = process.env.SEARCH_SEMANTIC_ENABLED === "true" && data.result_mode !== "refund_ranking"
       && semanticTypes.length > 0;
     const result = await hybridSearch(keywordHits, q, limit, enableSemantic ? async sanitized => {

@@ -35,6 +35,9 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   const paths: string[] = [];
   let sourceCalls = 0, eventCalls = 0, instructorCalls = 0;
   let storageReads = 0, storageFailed = false;
+  const semanticScopes:string[][]=[];
+  const curriculumHit = {source_type:"course_info",source_id:"info:"+contextCourse.id,title:"수업 구성",snippet:"수강 혜택",
+    url:"/services/course-operations/"+contextCourse.id+"/information",similarity:0.9};
   const agendaQuery = "이번주 팀 일정";
   let agendaRevision = "", agendaFailed = false;
   let onCalendar: (()=>Promise<void>) | undefined;
@@ -73,6 +76,10 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
     "../supabase/admin": { createAdminClient: () => admin },
     "../supabase/auth": { getAuthenticatedUser: () => loggedIn ? { id: userId } : null },
     "../course-operations/server": { configuredCourseOperationsWorkspaceId: () => configured },
+    "./embeddings-server": {lookupSemanticHits:async (_admin:unknown,_user:string,_ws:string,types:string[])=>{
+      semanticScopes.push(types);
+      return [curriculumHit];
+    }},
     "../admin/common-links-storage": {loadCommonLinks:async()=>{
       storageReads++;
       await onStorage?.();
@@ -245,4 +252,16 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   agendaFailed = true;
   agendaRevision = "parallel-calendar-failure";
   assert.equal((await send({q:agendaQuery,types:["schedule","link"]})).status,500);
+  const previousSemantic = process.env.SEARCH_SEMANTIC_ENABLED;
+  try {
+    process.env.SEARCH_SEMANTIC_ENABLED="true";
+    const courseInfo = await send({q:"수업에서 어떤 내용을 학습하나요",types:["course_info"]});
+    assert.equal(courseInfo.status,200);
+    const {results} = await courseInfo.json() as {results:SearchHit[]};
+    assert.deepEqual(semanticScopes.at(-1),["course_info"]);
+    assert.deepEqual(results.map(h=>[h.source_type,h.source_id,h.url]),[["course_info",curriculumHit.source_id,curriculumHit.url]]);
+  } finally {
+    if (previousSemantic===undefined) delete process.env.SEARCH_SEMANTIC_ENABLED;
+    else process.env.SEARCH_SEMANTIC_ENABLED=previousSemantic;
+  }
 });
