@@ -9,7 +9,7 @@ export async function loadDashboardCourseRows(supabase: SupabaseClient, workspac
   const rows: DashboardSearchCourseRow[] = [];
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabase.from("courses")
-      .select("id,name,instructor_name,cohort,free_webinar_at,status")
+      .select("id,name,instructor_name,instructor_nickname,cohort,free_webinar_at,status")
       .eq("workspace_id", workspaceId)
       .in("status", statuses)
       .order("updated_at", { ascending: false })

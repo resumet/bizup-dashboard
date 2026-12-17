@@ -95,6 +95,12 @@ const bootstrap = {
         res.end(JSON.stringify({ results: [] }));
         return;
       }
+      if (req.url?.startsWith("/api/dashboard/information-search?")) {
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(JSON.stringify({ results: [{ title: "숏폼대행 · 결제 링크", detail: "검증 강사 · 2기",
+          href: "/services/course-operations/" + courseId + "#course-links", url: "https://example.com/pay" }] }));
+        return;
+      }
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       res.end(`<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>${css.css}</style></head><body><div id="root"></div><script type="module" src="/fixture.js"></script></body></html>`);
     });
@@ -132,6 +138,14 @@ const bootstrap = {
         await input.focus();
         await page.getByRole("button", { name: "다시 시도" }).click();
       }
+      await input.fill("숏폼대행 2기 결제 링크");
+      const payment = page.getByRole("option", { name: /숏폼대행 · 결제 링크/ });
+      await payment.waitFor();
+      assert.equal(await payment.getAttribute("aria-selected"), "true");
+      assert.equal(await page.getByRole("link", { name: "https://example.com/pay" }).getAttribute("href"), "https://example.com/pay");
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+      await page.getByRole("button", { name: "복사", exact: true }).click();
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "https://example.com/pay");
       await input.fill("검증 강사");
       console.log(`Search result rendered at ${width}px.`);
       const trigger = page.getByRole("option", { name: "상단 검색 검증 강의 이동 메뉴 열기" });
@@ -142,7 +156,9 @@ const bootstrap = {
       assert.deepEqual(requests, { search: width === 390 ? 2 : 1, links: 0 });
       await trigger.click();
 
-      const destination = page.getByRole("menuitem", { name: /인스타그램/ });
+      await page.getByRole("menuitem", { name: "오가닉" }).focus();
+      await page.keyboard.press("ArrowRight");
+      const destination = page.getByRole("menuitem", { name: "인스타", exact: true });
       await destination.waitFor();
       console.log(`Destination menu opened at ${width}px.`);
       assert.equal(await page.locator('[role="option"][data-state="open"]').count(), 1);
@@ -150,6 +166,7 @@ const bootstrap = {
       assert.equal(await page.getByText("강사·강의 추천", { exact: true }).count(), 1);
       assert.deepEqual(errors, []);
       await page.screenshot({ path: path.join(output, `header-search-${width}.png`), fullPage: true });
+      await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
       if (width === 390) {
         await page.getByRole("button", { name: "전체 메뉴 열기" }).click();

@@ -13,6 +13,7 @@ export type DashboardSearchCourseRow = {
   id: string;
   name: string;
   instructor_name: string;
+  instructor_nickname?: string | null;
   cohort: string | null;
   free_webinar_at: string | null;
   status: string;
