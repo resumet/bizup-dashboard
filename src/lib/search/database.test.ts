@@ -7,6 +7,7 @@ import type { SearchHit } from "./model";
 import { summarizePaidRoster } from "../jobs/paid-roster-summary";
 import type { RosterRow } from "../jobs/types";
 import { jobFields, privateProfileMarkers, profileAnswers } from "./instructor-intake.test-fixture";
+import { compareSearchQueryPlans } from "./query-plans.test-fixture";
 
 const id = (n: number) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 const workspace = id(1), otherWorkspace = id(2), user = id(3), otherUser = id(4);
@@ -121,6 +122,10 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     [oldIntake,workspace,"가상강사이력서",profileAnswers,["private-photo-fixture"],"private-token-fixture"]);
   await db.exec(await readFile("supabase/migrations/20261217214245_search_instructor_intakes.sql","utf8"));
   await db.exec(await readFile("supabase/migrations/20261217214317_search_intake_keywords.sql","utf8"));
+  const planMigration = await readFile("supabase/migrations/20261217215112_search_query_plans.sql","utf8");
+  await t.test("검색 실행계획 변경 전후 유형·권한·원문·점수·순위·바로가기 동등성",
+    () => compareSearchQueryPlans(db,planMigration));
+  await db.exec(planMigration);
   async function search(q: string, type: string, actor = user, team = workspace) {
     return db.transaction(async tx => {
       await tx.exec("set local role service_role");

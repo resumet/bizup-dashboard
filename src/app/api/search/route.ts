@@ -59,23 +59,19 @@ export async function POST(request: Request) {
     const workspaceId: string = data.workspace_id;
     const membership = { workspace_id: workspaceId, role: data.role };
     const indexed = performance.now();
-    let questions: SearchHit[] = [];
-    if (data.result_mode !== "refund_ranking" && (dates || navigation.length)) {
-      const { searchQuestions } = await import("@/lib/search/questions");
-      questions = await searchQuestions(navigation, dates, data, { admin, user, membership },
-        { supabase, user, workspaceId, isAdmin: hasAdminAccess(user.email, data.role) });
-    }
-    let commonLinksUnavailable = false;
-    let commonLinks: SearchHit[] = [];
-    if (typeof data.common_link_revision === "string") {
-      try {
-        const { searchCommonLinks } = await import("@/lib/search/common-links");
-        commonLinks = await searchCommonLinks(q, data.common_link_revision);
-      } catch {
-        commonLinksUnavailable = true;
-      }
-    }
-    const keywordHits = [...(data.results as SearchHit[]), ...commonLinks, ...questions.filter(h => !types || types.includes(h.source_type))];
+    const needQuestions = data.result_mode !== "refund_ranking" && (dates || navigation.length);
+    const questionResults = needQuestions
+      ? import("@/lib/search/questions").then(({ searchQuestions }) => searchQuestions(
+        navigation, dates, data, { admin, user, membership },
+        { supabase, user, workspaceId, isAdmin: hasAdminAccess(user.email, data.role) },
+      ))
+      : Promise.resolve([]);
+    const linkResults = typeof data.common_link_revision === "string"
+      ? import("@/lib/search/common-links").then(({ searchCommonLinks }) => searchCommonLinks(q, data.common_link_revision))
+        .catch(() => null)
+      : Promise.resolve([]);
+    const [questions, sharedLinks] = await Promise.all([questionResults, linkResults]);
+    const keywordHits = [...(data.results as SearchHit[]), ...(sharedLinks ?? []), ...questions.filter(h => !types || types.includes(h.source_type))];
     const enableSemantic = process.env.SEARCH_SEMANTIC_ENABLED === "true" && data.result_mode !== "refund_ranking"
       && (!types || types.some(t => t === "course" || t === "schedule" || t === "document" || t === "teacher"));
     const result = await hybridSearch(keywordHits, q, limit, enableSemantic ? async sanitized => {
@@ -87,7 +83,7 @@ export async function POST(request: Request) {
       `search;dur=${(indexed-authenticated).toFixed(1)}`,
       `context;dur=${(performance.now()-indexed).toFixed(1)}`,
     ].join(", ");
-    return respond(commonLinksUnavailable ? { ...result, commonLinksUnavailable } : result, 200, timing);
+    return respond(sharedLinks === null ? { ...result, commonLinksUnavailable: true } : result, 200, timing);
   } catch {
     return respond({ message: "검색 결과를 불러오지 못했습니다." }, 500);
   }

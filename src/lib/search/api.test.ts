@@ -7,6 +7,12 @@ import { config } from "../../proxy";
 import { COURSE_STATUSES } from "../course-operations/course-status";
 import type { SearchHit } from "./model";
 
+function signal() {
+  let notify!: () => void;
+  const ready = new Promise<void>(resolve => { notify = resolve; });
+  return {ready,notify};
+}
+
 test("검색 API 경로만 세션 프록시를 건너뛰고 인접 경로와 일반 페이지에는 적용한다", () => {
   const matches = (url: string) => unstable_doesMiddlewareMatch({config, nextConfig: {}, url});
   for (const url of ["/api/search", "/api/search/", "/api/search?test=true"]) {
@@ -29,6 +35,11 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   const paths: string[] = [];
   let sourceCalls = 0, eventCalls = 0, instructorCalls = 0;
   let storageReads = 0, storageFailed = false;
+  const agendaQuery = "이번주 팀 일정";
+  let agendaRevision = "", agendaFailed = false;
+  let onCalendar: (()=>Promise<void>) | undefined;
+  let onStorage: (()=>Promise<void>) | undefined;
+  let onAuthorization: (()=>Promise<void>) | undefined;
   const commonQuery = "합성공통자료실";
   const fallbackHit:SearchHit = {source_type:"link",source_id:"fixture-fallback",title:commonQuery+" 강의 링크",snippet:"",
     url:"/services/course-operations/"+contextCourse.id,score:60};
@@ -46,10 +57,12 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
       assert.equal(payload.p_user, userId);
       assert.equal(payload.p_workspace, configured);
       calls.push(payload);
+      await onAuthorization?.();
       return Response.json(!member ? {status:403} : !allowed ? {status:429} :
         {status:200, workspace_id:workspaceId, role:"operator", results:[],
           ...(payload.p_query===commonQuery && (!payload.p_types || payload.p_types.includes("link")) &&
             {common_link_revision:storageFailed?"api-broken":"api-loaded",results:[fallbackHit]}),
+          ...(agendaRevision && payload.p_query===agendaQuery && {common_link_revision:agendaRevision,results:[fallbackHit]}),
           ...(operation==="run_dashboard_search_with_context" && {matched_courses:[contextCourse],matched_instructors:["뒤쪽후보강사"]})});
     },
   } });
@@ -62,10 +75,16 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
     "../course-operations/server": { configuredCourseOperationsWorkspaceId: () => configured },
     "../admin/common-links-storage": {loadCommonLinks:async()=>{
       storageReads++;
+      await onStorage?.();
       if (storageFailed) throw new Error("storage unavailable");
-      return [{label:commonQuery,url:"https://example.invalid/private-api-destination"}];
+      return [{label:agendaRevision ? agendaQuery : commonQuery,url:"https://example.invalid/private-api-destination"}];
     }},
-    "../shared-calendar/server": {loadCalendarEvents:async ()=>{eventCalls++; return [];}},
+    "../shared-calendar/server": {loadCalendarEvents:async ()=>{
+      eventCalls++;
+      await onCalendar?.();
+      if (agendaFailed) throw new Error("calendar unavailable");
+      return [];
+    }},
     "../shared-calendar/sources-server": {loadCalendarSources:async ()=>{sourceCalls++; return {sources:[]};}},
     "../instructors/server": {instructorIndex:async ()=>{instructorCalls++; return [
       {id:"matched",name:"일치강사",courseName:"뒤쪽후보강사",count:16},
@@ -182,4 +201,48 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   assert.equal((await send({q:commonQuery,types:["link"]})).status,429);
   assert.equal(storageReads,2);
   assert.equal(instructorCalls,1);
+  allowed = true;
+  storageFailed = false;
+  agendaRevision = "parallel-agenda";
+  const rpcEntered = signal(), rpcAllowed = signal(), agendaEntered = signal(), storageEntered = signal();
+  const agendaReleased = signal(), storageReleased = signal();
+  onAuthorization = async()=>{rpcEntered.notify(); await rpcAllowed.ready;};
+  onCalendar = async()=>{agendaEntered.notify(); await agendaReleased.ready;};
+  onStorage = async()=>{storageEntered.notify(); await storageReleased.ready;};
+  const previousCalendar = eventCalls, previousReads = storageReads;
+  const pending = send({q:agendaQuery,types:["schedule","link"]});
+  await rpcEntered.ready;
+  assert.equal(eventCalls,previousCalendar);
+  assert.equal(storageReads,previousReads);
+  rpcAllowed.notify();
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      Promise.all([agendaEntered.ready,storageEntered.ready]),
+      new Promise<never>((_,reject)=>{timeout=setTimeout(()=>reject(new Error("조회 중 하나가 상대 응답을 기다립니다.")),3000);}),
+    ]);
+  } finally {
+    clearTimeout(timeout);
+    agendaReleased.notify();
+    storageReleased.notify();
+  }
+  const merged = await pending;
+  assert.equal(merged.status,200);
+  const {results:mergedHits} = await merged.json() as {results:SearchHit[]};
+  assert.equal(mergedHits.length,3);
+  assert.ok(mergedHits.some(hit=>hit.source_id===fallbackHit.source_id));
+  assert.ok(mergedHits.some(hit=>hit.source_type==="schedule" && hit.url.startsWith("/calendar?date=")));
+  assert.ok(mergedHits.some(hit=>hit.url.startsWith("/services/tools/links#common-link-")));
+  onCalendar = onStorage = onAuthorization = undefined;
+  agendaRevision = "parallel-storage-failure";
+  storageFailed = true;
+  const storageFailure = await send({q:agendaQuery,types:["schedule","link"]});
+  assert.equal(storageFailure.status,200);
+  const partialAgenda = await storageFailure.json();
+  assert.equal(partialAgenda.commonLinksUnavailable,true);
+  assert.deepEqual((partialAgenda.results as SearchHit[]).map(hit=>hit.source_type).sort(),["link","schedule"]);
+  storageFailed = false;
+  agendaFailed = true;
+  agendaRevision = "parallel-calendar-failure";
+  assert.equal((await send({q:agendaQuery,types:["schedule","link"]})).status,500);
 });
