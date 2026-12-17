@@ -17,7 +17,7 @@ export function useInformationSearch(query: string) {
   const keyword = query.trim();
   const [type, setType] = useState<SearchType | "all">("all");
   const [recent, setRecent] = useState<string[]>([]);
-  const [response, setResponse] = useState<{ key: string; results: SearchHit[]; error?: string } | null>(null);
+  const [response, setResponse] = useState<{ key: string; results: SearchHit[]; degraded?: boolean; error?: string } | null>(null);
   const [retry, setRetry] = useState(0);
   const key = JSON.stringify([keyword, type, retry]);
   useEffect(() => {
@@ -31,8 +31,8 @@ export function useInformationSearch(query: string) {
           body: JSON.stringify({ q: keyword, ...(type !== "all" && { types: [type] }) }),
         });
         if (!res.ok) throw new Error();
-        const body: { results: SearchHit[] } = await res.json();
-        if (!controller.signal.aborted) setResponse({ key, results: body.results });
+        const body: { results: SearchHit[]; degraded?: boolean } = await res.json();
+        if (!controller.signal.aborted) setResponse({ key, results: body.results, degraded: body.degraded === true });
       } catch {
         if (!controller.signal.aborted) setResponse({ key, results: [], error: "검색 결과를 불러오지 못했습니다." });
       }
@@ -44,7 +44,7 @@ export function useInformationSearch(query: string) {
   const groups = [...new Set(results.map(hit => hit.source_type))].map(group => ({
     type: group, items: results.filter(hit => hit.source_type === group),
   }));
-  return { keyword, type, setType, recent, groups, results, error: keyword.length > 150 ? "검색어는 150자까지 입력해 주세요." : current?.error,
+  return { keyword, type, setType, recent, groups, results, degraded: current?.degraded, error: keyword.length > 150 ? "검색어는 150자까지 입력해 주세요." : current?.error,
     pending: Boolean(keyword && keyword.length <= 150 && !current), retry: () => setRetry(n => n + 1),
     remember: () => setRecent(items => [keyword, ...items.filter(item => item !== keyword)].slice(0, 5)) };
 }
@@ -66,6 +66,7 @@ export function InformationResults({ search, resultsId, targets, active, highlig
     {search.pending ? <p role="status" className="text-sm text-muted-foreground">검색 중입니다.</p> :
       search.error ? <div role="alert" className="text-sm">{search.error} <Button size="sm" variant="outline" onClick={search.retry}>다시 시도</Button></div> :
       !search.results.length ? <p className="text-sm text-muted-foreground">일치하는 자료가 없습니다.</p> : null}
+    {search.degraded && <p role="status" className="text-xs text-muted-foreground">의미 검색 연결이 지연되어 키워드 검색 결과를 표시합니다.</p>}
     {search.groups.map((group, groupIndex) => {
       const start = search.groups.slice(0, groupIndex).reduce((count, previous) => count + previous.items.length, 0);
       const Icon = icons[group.type];

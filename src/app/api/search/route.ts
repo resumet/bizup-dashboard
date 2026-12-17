@@ -4,8 +4,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { configuredCourseOperationsWorkspaceId } from "@/lib/course-operations/server";
 import { hasAdminAccess } from "@/lib/admin/access";
-import { orderSearchHits, searchLabels, type SearchHit, type SearchType } from "@/lib/search/model";
+import { searchLabels, type SearchHit, type SearchType } from "@/lib/search/model";
 import { courseQuestions } from "@/lib/dashboard/information-search";
+import { hybridSearch } from "@/lib/search/hybrid";
 import { searchQuestions } from "@/lib/search/questions";
 
 const inputSchema = z.object({
@@ -44,13 +45,19 @@ export async function POST(request: Request) {
     const indexed = performance.now();
     const questions = data.result_mode === "refund_ranking" || !q || types?.every(t => ["link", "student", "document"].includes(t)) || (intents.length && intents.every(i => i.topic.column)) ? []
       : await searchQuestions(q, { admin, user, membership }, { supabase, user, workspaceId, isAdmin: hasAdminAccess(user.email, data.role) });
-    const results = orderSearchHits([...(data.results as SearchHit[]), ...questions.filter(h => !types || types.includes(h.source_type))], limit);
+    const keywordHits = [...(data.results as SearchHit[]), ...questions.filter(h => !types || types.includes(h.source_type))];
+    const enableSemantic = process.env.SEARCH_SEMANTIC_ENABLED === "true" && data.result_mode !== "refund_ranking"
+      && (!types || types.some(t => t === "course" || t === "schedule" || t === "document"));
+    const result = await hybridSearch(keywordHits, q, limit, enableSemantic ? async sanitized => {
+      const { lookupSemanticHits } = await import("@/lib/search/embeddings-server");
+      return lookupSemanticHits(admin, user.id, workspaceId, types, limit, sanitized);
+    } : undefined);
     const timing = [
       `auth;dur=${(authenticated-started).toFixed(1)}`,
       `search;dur=${(indexed-authenticated).toFixed(1)}`,
       `context;dur=${(performance.now()-indexed).toFixed(1)}`,
     ].join(", ");
-    return respond({ results }, 200, timing);
+    return respond(result, 200, timing);
   } catch {
     return respond({ message: "검색 결과를 불러오지 못했습니다." }, 500);
   }

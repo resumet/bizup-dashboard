@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "db:personnel": "node scripts/migrate-workspace-personnel.mjs",
+    "search:index-embeddings": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/index-search-embeddings.ts",
     "search:measure-embeddings": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/measure-search-embeddings.ts",
     "db:check": "node scripts/verify-migration-layout.mjs",
     "test": "tsx --conditions=react-server --test src/**/*.test.ts",
@@ -63,6 +64,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
+    "@electric-sql/pglite-pgvector": "0.0.9",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

@@ -179,6 +179,8 @@ const bootstrap = {
         req.on("end", () => {
           const { q } = JSON.parse(body);
           let result = fixtureResult;
+          const degraded = q === "의미 검색 장애 표본";
+          if (degraded) result = { ...fixtureResult, title: "장애 중 키워드로 찾은 강의 링크" };
           if (q === "검증 강사" || q === "환불 많은 강의") {
             const ranking = q === "환불 많은 강의";
             result = { source_type: "course", source_id: courseId, title: bootstrap.courses[0].name, score: 1,
@@ -186,7 +188,7 @@ const bootstrap = {
               url: ranking ? paidRosterPath : "/services/course-operations/" + courseId };
           }
           res.setHeader("Content-Type", "application/json; charset=utf-8");
-          res.end(JSON.stringify({ results: [result] }));
+          res.end(JSON.stringify({ results: [result], ...(degraded && { degraded: true }) }));
         });
         return;
       }
@@ -237,9 +239,17 @@ const bootstrap = {
         assert.equal(await input.evaluate(node => document.activeElement === node), true);
         assert.equal(await input.getAttribute("aria-expanded"), "true");
       }
+      await input.fill("의미 검색 장애 표본");
+      const fallback = page.getByRole("option", { name: /장애 중 키워드로 찾은 강의 링크/ });
+      const delayNotice = page.getByRole("status").filter({hasText:"의미 검색 연결이 지연되어 키워드 검색 결과를 표시합니다."});
+      await fallback.waitFor();
+      assert.equal(await delayNotice.isVisible(), true);
+      assert.equal(await fallback.getAttribute("href"), fixtureResult.url);
       await input.fill("숏폼대행 2기 결제 링크");
       const payment = page.getByRole("option", { name: /숏폼대행 · 결제 링크/ });
       await payment.waitFor();
+      assert.equal(await delayNotice.count(), 0);
+      assert.equal(await fallback.count(), 0);
       assert.equal(await payment.getAttribute("aria-selected"), "true");
       assert.equal(await payment.getAttribute("href"), "/services/course-operations/" + courseId + "#course-links");
       const filterGroup = page.getByRole("group", { name: "검색 종류" });
