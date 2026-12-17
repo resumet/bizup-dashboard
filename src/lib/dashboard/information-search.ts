@@ -38,16 +38,40 @@ export type InformationHit = { title: string; detail: string; href: string; url?
 export function cleanQuestion(text: string) {
   return text.normalize("NFKC").trim().replace(/(?:알려\s*주세요|알려\s*줘|보여\s*주세요|보여\s*줘|찾아\s*줘|열어\s*줘|어디(?:에)?\s*있어)[?!.\s]*$/u, "").trim();
 }
-export function courseQuestion(query: string) {
-  const text = compact(cleanQuestion(query));
-  const candidates = topics.flatMap(topic => topic.terms.map(term => ({ topic, term: compact(term) })))
-    .filter(({ term }) => text.includes(term)).sort((a,b) => b.term.length - a.term.length);
-  if (!candidates.length) return null;
-  const { topic, term } = candidates[0];
+function questionSubject(text: string, term: string) {
   let subject = text.replace(term, "").replace(/(?:대표님?|강사님?|선생님|강의|의|관련|에서|좀|\?)+$/u, "");
   const cohort = subject.match(/(\d+)기/u)?.[0];
   if (cohort) subject = subject.replace(cohort, "").replace(/(?:대표님?|대표|강사님?|강의|의)+$/u, "");
-  return subject ? { topic, subject, cohort } : null;
+  return { subject, cohort };
+}
+
+const searchTerms = topics.flatMap(topic => topic.terms.map(term => ({ topic, term: compact(term) })));
+
+export function courseQuestions(query: string) {
+  const cleaned = cleanQuestion(query);
+  const text = compact(cleaned);
+  const lastWord = compact(cleaned.split(/\s+/u).at(-1) ?? "");
+  const candidates: Array<ReturnType<typeof questionSubject> & { topic: Topic; length: number; exact: boolean }> = [];
+  for (const { topic, term } of searchTerms) {
+    let fragment = text.includes(term) ? term : "";
+    // Match the part typed after the course name, including incomplete words.
+    for (let length = Math.min(term.length, text.length - 1); length > fragment.length; length--) {
+      const suffix = text.slice(-length);
+      if (length === 1 && suffix !== lastWord) continue;
+      if (term.includes(suffix)) { fragment = suffix; break; }
+    }
+    if (!fragment) continue;
+    const { subject, cohort } = questionSubject(text, fragment);
+    if (subject) candidates.push({ topic, subject, cohort, length: fragment.length, exact: fragment === term });
+  }
+  candidates.sort((a,b) => b.length - a.length || Number(b.exact) - Number(a.exact));
+  const best = candidates[0];
+  return candidates.filter((item,index) => item.length === best.length && item.subject === best.subject
+    && candidates.findIndex(other => other.topic === item.topic) === index);
+}
+
+export function courseQuestion(query: string) {
+  return courseQuestions(query)[0] ?? null;
 }
 export function matchesSubject(subject: string, ...names: (string | null | undefined)[]) {
   return names.some(name => name && compact(name).includes(subject));

@@ -1,4 +1,4 @@
-import { courseQuestion, calendarQuestion, matchesSubject, type InformationHit } from "@/lib/dashboard/information-search";
+import { courseQuestions, type LinkColumn, calendarQuestion, matchesSubject, type InformationHit } from "@/lib/dashboard/information-search";
 import { loadDashboardCourseRows } from "@/lib/dashboard/search-courses-server";
 import { formatDashboardCohort, formatDashboardWebinarDate } from "@/lib/dashboard/course-metadata";
 import { COURSE_STATUSES } from "@/lib/course-operations/course-status";
@@ -26,37 +26,26 @@ export async function GET(request: Request) {
       return calendarResponse({ results: entries.length ? entries.slice(0,12).map(e => ({ title: e.title, detail: e.day + " · " + e.time, href: "/calendar?date=" + e.day }))
         : [{ title: "팀 일정 열기", detail: dates.from + " ~ " + dates.to + " · 일치하는 일정 없음", href: "/calendar?date=" + dates.from }] });
     }
-    const intent = courseQuestion(query);
-    if (!intent) return calendarResponse({ results: [] });
-    const { topic, subject, cohort } = intent;
+    const intents = courseQuestions(query);
+    if (!intents.length) return calendarResponse({ results: [] });
+    const { subject, cohort } = intents[0];
     const ctx = await requireCourseDocumentMember();
     const workspace = ctx.membership.workspace_id;
     const courses = await loadDashboardCourseRows(ctx.admin, workspace, COURSE_STATUSES);
     const matched = courses.filter(c => (!cohort || formatDashboardCohort(c.cohort) === cohort)
       && matchesSubject(subject, c.name, c.instructor_name, c.instructor_nickname));
-    if (topic.kind === "instructor") {
-      const directory = await instructorIndex(ctx);
-      const results = directory.filter(person => (!cohort && matchesSubject(subject, person.name, person.courseName))
-        || matched.some(c => c.instructor_name === person.courseName)).slice(0,12)
-        .map(person => ({ title: person.name + " · 강사 정보", detail: person.courseName + " · 강의 " + person.count.toLocaleString("ko-KR") + "개", href: topic.href(person.id) }));
-      if (!results.length) {
-        for (const c of matched.slice(0,12)) results.push({
-          title: c.instructor_name + " · 강의 기본 정보",
-          detail: [c.name, formatDashboardCohort(c.cohort)].join(" · "),
-          href: "/services/course-operations/" + c.id,
-        });
-      }
-      return calendarResponse({ results });
-    }
-    const selection = matched.slice(0,12);
+    const selection = matched.slice(0, 12);
     const ids = selection.map(c => c.id);
-    const values = new Map<string,string>();
-    if (ids.length && topic.column) {
-      const { data, error } = await ctx.admin.from("courses").select(`id,value:${topic.column}`)
-        .eq("workspace_id",workspace).in("id",ids);
+    const columns = intents.flatMap(({ topic }) => topic.column ? [topic.column] : []);
+    const links = new Map<string, Partial<Record<LinkColumn, string>>>();
+    if (ids.length && columns.length) {
+      const { data, error } = await ctx.admin.from("courses").select(["id", ...columns].join(","))
+        .eq("workspace_id", workspace).in("id", ids).overrideTypes<Array<{ id: string } & Partial<Record<LinkColumn, string>>>>();
       if (error) throw error;
-      for (const row of data) values.set(row.id, openableQuickLink(row.value));
-    } else if (ids.length && topic.kind === "youtube") {
+      for (const row of data) links.set(row.id, row);
+    }
+    const channels = new Map<string, string[]>();
+    if (ids.length && intents.some(({ topic }) => topic.kind === "youtube")) {
       const { data, error } = await ctx.admin.from("course_youtube_appearances")
         .select("course_id,channel_name,request_status,courses!inner(workspace_id)").eq("courses.workspace_id",workspace)
         .in("course_id",ids).order("sort_order").order("id");
@@ -64,16 +53,32 @@ export async function GET(request: Request) {
       for (const row of data) {
         if (!row.channel_name) continue;
         const status = REQUEST_STATUSES[row.request_status as keyof typeof REQUEST_STATUSES];
-        const label = [row.channel_name, status].filter(Boolean).join(" · ");
-        values.set(row.course_id, [values.get(row.course_id), label].filter(Boolean).join(" / "));
+        const names = channels.get(row.course_id) ?? [];
+        names.push([row.channel_name, status].filter(Boolean).join(" · "));
+        channels.set(row.course_id, names);
       }
     }
-    const results: InformationHit[] = selection.map(c => {
-      const value = values.get(c.id);
-      const detail = [c.instructor_name, formatDashboardCohort(c.cohort), formatDashboardWebinarDate(c.free_webinar_at),
-        topic.column ? (!value && "링크 미등록") : topic.kind === "youtube" ? value || "등록된 출연 채널 없음" : ""].filter(Boolean).join(" · ");
-      return { title: c.name + " · " + topic.label, detail, href: topic.href(c.id), ...(topic.column && value ? { url: value } : {}) };
-    });
+    const results: InformationHit[] = [];
+    for (const { topic } of intents) {
+      if (topic.kind === "instructor") {
+        const directory = await instructorIndex(ctx);
+        const people = directory.filter(person => (!cohort && matchesSubject(subject, person.name, person.courseName))
+          || matched.some(c => c.instructor_name === person.courseName)).slice(0,12);
+        for (const person of people) results.push({ title: person.name + " · 강사 정보",
+          detail: person.courseName + " · 강의 " + person.count.toLocaleString("ko-KR") + "개", href: topic.href(person.id) });
+        if (!people.length) {
+          for (const c of selection) results.push({ title: c.instructor_name + " · 강의 기본 정보",
+            detail: [c.name, formatDashboardCohort(c.cohort)].join(" · "), href: "/services/course-operations/" + c.id });
+        }
+        continue;
+      }
+      for (const c of selection) {
+        const url = topic.column ? openableQuickLink(links.get(c.id)?.[topic.column]) : "";
+        const detail = [c.instructor_name, formatDashboardCohort(c.cohort), formatDashboardWebinarDate(c.free_webinar_at),
+          topic.column && !url && "링크 미등록", topic.kind === "youtube" && (channels.get(c.id)?.join(" / ") || "등록된 출연 채널 없음")].filter(Boolean).join(" · ");
+        results.push({ title: c.name + " · " + topic.label, detail, href: topic.href(c.id), ...(url && { url }) });
+      }
+    }
     return Response.json({ results }, { headers: privateHeaders });
   } catch (error) {
     if (error instanceof CalendarError) return calendarResponse({ message: error.message }, error.status);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { courseQuestion, calendarQuestion, matchesSubject } from "./information-search";
+import { courseQuestion, courseQuestions, calendarQuestion, matchesSubject } from "./information-search";
 
 test("강사 호칭, 기수, 닉네임과 검색 목적을 구분한다", () => {
   const profile = courseQuestion("조은정 대표 강사 정보");
@@ -18,8 +18,29 @@ test("강사 호칭, 기수, 닉네임과 검색 목적을 구분한다", () => 
   assert.equal(courseQuestion("그냥메모"), null);
 });
 
+test("기본 랜딩 약칭과 전체 이름이 같은 강사의 기본 랜딩페이지를 찾는다", () => {
+  for (const query of ["조은정 기본 랜딩", "조은정 기본랜딩", "조은정 기본 랜딩페이지"]) {
+    const intent = courseQuestion(query);
+    assert.equal(intent?.subject, "조은정");
+    assert.equal(intent?.topic.column, "landing_page_link");
+    assert.equal(intent?.topic.label, "기본 랜딩페이지");
+  }
+  assert.equal(courseQuestion("조은정 광고 랜딩")?.topic.kind, "ad-landings");
+});
+
 test("팀 일정의 상대 기간은 한국 날짜의 월요일부터 계산한다", () => {
   assert.deepEqual(calendarQuestion("다음 주 팀 촬영 일정 알려줘", "2026-12-27"), {
     from: "2026-12-28", to: "2027-01-03", keyword: "촬영",
   });
+});
+
+test("부분 입력은 강사명을 유지하고 일치하는 모든 항목을 중복 없이 추천한다", () => {
+  for (const query of ["조은정 무료단톡", "조은정 무료단톡방", "조은정 무료 단톡방"]) {
+    const results = courseQuestions(query);
+    assert.deepEqual(results.map(item => item.topic.column).sort(), ["free_kakao_room_1_link", "free_kakao_room_2_link"]);
+    assert.ok(results.every(item => item.subject === "조은정"));
+  }
+  assert.equal(courseQuestion("조은정 무료단톡방 링크")?.topic.column, "free_kakao_room_1_link");
+  assert.equal(courseQuestion("조은정 무료단톡방2")?.topic.column, "free_kakao_room_2_link");
+  assert.equal(courseQuestion("조은정 기본 랜딩페이")?.subject, "조은정");
 });
