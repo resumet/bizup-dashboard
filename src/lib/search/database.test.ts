@@ -24,8 +24,13 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     create function personnel_access(w uuid,u uuid) returns boolean language sql stable as $$
       select exists(select from public.guide_readers where workspace_id=w and user_id=u)
     $$;
-    create function personnel_directory(uuid) returns jsonb language sql stable as $$select '[]'::jsonb$$;
-    create table courses(id uuid primary key, workspace_id uuid, name text, instructor_name text, instructor_nickname text,
+    create table fixture_people(workspace_id uuid, user_id uuid, name text);
+    create function personnel_directory(ws uuid) returns jsonb language sql stable as $$
+      select coalesce(jsonb_agg(jsonb_build_object('user_id',user_id,'name',name)),'[]'::jsonb)
+      from public.fixture_people where workspace_id=ws
+    $$;
+    create table dashboard_menu_search_settings(workspace_id uuid primary key, keywords jsonb not null default '{}');
+    create table courses(id uuid primary key, workspace_id uuid, name text, instructor_name text, instructor_nickname text, updated_at timestamptz default now(),
       status text, cohort text, free_webinar_at timestamptz, starts_at timestamptz, course_differentiation text, paid_course_sessions jsonb, paid_course_gifts jsonb,
       free_kakao_room_1_link text, free_kakao_room_2_link text, basic_payment_page_link text, payment_link text, landing_page_link text,
       communication_room_link text, course_viewing_link text, webinar_youtube_live_url text, free_gift_link text, pre_question_form_link text,
@@ -47,7 +52,7 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     create table course_wbs(course_id uuid primary key, workspace_id uuid, items jsonb);
     create table course_schedule_drafts(id uuid primary key, workspace_id uuid, instructor_name text, topic text, memo text, course_size text, scheduled_date date);
     create table course_jobs(id uuid, workspace_id uuid, name text, is_order_roster boolean, course_id uuid, latest_version integer);
-    create table job_enrollments(id uuid, job_id uuid, normalized_values jsonb, normalized_phone text, version integer);
+    create table job_enrollments(id uuid primary key, job_id uuid, normalized_values jsonb, normalized_phone text, version integer);
     grant select on all tables in schema public to service_role;
   `);
   await db.query("insert into workspaces(id,is_primary) values ($1,true),($2,false)", [workspace, otherWorkspace]);
@@ -69,12 +74,48 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
   await db.query("insert into business_trip_reports(id,workspace_id,title,payment_completed,final_cost,document) values ($1,$2,'기존출장보고서',true,765432,null)",[id(47),workspace]);
   await db.exec(await readFile("supabase/migrations/20261217194951_search_operational_records.sql", "utf8"));
   await db.exec(await readFile("supabase/migrations/20261217200534_search_refund_ranking.sql", "utf8"));
+  const paidJob = id(450), paidEnrollment = id(451);
+  await db.query("insert into course_jobs values ($1,$2,'합성 유료명단',true,$3,1)",[paidJob,workspace,course]);
+  await db.query("insert into job_enrollments values ($1,$2,$3,'010-0000-4918',1)",[paidEnrollment,paidJob,
+    {studentName:"윤결%표본",customerName:"윤결_신청",studentPhone:"010-0000-7139",email:"qa-enroll@example.invalid"}]);
+  await db.exec(await readFile("supabase/migrations/20261217202818_search_keyword_performance.sql","utf8"));
   async function search(q: string, type: string, actor = user, team = workspace) {
     return db.transaction(async tx => {
       await tx.exec("set local role service_role");
       return (await tx.query<SearchHit>("select * from public.search_dashboard_keywords($1,$2,$3,$4,20)", [actor, team, q, [type]])).rows;
     });
   }
+  await t.test("초기 메뉴 RPC는 허용된 워크스페이스 내 강의·설정만 반환하고 소속을 만들지 않는다",async () => {
+    const missing = id(470), pending = id(471), held = id(472), elsewhere = id(473);
+    await db.query(`insert into courses(id,workspace_id,name,status) values ($1,$4,'준비 표본','preparing'),
+      ($2,$4,'보류 표본','on_hold'),($3,$5,'다른 강의','ongoing')`,[pending,held,elsewhere,workspace,otherWorkspace]);
+    await db.query("insert into auth.users(id) values($1)",[missing]);
+    async function menu(actor: string, team: string | null) {
+      return db.transaction(async tx => {
+        await tx.exec("set local role service_role");
+        type Menu = {status:number; courses?:Array<{id:string; name:string}>; keywords?:Record<string,string[]>};
+        const { rows } = await tx.query<{reply: Menu}>(
+          "select public.load_dashboard_search_menu($1,$2,$3) reply",[actor,team,["ongoing","preparing"]]);
+        return rows[0].reply;
+      });
+    }
+    const result = await menu(user,null);
+    assert.equal(result.status,200);
+    assert.deepEqual(result.courses?.map(c=>c.id).sort(),[course,pending].sort());
+    assert.ok(result.courses?.some(c=>c.id===pending && c.name==="준비 표본"));
+    assert.deepEqual(result.keywords,{});
+    const keywords = {"/calendar":["팀일정"]};
+    await db.query("insert into dashboard_menu_search_settings values($1,$2),($3,$4)",[workspace,keywords,otherWorkspace,{"/calendar":["타사 키워드"]}]);
+    assert.deepEqual((await menu(user,workspace)).keywords,keywords);
+    const outsider = await menu(otherUser,workspace);
+    assert.equal(outsider.status,403);
+    assert.equal(outsider.courses?.length ?? 0,0);
+    for (const team of [null,workspace]) assert.equal((await menu(missing,team)).status,403);
+    assert.equal((await db.query("select from workspace_members where user_id=$1",[missing])).rows.length,0);
+    await db.query("insert into workspace_members values ($1,$2,'unknown')",[workspace,missing]);
+    assert.equal((await menu(missing,workspace)).status,403);
+    assert.deepEqual((await menu(otherUser,otherWorkspace)).courses?.map(c=>c.id),[elsewhere]);
+  });
 
   await t.test("띄어쓰기가 다른 일정과 강사명·강의명 복합 입력", async () => {
     await db.query("insert into shared_calendar_meeting_types values ($1,'미팅')", [id(9)]);
@@ -86,6 +127,52 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
   });
   await t.test("날짜로 같은 한국 날짜의 일정을 찾는다", async () => {
     assert.deepEqual((await search("2026-12-17","schedule")).map(hit => hit.source_id), [event]);
+  });
+  await t.test("일정 참여자 이름은 해당 워크스페이스의 참여 일정에만 연결된다",async () => {
+    const person = id(455);
+    await db.query("insert into fixture_people values ($1,$2,'합성참여직원'),($3,$2,'다른팀별칭')",[workspace,person,otherWorkspace]);
+    await db.query("update shared_calendar_events set participant_ids=array[$1::uuid] where id=$2",[person,event]);
+    assert.deepEqual((await search("합성참여직원","schedule")).map(hit=>hit.source_id),[event]);
+    assert.deepEqual(await search("다른팀별칭","schedule"),[]);
+  });
+  await t.test("유료 명단의 짧은 이름·전화·이메일·리터럴 기호, 버전 교체와 원본 변경 반영",async () => {
+    const next = id(452), blank = id(453);
+    const enrollmentId = (row: string) => "enrollment:" + row;
+    const paidUrl = "/services/course-operations/students-settlements/"+course+"?tab=paid-students";
+    for (const q of ["윤","윤결","윤결%표본","윤결_신청","%","_","4918","010-0000-4918","7139","010-0000-7139","QA-ENROLL@EXAMPLE.INVALID"]) {
+      const hits = await search(q,"student");
+      assert.deepEqual(hits.map(hit => hit.source_id),[enrollmentId(paidEnrollment)],q);
+      assert.equal(hits[0].title,"윤결%표본");
+      assert.equal(hits[0].url,paidUrl);
+    }
+    assert.deepEqual(await search("윤결","student",otherUser,otherWorkspace),[]);
+    assert.deepEqual(await search("윤결","student",otherUser,workspace),[]);
+    await db.query("insert into job_enrollments values ($1,$2,$3,'010-0000-6262',2),($4,$2,'{}','',2)",
+      [next,paidJob,{studentName:"새명단",customerName:"새명단",email:"qa-old@example.invalid",studentPhone:"010-0000-8484"},blank]);
+    assert.deepEqual(await search("새명단","student"),[]);
+    await db.query("update course_jobs set latest_version=2 where id=$1",[paidJob]);
+    assert.deepEqual(await search("윤결","student"),[]);
+    assert.deepEqual((await search("새명단","student")).map(hit=>hit.source_id),[enrollmentId(next)]);
+    assert.ok((await search("수강생","student")).some(hit => hit.source_id===enrollmentId(blank) && hit.title==="수강생"));
+    assert.ok((await search("qa-old@example.invalid","student")).some(hit=>hit.source_id===enrollmentId(next)));
+    await db.query("update job_enrollments set normalized_phone='010-0000-3939',normalized_values=$1 where id=$2",
+      [{studentName:"새명단",studentPhone:"010-0000-4949",email:"qa-new@example.invalid"},next]);
+    for (const q of ["6262","8484","qa-old@example.invalid"]) assert.deepEqual(await search(q,"student"),[]);
+    for (const q of ["3939","4949","QA-NEW@EXAMPLE.INVALID"]) {
+      assert.deepEqual((await search(q,"student")).map(hit=>hit.source_id),[enrollmentId(next)]);
+    }
+    await db.query("update job_enrollments set normalized_values=$1 where id=$2",[{studentName:"새명단"},blank]);
+    const scoped = await db.query<{results:SearchHit[]}>(
+      "select public.run_dashboard_search($1,$2,'새명단',array['student'],1,'[]')->'results' results",[user,workspace]);
+    assert.equal(scoped.rows[0].results.length,1);
+    assert.equal((await search("새명단","student")).length,2);
+    await db.query("delete from job_enrollments where id=$1",[next]);
+    assert.deepEqual(await search("qa-new@example.invalid","student"),[]);
+    assert.equal((await db.query("select from search_private.enrollment_terms where enrollment_id=$1",[next])).rows.length,0);
+    assert.deepEqual((await search("새명단","student")).map(hit=>hit.source_id),[enrollmentId(blank)]);
+    await db.query("insert into courses(id,workspace_id,name) values($1,$2,'타사강의')",[id(457),otherWorkspace]);
+    await db.query("update course_jobs set course_id=$1 where id=$2",[id(457),paidJob]);
+    assert.deepEqual(await search("새명단","student"),[]);
   });
   await t.test("동점 강의의 한국 날짜 기준 웨비나 정렬과 와일드카드 처리", async () => {
     await db.query(`insert into courses(id,workspace_id,name,status,free_webinar_at)

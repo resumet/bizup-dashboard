@@ -18,6 +18,11 @@ const respond = (body: unknown, status = 200, timing?: string) => Response.json(
   status, headers: { "Cache-Control": "private, no-store", Vary: "Cookie", ...(timing && { "Server-Timing": timing }) },
 });
 
+export async function GET() {
+  const { dashboardSearchMenu } = await import("@/lib/dashboard/search-bootstrap-server");
+  return dashboardSearchMenu();
+}
+
 export async function POST(request: Request) {
   try {
     const started = performance.now();

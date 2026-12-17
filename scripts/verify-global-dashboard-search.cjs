@@ -67,13 +67,14 @@ async function verifyPrivateQueries(browser, origin, home) {
     const held = new Promise(resolve => { releaseEarly = resolve; });
     const older = "qa-older", newer = "qa-newer";
     await page.route("**/api/search", async route => {
+      if (route.request().method() !== "POST") return route.fallback();
       const { q } = route.request().postDataJSON();
       if (q === older) await held;
       await route.fulfill({ json: { results: [{ ...fixtureResult, title: q }] } });
     });
     try {
       await Promise.all([
-        page.waitForRequest(req => req.url() === origin + "/api/search" && req.postDataJSON()?.q === older, { timeout: 5000 }),
+        page.waitForRequest(req => req.url() === origin + "/api/search" && req.method() === "POST" && req.postDataJSON()?.q === older, { timeout: 5000 }),
         input.fill(older),
       ]);
       await input.fill(newer);
@@ -167,7 +168,7 @@ const bootstrap = {
         res.end(JSON.stringify({ links: [{ label: "검증 링크", url: "https://example.com" }] }));
         return;
       }
-      if (req.url === "/api/dashboard/global-search") {
+      if (req.url === "/api/search" && req.method === "GET") {
         res.setHeader("Content-Type", "application/json; charset=utf-8");
         res.end(JSON.stringify(bootstrap));
         return;
@@ -214,7 +215,7 @@ const bootstrap = {
       page.on("pageerror", (error) => errors.push(error.message));
       page.on("request", (request) => {
         const pathname = new URL(request.url()).pathname;
-        if (pathname === "/api/dashboard/global-search") requests.search++;
+        if (pathname === "/api/search" && request.method() === "GET") requests.search++;
         if (pathname === "/api/common-links") requests.links++;
       });
       await page.goto(`http://127.0.0.1:${server.address().port}/`);
@@ -229,7 +230,10 @@ const bootstrap = {
       assert.equal(await page.locator('input[role="combobox"]').count(), 1);
       assert.deepEqual(requests, { search: 0, links: 0 });
       if (width === 390) {
-        await page.route("**/api/dashboard/global-search", route => route.fulfill({ status: 503 }), { times: 1 });
+        await page.route("**/api/search", route => {
+          assert.equal(route.request().method(), "GET");
+          return route.fulfill({ status: 503 });
+        }, { times: 1 });
         await input.focus();
         await page.getByRole("button", { name: "다시 시도" }).click();
         // Keep the pointer off the result list while testing the keyboard's active option.
@@ -254,7 +258,7 @@ const bootstrap = {
       assert.equal(await payment.getAttribute("href"), "/services/course-operations/" + courseId + "#course-links");
       const filterGroup = page.getByRole("group", { name: "검색 종류" });
       await Promise.all([
-        page.waitForRequest(req => req.url() === origin + "/api/search" && req.postDataJSON()?.types?.[0] === "link"),
+        page.waitForRequest(req => req.url() === origin + "/api/search" && req.method() === "POST" && req.postDataJSON()?.types?.[0] === "link"),
         filterGroup.getByRole("button", { name: "링크", exact: true }).click(),
       ]);
       await payment.waitFor();
@@ -298,7 +302,7 @@ const bootstrap = {
       await page.keyboard.press("Escape");
       await page.evaluate(() => window.setFixtureUser("other@example.com"));
       await page.waitForFunction(() => document.querySelector('input[role="combobox"]')?.value === "");
-      const refetched = page.waitForResponse(response => response.url().endsWith("/api/dashboard/global-search"));
+      const refetched = page.waitForResponse(response => response.url() === origin + "/api/search" && response.request().method() === "GET");
       await input.focus();
       await refetched;
       assert.equal(requests.search, width === 390 ? 3 : 2);

@@ -60,7 +60,7 @@ const MenuDataContext = createContext<{
 } | null>(null);
 
 export function MenuDataProvider({ children }: { children: ReactNode }) {
-  const search = useMenuResource<SearchData>("/api/dashboard/global-search");
+  const search = useMenuResource<SearchData>("/api/search");
   const links = useMenuResource<{ links: CommonLink[] }>("/api/common-links");
   return <MenuDataContext.Provider value={{ search, links }}>{children}</MenuDataContext.Provider>;
 }
