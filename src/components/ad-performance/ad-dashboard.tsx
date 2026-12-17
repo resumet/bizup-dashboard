@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { ChevronRight, ImageIcon, RefreshCw } from "lucide-react";
+import { ChevronRight, ImageIcon, Play, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
@@ -72,8 +72,9 @@ function Stat({
     </div>
   );
 }
-function Cells({ m }: { m: Metrics }) {
-  const values = [
+const metricTitles = ["광고비", "DB 수", "DB당 단가", "노출 수", "클릭 수", "클릭률", "클릭당 비용"];
+function metricValues(m: Metrics) {
+  return [
     won(m.cost),
     count(m.db),
     won(unit(m.cost, m.db)),
@@ -82,7 +83,9 @@ function Cells({ m }: { m: Metrics }) {
     m.impressions ? ((100 * m.clicks) / m.impressions).toFixed(2) + "%" : "—",
     won(unit(m.cost, m.clicks)),
   ];
-  return values.map((v, i) => (
+}
+function Cells({ m }: { m: Metrics }) {
+  return metricValues(m).map((v, i) => (
     <td
       key={i}
       className={
@@ -124,6 +127,30 @@ function preview(url: string, image: string) {
   if (image === url || /\.(png|jpe?g|webp)$/i.test(u.pathname))
     return { src: url, image: true };
   return null;
+}
+function CreativePreview({ ad }: { ad: Snapshot["ads"][number] }) {
+  const [playing, setPlaying] = useState(false);
+  const player = preview(ad.url, ad.image);
+  const video = player && !player.image ? player.src : "";
+  const thumbnail = ad.image.replace("drive.google.com/thumbnail?sz=w256", "drive.google.com/thumbnail?sz=w960");
+  const poster = player?.image ? player.src : thumbnail || (
+    video.startsWith("https://www.youtube.com/embed/") ? `https://i.ytimg.com/vi/${video.split("/").pop()}/hqdefault.jpg` : ""
+  );
+  return <>
+    <div className="grid min-h-48 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted">
+      {playing && video ? (
+        <iframe title={ad.name} src={video + "?autoplay=1"} allow="autoplay; fullscreen" allowFullScreen className="aspect-video w-full" />
+      ) : poster ? (
+        <Image unoptimized width={960} height={540} src={poster} alt={ad.name} className="max-h-[55dvh] w-full object-contain" />
+      ) : <p>미리보기를 제공하지 않는 소재입니다.</p>}
+    </div>
+    <div className="flex flex-wrap items-center gap-4">
+      {video && <Button type="button" variant="outline" onClick={() => setPlaying(!playing)}>
+        {playing ? "영상 닫기" : <><Play />영상 재생</>}
+      </Button>}
+      {ad.url && <a href={ad.url} target="_blank" rel="noopener noreferrer" className="text-sm underline">원본 링크 열기</a>}
+    </div>
+  </>;
 }
 function Trends({
   daily,
@@ -274,7 +301,6 @@ export function AdDashboard() {
   const index = campaign?.ads.findIndex(([id]) => id === selected?.ad) ?? -1;
   const item = campaign?.ads[index],
     ad = item && data?.ads[item[0]];
-  const player = ad && preview(ad.url, ad.image);
   const courseDays = (data?.outcomes[course] ?? []).filter(
     (d) => d.date >= range.start && d.date <= range.end,
   );
@@ -570,53 +596,19 @@ export function AdDashboard() {
             e.preventDefault();
             trigger.current?.focus();
           }}
-          className="inset-y-0 right-0 left-auto flex h-dvh max-w-full translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none p-6 sm:max-w-lg"
+          className="inset-y-0 right-0 left-auto flex h-dvh max-w-full translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none p-4 sm:max-w-4xl sm:p-6"
         >
           <DialogTitle className="pr-9">{ad?.name}</DialogTitle>
           {ad && item && campaign && (
             <>
-              <div className="grid min-h-48 place-items-center overflow-hidden rounded-lg bg-muted">
-                {player && !player.image ? (
-                  <iframe
-                    key={player.src}
-                    title={ad.name}
-                    src={player.src}
-                    allowFullScreen
-                    className="aspect-video w-full"
-                  />
-                ) : ad.image || player?.image ? (
-                  <Image
-                    unoptimized
-                    width={640}
-                    height={360}
-                    src={player?.src || ad.image}
-                    alt={ad.name}
-                    className="max-h-96 object-contain"
-                  />
-                ) : (
-                  <p>미리보기를 제공하지 않는 소재입니다.</p>
-                )}
-              </div>
-              {ad.url && (
-                <a
-                  href={ad.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm underline"
-                >
-                  원본 링크 열기
-                </a>
-              )}
+              <CreativePreview key={item[0]} ad={ad} />
               <div className="text-xs text-muted-foreground">
                 {range.start} ~ {range.end}
               </div>
-              <div className="grid grid-cols-3 gap-2">
-                <Stat title="광고비" value={won(item[1].cost)} />
-                <Stat title="DB 수" value={count(item[1].db)} />
-                <Stat
-                  title="DB당 단가"
-                  value={won(unit(item[1].cost, item[1].db))}
-                />
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                {metricValues(item[1]).map((value, i) => (
+                  <Stat key={metricTitles[i]} title={metricTitles[i]} value={value} />
+                ))}
               </div>
               <div className="flex items-center justify-between">
                 <Button
