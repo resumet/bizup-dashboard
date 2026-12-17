@@ -27,3 +27,25 @@ test("모든 결과 제목과 요약에서 이메일·연락처·비공개 URL �
     assert.equal(result.url, baseHit.url);
   }
 });
+
+const displayCases = [
+  { label: "등호 뒤 이메일", text: "담당=qa-test@example.invalid", fragments: ["qa-test", "example.invalid"] },
+  { label: "인트라넷 주소", text: "지원 qa-test@intranet", fragments: ["qa-test", "intranet"] },
+  { label: "전각·제로폭 연락처", text: "ｑａ－ｔｅｓｔ＠ｅｘａｍ\u200bｐｌｅ．ｉｎｖａｌｉｄ ０１０－００００－２４６８", fragments: ["qa-test", "example.invalid", "2468"] },
+  { label: "대표번호", text: "고객센터 1588-0000", fragments: ["1588", "0000"] },
+  { label: "토큰과 비공개 링크", text: "access_token=synthetic-token-value https://example.invalid/hidden-fixture?key=internal-test-key", fragments: ["synthetic-token-value", "example.invalid", "hidden-fixture", "internal-test-key"] },
+];
+
+for (const { label, text, fragments } of displayCases) {
+  test(`검색 결과 제목·요약의 ${label} 마스킹과 표시 정보 보존`, () => {
+    const allowed = "가상강사 2026-12-18 1,234,567원";
+    const href = "/services/course-wbs?courseId=fixture&task=task-1";
+    const [result] = orderSearchHits([{ ...baseHit, title: allowed + " " + text, snippet: text + " " + allowed, url: href }], 1);
+    for (const field of [result.title,result.snippet]) {
+      const visible = field.normalize("NFKC").replace(/\p{Cf}/gu,"").toLowerCase();
+      for (const fragment of fragments) assert.equal(visible.includes(fragment),false);
+      assert.ok(field.includes(allowed));
+    }
+    assert.equal(result.url,href);
+  });
+}
