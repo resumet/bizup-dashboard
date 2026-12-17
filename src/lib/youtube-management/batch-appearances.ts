@@ -5,19 +5,20 @@ export const batchChannelNames = [
   "이웃집 사장", "우동사(우리동네사장)", "배워야산다", "인생수업", "실전부업클럽", "꿈꾸는사람들",
   "머니로드", "머니멘터리", "초월스토리", "돈터뷰", "옆집CEO", "돈캐는사람들",
 ] as const;
-export type BatchChannelName = typeof batchChannelNames[number];
+export const maxBatchChannels = batchChannelNames.length;
 
 function nameKey(value: string) {
   return value.replace(/\s/gu, "").toLowerCase();
 }
 
-export function resolveBatchChannel(label: BatchChannelName, suggestions: YoutubeChannelSuggestion[]) {
+export function resolveBatchChannel(label: string, suggestions: YoutubeChannelSuggestion[]) {
   const names: string[] = [label];
   if (label === "우동사(우리동네사장)") names.push("우리동네사장", "우동사");
   const keys = names.map(nameKey);
   function matches(name: string) { return keys.includes(nameKey(name)); }
-  const channel = suggestions.find(item => matches(item.channelName) || matches(item.alias ?? ""))
-    ?? suggestions.find(item => matches(item.channelName.split(/[-–—|:]/u)[0]));
+  const channel = suggestions.find(item => matches(item.channelName))
+    ?? suggestions.find(item => matches(item.alias ?? ""))
+    ?? (batchChannelNames.some(name => name === label) ? suggestions.find(item => matches(item.channelName.split(/[-–—|:]/u)[0])) : undefined);
   if (channel) names.push(channel.channelName, channel.alias || channel.channelName);
   return { label, name: channel?.channelName ?? label, url: channel?.channelUrl ?? "", names: [...new Set(names.map(nameKey))] };
 }

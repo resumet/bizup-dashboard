@@ -13,7 +13,7 @@ import { ChannelShareDialog } from "./channel-share-dialog";
 import { LiveVideoLinks } from "./live-video-links";
 import type { Appearance, MediaData } from "@/lib/youtube-management/model";
 import { youtubeShortPath } from "@/lib/youtube-management/short-link";
-export function YoutubeWorkspace({initial,embedded=false,todayKoreaDate}:{initial:MediaData;embedded?:boolean;todayKoreaDate:string}){
+export function YoutubeWorkspace({initial,openApplication=false,embedded=false,todayKoreaDate}:{initial:MediaData;openApplication?:boolean;embedded?:boolean;todayKoreaDate:string}){
   const [settings,setSettings]=useState(initial.settings);const [busy,setBusy]=useState(false);
   const endpoint=`/api/youtube-management/${initial.course.id}`;
   const enabled=settings.public_enabled;
@@ -69,7 +69,7 @@ export function YoutubeWorkspace({initial,embedded=false,todayKoreaDate}:{initia
         <span className="shrink-0 whitespace-nowrap text-sm text-muted-foreground">{enabled?"공개 · 외부 작성 허용":"비공개 · 외부 작성 비활성화"}</span>
       </div>
     </header>
-    <AppearanceEditor initial={initial.appearances} suggestions={initial.suggestions} landingUtms={initial.landingUtms} addDisabled={appearanceActionsDisabled}
+    <AppearanceEditor openApplication={openApplication} initial={initial.appearances} suggestions={initial.suggestions} landingUtms={initial.landingUtms} addDisabled={appearanceActionsDisabled}
       onBatchSave={channels => mediaRequest(endpoint, { action: "batchAppearances", channels }) as Promise<Appearance[]>}
       onSave={async(row)=>mediaRequest(endpoint,{action:"appearance",id:row.id||undefined,revision:row.revision,appearance:row}) as Promise<Appearance>} onDelete={async(row)=>{await mediaRequest(endpoint,{action:"delete",id:row.id,revision:row.revision});}} />
     <LiveVideoLinks key={course.id} courseId={course.id} initial={initial.liveVideos} />

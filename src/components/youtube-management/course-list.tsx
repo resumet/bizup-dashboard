@@ -85,9 +85,10 @@ function CourseAppearanceRow({ course }: { course: YoutubeCourse }) {
         <p className="mt-1 text-sm text-muted-foreground">{course.instructor_name || "강사 미정"} · {formatDashboardCohort(course.cohort)} · 웨비나 <time dateTime={course.free_webinar_at || undefined}>{formatWebinarDate(course.free_webinar_at)}</time></p>
       </div>
       <div className="min-w-0 text-sm">
+        {!course.appearanceNotRequired && <Link className="mr-2 inline-flex rounded-md border px-2.5 py-1.5 font-medium hover:bg-muted" href={`/services/youtube-management/${course.id}?tab=apply`}>출연 신청</Link>}
         {course.appearanceNotRequired ? "출연 진행하지 않음" : ordered.length ? <>
           <button aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(!expanded)} className="inline-flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm font-medium hover:bg-muted">
-            <span className={confirmed.length ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>확정 {confirmed.length.toLocaleString("ko-KR")}개</span>
+            <span>신청 현황 {ordered.length.toLocaleString("ko-KR")}개 · </span><span className={confirmed.length ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>확정 {confirmed.length.toLocaleString("ko-KR")}개</span>
             <ChevronDown aria-hidden="true" className={expanded ? "size-4 rotate-180" : "size-4"} />
           </button>
           {confirmed.length > 0 && <p className="mt-1.5 break-words text-xs text-muted-foreground">{confirmed.map(channel => channel.name).join(" · ")}</p>}
@@ -110,10 +111,10 @@ function CourseAppearanceRow({ course }: { course: YoutubeCourse }) {
           {declined && <TableRow><th scope="rowgroup" colSpan={5} className="bg-muted/50 px-2 py-2 text-left">출연 불가 채널</th></TableRow>}
           {members.map(channel => <TableRow key={channel.channelKey}>
           <TableCell className="whitespace-normal font-medium">{channel.href ? <a className="inline-flex items-center gap-1 hover:underline" href={channel.href} target="_blank" rel="noopener noreferrer">{channel.name}<ExternalLink className="size-3 shrink-0" /><span className="sr-only">새 탭에서 열기</span></a> : channel.name}</TableCell>
-          <TableCell><div role="group" aria-label={`${channel.name} 출연 상태`} className="flex gap-1">
+          <TableCell>{!channel.confirmed && !channel.declined && !channel.requested && <span className="text-xs text-muted-foreground">요청전</span>}<div role="group" aria-label={`${channel.name} 출연 상태`} className="flex gap-1">
             {(["confirmed","requested","declined"] as const).map(status => {
-              const selected = status === "confirmed" ? channel.confirmed : status === "declined" ? channel.declined : !channel.confirmed && !channel.declined;
-              const label = {confirmed:"확정",requested:"문의중",declined:"불가"}[status];
+              const selected = status === "confirmed" ? channel.confirmed : status === "declined" ? channel.declined : channel.requested === true;
+              const label = {confirmed:"확정",requested:"요청완료",declined:"불가"}[status];
               const color = {confirmed:"bg-emerald-100 text-emerald-800 border-emerald-500",requested:"bg-amber-100 text-amber-800 border-amber-500",declined:"bg-red-100 text-red-800 border-red-500"}[status];
               return <button key={status} type="button" aria-pressed={selected} disabled={saving || !channel.id || selected}
                 onClick={()=>void changeStatus(channel,status)} className={`rounded-full border px-2.5 py-1 text-xs font-medium disabled:cursor-default ${selected ? color : "bg-background text-muted-foreground hover:bg-muted"}`}>{label}</button>;

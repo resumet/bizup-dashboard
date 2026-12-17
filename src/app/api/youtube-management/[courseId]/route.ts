@@ -1,6 +1,6 @@
 import { loadLandingUtms } from "@/lib/course-landing-utms/server";
 import { channelLandingUtm, resolveLandingUtm, youtubeLandingUtms } from "@/lib/youtube-management/utm";
-import { batchChannelNames, resolveBatchChannel } from "@/lib/youtube-management/batch-appearances";
+import { maxBatchChannels, resolveBatchChannel } from "@/lib/youtube-management/batch-appearances";
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -11,7 +11,7 @@ type Context={params:Promise<{courseId:string}>};
 const schema=z.discriminatedUnion("action",[
   z.object({action:z.literal("access"),kind:z.literal("schedule"),enabled:z.boolean(),regenerate:z.boolean().default(false)}),
   z.object({action:z.literal("appearanceRequirement"),appearanceNotRequired:z.boolean()}),
-  z.object({action:z.literal("batchAppearances"),channels:z.array(z.enum(batchChannelNames)).min(1).max(batchChannelNames.length)
+  z.object({action:z.literal("batchAppearances"),channels:z.array(z.string().trim().min(1).max(200)).min(1).max(maxBatchChannels)
     .refine(names => new Set(names).size === names.length, "같은 채널은 한 번만 선택해 주세요.")}),
   z.object({action:z.literal("appearance"),id:z.uuid().optional(),revision:z.number().int().nonnegative(),appearance:appearanceSchema}),
   z.object({action:z.literal("status"),id:z.uuid(),revision:z.number().int().nonnegative(),status:z.enum(["confirmed","requested","declined"])}),
@@ -28,6 +28,9 @@ export async function POST(request:Request,{params}:Context){
         const channel = resolveBatchChannel(label, suggestions);
         return { ...channel, utm: channelLandingUtm(channel.name, youtubeUtms) || channelLandingUtm(label, youtubeUtms) };
       });
+      if (new Set(channels.map(channel => channel.url || channel.name.replace(/\s/gu, "").toLowerCase())).size !== channels.length) {
+        throw new MediaError("같은 채널은 한 번만 선택해 주세요.", 400);
+      }
       const { data, error } = await admin.rpc("request_youtube_appearances", { p_course_id: courseId, p_channels: channels })
         .select("id,revision,channel_name,channel_url,video_url,landing_utm,request_status,filming_date,upload_date,filming_confirmed,is_internal,note,respondent");
       if(error) throw new MediaError(error.code === "PT409" ? error.message : "일괄출연 신청을 저장하지 못했습니다.", error.code === "PT409" ? 409 : 500);

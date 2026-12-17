@@ -14,6 +14,13 @@ test("12개 칩을 이름·별칭·부제목으로 등록 채널과 연결한다
   assert.equal(resolveBatchChannel("돈캐는사람들", channels).url, "");
 });
 
+test("임의의 새 채널을 그대로 신청하고 등록된 별칭은 원래 채널에 연결한다", () => {
+  const catalog = [{ channelName: "창업일지 - 인터뷰", alias: "창업톡", channelUrl: "https://youtube.com/@founders" }];
+  assert.equal(resolveBatchChannel("창업톡", catalog).url, catalog[0].channelUrl);
+  assert.equal(resolveBatchChannel("창업일지", catalog).url, "");
+  assert.equal(resolveBatchChannel("새로 찾은 채널", catalog).name, "새로 찾은 채널");
+});
+
 test("등록된 행과 임시 행을 중복 없이 합치고 다른 행의 편집을 보존한다", () => {
   const channels = (["우동사(우리동네사장)", "인생수업", "돈터뷰"] as const).map(label =>
     resolveBatchChannel(label, [{ channelName: "우리동네사장", channelUrl: "https://youtube.com/@example" }]));

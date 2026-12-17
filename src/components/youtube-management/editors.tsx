@@ -12,7 +12,7 @@ import { REQUEST_STATUSES, emptyAppearance, type Appearance } from "@/lib/youtub
 import type { YoutubeChannelSuggestion } from "@/lib/course-operations/types";
 import { courseAppearanceChannels, confirmedFeeSummary, formatAppearanceFee } from "@/lib/youtube-management/course-list";
 import { BatchAppearanceDialog } from "./batch-appearance-dialog";
-import { mergeBatchAppearances, resolveBatchChannel, type BatchChannelName } from "@/lib/youtube-management/batch-appearances";
+import { mergeBatchAppearances, resolveBatchChannel } from "@/lib/youtube-management/batch-appearances";
 import { toast, ToastNotice } from "@/components/ui/toast";
 
 export function MediaNotice({message,onClose}:{message:string;onClose:()=>void}){
@@ -38,7 +38,7 @@ function UrlDialog({value,onChange,title,disabled,notify,icon=false}:{value:stri
   </Dialog>;
 }
 
-export function AppearanceEditor({initial,publicMode=false,suggestions=[],landingUtms=[],addDisabled=false,onSave,onBatchSave,onDelete,renderHeader}:{initial:Appearance[];publicMode?:boolean;suggestions?:YoutubeChannelSuggestion[];landingUtms?:LandingUtm[];addDisabled?:boolean;onSave:(row:Appearance)=>Promise<Appearance>;onBatchSave?:(labels:BatchChannelName[])=>Promise<Appearance[]>;onDelete?:(row:Appearance)=>Promise<void>;renderHeader?:(saveButton:ReactNode,busy:boolean)=>ReactNode}){
+export function AppearanceEditor({initial,openApplication=false,publicMode=false,suggestions=[],landingUtms=[],addDisabled=false,onSave,onBatchSave,onDelete,renderHeader}:{initial:Appearance[];openApplication?:boolean;publicMode?:boolean;suggestions?:YoutubeChannelSuggestion[];landingUtms?:LandingUtm[];addDisabled?:boolean;onSave:(row:Appearance)=>Promise<Appearance>;onBatchSave?:(labels:string[])=>Promise<Appearance[]>;onDelete?:(row:Appearance)=>Promise<void>;renderHeader?:(saveButton:ReactNode,busy:boolean)=>ReactNode}){
   const [rows,setRows]=useState(initial);
   const [savedRows,setSavedRows]=useState<Record<string, Appearance>>(() => Object.fromEntries(initial.map(row => [row.id, row])));
   const [busy,setBusy]=useState(false);
@@ -67,7 +67,7 @@ export function AppearanceEditor({initial,publicMode=false,suggestions=[],landin
     catch(error){setMessage(error instanceof Error?error.message:"게시된 영상 주소를 저장하지 못했습니다.");}
     finally{setBusy(false);}
   }
-  async function requestBatch(labels: BatchChannelName[]) {
+  async function requestBatch(labels: string[]) {
     if (!onBatchSave) throw new Error("일괄출연 신청을 사용할 수 없습니다.");
     setBusy(true);
     try {
@@ -142,7 +142,7 @@ export function AppearanceEditor({initial,publicMode=false,suggestions=[],landin
     </> : <Card>
       <CardHeader className="flex flex-wrap items-center gap-2">
         <CardTitle className="mr-auto">출연 유튜브 채널</CardTitle>
-        {onBatchSave && <BatchAppearanceDialog rows={[...Object.values(savedRows), ...rows.filter(row => row.request_status === "confirmed")]}
+        {onBatchSave && <BatchAppearanceDialog initiallyOpen={openApplication} rows={[...Object.values(savedRows), ...rows.filter(row => row.request_status === "confirmed")]}
           suggestions={suggestions} disabled={busy || addDisabled} busy={busy} onSubmit={requestBatch} />}
         <Button type="button" size="sm" variant="outline" disabled={busy || addDisabled}
           onClick={() => setRows(current => [...current, emptyAppearance()])}><Plus />출연추가</Button>

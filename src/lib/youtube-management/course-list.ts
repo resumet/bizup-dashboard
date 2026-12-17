@@ -12,7 +12,7 @@ export const YOUTUBE_COURSE_GROUPS = [
 
 type YoutubeCourseGroupKey = (typeof YOUTUBE_COURSE_GROUPS)[number]["key"];
 
-export type AppearanceChannel = { id?: string; revision?: number; channelKey: string; note?: string; name: string; href: string | null; appearanceFee: number | null; confirmed: boolean; declined: boolean };
+export type AppearanceChannel = { id?: string; revision?: number; requested?: boolean; channelKey: string; note?: string; name: string; href: string | null; appearanceFee: number | null; confirmed: boolean; declined: boolean };
 
 type AppearanceRow = { id?: string; revision?: number; note?: string | null; channel_name: string; channel_url: string | null; request_status: string };
 
@@ -21,6 +21,7 @@ export function courseAppearanceChannels(suggestions: YoutubeChannelSuggestion[]
     ...resolveYoutubeAppearanceChannel(suggestions, row.channel_name, row.channel_url),
     id: row.id, revision: row.revision,
     note: row.note ?? "",
+    requested: row.request_status === "requested",
     confirmed: row.request_status === "confirmed",
     declined: row.request_status === "declined",
   }));
