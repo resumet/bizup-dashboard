@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     const workspaceId: string = data.workspace_id;
     const membership = { workspace_id: workspaceId, role: data.role };
     const indexed = performance.now();
-    const questions = !q || types?.every(t => ["link", "student", "document"].includes(t)) || (intents.length && intents.every(i => i.topic.column)) ? []
+    const questions = data.result_mode === "refund_ranking" || !q || types?.every(t => ["link", "student", "document"].includes(t)) || (intents.length && intents.every(i => i.topic.column)) ? []
       : await searchQuestions(q, { admin, user, membership }, { supabase, user, workspaceId, isAdmin: hasAdminAccess(user.email, data.role) });
     const results = orderSearchHits([...(data.results as SearchHit[]), ...questions.filter(h => !types || types.includes(h.source_type))], limit);
     const timing = [

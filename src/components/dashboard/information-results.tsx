@@ -72,7 +72,7 @@ export function InformationResults({ search, resultsId, targets, active, highlig
       return <section key={group.type} aria-label={searchLabels[group.type]} className="mb-3 space-y-1">
         <h3 className="text-xs font-semibold text-slate-500">{group.type === "course" ? "강사·강의 추천" : searchLabels[group.type]}</h3>
         {group.items.map((hit,i) => {
-          if (hit.source_type === "course") {
+          if (hit.source_type === "course" && hit.url === `/services/course-operations/${hit.source_id}`) {
             const course = courses?.find(row => row.id === hit.source_id);
             return <DropdownMenu key={hit.source_id}>
               <DropdownMenuTrigger asChild><button type="button" role="option" aria-selected={active === start+i}

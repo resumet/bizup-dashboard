@@ -4,6 +4,8 @@ import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import type { SearchHit } from "./model";
+import { summarizePaidRoster } from "../jobs/paid-roster-summary";
+import type { RosterRow } from "../jobs/types";
 
 const id = (n: number) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 const workspace = id(1), otherWorkspace = id(2), user = id(3), otherUser = id(4);
@@ -66,6 +68,7 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     [id(46),workspace,JSON.stringify([{id:id(56),type:"paragraph",content:"마이그레이션이전본문"}])]);
   await db.query("insert into business_trip_reports(id,workspace_id,title,payment_completed,final_cost,document) values ($1,$2,'기존출장보고서',true,765432,null)",[id(47),workspace]);
   await db.exec(await readFile("supabase/migrations/20261217194951_search_operational_records.sql", "utf8"));
+  await db.exec(await readFile("supabase/migrations/20261217200534_search_refund_ranking.sql", "utf8"));
   async function search(q: string, type: string, actor = user, team = workspace) {
     return db.transaction(async tx => {
       await tx.exec("set local role service_role");
@@ -288,5 +291,80 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     await db.query("delete from course_schedule_drafts where id=$1",[draft]);
     for (const q of ["개정된조항","변경출장지","변경작업명","변경예비메모"]) assert.equal((await results(q)).length,0,q);
     assert.deepEqual((await results("말쌤 미팅",["schedule"])).map(hit=>hit.source_id),[event]);
+  });
+  await t.test("환불자 수 순위가 현재 유료 명단 집계와 일치하고 동점 강의는 웨비나 순이다", async () => {
+    await db.exec("delete from search_private.request_windows");
+    const top = id(101), later = id(102), today = id(103), past = id(104), zero = id(105), outside = id(106);
+    for (const [index, courseId] of [top,later,today,past,zero,outside].entries()) {
+      const days = [12,5,0,-2,1,1][index];
+      await db.query(`insert into courses(id,workspace_id,name,status,free_webinar_at) values ($1,$2,$3,'ongoing',
+        (((now() at time zone 'Asia/Seoul')::date + $4::int) + time '19:30') at time zone 'Asia/Seoul')`,
+        [courseId,courseId===outside ? otherWorkspace : workspace,"순위 표본 "+index,days]);
+    }
+    const archived = {refundedAt:"2026-12-15"};
+    function payer(n: number, phone: string, extra: Partial<RosterRow["values"]>): RosterRow {
+      return {id:id(n),sourceRowNumber:n,normalizedPhone:phone,isDuplicate:false,isExtraParticipant:false,
+        isManuallyAdded:false,groupChatJoined:false,memo:"",values:{
+          customerName:"명단 표본",courseName:"강의",optionName:"기본",email:"",phone,referrer:"",source:"",adMedia:"",
+          paymentAmount:"100000",...extra,
+        }};
+    }
+    const rows: RosterRow[] = [
+      payer(201,"010-0000-0001",archived),
+      payer(202,"01000000001",{partialRefunded:true,refundAmount:"1000"}),
+      payer(203,"",{...archived,email:"QA-PAYER@EXAMPLE.INVALID",refundSource:"order_roster_review",refundAmount:"100.50"}),
+      payer(204,"",{refundSource:"partial_refund",email:" qa-payer@example.invalid "}),
+      payer(205,"",archived), payer(206,"",archived),
+      payer(207,"01000000007",{...archived,refundSource:"before_webinar_payment",refundAmount:"900"}),
+      payer(208,"01000000008",{...archived,refundSource:"order_roster_review"}),
+      payer(209,"01000000009",{...archived,refundSource:"order_roster_review",refundAmount:"1,000"}),
+      payer(210,"01000000010",{}),
+      payer(211,"01000000011",{...archived,refundSource:"order_roster_review",refundAmount:"0"}),
+    ];
+    const expectedCount = summarizePaidRoster(rows).refundedPayerCount;
+    assert.equal(expectedCount,5);
+    async function addJob(jobNumber: number, courseId: string, paid: boolean, enrollmentRows: RosterRow[], version = 2) {
+      const jobId = id(jobNumber);
+      await db.query("insert into course_jobs(id,workspace_id,name,is_order_roster,course_id,latest_version) values ($1,$2,'명단',$3,$4,2)",
+        [jobId,courseId===outside ? otherWorkspace : workspace,paid,courseId]);
+      for (const row of enrollmentRows) {
+        await db.query("insert into job_enrollments(id,job_id,normalized_values,normalized_phone,version) values ($1,$2,$3,$4,$5)",
+          [row.id,jobId,row.values,row.normalizedPhone,version]);
+      }
+    }
+    await addJob(301,top,true,rows.slice(0,3));
+    await addJob(302,top,true,rows.slice(3));
+    await addJob(303,later,true,[payer(212,"",archived)]);
+    await addJob(304,today,true,[payer(213,"",{refundSource:"partial_refund"})]);
+    await addJob(305,past,true,[payer(214,"",{partialRefunded:true})]);
+    await addJob(306,zero,true,[payer(215,"",archived)],1);
+    await addJob(307,zero,false,[payer(216,"",archived)]);
+    await addJob(308,outside,true,[payer(217,"",archived)]);
+    await db.query("insert into workspace_notes values ($1,$2,'환불 절차','일반 문의')",[id(309),workspace]);
+    async function ranking(q:string, types:string[] | null, limit = 20, actor = user, team = workspace) {
+      return db.transaction(async tx => {
+        await tx.exec("set local role service_role");
+        return (await tx.query<{reply:{status:number; results?:SearchHit[]}}>(
+          "select public.run_dashboard_search($1,$2,$3,$4,$5,'[]') reply",[actor,team,q,types,limit])).rows[0].reply;
+      });
+    }
+    for (const [q,types] of [["환불 많은 강의",null],["환불자 수가 많은 강의",["course"]]] as const) {
+      const reply = await ranking(q,types ? [...types] : null);
+      assert.equal(reply.status,200);
+      const hits = reply.results ?? [];
+      assert.deepEqual(hits.map(hit => hit.source_id),[top,today,later,past]);
+      for (const hit of hits) {
+        assert.equal(hit.source_type,"course");
+        assert.ok(hit.snippet.includes(`환불자 ${hit.source_id===top ? expectedCount : 1}명`));
+        assert.equal(hit.url,"/services/course-operations/students-settlements/"+hit.source_id+"?tab=paid-students");
+      }
+    }
+    assert.deepEqual((await ranking("환불 많은 강의",["course"],2)).results?.map(hit=>hit.source_id),[top,today]);
+    assert.ok(!(await ranking("환불 많은 강의",["student"])).results?.some(hit=>hit.source_type==="course"));
+    const ordinary = (await ranking("환불",null)).results ?? [];
+    assert.ok(ordinary.some(hit=>hit.title==="환불 절차"));
+    assert.ok(!ordinary.some(hit=>hit.source_type==="course" && hit.snippet.includes("환불자 ")));
+    assert.equal((await ranking("환불 많은 강의",null,20,otherUser,workspace)).status,403);
+    assert.deepEqual((await ranking("환불 많은 강의",null,20,otherUser,otherWorkspace)).results?.map(hit=>hit.source_id),[outside]);
   });
 });

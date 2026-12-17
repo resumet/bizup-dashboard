@@ -11,6 +11,7 @@ const tailwind = require("@tailwindcss/postcss");
 const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE_PATH || "playwright-core");
 
 const courseId = "11111111-1111-4111-8111-111111111111";
+const paidRosterPath = "/services/course-operations/students-settlements/" + courseId + "?tab=paid-students";
 const privateQueries = ["qa-privacy@example.invalid", "010-0000-0000"];
 const privateMarkers = ["qa-privacy", "01000000000"];
 const fixtureResult = {
@@ -177,10 +178,13 @@ const bootstrap = {
         req.on("data", chunk => { body += chunk; });
         req.on("end", () => {
           const { q } = JSON.parse(body);
-          const result = q === "검증 강사" ? {
-            source_type: "course", source_id: courseId, title: bootstrap.courses[0].name,
-            snippet: "검증 강사 · 3기", score: 1, url: "/services/course-operations/" + courseId,
-          } : fixtureResult;
+          let result = fixtureResult;
+          if (q === "검증 강사" || q === "환불 많은 강의") {
+            const ranking = q === "환불 많은 강의";
+            result = { source_type: "course", source_id: courseId, title: bootstrap.courses[0].name, score: 1,
+              snippet: ranking ? "환불자 5명" : "검증 강사 · 3기",
+              url: ranking ? paidRosterPath : "/services/course-operations/" + courseId };
+          }
           res.setHeader("Content-Type", "application/json; charset=utf-8");
           res.end(JSON.stringify({ results: [result] }));
         });
@@ -288,6 +292,14 @@ const bootstrap = {
       await input.focus();
       await refetched;
       assert.equal(requests.search, width === 390 ? 3 : 2);
+      // Start the direct-navigation check with the mobile navigation drawer closed.
+      await page.goto(origin);
+      await input.fill("환불 많은 강의");
+      const refundOption = page.getByRole("option", {name:/상단 검색 검증 강의.*환불자 5명/});
+      await refundOption.waitFor();
+      assert.equal(await refundOption.getByText("환불자 5명", {exact:true}).isVisible(),true);
+      assert.equal(await refundOption.getAttribute("href"),paidRosterPath);
+      await Promise.all([page.waitForURL(origin + paidRosterPath),refundOption.click()]);
       assert.deepEqual(errors, []);
       await page.close();
     }
