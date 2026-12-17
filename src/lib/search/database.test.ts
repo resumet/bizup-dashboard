@@ -1081,4 +1081,49 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     assert.notEqual(replacement.search_revision, reordered.search_revision);
     verify((await lookup(rows[114].email))[0],0,replacement.search_revision);
   });
+  await t.test("명단 강의명·반·비고 검색이 최신 행을 찾고 비공개 입력을 검색 결과에서 제외한다", async () => {
+    const team = id(8651), outside = id(8652), actor = id(8653), outsider = id(8654);
+    const localJob = id(8655), remoteJob = id(8656), localRow = id(8657), remoteRow = id(8658), futureRow = id(8659);
+    await db.query("insert into workspaces values ($1,false),($2,false)",[team,outside]);
+    await db.query("insert into auth.users values ($1),($2)",[actor,outsider]);
+    await db.query("insert into workspace_members values ($1,$2,'viewer'),($3,$4,'operator')",[team,actor,outside,outsider]);
+    await db.query("insert into course_jobs values ($1,$2,'기존 명단',false,null,1),($3,$4,'다른 명단',false,null,1)",[localJob,team,remoteJob,outside]);
+    const common = {
+      studentName:"명단테스트",courseName:"수업기획키워드",optionName:"마케팅실습심화반",
+      memo:"교재수령예정 https://fixture.invalid/private-checkout-token 입장코드: 978625",
+      hiddenField:"원본전용메타표본", nested:{value:"미공개메타표본"},
+    };
+    const next = {...common, optionName:"새기수오후반",memo:"대체자료신청"};
+    await db.query("insert into job_enrollments values ($1,$2,$3,'',1),($4,$5,$3,'',1),($6,$2,$7,'',2)",
+      [localRow,localJob,common,remoteRow,remoteJob,futureRow,next]);
+    await db.exec(await readFile("supabase/migrations/20261217233300_search_enrollment_class_and_memo.sql","utf8"));
+    const find = (query:string, person=actor, workspaceId=team) => search(query,"student",person,workspaceId);
+    const expectRows = async (query:string, expected:string[], person=actor, workspaceId=team) => {
+      const hits = await find(query,person,workspaceId);
+      assert.deepEqual(hits.map(row=>row.source_id).sort(),expected.map(row=>"enrollment:"+row).sort(),query);
+      for (const hit of hits) {
+        assert.equal(hit.title,common.studentName);
+        assert.doesNotMatch(hit.title+" "+hit.snippet,/수업기획키워드|마케팅실습심화반|교재수령예정|새기수오후반|대체자료신청|fixture\.invalid|private-checkout-token|978625/);
+        assert.ok(hit.url.endsWith("#enrollment-"+hit.source_id.slice("enrollment:".length)));
+      }
+    };
+    for (const term of [common.courseName,"실습심화","교재수령예정"]) {
+      await expectRows(term,[localRow]);
+      await expectRows(term,[remoteRow],outsider,outside);
+      await expectRows(term,[],outsider,team);
+    }
+    for (const term of ["private-checkout-token","fixture.invalid","978625",common.hiddenField,common.nested.value,next.optionName,next.memo]) {
+      await expectRows(term,[]);
+    }
+    await db.query("update job_enrollments set normalized_values=normalized_values||$1::jsonb where id=$2",
+      [{optionName:"현재오전수업반",memo:"수령일변경"},localRow]);
+    for (const term of [common.optionName,"교재수령예정"]) await expectRows(term,[]);
+    for (const term of ["현재오전수업반","수령일변경"]) await expectRows(term,[localRow]);
+    await db.query("update course_jobs set latest_version=2 where id=$1",[localJob]);
+    for (const term of ["현재오전수업반","수령일변경"]) await expectRows(term,[]);
+    for (const term of [next.courseName,next.optionName,next.memo]) await expectRows(term,[futureRow]);
+    await db.query("delete from job_enrollments where id=$1",[futureRow]);
+    for (const term of [next.courseName,next.optionName,next.memo]) await expectRows(term,[]);
+    await expectRows(common.courseName,[remoteRow],outsider,outside);
+  });
 });
