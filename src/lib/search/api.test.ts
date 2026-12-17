@@ -94,6 +94,10 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
     "../course-operations/server": { configuredCourseOperationsWorkspaceId: () => configured },
     "./embeddings-server": {lookupSemanticHits:async (_admin:unknown,_user:string,_ws:string,types:string[])=>{
       semanticScopes.push(types);
+      if (types.length===1 && types[0]==="student") return [{
+        source_type:"student",source_id:"enrollment:fixture",title:"수강생 표본",snippet:"부분환불자",
+        url:"/services/course-roster/fixture#enrollment-fixture",similarity:0.9,
+      }];
       return [curriculumHit];
     }},
     "../admin/common-links-storage": {loadCommonLinks:async()=>{
@@ -311,6 +315,10 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
     const {results} = await courseInfo.json() as {results:SearchHit[]};
     assert.deepEqual(semanticScopes.at(-1),["course_info"]);
     assert.deepEqual(results.map(h=>[h.source_type,h.source_id,h.url]),[["course_info",curriculumHit.source_id,curriculumHit.url]]);
+    const attendees=await send({q:"수업료의 일부를 돌려받은 분들",types:["student"]});
+    assert.equal(attendees.status,200);
+    assert.deepEqual(semanticScopes.at(-1),["student"]);
+    assert.ok((await attendees.json()).results.some((h:SearchHit)=>h.source_id==="enrollment:fixture" && h.source_type==="student"));
     const lookupCount=semanticScopes.length;
     const adResponse=await send({q:"구글 일별 광고 지표",types:["ad"]});
     assert.equal(adResponse.status,200);

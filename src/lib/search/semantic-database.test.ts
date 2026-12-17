@@ -9,6 +9,7 @@ import { testSemanticReconciliation } from "./semantic-reconcile.test-fixture";
 import { testUnchangedGenerations } from "./unchanged-generations.test-fixture";
 import { testSemanticCourseLinks } from "./semantic-course-links.test-fixture";
 import { testCurriculumVectors } from "./curriculum-search.test-fixture";
+import { testStudentContexts } from "./student-context.test-fixture";
 
 const uuid = (n: number) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 const team = uuid(1), otherTeam = uuid(2), user = uuid(3), otherUser = uuid(4);
@@ -347,4 +348,5 @@ test("pgvector 의미 검색의 원본 생명주기, 코사인 순위와 열람 
   }
   await t.test("등록된 링크의 워커 입력·내부 경로·게시 원본·복구",()=>testSemanticCourseLinks(db,save));
   await t.test("강의 차별점·유료 회차·혜택의 의미 검색",()=>testCurriculumVectors(db,save));
+  await t.test("수강생 명단의 비식별 문맥 색인과 현재 권한 내 개인별 결과",()=>testStudentContexts(db,save));
 });
