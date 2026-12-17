@@ -165,9 +165,9 @@ function CourseAppearanceRow({ course, drafts, onEditNote }: {
             })}
           </div></TableCell>
           <TableCell className="min-w-48 max-w-96">
-            <textarea aria-label={`${name} 메모`} rows={2} maxLength={5000} value={note}
+            <Input type="text" aria-label={`${name} 메모`} maxLength={5000} value={note.replace(/[\r\n]+/gu, " ")}
               disabled={saving || !channel.id || channel.revision === undefined}
-              className="block w-full resize-y rounded-md border bg-background px-2 py-1.5 text-sm"
+              className="h-8 px-2"
               onChange={event => onEditNote(course.id, channel, event.target.value, (event.nativeEvent as InputEvent).isComposing)}
               onCompositionEnd={event => onEditNote(course.id, channel, event.currentTarget.value, false)}
               onBlur={() => void draft?.flush()} />
