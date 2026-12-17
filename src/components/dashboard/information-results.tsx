@@ -2,58 +2,100 @@
 
 import Link from "next/link";
 import { useEffect, useState, type RefObject } from "react";
-import { Copy, ExternalLink } from "lucide-react";
-import { calendarQuestion, courseQuestion, type InformationHit } from "@/lib/dashboard/information-search";
+import { BookOpen, CalendarDays, FileText, ChevronDown, GraduationCap, Link2, ListChecks, Users } from "lucide-react";
+import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DashboardCourseOptions } from "@/components/dashboard/dashboard-course-options";
+import { EncoreCourseChip } from "@/components/course-operations/encore-course-chip";
+import type { DashboardCourseSearchItem } from "@/lib/dashboard/menu-search";
+import { searchLabels, type SearchHit, type SearchType } from "@/lib/search/model";
 import { Button } from "@/components/ui/button";
-import { toast } from "@/components/ui/toast";
+
+const icons = { schedule: CalendarDays, course: BookOpen, student: Users, document: FileText, teacher: GraduationCap, course_info: ListChecks, link: Link2 };
+const allTypes = Object.keys(searchLabels) as SearchType[];
 
 export function useInformationSearch(query: string) {
   const keyword = query.trim();
-  const [response, setResponse] = useState<{ keyword: string; results: InformationHit[]; error?: string } | null>(null);
+  const [type, setType] = useState<SearchType | "all">("all");
+  const [recent, setRecent] = useState<string[]>([]);
+  const [response, setResponse] = useState<{ key: string; results: SearchHit[]; error?: string } | null>(null);
   const [retry, setRetry] = useState(0);
-  const enabled = keyword.length <= 150 && Boolean(courseQuestion(keyword) || calendarQuestion(keyword, new Date().toISOString().slice(0,10)));
+  const key = JSON.stringify([keyword, type, retry]);
   useEffect(() => {
-    if (!enabled) return;
+    if (!keyword || keyword.length > 150) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch("/api/dashboard/information-search?q=" + encodeURIComponent(keyword), { signal: controller.signal, cache: "no-store" });
+        const res = await fetch("/api/search", {
+          method: "POST", signal: controller.signal, cache: "no-store",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ q: keyword, ...(type !== "all" && { types: [type] }) }),
+        });
         if (!res.ok) throw new Error();
-        const body = await res.json();
-        if (!controller.signal.aborted) setResponse({ keyword, results: body.results });
+        const body: { results: SearchHit[] } = await res.json();
+        if (!controller.signal.aborted) setResponse({ key, results: body.results });
       } catch {
-        if (!controller.signal.aborted) setResponse({ keyword, results: [], error: "관련 정보를 불러오지 못했습니다." });
+        if (!controller.signal.aborted) setResponse({ key, results: [], error: "검색 결과를 불러오지 못했습니다." });
       }
-    }, 200);
+    }, 300);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [enabled, keyword, retry]);
-  const current = enabled && response?.keyword === keyword ? response : null;
-  return { results: current?.results ?? [], error: current?.error, pending: enabled && !current,
-    retry: () => { setResponse(null); setRetry(n => n+1); } };
+  }, [key, keyword, type]);
+  const current = response?.key === key ? response : null;
+  const results = current?.results ?? [];
+  const groups = [...new Set(results.map(hit => hit.source_type))].map(group => ({
+    type: group, items: results.filter(hit => hit.source_type === group),
+  }));
+  return { keyword, type, setType, recent, groups, results, error: keyword.length > 150 ? "검색어는 150자까지 입력해 주세요." : current?.error,
+    pending: Boolean(keyword && keyword.length <= 150 && !current), retry: () => setRetry(n => n + 1),
+    remember: () => setRecent(items => [keyword, ...items.filter(item => item !== keyword)].slice(0, 5)) };
 }
 
-export function InformationResults({ search, resultsId, targets, active, highlight, select }: {
+export function InformationResults({ search, resultsId, targets, active, highlight, select, changeQuery, courses }: {
+  courses?: DashboardCourseSearchItem[];
   search: ReturnType<typeof useInformationSearch>; resultsId: string; targets: RefObject<(HTMLElement | null)[]>;
-  active: number; highlight: (index: number) => void; select?: () => void;
+  active: number; highlight: (index: number) => void; select?: () => void; changeQuery: (value: string) => void;
 }) {
-  if (search.pending) return <p role="status" className="mb-3 text-sm text-muted-foreground">관련 정보를 찾는 중입니다.</p>;
-  if (search.error) return <div className="mb-3 text-sm" role="alert">{search.error} <Button size="sm" variant="outline" onClick={search.retry}>다시 시도</Button></div>;
-  if (!search.results.length) return null;
-  return <section aria-label="관련 정보" className="mb-4 space-y-2">
-    {search.results.map((hit,index) => <div key={hit.href + index} className="rounded-lg border p-2">
-      <Link href={hit.href} role="option" aria-selected={active === index} id={resultsId + "-item-" + index}
-        ref={el => { targets.current[index] = el; }} onMouseEnter={() => highlight(index)} onClick={select}
-        className="block rounded px-1 py-0.5 aria-selected:bg-blue-50">
-        <span className="block text-sm font-semibold">{hit.title}</span>
-        <span className="block text-xs text-muted-foreground">{hit.detail}</span>
-      </Link>
-      {hit.url && <div className="mt-1 flex items-center gap-2">
-        <a className="min-w-0 flex-1 truncate text-sm text-primary underline" href={hit.url} title={hit.url} target="_blank" rel="noopener noreferrer">{hit.url}<ExternalLink className="ml-1 inline size-3" /></a>
-        <Button variant="outline" size="sm" onClick={async () => {
-          try { await navigator.clipboard.writeText(hit.url!); toast("주소를 복사했습니다."); }
-          catch { toast("주소를 복사하지 못했습니다.", { tone: "error" }); }
-        }}><Copy />복사</Button>
-      </div>}
-    </div>)}
+  if (!search.keyword) return search.recent.length > 0 && <section aria-label="최근 검색어" className="mb-3 flex flex-wrap gap-2">
+    <span className="text-xs text-muted-foreground">최근 검색어</span>{search.recent.map(q => <button key={q} onClick={() => changeQuery(q)} className="text-xs underline">{q}</button>)}
   </section>;
+  return <div className="mb-4">
+    <div role="group" aria-label="검색 종류" className="mb-3 flex flex-wrap gap-1">
+      {(["all", ...allTypes] as const).map(t => <button key={t} type="button" aria-pressed={t === search.type}
+        onClick={() => { search.setType(t); highlight(0); }} className="rounded-full border px-2.5 py-1 text-xs aria-pressed:bg-slate-900 aria-pressed:text-white">
+        {t === "all" ? "전체" : searchLabels[t]}</button>)}
+    </div>
+    {search.pending ? <p role="status" className="text-sm text-muted-foreground">검색 중입니다.</p> :
+      search.error ? <div role="alert" className="text-sm">{search.error} <Button size="sm" variant="outline" onClick={search.retry}>다시 시도</Button></div> :
+      !search.results.length ? <p className="text-sm text-muted-foreground">일치하는 자료가 없습니다.</p> : null}
+    {search.groups.map((group, groupIndex) => {
+      const start = search.groups.slice(0, groupIndex).reduce((count, previous) => count + previous.items.length, 0);
+      const Icon = icons[group.type];
+      return <section key={group.type} aria-label={searchLabels[group.type]} className="mb-3 space-y-1">
+        <h3 className="text-xs font-semibold text-slate-500">{group.type === "course" ? "강사·강의 추천" : searchLabels[group.type]}</h3>
+        {group.items.map((hit,i) => {
+          if (hit.source_type === "course") {
+            const course = courses?.find(row => row.id === hit.source_id);
+            return <DropdownMenu key={hit.source_id}>
+              <DropdownMenuTrigger asChild><button type="button" role="option" aria-selected={active === start+i}
+                id={resultsId + "-item-" + (start+i)} ref={el => { targets.current[start+i] = el; }}
+                aria-label={hit.title + " 이동 메뉴 열기"} onMouseEnter={() => highlight(start+i)} onClick={search.remember}
+                className="flex w-full items-center gap-3 rounded-xl border p-3 text-left hover:bg-blue-50 aria-selected:bg-blue-50">
+                <BookOpen className="size-4 shrink-0 text-blue-600" />
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">
+                  {course && <EncoreCourseChip status={course.status} />}{hit.title}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{hit.snippet}{course && " · " + course.webinarDate}</span></span>
+                <ChevronDown className="size-4 shrink-0" />
+              </button></DropdownMenuTrigger><DashboardCourseOptions courseId={hit.source_id} />
+            </DropdownMenu>;
+          }
+          return <Link key={hit.source_id} href={hit.url} prefetch={false}
+          role="option" aria-selected={active === start+i} id={resultsId + "-item-" + (start+i)}
+          ref={el => { targets.current[start+i] = el; }} onMouseEnter={() => highlight(start+i)}
+          onClick={() => { search.remember(); select?.(); }} className="flex items-center gap-2 rounded-lg border p-2 aria-selected:bg-blue-50">
+          <Icon className="size-4 shrink-0 text-slate-500" /><span className="min-w-0"><span className="block truncate text-sm font-semibold">{hit.title}</span>
+          <span className="block truncate text-xs text-muted-foreground">{hit.snippet}</span></span>
+        </Link>;
+        })}
+      </section>;
+    })}
+  </div>;
 }

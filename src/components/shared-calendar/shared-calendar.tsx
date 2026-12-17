@@ -179,7 +179,7 @@ export function SharedCalendar({ today, initialDate = today, initialCursor, curr
     if (!query) { setSearchResults(null); setSearchError(""); return; }
     setSearchPending(true); setSearchError(""); setSearchResults([]);
     try {
-      const response = await fetch(`/api/shared-calendar/search?q=${encodeURIComponent(query)}`, { cache: "no-store" });
+      const response = await fetch("/api/shared-calendar/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q: query }), cache: "no-store" });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message || "검색 결과를 불러오지 못했습니다.");
       setSearchResults(body.results ?? []);

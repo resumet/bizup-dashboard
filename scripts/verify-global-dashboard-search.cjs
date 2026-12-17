@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Browser regression harness for the real header search. */
 // Run: node scripts/verify-global-dashboard-search.cjs
-// Requires Playwright. Set PLAYWRIGHT_PACKAGE_PATH when using an external installation.
+// Uses the repository's Playwright client and installed Chrome.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const http = require("node:http");
@@ -8,9 +8,77 @@ const path = require("node:path");
 const esbuild = require("esbuild");
 const postcss = require("postcss");
 const tailwind = require("@tailwindcss/postcss");
-const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE_PATH || "playwright");
+const { chromium } = require(process.env.PLAYWRIGHT_PACKAGE_PATH || "playwright-core");
 
 const courseId = "11111111-1111-4111-8111-111111111111";
+const privateQueries = ["qa-privacy@example.invalid", "010-0000-0000"];
+const privateMarkers = ["qa-privacy", "01000000000"];
+const fixtureResult = {
+  source_type: "link", source_id: courseId, title: "숏폼대행 · 결제 링크", snippet: "검증 강사 · 2기",
+  url: "/services/course-operations/" + courseId + "#course-links", score: 1,
+};
+
+async function verifyPrivateQueries(browser, origin, home) {
+  const page = await browser.newPage();
+  const requests = [];
+  const hasMarker = (value) => privateMarkers.some(marker => value.toLowerCase().replaceAll("-", "").includes(marker.replaceAll("-", "")));
+  page.on("request", request => requests.push(request));
+  try {
+    await page.goto(origin + (home ? "/home" : "/"));
+    const input = home
+      ? page.getByRole("region", { name: "메뉴 및 강사 검색" }).getByRole("combobox")
+      : page.getByRole("combobox");
+    for (const keyword of privateQueries) {
+      const responsePromise = page.waitForResponse(response => {
+        const request = response.request();
+        return new URL(request.url()).pathname === "/api/search" && request.method() === "POST" &&
+          request.postDataJSON()?.q === keyword;
+      }, { timeout: 5000 });
+      await input.fill(keyword);
+      const response = await responsePromise;
+      assert.equal(response.status(), 200);
+      await page.getByRole("option", { name: /숏폼대행 · 결제 링크/ }).waitFor();
+    }
+    await input.fill("");
+    for (const request of requests) {
+      assert.equal(hasMarker(decodeURIComponent(request.url())), false, "Search term leaked to a request URL");
+      const body = request.postData() || "";
+      if (hasMarker(body)) {
+        assert.equal(request.url(), origin + "/api/search");
+        assert.equal(request.method(), "POST");
+      }
+    }
+    assert.equal(hasMarker(page.url()), false, "Search term leaked to the address bar");
+    const stored = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
+    assert.equal(hasMarker(stored), false, "Search term persisted after clearing the input");
+    // Hold the earlier response until the newer result has already appeared.
+    let releaseEarly;
+    const held = new Promise(resolve => { releaseEarly = resolve; });
+    const older = "qa-older", newer = "qa-newer";
+    await page.route("**/api/search", async route => {
+      const { q } = route.request().postDataJSON();
+      if (q === older) await held;
+      await route.fulfill({ json: { results: [{ ...fixtureResult, title: q }] } });
+    });
+    try {
+      await Promise.all([
+        page.waitForRequest(req => req.url() === origin + "/api/search" && req.postDataJSON()?.q === older, { timeout: 5000 }),
+        input.fill(older),
+      ]);
+      await input.fill(newer);
+      const latestResult = page.getByRole("option", { name: new RegExp(newer) });
+      await latestResult.waitFor();
+      releaseEarly();
+      await page.waitForLoadState("networkidle");
+      assert.equal(await latestResult.count(), 1);
+      assert.equal(await page.getByRole("option", { name: new RegExp(older) }).count(), 0);
+    } finally {
+      releaseEarly();
+    }
+  } finally {
+    await page.close();
+  }
+}
 const bootstrap = {
   courses: [{
     id: courseId,
@@ -35,8 +103,10 @@ const bootstrap = {
       contents: `import React from "react";
         import { createRoot } from "react-dom/client";
         import { AppShell } from "./src/components/layout/app-shell";
+        import { DashboardMenuSearch } from "./src/components/dashboard/dashboard-menu-search";
         const root = createRoot(document.getElementById("root"));
-        window.setFixtureUser = email => root.render(<AppShell email={email} userName="검증" isSuperAdmin={false}>업무 화면</AppShell>);
+        const home = location.pathname === "/home";
+        window.setFixtureUser = email => root.render(<AppShell email={email} userName="검증" isSuperAdmin={false}>{home ? <DashboardMenuSearch courses={[]} customKeywords={{}} /> : "업무 화면"}</AppShell>);
         window.setFixtureUser("staff@example.com");`,
       loader: "tsx",
       resolveDir: process.cwd(),
@@ -90,15 +160,19 @@ const bootstrap = {
         res.end(JSON.stringify(bootstrap));
         return;
       }
-      if (req.url?.startsWith("/api/shared-calendar/search")) {
-        res.setHeader("Content-Type", "application/json; charset=utf-8");
-        res.end(JSON.stringify({ results: [] }));
-        return;
-      }
-      if (req.url?.startsWith("/api/dashboard/information-search?")) {
-        res.setHeader("Content-Type", "application/json; charset=utf-8");
-        res.end(JSON.stringify({ results: [{ title: "숏폼대행 · 결제 링크", detail: "검증 강사 · 2기",
-          href: "/services/course-operations/" + courseId + "#course-links", url: "https://example.com/pay" }] }));
+      if (req.url === "/api/search" && req.method === "POST") {
+        let body = "";
+        req.setEncoding("utf8");
+        req.on("data", chunk => { body += chunk; });
+        req.on("end", () => {
+          const { q } = JSON.parse(body);
+          const result = q === "검증 강사" ? {
+            source_type: "course", source_id: courseId, title: bootstrap.courses[0].name,
+            snippet: "검증 강사 · 3기", score: 1, url: "/services/course-operations/" + courseId,
+          } : fixtureResult;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.end(JSON.stringify({ results: [result] }));
+        });
         return;
       }
       res.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -110,6 +184,10 @@ const bootstrap = {
       executablePath: process.env.CHROME_EXECUTABLE_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     });
     console.log("Browser launched.");
+
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    for (const home of [false, true]) await verifyPrivateQueries(browser, origin, home);
+    console.log("PASS: header and home send private terms only in POST /api/search bodies.");
 
     for (const width of [1280, 390]) {
       console.log(`Checking ${width}px viewport...`);
@@ -137,15 +215,26 @@ const bootstrap = {
         await page.route("**/api/dashboard/global-search", route => route.fulfill({ status: 503 }), { times: 1 });
         await input.focus();
         await page.getByRole("button", { name: "다시 시도" }).click();
+        // Keep the pointer off the result list while testing the keyboard's active option.
+        await page.mouse.move(0, 0);
+      } else {
+        await page.keyboard.press("Control+k");
+        assert.equal(await input.evaluate(node => document.activeElement === node), true);
+        assert.equal(await input.getAttribute("aria-expanded"), "true");
       }
       await input.fill("숏폼대행 2기 결제 링크");
       const payment = page.getByRole("option", { name: /숏폼대행 · 결제 링크/ });
       await payment.waitFor();
       assert.equal(await payment.getAttribute("aria-selected"), "true");
-      assert.equal(await page.getByRole("link", { name: "https://example.com/pay" }).getAttribute("href"), "https://example.com/pay");
-      await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-      await page.getByRole("button", { name: "복사", exact: true }).click();
-      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "https://example.com/pay");
+      assert.equal(await payment.getAttribute("href"), "/services/course-operations/" + courseId + "#course-links");
+      const filterGroup = page.getByRole("group", { name: "검색 종류" });
+      await Promise.all([
+        page.waitForRequest(req => req.url() === origin + "/api/search" && req.postDataJSON()?.types?.[0] === "link"),
+        filterGroup.getByRole("button", { name: "링크", exact: true }).click(),
+      ]);
+      await payment.waitFor();
+      await filterGroup.getByRole("button", { name: "전체", exact: true }).click();
+      await page.mouse.move(0, 0);
       await input.fill("검증 강사");
       console.log(`Search result rendered at ${width}px.`);
       const trigger = page.getByRole("option", { name: "상단 검색 검증 강의 이동 메뉴 열기" });
@@ -154,6 +243,7 @@ const bootstrap = {
       await input.press("ArrowDown");
       await trigger.waitFor();
       assert.deepEqual(requests, { search: width === 390 ? 2 : 1, links: 0 });
+      assert.equal(await trigger.count(), 1);
       await trigger.click();
 
       await page.getByRole("menuitem", { name: "오가닉" }).focus();
@@ -163,7 +253,6 @@ const bootstrap = {
       console.log(`Destination menu opened at ${width}px.`);
       assert.equal(await page.locator('[role="option"][data-state="open"]').count(), 1);
       assert.equal(await destination.getAttribute("href"), `/services/instagram-management/${courseId}`);
-      assert.equal(await page.getByText("강사·강의 추천", { exact: true }).count(), 1);
       assert.deepEqual(errors, []);
       await page.screenshot({ path: path.join(output, `header-search-${width}.png`), fullPage: true });
       await page.keyboard.press("Escape");
