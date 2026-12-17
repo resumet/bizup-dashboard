@@ -62,12 +62,14 @@ export function AdPerformanceDashboard({
   webinarOutcome = null,
   webinarError,
   mediaSummary,
+  dayDetail,
   children,
 }: {
   initialData: AdPerformanceDashboardData;
   webinarOutcome?: AdPerformanceWebinarOutcome | null;
   webinarError?: string;
   mediaSummary: ReactNode;
+  dayDetail?: ReactNode;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -238,6 +240,7 @@ export function AdPerformanceDashboard({
           </Alert>
         ) : null}
 
+        {dayDetail}
         <AdPerformanceSummaryCards metrics={initialData.metrics} totalBudget={totalBudget} organicChannels={initialData.organicChannels} showPaidMetrics={false} />
         <section aria-labelledby="creative-media-summary-title" className="mt-6 space-y-3">
           <h2 id="creative-media-summary-title" className="text-xl font-semibold tracking-tight">매체별 요약</h2>

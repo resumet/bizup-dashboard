@@ -266,6 +266,10 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
     assert.deepEqual(semanticScopes.at(-1),["course_info"]);
     assert.deepEqual(results.map(h=>[h.source_type,h.source_id,h.url]),[["course_info",curriculumHit.source_id,curriculumHit.url]]);
     const lookupCount=semanticScopes.length;
+    const adResponse=await send({q:"구글 일별 광고 지표",types:["ad"]});
+    assert.equal(adResponse.status,200);
+    assert.deepEqual(calls.at(-1)?.p_types,["ad"]);
+    assert.equal(semanticScopes.length,lookupCount);
     for (const types of [undefined,["contact"],["course","document","course_info","schedule","student","teacher","link","contact"]]) {
       const response=await send({q:contactQuery,types});
       assert.equal(response.status,200);

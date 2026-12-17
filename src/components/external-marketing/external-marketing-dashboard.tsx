@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowLeft, ExternalLink, Loader2, Save, Settings2, Share2 } from "lucide-react";
 
 import { AdPerformanceSheetWorkspace } from "@/components/ad-performance/ad-performance-sheet-workspace";
@@ -30,11 +30,12 @@ function parseCount(value: string) {
   return Number.isSafeInteger(parsed) ? parsed : 0;
 }
 
-export function ExternalMarketingDashboard({ project: initialProject, dashboard, today: initialToday, initialTab = "wbs" }: {
+export function ExternalMarketingDashboard({ project: initialProject, dashboard, today: initialToday, initialTab = "wbs", dayDetail }: {
   project: ExternalMarketingProject;
   dashboard: AdPerformanceDashboardData;
   today: string;
   initialTab?: "wbs" | "performance";
+  dayDetail?: ReactNode;
 }) {
   const today = useSeoulDate(initialToday);
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -166,6 +167,7 @@ export function ExternalMarketingDashboard({ project: initialProject, dashboard,
       <TabsList aria-label="외부마케팅대행 상세"><TabsTrigger value="wbs">WBS</TabsTrigger><TabsTrigger value="performance">광고성과</TabsTrigger></TabsList>
       <TabsContent value="wbs"><ExternalMarketingWbs webinarDate={project.webinarDate} today={today} /></TabsContent>
       <TabsContent value="performance" forceMount hidden={activeTab !== "performance"}>
+    {dayDetail}
     <AdPerformanceSummaryCards metrics={dashboard.metrics} totalBudget={totalBudget} organicChannels={dashboard.organicChannels} />
     <AdPerformanceOutcomeCard metrics={dashboard.metrics} />
     <AdPerformanceSheetWorkspace

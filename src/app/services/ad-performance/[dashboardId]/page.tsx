@@ -1,3 +1,4 @@
+import { AdPerformanceDayDetail } from "@/components/ad-performance/ad-performance-day-detail";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { CreativePerformance } from "@/components/ad-performance/creative-performance";
@@ -26,7 +27,10 @@ async function CourseCreativePerformance({ source, landingCounts }: { source: Pr
   return <CreativeMediaSummary rows={data.rows} landingCounts={landingCounts} />;
 }
 
-export default async function AdPerformanceDetailPage({ params }: { params: Promise<{ dashboardId: string }> }) {
+export default async function AdPerformanceDetailPage({ params, searchParams }: {
+  params: Promise<{ dashboardId: string }>;
+  searchParams: Promise<{ metricDate?: string | string[]; medium?: string | string[] }>;
+}) {
   const supabase = await createClient();
   const user = await getAuthenticatedUser(supabase);
   if (!user) redirect("/login");
@@ -36,6 +40,7 @@ export default async function AdPerformanceDetailPage({ params }: { params: Prom
   ]);
   const data = await loadAdPerformanceDashboard(membership.workspace_id, dashboardId);
   if (!data) notFound();
+  const { metricDate, medium } = await searchParams;
   const period = courseCreativePeriod(data.startDate, data.endDate, data.course?.freeWebinarAt);
   const creativeSource = data.course ? loadCreativeData(membership.workspace_id, {
     id: data.course.id, name: data.course.name, instructor_nickname: data.course.instructorNickname ?? "", period,
@@ -51,6 +56,7 @@ export default async function AdPerformanceDetailPage({ params }: { params: Prom
     <AdPerformanceDashboard
       key={`${data.course?.id ?? "no-course"}:${data.startDate}:${data.endDate ?? ""}:${data.sheetState?.updatedAt ?? "no-sheet-state"}`}
       initialData={data}
+      dayDetail={<AdPerformanceDayDetail metrics={data.metrics} channels={data.organicChannels} date={metricDate} medium={medium} />}
       mediaSummary={creativeSource && <Suspense fallback={<p role="status">매체별 요약을 불러오는 중입니다.</p>}>
         <CourseCreativePerformance source={creativeSource} landingCounts={summarizeAdPerformance(data.metrics.filter(row => inCreativePeriod(row.metricDate, period)), data.totalBudget)} />
       </Suspense>}

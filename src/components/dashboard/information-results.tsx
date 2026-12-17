@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type RefObject } from "react";
-import { BookOpen, CalendarDays, ContactRound, FileText, ChevronDown, GraduationCap, Link2, ListChecks, Users } from "lucide-react";
+import { BarChart3, BookOpen, CalendarDays, ContactRound, FileText, ChevronDown, GraduationCap, Link2, ListChecks, Users } from "lucide-react";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DashboardCourseOptions } from "@/components/dashboard/dashboard-course-options";
 import { EncoreCourseChip } from "@/components/course-operations/encore-course-chip";
@@ -10,7 +10,7 @@ import type { DashboardCourseSearchItem } from "@/lib/dashboard/menu-search";
 import { searchLabels, type SearchHit, type SearchType } from "@/lib/search/model";
 import { Button } from "@/components/ui/button";
 
-const icons = { schedule: CalendarDays, course: BookOpen, student: Users, document: FileText, teacher: GraduationCap, course_info: ListChecks, link: Link2, contact: ContactRound };
+const icons = { schedule: CalendarDays, course: BookOpen, student: Users, document: FileText, teacher: GraduationCap, course_info: ListChecks, link: Link2, contact: ContactRound, ad: BarChart3 };
 const allTypes = Object.keys(searchLabels) as SearchType[];
 
 export function useInformationSearch(query: string) {
