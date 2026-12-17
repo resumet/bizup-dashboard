@@ -1126,4 +1126,76 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     for (const term of [next.courseName,next.optionName,next.memo]) await expectRows(term,[]);
     await expectRows(common.courseName,[remoteRow],outsider,outside);
   });
+  await t.test("강의 커리큘럼 검색 투영은 기존 순위·권한 및 변경된 원본을 보존한다", async () => {
+    const ws=id(8701), outside=id(8702), actor=id(8703), outsider=id(8704);
+    const first=id(8710), second=id(8711), empty=id(8712), remote=id(8713), inserted=id(8714);
+    const common="공통투영표본", giftName="투영부록자료", secret="감춤필드표본";
+    const sessions=[{number:3,title:"합성회차표제",format:"온라인",date:"2031-04-06",
+      details:"실습내용 https://fixture.invalid/hidden-course-resource",time:"23:47",timeUndecided:true,
+      privateDetail:secret}];
+    const gifts=[{name:giftName,format:"PDF",valueWon:3456123,metadata:{label:"미표시메타데이터"}}];
+    await db.query("insert into workspaces values ($1,false),($2,false)",[ws,outside]);
+    await db.query("insert into auth.users(id) values ($1),($2)",[actor,outsider]);
+    await db.query("insert into workspace_members values ($1,$2,'viewer'),($3,$4,'operator')",[ws,actor,outside,outsider]);
+    async function insertCourse(courseId:string, workspaceId:string, name:string, description:string|null, sessionData:unknown, giftData:unknown, webinarDays:number) {
+      await db.query(`insert into courses(id,workspace_id,name,instructor_name,status,free_webinar_at,course_differentiation,paid_course_sessions,paid_course_gifts)
+        values ($1,$2,$3,'합성담당자','ongoing',now()+$4::int*interval '1 day',$5,$6::jsonb,$7::jsonb)`,
+      [courseId,workspaceId,name,webinarDays,description,JSON.stringify(sessionData),JSON.stringify(giftData)]);
+    }
+    await insertCourse(first,ws,"기간먼수업",common,sessions,gifts,9);
+    await insertCourse(second,ws,"기간가까운수업",common,[],[],3);
+    await insertCourse(empty,ws,"빈본문강의",null,[],[],5);
+    await insertCourse(remote,outside,"다른작업공간강의",common,sessions,gifts,2);
+    const run = (query:string, types:string[]|null=["course_info"], person=actor, team=ws) => db.transaction(async tx=>{
+      await tx.exec("set local role service_role");
+      return (await tx.query<SearchHit>("select * from public.search_dashboard_keywords($1,$2,$3,$4,20)",[person,team,query,types])).rows;
+    });
+    const cases:Array<Parameters<typeof run>>=[
+      [common],[common,null],[common,["course","course_info"]],[common,["course"]],["실습내용"],[giftName],["3,456,123"],
+      ["2031-04-06"],[secret],["미표시메타데이터"],["hidden-course-resource"],["23:47"],["빈본문강의"],["커리큘럼"],
+      [common,["course_info"],outsider,ws],[common,["course_info"],outsider,outside],
+    ];
+    const signals = async () => {
+      const replies:SearchHit[][]=[];
+      for (const args of cases) replies.push(await run(...args));
+      return replies;
+    };
+    const old=await signals();
+    assert.deepEqual(old[0].map(hit=>hit.source_id),["info:"+second,"info:"+first]);
+    await db.exec(await readFile("supabase/migrations/20261217235000_search_curriculum_projection.sql","utf8"));
+    assert.deepEqual(await signals(),old);
+    const projected = async (courseId:string) => (await db.query<{body:string}>(
+      "select body from search_private.course_curriculum_keywords where course_id=$1",[courseId])).rows[0]?.body;
+    const body=await projected(first);
+    assert.ok(body?.includes(common) && body.includes(giftName) && body.includes("합성회차표제"));
+    assert.doesNotMatch(body,/hidden-course-resource|fixture\.invalid|감춤필드표본|미표시메타데이터|23:47/);
+    assert.equal((await projected(empty)) ?? "","");
+    for (const role of ["authenticated","anon"]) {
+      await assert.rejects(db.transaction(async tx=>{
+        await tx.exec("set local role "+role);
+        await tx.query("select body from search_private.course_curriculum_keywords where course_id=$1",[first]);
+      }), (err:{code?:string})=>err.code==="42501");
+    }
+    await insertCourse(inserted,ws,"신규수업",null,[{title:"새회차검색"}],[],4);
+    const ids = async (query:string, person=actor, team=ws) => (await run(query,["course_info"],person,team)).map(hit=>hit.source_id);
+    assert.deepEqual(await ids("새회차검색"),["info:"+inserted]);
+    await db.query("update courses set paid_course_sessions='[]',paid_course_gifts=$1 where id=$2",[[{name:"교체부록"}],inserted]);
+    assert.deepEqual(await ids("새회차검색"),[]);
+    assert.deepEqual(await ids("교체부록"),["info:"+inserted]);
+    await db.query("update courses set paid_course_gifts=$1 where id=$2",[[{secret}],inserted]);
+    assert.deepEqual(await ids("교체부록"),[]);
+    assert.deepEqual(await ids(secret),[]);
+    assert.equal((await projected(inserted)) ?? "","");
+    await db.query("update courses set course_differentiation='재등록표본' where id=$1",[inserted]);
+    assert.deepEqual(await ids("재등록표본"),["info:"+inserted]);
+    await db.query("delete from workspace_members where workspace_id=$1 and user_id=$2",[ws,actor]);
+    assert.deepEqual(await ids("재등록표본"),[]);
+    await db.query("insert into workspace_members values ($1,$2,'viewer')",[ws,actor]);
+    await db.query("update courses set workspace_id=$1 where id=$2",[outside,inserted]);
+    assert.deepEqual(await ids("재등록표본"),[]);
+    assert.deepEqual(await ids("재등록표본",outsider,outside),["info:"+inserted]);
+    await db.query("delete from courses where id=$1",[inserted]);
+    assert.equal(await projected(inserted),undefined);
+    assert.deepEqual(await ids("재등록표본",outsider,outside),[]);
+  });
 });
