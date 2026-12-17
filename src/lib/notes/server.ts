@@ -49,7 +49,12 @@ async function courseChange(ctx: Context, value: unknown, current: string | null
 }
 export async function listNotes(ctx: Context, keyword: string, page = 0): Promise<NoteSummary[]> {
   let query = ctx.db.from("workspace_notes").select(columns).eq("workspace_id", ctx.workspace);
-  if (keyword) query = query.ilike("search_text", `%${keyword.replace(/[\\%_]/g, "\\$&")}%`);
+  if (keyword) {
+    const characters = Array.from(keyword.replace(/\s+/gu, ""));
+    if (!characters.length) return [];
+    const pattern = characters.map(char => char.replace(/[.*+?^${}()[\]\\|]/g, "\\$&")).join("\\s*");
+    query = query.regexIMatch("search_text", pattern);
+  }
   const { data, error } = await query.order("updated_at", { ascending: false }).order("id").range(page * 30, page * 30 + (keyword ? 5 : 30)).overrideTypes<NoteSummary[], { merge: false }>();
   if (error) throw error;
   return data;

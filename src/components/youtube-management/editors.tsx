@@ -125,13 +125,20 @@ export function AppearanceEditor({initial,openApplication=false,publicMode=false
         </TableBody>
       </Table>
   );
-  const declined = indexedRows.filter(({ row }) => row.request_status === "declined");
+  const mainRows = indexedRows.filter(({ row }) => row.request_status !== "requested" && row.request_status !== "declined");
+  const sections = (["requested", "declined"] as const).map(status => ({
+    status,
+    title: `${REQUEST_STATUSES[status]} 채널`,
+    items: indexedRows.filter(({ row }) => row.request_status === status),
+  }));
   const table = <>
-    {renderTable(indexedRows.filter(({ row }) => row.request_status !== "declined"))}
-    {declined.length > 0 && <section aria-label="출연 불가 채널" className="mt-5 border-t pt-4">
-      <h3 className="mb-2 px-2 text-sm font-semibold">출연 불가 채널 · {declined.length.toLocaleString("ko-KR")}개</h3>
-      {renderTable(declined)}
-    </section>}
+    {(mainRows.length > 0 || !indexedRows.length) && renderTable(mainRows)}
+    {sections.filter(({ items }) => items.length > 0).map(({ status, title, items }) => (
+      <section key={status} aria-label={title} className="px-0 pt-4 [&:not(:first-child)]:mt-5 [&:not(:first-child)]:border-t">
+        <h3 className="mb-2 px-2 text-sm font-semibold">{title} · {items.length.toLocaleString("ko-KR")}개</h3>
+        {renderTable(items)}
+      </section>
+    ))}
   </>;
   return <div className="min-w-0 space-y-3">
     <datalist id="appearance-channel-suggestions">{suggestions.flatMap((item,index)=>[

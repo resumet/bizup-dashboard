@@ -89,6 +89,8 @@ export function filterDashboardCourses(courses: readonly DashboardCourseSearchIt
     if (!isActiveCourseStatus(course.status) && course.status !== "preparing" && course.status !== "completed") return false;
     const instructor = normalizeDashboardSearchText(course.instructor);
     const name = normalizeDashboardSearchText(course.name);
-    return terms.every(term => instructor.includes(term) || name.includes(term));
+    return terms.every(term => instructor.includes(term) || name.includes(term))
+      || (instructor + name).includes(terms.join(""))
+      || (name + instructor).includes(terms.join(""));
   });
 }

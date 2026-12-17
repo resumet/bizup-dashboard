@@ -1,5 +1,6 @@
 import { sortByNearestWebinar } from "@/lib/course-operations/webinar-proximity";
 import "server-only";
+import { normalizeDashboardSearchText } from "@/lib/dashboard/menu-search";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { hasAdminAccess } from "@/lib/admin/access";
 import { isAccountDisabled } from "@/lib/admin/account-status";
@@ -59,7 +60,7 @@ export function validateRange(from: string | null, to: string | null) {
 export function validateCalendarSearchQuery(value: string | null) {
   const query = value?.trim().replace(/\s+/gu, " ") ?? "";
   if (!query || query.length > 100) throw new CalendarError("검색어는 1~100자로 입력해 주세요.");
-  return query.toLocaleLowerCase("ko-KR");
+  return normalizeDashboardSearchText(query);
 }
 
 export async function loadMeetingTypes(supabase: SupabaseClient, workspaceId: string): Promise<MeetingType[]> {
@@ -114,7 +115,7 @@ export async function loadCalendarCourses(supabase: SupabaseClient, workspaceId:
 }
 
 function includesCalendarSearchText(values: Array<string | null | undefined>, query: string) {
-  return values.some((value) => value?.toLocaleLowerCase("ko-KR").includes(query));
+  return values.some((value) => value && normalizeDashboardSearchText(value).includes(query));
 }
 
 export async function loadCalendarSearchResults(supabase: SupabaseClient, workspaceId: string, query: string): Promise<CalendarSearchResult[]> {

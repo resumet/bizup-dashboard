@@ -310,7 +310,8 @@ export function SharedCalendar({ today, initialDate = today, initialCursor, curr
 function CalendarMiniMonths({ today, selectedDate, onSelect }: { today: string; selectedDate: string; onSelect: (date: string) => void }) {
   const thisMonth = today.slice(0, 7);
   return <aside aria-label="미니 달력" className="grid max-h-[28dvh] shrink-0 grid-cols-2 content-start gap-2 overflow-y-auto rounded-lg border bg-background p-2 lg:max-h-full lg:w-48 lg:grid-cols-1 lg:gap-5">
-    {[thisMonth, shiftMonth(thisMonth, 1)].map(month => {
+    {[0, 1, 2, 3].map(offset => {
+      const month = shiftMonth(thisMonth, offset);
       const label = `${month.slice(0, 4)}년 ${Number(month.slice(5))}월`;
       const days = monthDays(month);
       return <section key={month} aria-label={label}>
