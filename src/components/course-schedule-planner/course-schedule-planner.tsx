@@ -118,9 +118,10 @@ function initialMonth(data: CourseSchedulePlannerData) {
   return (upcoming ?? data.today).slice(0, 7);
 }
 
-export function CourseSchedulePlanner({ initialData }: { initialData: CourseSchedulePlannerData }) {
+export function CourseSchedulePlanner({ initialData, initialDraftId }: { initialData: CourseSchedulePlannerData; initialDraftId?: string }) {
+  const draftToOpen = initialData.drafts.find(draft => draft.id === initialDraftId);
   const [drafts, setDrafts] = useState(initialData.drafts);
-  const [month, setMonth] = useState(() => initialMonth(initialData));
+  const [month, setMonth] = useState(() => draftToOpen?.scheduledDate?.slice(0, 7) || initialMonth(initialData));
   const [instructorName, setInstructorName] = useState("");
   const [topic, setTopic] = useState("");
   const [memo, setMemo] = useState("");
@@ -131,11 +132,11 @@ export function CourseSchedulePlanner({ initialData }: { initialData: CourseSche
   const [dropDate, setDropDate] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [editing, setEditing] = useState<CourseScheduleDraft | null>(null);
-  const [editInstructor, setEditInstructor] = useState("");
-  const [editTopic, setEditTopic] = useState("");
-  const [editMemo, setEditMemo] = useState("");
-  const [editCourseSize, setEditCourseSize] = useState<CourseScheduleDraftSize>("large");
+  const [editing, setEditing] = useState<CourseScheduleDraft | null>(draftToOpen ?? null);
+  const [editInstructor, setEditInstructor] = useState(draftToOpen?.instructorName ?? "");
+  const [editTopic, setEditTopic] = useState(draftToOpen?.topic ?? "");
+  const [editMemo, setEditMemo] = useState(draftToOpen?.memo ?? "");
+  const [editCourseSize, setEditCourseSize] = useState<CourseScheduleDraftSize>(draftToOpen?.courseSize ?? "large");
   const [deleteTarget, setDeleteTarget] = useState<CourseScheduleDraft | null>(null);
   const [assignmentDate, setAssignmentDate] = useState<string | null>(null);
   const [scheduleTextOpen, setScheduleTextOpen] = useState(false);

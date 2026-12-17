@@ -40,7 +40,10 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     create table instructor_directory_profiles(workspace_id uuid, instructor_key text, name text, email text, phone text);
     create table course_youtube_appearances(id uuid, course_id uuid, channel_name text, request_status text);
     create table course_costs(id uuid, course_id uuid, name text, category_code text, gross_amount numeric, paid_date date);
-    create table instructor_contracts(id uuid, workspace_id uuid, title text, instructor_name text, lecture_name text, template_name text);
+    create table instructor_contracts(id uuid, workspace_id uuid, title text, instructor_name text, lecture_name text, template_name text, rendered_content jsonb);
+    create table business_trip_reports(id uuid primary key, workspace_id uuid, title text, author_name text, final_cost bigint, payment_completed boolean, document jsonb, created_at timestamptz default now());
+    create table course_wbs(course_id uuid primary key, workspace_id uuid, items jsonb);
+    create table course_schedule_drafts(id uuid primary key, workspace_id uuid, instructor_name text, topic text, memo text, course_size text, scheduled_date date);
     create table course_jobs(id uuid, workspace_id uuid, name text, is_order_roster boolean, course_id uuid, latest_version integer);
     create table job_enrollments(id uuid, job_id uuid, normalized_values jsonb, normalized_phone text, version integer);
     grant select on all tables in schema public to service_role;
@@ -59,6 +62,10 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
   const migration = await readFile("supabase/migrations/20261217192212_integrated_keyword_search.sql", "utf8");
   await db.exec(migration);
   await db.exec(await readFile("supabase/migrations/20261217193553_dashboard_search_request.sql", "utf8"));
+  await db.query("insert into instructor_contracts(id,workspace_id,title,rendered_content) values ($1,$2,'저장된계약서',$3)",
+    [id(46),workspace,JSON.stringify([{id:id(56),type:"paragraph",content:"마이그레이션이전본문"}])]);
+  await db.query("insert into business_trip_reports(id,workspace_id,title,payment_completed,final_cost,document) values ($1,$2,'기존출장보고서',true,765432,null)",[id(47),workspace]);
+  await db.exec(await readFile("supabase/migrations/20261217194951_search_operational_records.sql", "utf8"));
   async function search(q: string, type: string, actor = user, team = workspace) {
     return db.transaction(async tx => {
       await tx.exec("set local role service_role");
@@ -202,5 +209,84 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     assert.equal((await consume(otherUser)).rows[0].allowed,true);
     await db.query("update search_private.request_windows set started=now()-interval '2 minutes' where user_id=$1", [user]);
     assert.equal((await consume(user)).rows[0].allowed,true);
+  });
+  await t.test("운영 원본 검색에서 본문·날짜·종류·권한·상한·변경을 반영한다", async () => {
+    await db.exec("delete from search_private.request_windows");
+    async function results(q: string, types: string[] | null = null, actor = user, team = workspace, limit = 20) {
+      return db.transaction(async tx => {
+        await tx.exec("set local role service_role");
+        const {rows} = await tx.query<{reply:{status:number; results:SearchHit[]}}>(
+          "select public.run_dashboard_search($1,$2,$3,$4,$5,'[]') reply", [actor,team,q,types,limit]);
+        assert.equal(rows[0].reply.status,200);
+        return rows[0].reply.results;
+      });
+    }
+    const trip = id(41), oldTrip = id(42), contract = id(43), draft = id(44), task = id(45);
+    const tripUrl = "/services/business-trip-reports/" + trip;
+    const contractUrl = "/services/contracts/" + contract;
+    const draftUrl = "/services/course-schedule-planner?draft=" + draft;
+    const wbsUrl = "/services/course-wbs?courseId=" + course + "&task=" + task;
+    const contractContent = [
+      {id:id(51),type:"paragraph",content:"공통원본 계약서일반문단 https://example.invalid/privatecontracttoken"},
+      {id:id(52),type:"unordered_list",items:["계약목록항목"]},
+      {id:id(53),type:"rich_text",content:{type:"paragraph",attrs:{class:"attributeonlytoken"},content:[
+        {type:"text",text:"계약서리치텍스트",marks:[{type:"link",attrs:{href:"https://example.invalid/privatemarktoken"}}]},
+      ]}},
+    ];
+    const document = {name:"합성작성",writtenOn:"2026-05-10",from:"2026-05-12",until:"2026-05-14",destination:"합성출장지",
+      instructor:"합성강사",purpose:"기타",otherPurpose:"특별촬영목적",companions:"",receipts:[]};
+    await db.query(`insert into business_trip_reports(id,workspace_id,title,author_name,final_cost,payment_completed,document)
+      values ($1,$2,'공통원본 출장','합성작성',123456,false,$3),($4,$2,'구형출장문서','이전작성',234567,true,null)`,
+      [trip,workspace,document,oldTrip]);
+    await db.query("insert into instructor_contracts(id,workspace_id,title,instructor_name,lecture_name,template_name,rendered_content) values ($1,$2,'계약서표본','합성','표본강의','기본',$3)",
+      [contract,workspace,JSON.stringify(contractContent)]);
+    const item = {id:task,title:"공통원본 작업검증",owner:"특정담당",description:"작업내용표본",stakeholders:"",
+      startDate:"2026-05-09",dueDate:"2026-05-11",completed:false,position:0};
+    await db.query("insert into course_wbs values ($1,$2,$3)", [course,workspace,JSON.stringify([item])]);
+    await db.query("insert into course_schedule_drafts values ($1,$2,'예비강사','공통원본 예비주제','예비메모','small','2026-05-15')", [draft,workspace]);
+    const expected = [
+      {type:"document",url:tripUrl,queries:["합성출장지","특별촬영목적","123,456","2026-05-12","2026-05-14"]},
+      {type:"document",url:"/services/business-trip-reports/"+oldTrip,queries:["구형출장문서","234,567"]},
+      {type:"document",url:contractUrl,queries:["계약서일반문단","계약목록항목","계약서리치텍스트"]},
+      {type:"course_info",url:wbsUrl,queries:["작업검증","특정담당","2026-05-09","2026-05-11"]},
+      {type:"schedule",url:draftUrl,queries:["예비주제","예비강사","예비메모","2026-05-15"]},
+      {type:"document",url:"/services/contracts/"+id(46),queries:["마이그레이션이전본문"]},
+      {type:"document",url:"/services/business-trip-reports/"+id(47),queries:["765,432"]},
+    ];
+    for (const {type,url,queries} of expected) {
+      for (const q of queries) {
+        const hits = await results(q,[type]);
+        assert.ok(hits.some(hit => hit.url===url), q);
+      }
+    }
+    for (const token of ["privatecontracttoken","attributeonlytoken","privatemarktoken"]) {
+      assert.equal((await results(token)).length,0,token);
+      assert.equal((await db.query("select from search_private.chunks where kind='contract' and strpos(keywords,$1)>0",[token])).rows.length,0);
+    }
+    assert.equal((await results("공통원본",null,otherUser,otherWorkspace)).length,0);
+    await db.query("insert into course_schedule_drafts values ($1,$2,'다른강사','공통원본 예비주제','타사메모','small','2026-05-15')", [id(48),otherWorkspace]);
+    assert.deepEqual((await results("공통원본",["schedule"],otherUser,otherWorkspace)).map(hit => hit.url),
+      ["/services/course-schedule-planner?draft="+id(48)]);
+    assert.deepEqual((await results("공통원본",["schedule"])).map(hit => hit.url),[draftUrl]);
+    assert.equal((await results("공통원본",["student"])).length,0);
+    assert.equal((await results("공통원본",null,user,workspace,2)).length,2);
+    assert.equal((await results("공통원본",["document"])).length,2);
+    assert.ok((await results("숏폼 대행",["course_info"])).some(hit => hit.url===wbsUrl));
+    await db.query("update business_trip_reports set document=jsonb_set(document,'{destination}',to_jsonb('변경출장지'::text)) where id=$1",[trip]);
+    await db.query("update course_wbs set items=$1 where course_id=$2",[JSON.stringify([{...item,title:"변경작업명"}]),course]);
+    await db.query("update course_schedule_drafts set memo='변경예비메모' where id=$1",[draft]);
+    for (const [q,url] of [["변경출장지",tripUrl],["변경작업명",wbsUrl],["변경예비메모",draftUrl]]) {
+      assert.equal((await results(q))[0]?.url,url);
+    }
+    for (const q of ["합성출장지","작업검증"]) assert.equal((await results(q)).length,0,q);
+    await db.query("update instructor_contracts set rendered_content=$1 where id=$2",[JSON.stringify([{id:id(55),type:"paragraph",content:"개정된조항"}]),contract]);
+    assert.equal((await results("계약서일반문단")).length,0);
+    assert.equal((await results("개정된조항"))[0]?.url,contractUrl);
+    await db.query("delete from instructor_contracts where id=$1",[contract]);
+    await db.query("delete from business_trip_reports where id=$1",[trip]);
+    await db.query("delete from course_wbs where course_id=$1",[course]);
+    await db.query("delete from course_schedule_drafts where id=$1",[draft]);
+    for (const q of ["개정된조항","변경출장지","변경작업명","변경예비메모"]) assert.equal((await results(q)).length,0,q);
+    assert.deepEqual((await results("말쌤 미팅",["schedule"])).map(hit=>hit.source_id),[event]);
   });
 });

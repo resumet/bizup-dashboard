@@ -226,7 +226,7 @@ function validateItems(items: WbsItem[]) {
   return "";
 }
 
-export function CourseWbsWorkspace({ initialCourseId }: { initialCourseId: string }) {
+export function CourseWbsWorkspace({ initialCourseId, initialTaskId }: { initialCourseId: string; initialTaskId?: string }) {
   const [courses, setCourses] = useState<WbsCourse[]>([]);
   const [wbsSummaries, setWbsSummaries] = useState<WbsSummary[]>([]);
   const [schedules, setSchedules] = useState<WbsScheduleEntry[]>([]);
@@ -311,6 +311,10 @@ export function CourseWbsWorkspace({ initialCourseId }: { initialCourseId: strin
         setTemplate(body.template);
         const requestedCourse = body.courses.find((course) => course.id === initialCourseId);
         if (requestedCourse) {
+          if (initialTaskId) {
+            addedItemId.current = initialTaskId;
+            setView("list");
+          }
           setCourseId(requestedCourse.id);
           void loadCourse(requestedCourse.id);
         }
@@ -325,7 +329,7 @@ export function CourseWbsWorkspace({ initialCourseId }: { initialCourseId: strin
     }
     void loadOverview();
     return () => { active = false; };
-  }, [initialCourseId, loadCourse]);
+  }, [initialCourseId, initialTaskId, loadCourse]);
 
   useEffect(() => {
     if (!dirty) return;
