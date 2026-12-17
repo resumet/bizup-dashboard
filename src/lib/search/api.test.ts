@@ -28,6 +28,10 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
     free_webinar_at:null, channels:[{channel_name:"합성채널",request_status:"confirmed"}]};
   const paths: string[] = [];
   let sourceCalls = 0, eventCalls = 0, instructorCalls = 0;
+  let storageReads = 0, storageFailed = false;
+  const commonQuery = "합성공통자료실";
+  const fallbackHit:SearchHit = {source_type:"link",source_id:"fixture-fallback",title:commonQuery+" 강의 링크",snippet:"",
+    url:"/services/course-operations/"+contextCourse.id,score:60};
   const calls: Array<{p_user: string; p_workspace: string | null; p_query: string; p_types: string[] | null;
     p_limit: number; p_links: Array<{col: string; label: string; subject: string; cohort?: string | null}>;
     p_subject?:string; p_cohort?:string|null; p_statuses?:string[]; p_include_channels?:boolean; p_include_instructors?:boolean}> = [];
@@ -44,6 +48,8 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
       calls.push(payload);
       return Response.json(!member ? {status:403} : !allowed ? {status:429} :
         {status:200, workspace_id:workspaceId, role:"operator", results:[],
+          ...(payload.p_query===commonQuery && (!payload.p_types || payload.p_types.includes("link")) &&
+            {common_link_revision:storageFailed?"api-broken":"api-loaded",results:[fallbackHit]}),
           ...(operation==="run_dashboard_search_with_context" && {matched_courses:[contextCourse],matched_instructors:["뒤쪽후보강사"]})});
     },
   } });
@@ -54,6 +60,11 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
     "../supabase/admin": { createAdminClient: () => admin },
     "../supabase/auth": { getAuthenticatedUser: () => loggedIn ? { id: userId } : null },
     "../course-operations/server": { configuredCourseOperationsWorkspaceId: () => configured },
+    "../admin/common-links-storage": {loadCommonLinks:async()=>{
+      storageReads++;
+      if (storageFailed) throw new Error("storage unavailable");
+      return [{label:commonQuery,url:"https://example.invalid/private-api-destination"}];
+    }},
     "../shared-calendar/server": {loadCalendarEvents:async ()=>{eventCalls++; return [];}},
     "../shared-calendar/sources-server": {loadCalendarSources:async ()=>{sourceCalls++; return {sources:[]};}},
     "../instructors/server": {instructorIndex:async ()=>{instructorCalls++; return [
@@ -146,10 +157,29 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   await question("이번주 팀 일정",["course_info"],baseRpc);
   assert.equal(eventCalls,1);
   assert.equal(sourceCalls,1);
+  assert.equal(storageReads,0);
+  await question(commonQuery,["document"],baseRpc);
+  assert.equal(storageReads,0);
+  const loaded = await send({q:commonQuery,types:["link"]});
+  assert.equal(loaded.status,200);
+  const loadedBody = await loaded.json();
+  assert.ok((loadedBody.results as SearchHit[]).some(hit=>hit.url.startsWith("/services/tools/links#common-link-")));
+  assert.doesNotMatch(JSON.stringify(loadedBody),/private-api-destination|example\.invalid/);
+  assert.equal(storageReads,1);
+  storageFailed = true;
+  const partial = await send({q:commonQuery,types:["link"]});
+  assert.equal(partial.status,200);
+  const partialBody = await partial.json();
+  assert.equal(partialBody.commonLinksUnavailable,true);
+  assert.deepEqual((partialBody.results as SearchHit[]).map(h=>h.source_id),[fallbackHit.source_id]);
+  assert.equal(storageReads,2);
   member = false;
   assert.equal((await send({q:"합성강사 강사 프로필"})).status,403);
+  assert.equal((await send({q:commonQuery,types:["link"]})).status,403);
   member = true;
   allowed = false;
   assert.equal((await send({q:"합성강사 강사 프로필"})).status,429);
+  assert.equal((await send({q:commonQuery,types:["link"]})).status,429);
+  assert.equal(storageReads,2);
   assert.equal(instructorCalls,1);
 });

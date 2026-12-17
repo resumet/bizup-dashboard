@@ -16,7 +16,10 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
   t.after(() => db.close());
   await db.exec(`
     create role anon; create role authenticated; create role service_role bypassrls;
-    create schema auth; create schema extensions;
+    create schema auth; create schema extensions; create schema storage;
+    create table storage.objects(id uuid primary key,bucket_id text,name text,updated_at timestamptz);
+    grant usage on schema storage to service_role;
+    grant select on storage.objects to service_role;
     create table auth.users(id uuid primary key, raw_app_meta_data jsonb, banned_until timestamptz);
     create table workspaces(id uuid primary key, is_primary boolean default false);
     create table workspace_members(workspace_id uuid, user_id uuid, role text);
@@ -46,6 +49,7 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     create table course_options(id uuid, course_id uuid, name text, list_price numeric, sale_price numeric);
     create table instructor_intakes(id uuid, workspace_id uuid, course_id uuid, answers jsonb, updated_at timestamptz);
     create table course_free_students(course_id uuid primary key, rows jsonb);
+    create table course_phrase_templates(id uuid primary key,workspace_id uuid,title text,body text,revision integer default 1);
     create table workspace_guide_pages(id uuid primary key, workspace_id uuid, title text, editor_mode text, html_source text, content jsonb);
     create table course_documents(id uuid primary key, workspace_id uuid, title text, content jsonb, deleted_at timestamptz);
     create table workspace_notes(id uuid primary key, workspace_id uuid, summary text, search_text text);
@@ -106,6 +110,10 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
   await db.exec(previousMask.rows[0].definition.replace("public.search_embedding_mask_names(","search_private.fixture_previous_mask_names("));
   await db.exec("revoke all on function search_private.fixture_previous_mask_names(uuid,text) from public; grant execute on function search_private.fixture_previous_mask_names(uuid,text) to service_role");
   await db.exec(await readFile("supabase/migrations/20261217212804_search_mask_name_lookup.sql","utf8"));
+  const existingPhrase = id(970);
+  await db.query("insert into course_phrase_templates(id,workspace_id,title,body) values ($1,$2,$3,$4)",
+    [existingPhrase,workspace,"마이그레이션전문구","사전등록본문"]);
+  await db.exec(await readFile("supabase/migrations/20261217213232_search_shared_resources.sql","utf8"));
   async function search(q: string, type: string, actor = user, team = workspace) {
     return db.transaction(async tx => {
       await tx.exec("set local role service_role");
@@ -152,6 +160,73 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
         await tx.query("select public.search_embedding_mask_names($1,null)",[team]);
       }),/permission denied/i);
     }
+  });
+  await t.test("공통문구 제목과 본문은 작업공간의 상세 페이지에 연결되고 원본 변경을 반영한다",async () => {
+    const local = id(971), remote = id(972);
+    const title = "교육문구검증", content = "마지막안내표본";
+    const raw = "https://example.invalid/sharedphraseprivate";
+    await db.query(`insert into course_phrase_templates(id,workspace_id,title,body) values
+        ($1,$2,$3,$4),($5,$6,$3,$4)`,[local,workspace,title,"일반 문구. ".repeat(850)+content+" "+raw,remote,otherWorkspace]);
+    async function query(q:string,types:string[]|null=["document"],actor=user,ws=workspace) {
+      return db.transaction(async tx=>{
+        await tx.exec("set local role service_role");
+        return (await tx.query<{reply:{status:number;results?:SearchHit[]}}>(
+          "select public.run_dashboard_search($1,$2,$3,$4,20,'[]') reply",[actor,ws,q,types])).rows[0].reply;
+      });
+    }
+    const path = (phraseId:string)=>"/services/tools/links/phrases/"+phraseId;
+    for (const q of [title,content]) {
+      const reply = await query(q);
+      assert.equal(reply.status,200);
+      assert.deepEqual(reply.results?.map(h=>[h.source_type,h.source_id,h.title,h.url]),[["document","phrase:"+local,title,path(local)]]);
+      assert.doesNotMatch(JSON.stringify(reply.results),/sharedphraseprivate|https?:/);
+      assert.deepEqual((await query(q,null,otherUser,otherWorkspace)).results?.map(h=>h.url),[path(remote)]);
+      assert.deepEqual((await query(q,["link"])).results,[]);
+    }
+    assert.deepEqual((await query("사전등록본문")).results?.map(h=>h.url),[path(existingPhrase)]);
+    assert.deepEqual((await query("sharedphraseprivate")).results,[]);
+    assert.equal((await query(content,null,otherUser,workspace)).status,403);
+    await db.query("update course_phrase_templates set title='개정교육문구',body='변경된안내표본',revision=revision+1 where id=$1",[local]);
+    for (const q of [title,content]) assert.deepEqual((await query(q)).results,[]);
+    for (const q of ["개정교육문구","변경된안내표본"]) assert.deepEqual((await query(q)).results?.map(h=>h.url),[path(local)]);
+    await db.query("delete from course_phrase_templates where id=$1",[local]);
+    assert.deepEqual((await query("변경된안내표본")).results,[]);
+  });
+  await t.test("공통링크 저장 버전은 허용된 검색에서만 제공되고 원본 교체 시 변경된다",async()=>{
+    await db.exec("delete from search_private.request_windows");
+    async function version(types:string[]|null,actor=user,ws=workspace,q="공통링크표본") {
+      return db.transaction(async tx=>{
+        await tx.exec("set local role service_role");
+        return (await tx.query<{reply:{status:number;common_link_revision?:string|null}}>(
+          "select public.run_dashboard_search($1,$2,$3,$4,20,'[]') reply",[actor,ws,q,types])).rows[0].reply;
+      });
+    }
+    const object = id(973);
+    await db.query(`insert into storage.objects values ($1,'other-bucket','common-links.json',now()),
+      ($2,'admin-settings','unrelated.json',now())`,[id(974),id(975)]);
+    assert.equal((await version(["link"])).common_link_revision,"default");
+    await db.query("insert into storage.objects values ($1,'admin-settings','common-links.json',now())",[object]);
+    const first = (await version(null)).common_link_revision;
+    assert.ok(first && first!=="default");
+    assert.equal((await version(["link"])).common_link_revision,first);
+    assert.equal((await version(["link"],otherUser,otherWorkspace)).common_link_revision,first);
+    for (const types of [["course"],["document"],["teacher"],[]]) assert.ok(!(await version(types)).common_link_revision);
+    assert.ok(!(await version(["link"],user,workspace,"")).common_link_revision);
+    const denied = await version(null,otherUser,workspace);
+    assert.equal(denied.status,403);
+    assert.ok(!denied.common_link_revision);
+    await db.query("update storage.objects set updated_at=updated_at + interval '1 second' where id=$1",[object]);
+    const second = (await version(null)).common_link_revision;
+    assert.ok(second && second!=="default" && second!==first);
+    await db.query("update storage.objects set id=$1 where id=$2",[id(976),object]);
+    assert.notEqual((await version(null)).common_link_revision,second);
+    await db.query("delete from storage.objects where id=$1",[id(976)]);
+    assert.equal((await version(null)).common_link_revision,"default");
+    await db.query("update search_private.request_windows set requests=90,started=now() where user_id=$1",[user]);
+    const throttled = await version(null);
+    assert.equal(throttled.status,429);
+    assert.ok(!throttled.common_link_revision);
+    await db.exec("delete from search_private.request_windows");
   });
   await t.test("무료 명단 접두어 색인과 이전 이름 사전이 원본 변경 전후에 같은 배열을 반환한다",async () => {
     const team = id(940), foreign = id(941), localCourse = id(942), remoteCourse = id(943);
