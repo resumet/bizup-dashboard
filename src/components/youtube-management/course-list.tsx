@@ -1,15 +1,16 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties } from "react";
+import { useState } from "react";
 import Link from "next/link";
 
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { distinctChipColors } from "@/lib/chip-colors";
+import { ChevronDown, ExternalLink } from "lucide-react";
+import { formatDashboardCohort } from "@/lib/dashboard/course-metadata";
 import { formatWebinarDate } from "@/lib/course-operations/webinar-proximity";
 import { appearanceFeeWithVat } from "@/lib/youtube-management/appearance-fees";
-import { confirmedFeeSummary, formatAppearanceFee, groupYoutubeCourses, orderedChannelChips, YOUTUBE_COURSE_GROUPS, type AppearanceChannel } from "@/lib/youtube-management/course-list";
+import { confirmedFeeSummary, formatAppearanceFee, groupYoutubeCourses, YOUTUBE_COURSE_GROUPS, type AppearanceChannel } from "@/lib/youtube-management/course-list";
 import type { YoutubeFilmingAlert } from "@/lib/youtube-management/filming-alert";
 import type { CourseMedia } from "@/lib/youtube-management/model";
 import type { YoutubeFilmingAlertWeeks } from "@/lib/youtube-management/settings";
@@ -29,8 +30,6 @@ export function YoutubeCourseList({ courses, filmingAlertWeeks, embedded = false
     `${course.name} ${course.instructor_name} ${course.cohort}`.toLowerCase().includes(search.toLowerCase()),
   );
   const grouped = groupYoutubeCourses(visible);
-  const channelColors = useMemo(() => distinctChipColors(courses.flatMap(course =>
-    course.appearanceChannels.map(channel => channel.name.trim()).filter(Boolean))), [courses]);
   const totalAlertCount = courses.reduce((total, course) => total + course.filmingAlert.alertCount, 0);
   const affectedCourseCount = courses.filter((course) => course.filmingAlert.alertCount > 0).length;
 
@@ -58,48 +57,69 @@ export function YoutubeCourseList({ courses, filmingAlertWeeks, embedded = false
       const items = grouped[group.key];
       return <details key={group.key} open={group.defaultOpen} className="group rounded-lg border">
         <summary className="cursor-pointer px-4 py-3 font-medium">{group.label}<span className="ml-2 text-sm text-muted-foreground">{items.length.toLocaleString("ko-KR")}</span></summary>
-        {items.length ? <div className="w-full overflow-x-auto"><Table className="min-w-[1280px] w-full">
-          <TableHeader><TableRow>
-            <TableHead>강의</TableHead><TableHead>강사</TableHead><TableHead>기수</TableHead><TableHead>웨비나 날짜</TableHead>
-            <TableHead>출연 채널 (부가세 별도)</TableHead><TableHead>확정 채널 (부가세 포함)</TableHead><TableHead className="text-right">확정 출연료 합계 (부가세 포함)</TableHead><TableHead className="text-right">업로드 완료</TableHead><TableHead className="text-right">촬영 일정 미확정</TableHead>
-          </TableRow></TableHeader>
-          <TableBody>{items.map((course) => {
-            const fees = confirmedFeeSummary(course.appearanceChannels);
-            return <TableRow key={course.id}>
-            <TableCell><Link className="font-medium hover:underline" href={`/services/youtube-management/${course.id}`}>{course.name}</Link></TableCell>
-            <TableCell>{course.instructor_name || "—"}</TableCell><TableCell>{course.cohort || "—"}</TableCell>
-            <TableCell><time dateTime={course.free_webinar_at || undefined}>{formatWebinarDate(course.free_webinar_at)}</time></TableCell>
-            <TableCell><ChannelChips channels={course.appearanceChannels} colors={channelColors} disabled={course.appearanceNotRequired} /></TableCell>
-            <TableCell><ChannelChips channels={course.appearanceChannels.filter((channel) => channel.confirmed)} colors={channelColors} disabled={course.appearanceNotRequired} includeVat emptyLabel="미확정" /></TableCell>
-            <TableCell className="text-right tabular-nums">{course.appearanceNotRequired ? "—" : <>
-              {formatAppearanceFee(fees.total)}
-              {fees.total !== null && fees.missing > 0 && <div className="text-xs text-muted-foreground">미등록 {fees.missing.toLocaleString("ko-KR")}개</div>}
-            </>}</TableCell>
-            <TableCell className="text-right">{course.appearanceNotRequired ? "-" : `${course.uploadCompletedCount.toLocaleString("ko-KR")}개`}</TableCell>
-            <TableCell className="text-right">{course.filmingAlert.deadlineReached
-              ? course.filmingAlert.alertCount > 0
-                ? <Badge variant="destructive">{course.filmingAlert.alertCount.toLocaleString("ko-KR")}건</Badge>
-                : "0건"
-              : "—"}</TableCell>
-          </TableRow>;
-          })}</TableBody>
-        </Table></div> : <p className="p-5 text-sm text-muted-foreground">해당 상태의 강의가 없습니다.</p>}
+        {items.length ? <div className="border-t">
+          <div aria-hidden="true" className={rowLayout + " hidden bg-muted/50 px-4 py-2 text-xs font-medium text-muted-foreground lg:grid"}>
+            <span>강의 · 웨비나</span><span>출연 채널</span><span className="text-right">확정 출연료 · 부가세 포함</span><span>촬영 · 업로드</span>
+          </div>
+          <ul className="divide-y">{items.map(course => <CourseAppearanceRow key={course.id} course={course} />)}</ul>
+        </div> : <p className="p-5 text-sm text-muted-foreground">해당 상태의 강의가 없습니다.</p>}
       </details>;
     })}</div>
   </div>;
 }
 
-function ChannelChips({ channels, colors, disabled, includeVat = false, emptyLabel = "-" }: { channels: AppearanceChannel[]; colors: Map<string, CSSProperties>; disabled: boolean; includeVat?: boolean; emptyLabel?: string }) {
-  if (disabled) return <span className="text-muted-foreground">진행하지 않음</span>;
-  const chips = orderedChannelChips(channels);
-  if (!chips.length) return <span className="text-muted-foreground">{emptyLabel}</span>;
-  return <div className="flex min-w-44 flex-wrap gap-1.5">{chips.map(({ name, href, declined, appearanceFee }) => {
-    const fee = includeVat && appearanceFee !== null ? appearanceFeeWithVat(appearanceFee) : appearanceFee;
-    const label = <>{name} · {formatAppearanceFee(fee)}{declined && <span className="sr-only"> (출연 불가)</span>}</>;
-    return <Badge key={href || name} asChild={Boolean(href)} variant="outline" className="whitespace-normal font-medium"
-      style={declined ? { backgroundColor: "#f3f4f6", borderColor: "#d1d5db", color: "#4b5563", textDecoration: "line-through" } : colors.get(name)}
-      title={declined ? `${name} · 출연 불가` : name}>
-      {href ? <a href={href} target="_blank" rel="noopener noreferrer">{label}<span className="sr-only"> (새 탭에서 열기)</span></a> : label}
-    </Badge>;
-  })}</div>;
+const rowLayout = "lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(9rem,.55fr)_minmax(8rem,.5fr)] lg:gap-x-6";
+
+function CourseAppearanceRow({ course }: { course: YoutubeCourse }) {
+  const [expanded, setExpanded] = useState(false);
+  const channels = new Map<string, AppearanceChannel>();
+  for (const channel of course.appearanceChannels) {
+    if (!channel.name.trim()) continue;
+    const current = channels.get(channel.channelKey);
+    if (!current || (!current.confirmed && (channel.confirmed || (current.declined && !channel.declined)))) {
+      channels.set(channel.channelKey, channel);
+    }
+  }
+  const ordered = [...channels.values()].sort((a, b) => Number(b.confirmed) - Number(a.confirmed) || Number(a.declined) - Number(b.declined));
+  const confirmed = ordered.filter(channel => channel.confirmed);
+  const fees = confirmedFeeSummary(course.appearanceChannels);
+  const panelId = "appearance-channels-" + course.id;
+  return <li className="bg-card first:rounded-t-none last:rounded-b-lg">
+    <div className={rowLayout + " grid gap-y-3 px-4 py-4 sm:grid-cols-2 lg:items-center"}>
+      <div className="min-w-0">
+        <Link href={`/services/youtube-management/${course.id}`} className="break-words text-base font-semibold leading-snug hover:underline">{course.name}</Link>
+        <p className="mt-1 text-sm text-muted-foreground">{course.instructor_name || "강사 미정"} · {formatDashboardCohort(course.cohort)} · 웨비나 <time dateTime={course.free_webinar_at || undefined}>{formatWebinarDate(course.free_webinar_at)}</time></p>
+      </div>
+      <div className="min-w-0 text-sm">
+        {course.appearanceNotRequired ? "출연 진행하지 않음" : ordered.length ? <>
+          <button aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(!expanded)} className="inline-flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm font-medium hover:bg-muted">
+            채널 {ordered.length.toLocaleString("ko-KR")}개 <span className={confirmed.length ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>확정 {confirmed.length.toLocaleString("ko-KR")}개</span>
+            <ChevronDown aria-hidden="true" className={expanded ? "size-4 rotate-180" : "size-4"} />
+          </button>
+          {confirmed.length > 0 && <p className="mt-1.5 break-words text-xs text-muted-foreground">{confirmed.map(channel => channel.name).join(" · ")}</p>}
+        </> : <span className="text-muted-foreground">등록 채널 없음</span>}
+      </div>
+      <div className="lg:text-right">
+        <p className="text-xs text-muted-foreground lg:hidden">확정 출연료 · 부가세 포함</p>
+        <strong className="text-base tabular-nums">{course.appearanceNotRequired ? "—" : formatAppearanceFee(fees.total)}</strong>
+        {!course.appearanceNotRequired && fees.missing > 0 && <p className="text-xs text-muted-foreground">단가 미등록 {fees.missing.toLocaleString("ko-KR")}개</p>}
+      </div>
+      <div className="space-y-1 text-sm">
+        {course.filmingAlert.alertCount > 0 ? <Badge variant="destructive">촬영 미확정 {course.filmingAlert.alertCount.toLocaleString("ko-KR")}건</Badge> :
+          <p className="text-muted-foreground">촬영 미확정 {course.filmingAlert.deadlineReached ? "0건" : "—"}</p>}
+        <p>업로드 완료 {course.appearanceNotRequired ? "—" : course.uploadCompletedCount.toLocaleString("ko-KR") + "개"}</p>
+      </div>
+    </div>
+    <div id={panelId} hidden={!expanded} className="mx-4 mb-4 overflow-hidden rounded-lg border">
+      {expanded && <Table>
+        <TableHeader><TableRow className="bg-muted/50"><TableHead>채널</TableHead><TableHead>출연 상태</TableHead><TableHead className="text-right">공급가액</TableHead><TableHead className="text-right">확정액 (부가세 포함)</TableHead></TableRow></TableHeader>
+        <TableBody>{ordered.map(channel => <TableRow key={channel.channelKey}>
+          <TableCell className="whitespace-normal font-medium">{channel.href ? <a className="inline-flex items-center gap-1 hover:underline" href={channel.href} target="_blank" rel="noopener noreferrer">{channel.name}<ExternalLink className="size-3 shrink-0" /><span className="sr-only">새 탭에서 열기</span></a> : channel.name}</TableCell>
+          <TableCell className={channel.confirmed ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>{channel.confirmed ? "확정" : channel.declined ? "출연 불가" : "미확정"}</TableCell>
+          <TableCell className="text-right tabular-nums">{formatAppearanceFee(channel.appearanceFee)}</TableCell>
+          <TableCell className="text-right tabular-nums">{channel.confirmed ? formatAppearanceFee(channel.appearanceFee === null ? null : appearanceFeeWithVat(channel.appearanceFee)) : "—"}</TableCell>
+        </TableRow>)}</TableBody>
+      </Table>}
+    </div>
+  </li>;
 }
