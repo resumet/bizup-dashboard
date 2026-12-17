@@ -34,6 +34,25 @@ test("팀 일정의 상대 기간은 한국 날짜의 월요일부터 계산한�
   });
 });
 
+test("한국어로 링크 용도를 묻는 질문은 강사·기수를 보존하고 숫자·일정 질문과 구별한다", () => {
+  for (const [q,col] of [
+    ["라이브를 어디서 보나요?","course_viewing_link"],
+    ["다시보기는 어디서 보나요?","replay_guide_link"],
+    ["어디서 결제하나요?","basic_payment_page_link"],
+    ["무료 강의는 어디서 신청하나요?","landing_page_link"],
+    ["앵콜 줌은 어디로 들어가나요?","encore_zoom_url"],
+    ["어디로 문의하면 되나요?","inquiry_link"],
+  ]) {
+    const links = courseQuestions(q).filter(intent=>intent.topic.column);
+    assert.deepEqual(links.map(intent=>[intent.topic.column,intent.subject]),[[col,""]],q);
+  }
+  const scoped = courseQuestions("합성강사 2기 라이브는 어디서 볼 수 있어요?").map(intent=>[intent.topic.column,intent.subject,intent.cohort]);
+  assert.deepEqual(scoped,[["course_viewing_link","합성강사","2기"]]);
+  for (const q of ["결제금액은 얼마인가요?","라이브 최고 동시 시청자 수는 몇 명인가요?","라이브 일정은 언제인가요?","무료 강의 신청자 수가 몇 명인가요?"]) {
+    assert.deepEqual(courseQuestions(q).filter(intent=>intent.topic.column),[],q);
+  }
+});
+
 test("부분 입력은 강사명을 유지하고 일치하는 모든 항목을 중복 없이 추천한다", () => {
   for (const query of ["조은정 무료단톡", "조은정 무료단톡방", "조은정 무료 단톡방"]) {
     const results = courseQuestions(query);

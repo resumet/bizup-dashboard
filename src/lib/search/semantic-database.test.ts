@@ -7,6 +7,7 @@ import { prepareSourceChunks } from "./document-input";
 import { jobFields, privateProfileMarkers, profileAnswers } from "./instructor-intake.test-fixture";
 import { testSemanticReconciliation } from "./semantic-reconcile.test-fixture";
 import { testUnchangedGenerations } from "./unchanged-generations.test-fixture";
+import { testSemanticCourseLinks } from "./semantic-course-links.test-fixture";
 
 const uuid = (n: number) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 const team = uuid(1), otherTeam = uuid(2), user = uuid(3), otherUser = uuid(4);
@@ -343,4 +344,5 @@ test("pgvector 의미 검색의 원본 생명주기, 코사인 순위와 열람 
         (error: {code?:string}) => error.code==="42501");
     }
   }
+  await t.test("등록된 링크의 워커 입력·내부 경로·게시 원본·복구",()=>testSemanticCourseLinks(db,save));
 });

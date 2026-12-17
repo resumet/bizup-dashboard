@@ -72,11 +72,14 @@ export async function POST(request: Request) {
       : Promise.resolve([]);
     const [questions, sharedLinks] = await Promise.all([questionResults, linkResults]);
     const keywordHits = [...(data.results as SearchHit[]), ...(sharedLinks ?? []), ...questions.filter(h => !types || types.includes(h.source_type))];
+    // A resolved destination question already identifies the exact course link.
+    const semanticTypes = (types ?? Object.keys(searchLabels) as SearchType[]).filter(t =>
+      t === "course" || t === "schedule" || t === "document" || t === "teacher" || (t === "link" && links.length === 0));
     const enableSemantic = process.env.SEARCH_SEMANTIC_ENABLED === "true" && data.result_mode !== "refund_ranking"
-      && (!types || types.some(t => t === "course" || t === "schedule" || t === "document" || t === "teacher"));
+      && semanticTypes.length > 0;
     const result = await hybridSearch(keywordHits, q, limit, enableSemantic ? async sanitized => {
       const { lookupSemanticHits } = await import("@/lib/search/embeddings-server");
-      return lookupSemanticHits(admin, user.id, workspaceId, types, limit, sanitized);
+      return lookupSemanticHits(admin, user.id, workspaceId, semanticTypes, limit, sanitized);
     } : undefined);
     const timing = [
       `auth;dur=${(authenticated-started).toFixed(1)}`,

@@ -126,6 +126,7 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
   await t.test("검색 실행계획 변경 전후 유형·권한·원문·점수·순위·바로가기 동등성",
     () => compareSearchQueryPlans(db,planMigration));
   await db.exec(planMigration);
+  await db.exec(await readFile("supabase/migrations/20261217221620_search_link_purpose_questions.sql","utf8"));
   async function search(q: string, type: string, actor = user, team = workspace) {
     return db.transaction(async tx => {
       await tx.exec("set local role service_role");
@@ -548,6 +549,41 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
       assert.equal((await db.query<{access:boolean}>(
         "select has_function_privilege($1,'public.run_dashboard_search(uuid,uuid,text,text[],integer,jsonb)','execute') access", [role])).rows[0].access,false);
     }
+  });
+  await t.test("주어가 없는 링크 질문은 등록된 강의만 웨비나 근접 순으로, 강사·기수가 있으면 미등록도 반환한다",async()=>{
+    const team = id(1100), remote = id(1101), actor = id(1102), outsider = id(1103);
+    const near = id(1104), far = id(1105), past = id(1106), unscheduled = id(1107), missing = id(1108), inaccessible = id(1109);
+    await db.query("insert into workspaces(id) values ($1),($2)",[team,remote]);
+    await db.query("insert into auth.users(id) values ($1),($2)",[actor,outsider]);
+    await db.query("insert into workspace_members values ($1,$2,'operator'),($3,$4,'operator')",[team,actor,remote,outsider]);
+    for (const [courseId,ws,days,cohort] of [[far,team,9,"1"],[past,team,-1,"1"],[unscheduled,team,null,"3"],
+      [near,team,1,"2"],[missing,team,0,"2"],[inaccessible,remote,1,"2"]] as const) {
+      await db.query(`insert into courses(id,workspace_id,name,instructor_name,cohort,status,free_webinar_at,course_viewing_link,inquiry_link)
+        values ($1,$2,'웨비나 표본','합성강사',$3,'ongoing',((now() at time zone 'Asia/Seoul')::date+$4::int+time '19:30') at time zone 'Asia/Seoul',$5,$6)`,
+        [courseId,ws,cohort,days,courseId===missing?null:"https://example.invalid/live-fixture","https://example.invalid/inquiry-fixture"]);
+    }
+    type Intent = {col:string;label:string;subject?:string|null;cohort?:string};
+    const intent = {col:"course_viewing_link",label:"유튜브 라이브"};
+    const q = "라이브를 어디서 보나요?";
+    const run = (links:Intent[],types:string[]|null=["link"],limit=20,userId=actor,workspaceId=team) => db.transaction(async tx=>{
+      await tx.exec("set local role service_role");
+      return (await tx.query<{reply:{status:number;results?:SearchHit[]}}>(
+        "select public.run_dashboard_search($1,$2,$3,$4,$5,$6::jsonb) reply",[userId,workspaceId,q,types,limit,JSON.stringify(links)])).rows[0].reply;
+    });
+    const global = {...intent,subject:""};
+    const expected = [near,far,past,unscheduled].map(c=>"/services/course-operations/"+c+"#switch-destination-youtube");
+    const list = await run([global]);
+    assert.equal(list.status,200);
+    assert.deepEqual(list.results?.map(h=>h.url),expected);
+    assert.ok(list.results?.every(h=>h.source_type==="link" && !h.snippet.includes("미등록")));
+    assert.doesNotMatch(JSON.stringify(list.results),/example\.invalid|https?:\/\//);
+    assert.deepEqual((await run([global],null,2)).results?.map(h=>h.url),expected.slice(0,2));
+    assert.deepEqual((await run([{...intent,subject:"합성강사",cohort:"2기"}])).results?.map(h=>[h.source_id,h.snippet.includes("미등록")]),
+      [[missing+":course_viewing_link",true],[near+":course_viewing_link",false]]);
+    for (const value of [intent,{...intent,subject:null}]) assert.deepEqual((await run([value])).results,[]);
+    assert.deepEqual((await run([global],["document"])).results,[]);
+    assert.equal((await run([global],null,20,outsider,team)).status,403);
+    assert.deepEqual((await run([global],null,20,outsider,remote)).results?.map(h=>h.source_id),[inaccessible+":course_viewing_link"]);
   });
   await t.test("강의 링크 필드 및 사용자 추가 링크는 입력 위치로 연결하고 주소·입장코드를 노출하지 않는다",async () => {
     await db.exec("delete from search_private.request_windows");

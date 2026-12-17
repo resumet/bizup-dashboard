@@ -87,9 +87,49 @@ function questionSubject(text: string, term: string) {
 
 const searchTerms = topics.flatMap(topic => topic.terms.map(term => ({ topic, term: compact(term) })));
 
+// Location and action must both match. A question about the audience, price
+// or start time can mention the same object without requesting its URL.
+const locationWord = "(?:어디(?:에서|서|로|에)?|어느(?:페이지|사이트|링크)(?:에서|로)?)";
+const questionEnding = "(?:나요|죠|지|냐|요|어요|아요|을까요|습니까|는건가요|면되나요|면돼요|면될까요|야하나요|야해요)";
+const watch = "(?:보|봐|볼수있|시청하|시청해|시청할수있|봐야하)";
+const enter = "(?:입장하|참여하|접속하|들어가|들어갈수있|참여할수있)";
+const doAction = "(?:하|해|할수있|해야하|되)";
+const destinations: { column: LinkColumn; object: string; action: string; to: string }[] = [
+  { column: "course_viewing_link", object: "(?:유튜브)?(?:라이브(?:방송)?|생방송|(?:무료)?웨비나)", action: watch, to: "(?:보려면|시청하려면)" },
+  { column: "replay_guide_link", object: "(?:다시보기|재방송|(?:강의|웨비나)녹화(?:본|영상))", action: watch, to: "(?:보려면|시청하려면)" },
+  { column: "encore_zoom_url", object: "(?:앵콜|앙코르)(?:강의|웨비나)?(?:줌|zoom)?", action: "(?:" + enter + "|" + watch + ")", to: "(?:입장하려면|참여하려면|보려면)" },
+  { column: "basic_payment_page_link", object: "(?:수강료|강의료|결제)", action: "(?:결제하|결제할수있|" + doAction + ")", to: "(?:결제하려면|하려면)" },
+  { column: "landing_page_link", object: "(?:무료(?:강의|웨비나|수강)(?:신청)?)", action: "(?:신청하|신청해|신청할수있|" + doAction + ")", to: "(?:신청하려면|하려면)" },
+  { column: "inquiry_link", object: "(?:수강문의|문의|질문접수)", action: "(?:문의하|" + doAction + ")", to: "(?:문의하려면|하려면)" },
+  { column: "free_kakao_room_1_link", object: "무료(?:수강생)?(?:단톡방|채팅방)", action: enter, to: "(?:입장하려면|들어가려면)" },
+  { column: "paid_kakao_room_link", object: "유료(?:수강생)?(?:단톡방|채팅방)", action: enter, to: "(?:입장하려면|들어가려면)" },
+];
+const destinationQuestions = destinations.map(({column, object, action, to}) => {
+  const noun = object + "(?:은|는|을|를|에|으로|로)?";
+  const verb = action + questionEnding;
+  const whereLast = locationWord + "(?:가|가야하|들어가)" + questionEnding;
+  return { topic: topics.find(topic => topic.column === column)!,
+    pattern: new RegExp("^(.*?)(" + noun + locationWord + verb + "|" + locationWord + noun + verb + "|"
+      + noun + to + whereLast + ")$", "u") };
+});
+
 export function courseQuestions(query: string) {
   const cleaned = cleanQuestion(query);
   const text = compact(cleaned);
+  const question = text.replace(/[?？!.]+$/u, "");
+  for (const { topic, pattern } of destinationQuestions) {
+    const match = question.match(pattern);
+    if (!match) continue;
+    // Recover the original word boundaries: a name ending in 강사 is distinct
+    // from the separate honorific in "김민정 강사 2기".
+    const normalized = cleaned.toLocaleLowerCase("ko-KR");
+    const end = [...normalized.matchAll(/\S/gu)][Array.from(match[1]).length]?.index ?? normalized.length;
+    const prefix = normalized.slice(0,end).trim();
+    const cohort = prefix.match(/(\d+)\s*기(?:의)?$/u);
+    const name = (cohort ? prefix.slice(0,cohort.index) : prefix).trim()
+      .replace(/(?:대표님|강사님|선생님|\s+(?:대표|강사|강의)|의)+$/u, "");
+    return [{ topic, subject: compact(name), cohort: cohort ? cohort[1] + "기" : undefined, length: match[2].length, exact: true }];
+  }
   const lastWord = compact(cleaned.split(/\s+/u).at(-1) ?? "");
   const candidates: Array<ReturnType<typeof questionSubject> & { topic: Topic; length: number; exact: boolean }> = [];
   for (const { topic, term } of searchTerms) {
