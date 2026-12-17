@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { DEFAULT_PAID_LANDING_RULES } from "@/lib/admin/meaning-tracking";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { SourceVersion } from "../source-version";
 import type { AdPerformanceSheetState } from "./types";
@@ -15,7 +16,7 @@ export function manualSourceDigest(input: {
   spreadsheetId: string; sheetName: string; sheetRows: string[][]; landingUrl: string; applicantDigest: string;
   googleLandingUrl: string; googleApplicantDigest: string;
 }) {
-  return createHash("sha256").update(JSON.stringify(input)).digest("hex");
+  return createHash("sha256").update(JSON.stringify([input, DEFAULT_PAID_LANDING_RULES])).digest("hex");
 }
 
 export function reusableManualPreview(

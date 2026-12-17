@@ -169,12 +169,14 @@ function applyListHeaderColumns(row: readonly unknown[]) {
 
 export type MeaningTrackingPaidLandingRules = {
   channel: string;
+  additionalChannels?: readonly string[];
   metaMedia: string;
   googleMedia: string;
 };
 
 export const DEFAULT_PAID_LANDING_RULES: MeaningTrackingPaidLandingRules = {
   channel: "그로스임팩트",
+  additionalChannels: ["퍼널"],
   metaMedia: "메타",
   googleMedia: "구글",
 };
@@ -185,7 +187,9 @@ export function parseMeaningTrackingApplyList(
   paidLandingRules: MeaningTrackingPaidLandingRules = DEFAULT_PAID_LANDING_RULES,
 ): MeaningTrackingImport {
   const paidLandingDate = previousIsoDate(todayDate);
-  const paidLandingChannel = normalizedText(paidLandingRules.channel);
+  const paidLandingChannels = new Set(
+    [paidLandingRules.channel, ...(paidLandingRules.additionalChannels ?? [])].map(normalizedText),
+  );
   const metaLandingMedia = normalizedText(paidLandingRules.metaMedia);
   const googleLandingMedia = normalizedText(paidLandingRules.googleMedia);
   const dailyByDate: Record<string, MeaningTrackingDailyValues> = {};
@@ -218,12 +222,12 @@ export function parseMeaningTrackingApplyList(
     if (date.fullDate < todayDate) {
       daily ??= dailyByDate[dailyKey] = emptyDailyValues(date.fullDate);
       daily.landingDbImported = true;
-      if (normalizedChannel === paidLandingChannel && media === metaLandingMedia) {
+      if (paidLandingChannels.has(normalizedChannel) && media === metaLandingMedia) {
         daily.metaLandingDb += 1;
         matchedRowCount += 1;
         continue;
       }
-      if (normalizedChannel === paidLandingChannel && media === googleLandingMedia) {
+      if (paidLandingChannels.has(normalizedChannel) && media === googleLandingMedia) {
         daily.googleLandingDb += 1;
         matchedRowCount += 1;
         continue;

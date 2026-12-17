@@ -36,6 +36,19 @@ test("무료 신청자 명단은 한국 날짜로 변환한 기존 엑셀과 같
   assert.deepEqual(applicants, before);
 });
 
+test("퍼널과 그로스임팩트의 전날까지 구글·메타 접수를 합산한다", () => {
+  const result = trackingFromApplicants([
+    applicant("2026-11-15T06:00Z", "퍼널", "구글"),
+    applicant("2026-11-15T06:00Z", "퍼널", "메타"),
+    applicant("2026-11-15T06:00Z", "그로스임팩트", "구글"),
+    applicant("2026-11-15T06:00Z", "기타퍼널", "메타"),
+    applicant("2026-11-15T15:00Z", "퍼널", "구글"),
+  ], "2026-11-16");
+  assert.equal(result.dailyByDate["11-15"].googleLandingDb, 2);
+  assert.equal(result.dailyByDate["11-15"].metaLandingDb, 1);
+  assert.equal(result.bizupDbCumulativeCount, 4);
+});
+
 test("빈 명단도 과거 DB를 0으로 갱신하되 톡방 인원과 시트 비용을 보존한다", () => {
   const current: AdPerformanceSheetState = {
     spreadsheetUrl: "https://example.test", spreadsheetId: "sheet", sheetName: "강의", tracking: null, trackingFileName: "old.xlsx", version: 2, updatedAt: "",
