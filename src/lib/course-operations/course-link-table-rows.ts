@@ -54,8 +54,6 @@ export const MORE_LINK_TABLE_ROWS: readonly CourseLinkTableRow[] = [
 export const OTHER_LINKS_GROUP: CourseLinkTableGroup = {
   title: "기타링크",
   rows: [
-    { base: { field: "preBlogLink1", label: "사전 블로그 링크 1" } },
-    { base: { field: "preBlogLink2", label: "사전 블로그 링크 2" } },
     { base: { field: "inquiryLink", label: "플친문의링크", required: true } },
     { base: { field: "courseMaterialsLink", label: "강사자료 드라이브" } },
     { base: { field: "freeGiftFolderLink", label: "무료선물 폴더" } },

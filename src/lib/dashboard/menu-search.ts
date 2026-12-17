@@ -83,12 +83,12 @@ export function filterDashboardMenus(
 }
 
 export function filterDashboardCourses(courses: readonly DashboardCourseSearchItem[], query: string) {
-  const normalizedQuery = normalizeDashboardSearchText(query);
-  if (!normalizedQuery) return [];
-  return courses.filter((course) => (
-    isActiveCourseStatus(course.status) || course.status === "preparing" || course.status === "completed"
-  ) && (
-    normalizeDashboardSearchText(course.instructor).includes(normalizedQuery)
-    || normalizeDashboardSearchText(course.name).includes(normalizedQuery)
-  ));
+  const terms = query.trim().split(/\s+/u).map(normalizeDashboardSearchText).filter(Boolean);
+  if (!terms.length) return [];
+  return courses.filter((course) => {
+    if (!isActiveCourseStatus(course.status) && course.status !== "preparing" && course.status !== "completed") return false;
+    const instructor = normalizeDashboardSearchText(course.instructor);
+    const name = normalizeDashboardSearchText(course.name);
+    return terms.every(term => instructor.includes(term) || name.includes(term));
+  });
 }

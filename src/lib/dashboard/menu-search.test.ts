@@ -116,6 +116,9 @@ test("강사명과 강의명으로 강의를 검색한다", () => {
   ];
   assert.deepEqual(filterDashboardCourses(courses, "김 선아").map(({ id }) => id), ["a"]);
   assert.deepEqual(filterDashboardCourses(courses, "브랜딩").map(({ id }) => id), ["b"]);
+  assert.deepEqual(filterDashboardCourses(courses, "김선아 마케팅실").map(({ id }) => id), ["a"]);
+  assert.deepEqual(filterDashboardCourses(courses, "마케팅 김선아").map(({ id }) => id), ["a"]);
+  assert.deepEqual(filterDashboardCourses(courses, "신예영 마케팅"), []);
 });
 
 test("강사 검색에서 진행중·준비중·종료 강의의 정렬 순서를 유지한다", () => {
