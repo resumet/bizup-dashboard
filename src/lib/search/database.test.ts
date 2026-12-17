@@ -94,6 +94,12 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
   await db.exec(await readFile("supabase/migrations/20261217204616_search_youtube_records.sql","utf8"));
   await db.exec(await readFile("supabase/migrations/20261217205429_search_question_context.sql","utf8"));
   await db.exec(await readFile("supabase/migrations/20261217210147_search_course_link_fields.sql","utf8"));
+  const legacyRefund = id(803), legacyName = "환불수강표본";
+  await db.query("insert into job_enrollments values ($1,$2,$3,'010-0000-1203',1)",[legacyRefund,paidJob,{
+    customerName:"구형결제표본",email:"qa-legacy@example.invalid",refundedAt:"2026-12-01",
+    refundStudentName:legacyName,refundStudentPhone:"010-0000-1204",
+  }]);
+  await db.exec(await readFile("supabase/migrations/20261217211030_search_roster_destinations.sql","utf8"));
   async function search(q: string, type: string, actor = user, team = workspace) {
     return db.transaction(async tx => {
       await tx.exec("set local role service_role");
@@ -150,6 +156,71 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     assert.deepEqual((await search("합성참여직원","schedule")).map(hit=>hit.source_id),[event]);
     assert.deepEqual(await search("다른팀별칭","schedule"),[]);
   });
+  await t.test("검색 RPC가 결제자·실수강생·과거 환불 정보를 권한 있는 명단의 해당 행으로 연결한다",async () => {
+    await db.exec("delete from search_private.request_windows");
+    const generalJob = id(800), general = id(801), rowId = id(802), unrelatedCourse = id(804), unrelatedJob = id(805), unrelated = id(806);
+    const nextVersion = id(807);
+    const payer = {customerName:"결제검증표본",studentName:"실수강검증표본",hasDifferentStudent:true,
+      studentPhone:"010-0000-1202",email:"qa-payer@example.invalid"};
+    const targetUrl = (row:string)=>"/services/course-operations/students-settlements/"+course+"?tab=paid-students#enrollment-"+row;
+    await db.query("insert into courses(id,workspace_id,name) values ($1,$2,'타사 검증 강의')",[unrelatedCourse,otherWorkspace]);
+    await db.query("insert into course_jobs values ($1,$2,'일반 검증명단',false,null,1),($3,$4,'다른 워크스페이스',true,$5,1)",
+      [generalJob,workspace,unrelatedJob,otherWorkspace,unrelatedCourse]);
+    await db.query("insert into job_enrollments values ($1,$2,$3,'010-0000-1201',1),($4,$5,$3,'010-0000-1201',1),($6,$7,$8,'010-0000-1205',1),($9,$2,$3,'010-0000-1201',9)",
+      [rowId,paidJob,payer,unrelated,unrelatedJob,general,generalJob,{customerName:"일반검증표본",refundedAt:"2026-12-01",partialRefunded:true},nextVersion]);
+    async function hits(q:string,types=["student"],actor=user,ws=workspace) {
+      return db.transaction(async tx=>{
+        await tx.exec("set local role service_role");
+        const reply = (await tx.query<{reply:{status:number;results:SearchHit[]}}>(
+          "select public.run_dashboard_search($1,$2,$3,$4,20,'[]') reply",[actor,ws,q,types])).rows[0].reply;
+        assert.equal(reply.status,200);
+        assert.doesNotMatch(JSON.stringify(reply.results),/010-?0000|qa-(?:payer|legacy)@|example\.invalid/);
+        for (const h of reply.results) assert.doesNotMatch(h.title+" "+h.snippet,/120[1-5]/);
+        return reply.results;
+      });
+    }
+    async function checkRow(q:string,row:string,status:string) {
+      const result = await hits(q);
+      assert.deepEqual(result.map(h=>[h.source_type,h.source_id,h.url]),[["student","enrollment:"+row,targetUrl(row)]],q);
+      assert.ok(result[0].snippet.includes(status),q+" / "+status);
+      return result[0];
+    }
+    for (const q of ["결제검증표본","실수강검증표본","1201","1202","QA-PAYER@EXAMPLE.INVALID"]) {
+      await checkRow(q,rowId,"결제자");
+    }
+    assert.deepEqual(await hits("결제검증표본",["document"]),[]);
+    assert.deepEqual((await hits("결제검증표본",["student"],otherUser,otherWorkspace)).map(h=>h.url),
+      ["/services/course-operations/students-settlements/"+unrelatedCourse+"?tab=paid-students#enrollment-"+unrelated]);
+    const generic = await hits("일반검증표본");
+    assert.deepEqual(generic.map(h=>h.url),["/services/course-roster/"+generalJob+"#enrollment-"+general]);
+    assert.match(generic[0].snippet,/환불자/);
+    assert.doesNotMatch(generic[0].snippet,/부분환불/);
+    await db.query("update job_enrollments set normalized_values=$1 where id=$2",[{...payer,partialRefunded:true},rowId]);
+    await checkRow("결제검증표본",rowId,"부분환불");
+    for (const key of ["partialRefunded","refundSource"]) {
+      await db.query("update job_enrollments set normalized_values=$1 where id=$2",[
+        {...payer,refundedAt:"2026-12-10",[key]:key==="partialRefunded"?true:"partial_refund"},rowId]);
+      await checkRow("실수강검증표본",rowId,"부분환불");
+    }
+    await db.query("update job_enrollments set normalized_values=$1 where id=$2",[{...payer,refundedAt:"2026-12-10"},rowId]);
+    const refunded = await checkRow("실수강검증표본",rowId,"환불자");
+    assert.doesNotMatch(refunded.snippet,/부분환불/);
+    await db.query("update job_enrollments set normalized_values=$1 where id=$2",[payer,rowId]);
+    assert.doesNotMatch((await checkRow("실수강검증표본",rowId,"결제자")).snippet,/환불/);
+    for (const q of [legacyName,"1204","구형결제표본","1203","qa-legacy@example.invalid"]) {
+      assert.equal((await checkRow(q,legacyRefund,"환불자")).title,legacyName);
+    }
+    await db.query("update job_enrollments set normalized_values=normalized_values || $1::jsonb where id=$2",
+      [{refundSource:"order_roster_review"},legacyRefund]);
+    for (const q of [legacyName,"1204"]) assert.deepEqual(await hits(q),[]);
+    await db.query("update job_enrollments set normalized_values=normalized_values-'refundSource'-'refundedAt' where id=$1",[legacyRefund]);
+    for (const q of [legacyName,"1204"]) assert.deepEqual(await hits(q),[]);
+    await checkRow("구형결제표본",legacyRefund,"결제자");
+    await db.query("update course_jobs set latest_version=9 where id=$1",[paidJob]);
+    await checkRow("실수강검증표본",nextVersion,"결제자");
+    assert.deepEqual(await hits("구형결제표본"),[]);
+    await db.query("update course_jobs set latest_version=1 where id=$1",[paidJob]);
+  });
   await t.test("유료 명단의 짧은 이름·전화·이메일·리터럴 기호, 버전 교체와 원본 변경 반영",async () => {
     const next = id(452), blank = id(453);
     const enrollmentId = (row: string) => "enrollment:" + row;
@@ -158,7 +229,7 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
       const hits = await search(q,"student");
       assert.deepEqual(hits.map(hit => hit.source_id),[enrollmentId(paidEnrollment)],q);
       assert.equal(hits[0].title,"윤결%표본");
-      assert.equal(hits[0].url,paidUrl);
+      assert.equal(hits[0].url,paidUrl+"#enrollment-"+paidEnrollment);
     }
     assert.deepEqual(await search("윤결","student",otherUser,otherWorkspace),[]);
     assert.deepEqual(await search("윤결","student",otherUser,workspace),[]);

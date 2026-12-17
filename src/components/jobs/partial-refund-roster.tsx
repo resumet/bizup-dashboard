@@ -11,12 +11,14 @@ import { PreviousPaidStudentDialog } from "./previous-paid-student-dialog";
 
 const money = (value: number) => `${value.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}원`;
 
-export function PartialRefundRoster({ rows, courseId }: { rows: RosterRow[]; courseId: string }) {
+export function PartialRefundRoster({ rows, courseId, initialRowId }: { rows: RosterRow[]; courseId: string; initialRowId?: string }) {
   const [query, setQuery] = useState("");
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(() => initialRowId ? Math.max(1, Math.ceil((rows.findIndex(row => row.id === initialRowId) + 1) / 50)) : 1);
   const keyword = query.trim().toLocaleLowerCase("ko-KR");
   const filtered = rows.filter((row) => [
     row.values.customerName,
+    row.values.studentName,
+    row.values.studentPhone,
     row.normalizedPhone,
     row.values.email,
     row.values.optionName,
@@ -32,8 +34,8 @@ export function PartialRefundRoster({ rows, courseId }: { rows: RosterRow[]; cou
       <Table><TableHeader><TableRow>{["이름", "결제일시", "전화번호", "이메일", "옵션", "주문금액", "환불금액", "매출금액"].map((label) => <TableHead key={label} className={label.endsWith("금액") ? "text-right" : ""}>{label}</TableHead>)}</TableRow></TableHeader>
         <TableBody>{filtered.slice((current - 1) * 50, current * 50).map((row) => {
           const amounts = partialRefundRosterAmounts(row);
-          return <TableRow key={row.id}>
-            <TableCell><span className="inline-flex items-center gap-1">{row.values.customerName || "-"}{courseId && <PreviousPaidStudentDialog courseId={courseId} name={row.values.customerName} phone={row.normalizedPhone} email={row.values.email} />}</span></TableCell>
+          return <TableRow key={row.id} id={`enrollment-${row.id}`} className={row.id === initialRowId ? "bg-sky-100 dark:bg-sky-950" : undefined}>
+            <TableCell><span className="inline-flex items-center gap-1">{row.values.customerName || "-"}{courseId && <PreviousPaidStudentDialog courseId={courseId} name={row.values.customerName} phone={row.normalizedPhone} email={row.values.email} />}</span>{row.id === initialRowId && row.values.studentName && row.values.studentName !== row.values.customerName && <p className="text-xs">실수강생 {row.values.studentName}</p>}</TableCell>
             <TableCell className="whitespace-nowrap tabular-nums">{row.paymentCompletedAt?.replace("T", " ") || "—"}</TableCell>
             <TableCell>{row.normalizedPhone || "-"}</TableCell>
             <TableCell>{row.values.email || "-"}</TableCell>

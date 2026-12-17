@@ -25,7 +25,7 @@ import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { PaidRosterActionsContext } from "./paid-roster-actions-context";
 import { StudentSettlementReset } from "@/components/course-operations/student-settlement-reset";
-import { useContext, useEffect, useId, useMemo, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useId, useMemo, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -188,8 +188,8 @@ export function RosterDetailClient({
     [paidRoster, partialRefundRows, rows],
   );
   const refundedRows = useMemo(
-    () => allRows.filter((row) => refundDate(row.values) && !isPartialRefundRosterRow(row)),
-    [allRows],
+    () => allRows.filter((row) => refundDate(row.values) && (!paidRoster || !isPartialRefundRosterRow(row))),
+    [allRows, paidRoster],
   );
   const [filters, setFilters] = useState<RosterFilters>(EMPTY_ROSTER_FILTERS);
   const defaultSort: RosterSort = paidRoster ? "paymentDesc" : "original";
@@ -211,6 +211,51 @@ export function RosterDetailClient({
     () => filterRosterRows(sortedRows, filters),
     [sortedRows, filters],
   );
+  const [searchTarget, setSearchTarget] = useState<{ id: string; visit: number } | null>(null);
+  const revealSearchTarget = useEffectEvent((hash: string) => {
+    const match = /^#enrollment-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/iu.exec(hash);
+    if (!match) {
+      setSearchTarget(null);
+      return;
+    }
+    const id = match[1].toLowerCase();
+    if (rows.some(row => row.id === id) && !filteredRows.some(row => row.id === id)) {
+      setFilters(EMPTY_ROSTER_FILTERS);
+    }
+    setSearchTarget(previous => ({ id, visit: (previous?.visit ?? 0) + 1 }));
+  });
+  useEffect(() => {
+    const followHash = () => revealSearchTarget(window.location.hash);
+    const frame = requestAnimationFrame(followHash);
+    function followLink(event: MouseEvent) {
+      if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (link instanceof HTMLAnchorElement && link.target !== "_blank" && link.origin === location.origin &&
+        link.pathname === location.pathname && link.search === location.search && link.hash.startsWith("#enrollment-")) {
+        revealSearchTarget(link.hash);
+      }
+    }
+    window.addEventListener("hashchange", followHash);
+    window.addEventListener("popstate", followHash);
+    document.addEventListener("click", followLink, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", followHash);
+      window.removeEventListener("popstate", followHash);
+      document.removeEventListener("click", followLink, true);
+    };
+  }, [jobId]);
+  useEffect(() => {
+    if (!searchTarget) return;
+    const row = document.getElementById("enrollment-" + searchTarget.id);
+    const details = row?.closest("details");
+    if (details) details.open = true;
+    row?.scrollIntoView({ block: "center" });
+  }, [searchTarget]);
+  const targetId = searchTarget?.id;
+  const partialTarget = targetId && partialRefundRows.some(row => row.id === targetId) ? targetId : undefined;
+  const refundTarget = targetId && refundedRows.some(row => row.id === targetId) ? targetId : undefined;
+
   const sourceAnalysis = useMemo(() => analyzeRosterSources(paidSummaryRows), [paidSummaryRows]);
   const optionAnalysis = useMemo(() => analyzeRosterOptions(paidSummaryRows), [paidSummaryRows]);
   const selectedRows = sortedRows.filter((row) => selected.has(row.id));
@@ -443,6 +488,7 @@ export function RosterDetailClient({
 
   return (
     <div className="space-y-5">
+      {targetId && !allRows.some(row => row.id === targetId) && <p role="status">현재 명단에서 검색한 수강생을 찾을 수 없습니다.</p>}
       {paidRoster ? (
         paidActions === undefined ? (
           <div className="flex flex-wrap justify-end gap-2">
@@ -663,7 +709,7 @@ export function RosterDetailClient({
             <TableBody>
               {filteredRows.map((row) => (
                 <TableRow
-                  key={row.id}
+                  key={row.id} id={`enrollment-${row.id}`} className={targetId === row.id ? "bg-sky-100 dark:bg-sky-950" : undefined}
                   data-state={selected.has(row.id) ? "selected" : undefined}
                 >
                   <TableCell>
@@ -698,6 +744,7 @@ export function RosterDetailClient({
                       }
                     />
                     {paidRoster && <PreviousPaidStudentDialog courseId={shareCourseId ?? jobId} name={row.values.customerName} phone={row.normalizedPhone} email={row.values.email} />}
+                    {targetId === row.id && row.values.studentName && row.values.studentName !== row.values.customerName && <p className="text-xs">실수강생 {row.values.studentName}</p>}
                     {row.isDuplicate && (
                       <Badge variant="secondary" className="ml-2">
                         중복
@@ -773,8 +820,8 @@ export function RosterDetailClient({
           </div>
         )}
       </Card>
-      {paidRoster ? <PartialRefundRoster rows={partialRefundRows} courseId={shareCourseId ?? jobId} /> : null}
-      <RefundedRoster rows={refundedRows} courseId={shareCourseId ?? jobId} jobId={jobId} onRowSaved={(id, values) => {
+      {paidRoster ? <PartialRefundRoster key={partialTarget ? searchTarget?.visit : "partial"} initialRowId={partialTarget} rows={partialRefundRows} courseId={shareCourseId ?? jobId} /> : null}
+      <RefundedRoster key={refundTarget ? searchTarget?.visit : "refunded"} initialRowId={refundTarget} rows={refundedRows} courseId={shareCourseId ?? jobId} jobId={jobId} onRowSaved={(id, values) => {
         setRows(current => current.map(row => row.id === id ? { ...row, groupChatJoined: false, values } : row));
         router.refresh();
       }} />

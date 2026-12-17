@@ -21,14 +21,15 @@ function actualStudent(row: RefundedRow) {
   return { name: row.values.refundStudentName ?? recipient.name, phone: row.values.refundStudentPhone ?? recipient.phone };
 }
 
-export function RefundedRoster({ rows, courseId, jobId, onRowSaved }: {
+export function RefundedRoster({ rows, courseId, jobId, onRowSaved, initialRowId }: {
+  initialRowId?: string;
   rows: RefundedRow[];
   courseId: string;
   jobId?: string;
   onRowSaved: (id: string, values: RosterRow["values"]) => void;
 }) {
   const [query, setQuery] = useState("");
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(() => initialRowId ? Math.max(1, Math.ceil((rows.findIndex(row => row.id === initialRowId) + 1) / 50)) : 1);
   const [editing, setEditing] = useState<RefundedRow | null>(null);
   const [target, setTarget] = useState<RefundedRow | null>(null);
   const [saving, setSaving] = useState(false);
@@ -71,7 +72,7 @@ export function RefundedRoster({ rows, courseId, jobId, onRowSaved }: {
     <Table><TableHeader><TableRow>{["결제자명", "결제자 전화번호", "실수강생명", "실수강생 전화번호", "이메일", "명단", "옵션", "환불금액", "환불 기록일", "환불날짜", "비고", "환불 정보", "복원"].map((label) => <TableHead key={label}>{label}</TableHead>)}</TableRow></TableHeader>
       <TableBody>{filtered.slice((current - 1) * 50, current * 50).map((row) => {
         const student = actualStudent(row);
-        return <TableRow key={row.id}>
+        return <TableRow key={row.id} id={`enrollment-${row.id}`} className={row.id === initialRowId ? "bg-sky-100 dark:bg-sky-950" : undefined}>
           <TableCell><span className="inline-flex items-center gap-1">{row.values.customerName || "-"}{courseId && <PreviousPaidStudentDialog courseId={courseId} name={row.values.customerName} phone={row.normalizedPhone} email={row.values.email} />}</span></TableCell><TableCell>{formatPhone(row.normalizedPhone)}</TableCell>
           <TableCell>{student.name || "-"}</TableCell><TableCell>{formatPhone(student.phone || "") || "-"}</TableCell>
           <TableCell>{row.values.email || "-"}</TableCell><TableCell>{row.sourceJobName || row.values.courseName || "-"}</TableCell>
