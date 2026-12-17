@@ -119,7 +119,7 @@ export function GlobalDashboardSearch() {
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
         <Input
-          id={inputId} type="search" role="combobox" aria-expanded={open}
+          id={inputId} data-dashboard-search="header" type="search" role="combobox" aria-expanded={open}
           aria-controls={open ? resultsId : undefined}
           aria-activedescendant={open && activeIndex >= 0 ? `${resultsId}-item-${activeIndex}` : undefined}
           className="h-9 border-slate-200 bg-slate-50 pl-9 pr-9" placeholder="강의, 강사, 링크, 일정 등 검색"

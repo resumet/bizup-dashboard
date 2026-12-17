@@ -13,14 +13,16 @@ const inputSchema = z.object({
   types: z.array(z.enum(Object.keys(searchLabels) as [SearchType, ...SearchType[]])).max(7).optional(),
   limit: z.number().int().min(1).max(100).default(20),
 }).strict();
-const respond = (body: unknown, status = 200) => Response.json(body, {
-  status, headers: { "Cache-Control": "private, no-store", Vary: "Cookie" },
+const respond = (body: unknown, status = 200, timing?: string) => Response.json(body, {
+  status, headers: { "Cache-Control": "private, no-store", Vary: "Cookie", ...(timing && { "Server-Timing": timing }) },
 });
 
 export async function POST(request: Request) {
   try {
+    const started = performance.now();
     const supabase = await createClient();
     const user = await getAuthenticatedUser(supabase);
+    const authenticated = performance.now();
     if (!user) return respond({ message: "로그인이 필요합니다." }, 401);
     const parsed = inputSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return respond({ message: "검색 조건을 확인해 주세요." }, 400);
@@ -39,9 +41,16 @@ export async function POST(request: Request) {
     if (data.status !== 200) throw new Error("Search failed");
     const workspaceId: string = data.workspace_id;
     const membership = { workspace_id: workspaceId, role: data.role };
+    const indexed = performance.now();
     const questions = !q || types?.every(t => ["link", "student", "document"].includes(t)) || (intents.length && intents.every(i => i.topic.column)) ? []
       : await searchQuestions(q, { admin, user, membership }, { supabase, user, workspaceId, isAdmin: hasAdminAccess(user.email, data.role) });
-    return respond({ results: orderSearchHits([...(data.results as SearchHit[]), ...questions.filter(h => !types || types.includes(h.source_type))], limit) });
+    const results = orderSearchHits([...(data.results as SearchHit[]), ...questions.filter(h => !types || types.includes(h.source_type))], limit);
+    const timing = [
+      `auth;dur=${(authenticated-started).toFixed(1)}`,
+      `search;dur=${(indexed-authenticated).toFixed(1)}`,
+      `context;dur=${(performance.now()-indexed).toFixed(1)}`,
+    ].join(", ");
+    return respond({ results }, 200, timing);
   } catch {
     return respond({ message: "검색 결과를 불러오지 못했습니다." }, 500);
   }

@@ -2,6 +2,18 @@ import assert from "node:assert/strict";
 import Module, { createRequire } from "node:module";
 import test from "node:test";
 import { createClient } from "@supabase/supabase-js";
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
+import { config } from "../../proxy";
+
+test("검색 API 경로만 세션 프록시를 건너뛰고 인접 경로와 일반 페이지에는 적용한다", () => {
+  const matches = (url: string) => unstable_doesMiddlewareMatch({config, nextConfig: {}, url});
+  for (const url of ["/api/search", "/api/search/", "/api/search?test=true"]) {
+    assert.equal(matches(url), false, url);
+  }
+  for (const url of ["/api/search-other", "/api/search/detail", "/api/searches", "/api/notes", "/", "/services/course-operations"]) {
+    assert.equal(matches(url), true, url);
+  }
+});
 
 test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결과를 캐시하지 않는다", async (t) => {
   const userId = "11111111-1111-4111-8111-111111111111";
@@ -78,4 +90,10 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   assert.equal(calls.length,5);
   assert.deepEqual(calls.at(-1)?.p_links.map(link => link.col).sort(), ["free_kakao_room_1_link","free_kakao_room_2_link"]);
   assert.ok(calls.at(-1)?.p_links.every(link => link.subject === "조은정" && link.label));
+  const privateQuery = "qa-private@example.invalid";
+  const privateResult = await send({q:privateQuery});
+  assert.equal(privateResult.status,200);
+  const timing = privateResult.headers.get("server-timing") ?? "";
+  assert.match(timing,/^auth;dur=\d+(?:\.\d+)?,\s*search;dur=\d+(?:\.\d+)?,\s*context;dur=\d+(?:\.\d+)?$/);
+  for (const value of [userId,workspaceId,privateQuery]) assert.equal(timing.includes(value),false);
 });

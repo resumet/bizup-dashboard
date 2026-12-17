@@ -4,9 +4,7 @@ import { formatDashboardCohort, formatDashboardWebinarDate } from "@/lib/dashboa
 import { COURSE_STATUSES } from "@/lib/course-operations/course-status";
 import { formatCalendarTime, koreaToday } from "@/lib/shared-calendar/calendar";
 import type { calendarContext } from "@/lib/shared-calendar/server";
-import { loadCalendarSnapshot } from "@/lib/shared-calendar/sync-server";
 import type { requireCourseDocumentMember } from "@/lib/course-documents/server";
-import { instructorIndex } from "@/lib/instructors/server";
 import type { SearchHit } from "./model";
 import { REQUEST_STATUSES } from "@/lib/youtube-management/model";
 
@@ -16,6 +14,7 @@ type Calendar = Awaited<ReturnType<typeof calendarContext>>;
 export async function searchQuestions(query: string, ctx: Context, calendar: Calendar): Promise<SearchHit[]> {
   const dates = calendarQuestion(query, koreaToday());
   if (dates) {
+    const { loadCalendarSnapshot } = await import("@/lib/shared-calendar/sync-server");
     const snapshot = await loadCalendarSnapshot(calendar, dates);
     const entries = [
       ...snapshot.events.map(e => ({ id: e.id, day: e.event_date, title: e.title, type: e.meeting_type.name, time: formatCalendarTime(e) })),
@@ -52,6 +51,7 @@ export async function searchQuestions(query: string, ctx: Context, calendar: Cal
   const results: SearchHit[] = [];
   for (const { topic } of intents) {
     if (topic.kind === "instructor") {
+      const { instructorIndex } = await import("@/lib/instructors/server");
       const directory = await instructorIndex(ctx);
       const people = directory.filter(person => (!cohort && matchesSubject(subject, person.name, person.courseName))
         || matched.some(c => c.instructor_name === person.courseName)).slice(0,12);

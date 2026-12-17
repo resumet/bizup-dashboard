@@ -28,6 +28,16 @@ async function verifyPrivateQueries(browser, origin, home) {
     const input = home
       ? page.getByRole("region", { name: "메뉴 및 강사 검색" }).getByRole("combobox")
       : page.getByRole("combobox");
+    if (home) {
+      await input.waitFor();
+      assert.equal(await page.getByRole("combobox").count(), 1);
+      await page.keyboard.press("Control+k");
+      assert.equal(await input.evaluate(node => node === document.activeElement), true);
+      await page.keyboard.type("qa-home");
+      assert.equal(await input.inputValue(), "qa-home");
+      await page.keyboard.press("Escape");
+      assert.equal(await input.inputValue(), "");
+    }
     for (const keyword of privateQueries) {
       const responsePromise = page.waitForResponse(response => {
         const request = response.request();
@@ -106,7 +116,8 @@ const bootstrap = {
         import { DashboardMenuSearch } from "./src/components/dashboard/dashboard-menu-search";
         const root = createRoot(document.getElementById("root"));
         const home = location.pathname === "/home";
-        window.setFixtureUser = email => root.render(<AppShell email={email} userName="검증" isSuperAdmin={false}>{home ? <DashboardMenuSearch courses={[]} customKeywords={{}} /> : "업무 화면"}</AppShell>);
+        window.setFixtureUser = email => root.render(home ? <DashboardMenuSearch courses={[]} customKeywords={{}} /> :
+          <AppShell email={email} userName="검증" isSuperAdmin={false}>업무 화면</AppShell>);
         window.setFixtureUser("staff@example.com");`,
       loader: "tsx",
       resolveDir: process.cwd(),

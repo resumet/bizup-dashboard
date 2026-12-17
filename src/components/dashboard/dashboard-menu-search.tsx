@@ -41,6 +41,17 @@ export function DashboardMenuSearch({
   const menus = hasQuery && information.type !== "all" ? [] : filterDashboardMenus(cleanQuestion(deferredQuery), customKeywords).slice(0, 8);
   const resultCount = informationCount + menus.length;
 
+  useEffect(() => {
+    const focusSearch = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
+      if (document.querySelector('[data-dashboard-search="header"]')) return;
+      event.preventDefault();
+      document.getElementById(inputId)?.focus();
+    };
+    document.addEventListener("keydown", focusSearch);
+    return () => document.removeEventListener("keydown", focusSearch);
+  }, [inputId]);
+
   function updateQuery(value: string) {
     setQuery(value);
     setActiveIndex(0);
@@ -96,7 +107,10 @@ export function DashboardMenuSearch({
           onFocus={() => { if (activeIndex < 0) setActiveIndex(0); }}
           onChange={(event) => updateQuery(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              updateQuery("");
+            } else if (event.key === "ArrowDown" || event.key === "ArrowRight") {
               event.preventDefault();
               moveActiveIndex(1);
             } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
