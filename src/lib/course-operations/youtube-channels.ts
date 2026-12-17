@@ -5,6 +5,7 @@ type YoutubeAnalyzedChannelRow = {
   channel: unknown;
   alias?: unknown;
   appearance_fee?: number | null;
+  rs_percent?: number | null;
   channel_id?: string;
 };
 
@@ -45,7 +46,7 @@ export function buildYoutubeChannelSuggestions(
     if (seen.has(key)) return [];
     seen.add(key);
 
-    return [{ channelName, channelUrl, alias, ...(row.channel_id ? { channelId: row.channel_id } : {}), appearanceFee: row.appearance_fee ?? null }];
+    return [{ channelName, channelUrl, alias, ...(row.channel_id ? { channelId: row.channel_id } : {}), rsPercent: row.rs_percent ?? null, appearanceFee: row.appearance_fee ?? null }];
   });
 }
 
@@ -90,6 +91,7 @@ export function resolveYoutubeAppearanceChannel(
     name: match?.alias || match?.channelName || channelName,
     href: href ?? youtubeChannelHref(match?.channelUrl ?? null),
     channelKey: match?.channelId ?? channelUrlKey(match?.channelUrl ?? null) ?? key ?? name,
+    rsPercent: match?.rsPercent ?? null,
     appearanceFee: match?.appearanceFee ?? null,
   };
 }

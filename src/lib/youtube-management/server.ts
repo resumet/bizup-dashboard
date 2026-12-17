@@ -35,7 +35,7 @@ export async function mediaMember(courseId:string){
 export async function loadChannelSuggestions(admin: ReturnType<typeof createAdminClient>, workspaceId: string) {
   const rows = [];
   for (let start = 0; ; start += 500) {
-    const { data, error } = await admin.from("youtube_analyzed_channels").select("channel_id,channel,alias,appearance_fee")
+    const { data, error } = await admin.from("youtube_analyzed_channels").select("channel_id,channel,alias,appearance_fee,rs_percent")
       .eq("workspace_id", workspaceId).order("position", { ascending: false }).order("channel_id").range(start, start + 499);
     if (error) throw new MediaError("채널 목록을 불러오지 못했습니다.", 500);
     rows.push(...data);

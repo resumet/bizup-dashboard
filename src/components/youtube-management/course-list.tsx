@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "@/components/ui/toast";
 
+import { validWebUrl } from "@/lib/course-landing-utms/model";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ChevronDown, ExternalLink } from "lucide-react";
@@ -92,15 +94,16 @@ function CourseAppearanceRow({ course, drafts, onEditNote }: {
   const [refreshing, startTransition] = useTransition();
   const saving = sending || refreshing;
   const router = useRouter();
-  async function changeStatus(channel: AppearanceChannel, status: "confirmed" | "requested" | "declined") {
+  async function saveChannel(channel: AppearanceChannel, change:
+    { action: "status"; status: "confirmed" | "requested" | "declined" } | { action: "videoUrl"; videoUrl: string }) {
     if(saving || !channel.id || channel.revision === undefined) return;
     setSaving(true);
     try {
       const response = await fetch(`/api/youtube-management/${course.id}`, {method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({action:"status",id:channel.id,revision:Math.max(channel.revision, drafts.get(channel.id)?.revision ?? 0),status})});
+        body:JSON.stringify({...change,id:channel.id,revision:Math.max(channel.revision, drafts.get(channel.id)?.revision ?? 0)})});
       const data = await response.json();
-      if(!response.ok) throw new Error(data.message || "출연 상태를 저장하지 못했습니다.");
-      toast("출연 상태를 저장했습니다.");
+      if(!response.ok) throw new Error(data.message || "저장하지 못했습니다.");
+      toast(change.action === "status" ? "출연 상태를 저장했습니다." : "게시 영상 링크를 저장했습니다.");
       startTransition(() => router.refresh());
     } catch(error) { toast(error instanceof Error ? error.message : "저장하지 못했습니다.", {tone:"error"}); }
     finally { setSaving(false); }
@@ -140,14 +143,14 @@ function CourseAppearanceRow({ course, drafts, onEditNote }: {
       </div>
 
     </div>
-    <div id={panelId} hidden={!expanded} className="mx-4 mb-4 max-w-5xl overflow-hidden rounded-lg border">
+    <div id={panelId} hidden={!expanded} className="mx-4 mb-4 overflow-hidden rounded-lg border">
       {expanded && <Table>
-        <TableHeader><TableRow className="bg-muted/50"><TableHead>채널</TableHead><TableHead>출연 상태</TableHead><TableHead>메모</TableHead><TableHead className="text-right">공급가액</TableHead><TableHead className="text-right">확정액 (부가세 포함)</TableHead></TableRow></TableHeader>
+        <TableHeader><TableRow className="bg-muted/50"><TableHead>채널</TableHead><TableHead>출연 상태</TableHead><TableHead>메모</TableHead><TableHead className="text-right">출연료</TableHead><TableHead className="text-right">RS 비율</TableHead><TableHead>게시 영상 링크</TableHead></TableRow></TableHeader>
         {[false, true].map(declined => {
           const members = ordered.filter(channel => channel.declined === declined);
           if (!members.length) return null;
           return <TableBody key={String(declined)}>
-          {declined && <TableRow><th scope="rowgroup" colSpan={5} className="bg-muted/50 px-2 py-2 text-left">출연 불가 채널</th></TableRow>}
+          {declined && <TableRow><th scope="rowgroup" colSpan={6} className="bg-muted/50 px-2 py-2 text-left">출연 불가 채널</th></TableRow>}
           {members.map(channel => {
             const draft = channel.id ? drafts.get(channel.id) : undefined;
             const pending = draft && (draft.saving || draft.text !== draft.saved);
@@ -161,7 +164,7 @@ function CourseAppearanceRow({ course, drafts, onEditNote }: {
               const label = {confirmed:"확정",requested:REQUEST_STATUSES.requested,declined:"불가"}[status];
               const color = {confirmed:"bg-emerald-100 text-emerald-800 border-emerald-500",requested:"bg-amber-100 text-amber-800 border-amber-500",declined:"bg-red-100 text-red-800 border-red-500"}[status];
               return <button key={status} type="button" aria-pressed={selected} disabled={saving || !!pending || !channel.id || selected}
-                onClick={()=>void changeStatus(channel,status)} className={`rounded-full border px-2.5 py-1 text-xs font-medium disabled:cursor-default ${selected ? color : "bg-background text-muted-foreground hover:bg-muted"}`}>{label}</button>;
+                onClick={()=>void saveChannel(channel, {action:"status", status})} className={`rounded-full border px-2.5 py-1 text-xs font-medium disabled:cursor-default ${selected ? color : "bg-background text-muted-foreground hover:bg-muted"}`}>{label}</button>;
             })}
           </div></TableCell>
           <TableCell className="min-w-48 max-w-96">
@@ -177,11 +180,38 @@ function CourseAppearanceRow({ course, drafts, onEditNote }: {
               void draft.flush();
             }}>내 메모 다시 저장</button>}
           </TableCell>
-          <TableCell className="text-right tabular-nums">{formatAppearanceFee(channel.appearanceFee)}</TableCell>
           <TableCell className="text-right tabular-nums">{channel.confirmed ? formatAppearanceFee(channel.appearanceFee === null ? null : appearanceFeeWithVat(channel.appearanceFee)) : "—"}</TableCell>
+          <TableCell className="text-right tabular-nums">{channel.rsPercent == null ? "미설정" : `${channel.rsPercent}%`}</TableCell>
+          <TableCell className="min-w-48">
+            <VideoLinkField key={channel.videoUrl} name={name} saved={channel.videoUrl ?? ""}
+              disabled={saving || !!pending || !channel.id || channel.revision === undefined}
+              onSave={videoUrl => void saveChannel(channel, { action: "videoUrl", videoUrl })} />
+          </TableCell>
         </TableRow>; })}</TableBody>;
         })}
       </Table>}
     </div>
   </li>;
+}
+
+function VideoLinkField({ name, saved, disabled, onSave }: {
+  name: string; saved: string; disabled: boolean; onSave: (url: string) => void;
+}) {
+  const [value, setValue] = useState(saved);
+  const url = value.trim();
+  return <form className="flex items-center gap-1" onSubmit={event => {
+    event.preventDefault();
+    if (!disabled && url !== saved) onSave(url);
+  }}>
+    <Input type="url" aria-label={`${name} 게시 영상 링크`} placeholder="https://" className="h-8 px-2"
+      maxLength={4000} value={value} disabled={disabled} onChange={event => {
+        const input = event.currentTarget;
+        setValue(input.value);
+        const address = input.value.trim();
+        input.setCustomValidity(address && !validWebUrl(address) ? "http 또는 https 주소를 입력해 주세요." : "");
+      }} />
+    {url !== saved && <Button size="sm" variant="outline" type="submit" disabled={disabled}>저장</Button>}
+    {validWebUrl(saved) && <a href={saved} target="_blank" rel="noopener noreferrer" className="rounded p-1"
+      aria-label={`${name} 게시 영상 열기 (새 탭)`}><ExternalLink className="size-4" /></a>}
+  </form>;
 }

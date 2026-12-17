@@ -28,6 +28,7 @@ export type CourseCustomLinkDraft = {
 };
 
 export type YoutubeChannelSuggestion = {
+  rsPercent?: number | null;
   appearanceFee?: number | null;
   channelId?: string;
   channelName: string;
