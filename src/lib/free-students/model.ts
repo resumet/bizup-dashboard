@@ -4,7 +4,7 @@ export const applicantColumns = [
   ["isNewUser", "신규회원"], ["createdAt", "가입일시(KST)"], ["firstInflowFreeCourseTitle", "최초 유입 무료강의"],
 ] as const;
 export type Applicant = Record<(typeof applicantColumns)[number][0], string | boolean | null>;
-export type FreeStudentsSnapshot = { rows: Applicant[]; source_url: string; updated_at: string };
+export type FreeStudentsSnapshot = { rows: Applicant[]; source_url: string; updated_at: string; search_revision?: string };
 
 export function mergeLandingApplicants(base: Applicant[], google: Applicant[]) {
   if (!base.length || !google.length) return [...base, ...google];

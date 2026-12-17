@@ -1038,4 +1038,47 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     assert.equal((await ranking("환불 많은 강의",null,20,otherUser,workspace)).status,403);
     assert.deepEqual((await ranking("환불 많은 강의",null,20,otherUser,otherWorkspace)).results?.map(hit=>hit.source_id),[outside]);
   });
+  await t.test("무료 신청자 키워드 검색은 동명이인도 명단 버전·행으로 구분하며 변경 후에는 이전 링크를 무효화한다", async () => {
+    const applicantCourse = id(8621);
+    await db.query("insert into courses(id,workspace_id,name) values ($1,$2,'합성 대상 강의')", [applicantCourse,workspace]);
+    const rows = Array.from({length:118}, (_, i)=>({
+      username: i === 2 || i === 114 ? "합성동명신청인" : "합성기타",
+      email: "candidate-" + i + "@fixture.invalid",
+    }));
+    await db.query("insert into course_free_students(course_id,rows) values ($1,$2)", [applicantCourse,JSON.stringify(rows)]);
+    await db.exec(await readFile("supabase/migrations/20261217232900_search_free_applicant_destinations.sql","utf8"));
+    const snapshot = async () => (await db.query<{rows:typeof rows; search_revision:string}>(
+      "select rows,search_revision from course_free_students where course_id=$1",[applicantCourse],
+    )).rows[0];
+    const initial = await snapshot();
+    assert.match(initial.search_revision, /^[0-9a-f-]{36}$/i);
+    const lookup = (query: string) => search(query,"student");
+    const twins = await lookup("합성동명신청인");
+    assert.equal(twins.length,2);
+    const verify = (hit:SearchHit, index:number, version:string) => {
+      assert.equal(hit.source_id, "free:" + applicantCourse + ":" + (index+1));
+      const link = new URL(hit.url,"https://fixture.invalid");
+      assert.equal(link.pathname, "/services/course-operations/" + applicantCourse + "/free-students");
+      assert.deepEqual([...link.searchParams],[["applicant",String(index+1)],["revision",version]]);
+      assert.doesNotMatch(hit.url,/합성|candidate|fixture\.invalid|@/);
+    };
+    verify(twins.find(h=>h.source_id.endsWith(":3"))!, 2, initial.search_revision);
+    verify(twins.find(h=>h.source_id.endsWith(":115"))!, 114, initial.search_revision);
+    const [late] = await lookup(rows[114].email);
+    verify(late,114,initial.search_revision);
+    assert.deepEqual(await search(rows[114].email,"student",otherUser,otherWorkspace),[]);
+    await db.query("update course_free_students set rows=$1 where course_id=$2",[JSON.stringify(rows),applicantCourse]);
+    assert.equal((await snapshot()).search_revision, initial.search_revision);
+    await db.query("update course_free_students set rows=$1 where course_id=$2",[JSON.stringify(rows.slice().reverse()),applicantCourse]);
+    const reordered = await snapshot();
+    assert.notEqual(reordered.search_revision,initial.search_revision);
+    const [moved] = await lookup(rows[114].email);
+    verify(moved,3,reordered.search_revision);
+    await db.query("delete from course_free_students where course_id=$1",[applicantCourse]);
+    assert.deepEqual(await lookup(rows[114].email),[]);
+    await db.query("insert into course_free_students(course_id,rows) values ($1,$2)",[applicantCourse,JSON.stringify([rows[114]])]);
+    const replacement = await snapshot();
+    assert.notEqual(replacement.search_revision, reordered.search_revision);
+    verify((await lookup(rows[114].email))[0],0,replacement.search_revision);
+  });
 });

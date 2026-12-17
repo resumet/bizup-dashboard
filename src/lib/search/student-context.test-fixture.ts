@@ -69,6 +69,10 @@ export async function testStudentContexts(db: PGlite, save: Save) {
   const dashboardBoundary = statusSql.indexOf("create or replace function public.run_dashboard_search(");
   assert.ok(dashboardBoundary > 0);
   await db.exec(statusSql.slice(0, dashboardBoundary));
+  await db.exec(await readFile("supabase/migrations/20261217232900_search_free_applicant_destinations.sql","utf8"));
+  const readRevision = async () => (await db.query<{search_revision:string}>(
+    "select search_revision from course_free_students where course_id=$1",[course])).rows[0].search_revision;
+  const firstRevision = await readRevision();
   const keyword = (query: string, workspace = ws) => db.transaction(async tx => {
     await tx.exec("set local role service_role");
     return (await tx.query<SearchHit>("select * from search_private.student_roster_hits($1,$2,100)", [workspace,query])).rows.map(row=>row.source_id).sort();
@@ -116,7 +120,8 @@ export async function testStudentContexts(db: PGlite, save: Save) {
   for (const hit of hits) {
     assert.equal(hit.source_type, "student");
     if (hit.source_id.startsWith(freePrefix)) {
-      assert.equal(hit.url, "/services/course-operations/" + course + "/free-students");
+      const position = hit.source_id.slice(freePrefix.length);
+      assert.equal(hit.url, "/services/course-operations/" + course + "/free-students?applicant=" + position + "&revision=" + firstRevision);
       assert.equal(hit.title, freeValues.username);
     } else {
       const rowId = hit.source_id.slice("enrollment:".length);
@@ -146,6 +151,9 @@ export async function testStudentContexts(db: PGlite, save: Save) {
   const refreshed = await match();
   assert.equal(refreshed.find(row => row.source_id === enrollment(11))?.title, "새성명표본");
   assert.equal(refreshed.find(row => row.source_id === freePrefix+"1")?.title, "새무료표본");
+  const currentRevision = await readRevision();
+  assert.notEqual(currentRevision,firstRevision);
+  assert.ok(refreshed.find(row => row.source_id === freePrefix+"1")?.url.endsWith("&revision="+currentRevision));
   await insert(22, {}, paidJob, 3);
   await db.query("update course_jobs set latest_version=3 where id=$1", [paidJob]);
   const switched = await contexts();

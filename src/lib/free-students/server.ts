@@ -23,7 +23,7 @@ export async function authorizeFreeStudents(courseId: string) {
 }
 
 export async function loadFreeStudents(admin: ReturnType<typeof createAdminClient>, courseId: string): Promise<FreeStudentsSnapshot | null> {
-  const result = await admin.from("course_free_students").select("rows,source_url,updated_at").eq("course_id", courseId).maybeSingle();
+  const result = await admin.from("course_free_students").select("rows,source_url,updated_at,search_revision").eq("course_id", courseId).maybeSingle();
   if (result.error) throw new FreeStudentsError("저장된 무료수강생 명단을 불러오지 못했습니다.", 500);
   return result.data as FreeStudentsSnapshot | null;
 }
