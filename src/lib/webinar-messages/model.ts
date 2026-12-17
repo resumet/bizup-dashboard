@@ -19,6 +19,13 @@ const agenda: Record<Session, Moment[]> = {
 export const slots = (Object.keys(sessions) as Session[]).flatMap(session => agenda[session].map(moment => ({
   id: session + "." + moment, session, moment, label: moments[moment][0],
 })));
+export function plannerSelection(query: { slot?: string | string[]; channel?: string | string[]; warmup?: string | string[] }) {
+  const slot = slots.find(item => item.id === query.slot);
+  const warmupDay = typeof query.warmup === "string" && /^[0-5]$/u.test(query.warmup) ? Number(query.warmup) : null;
+  const channel: Channel = slot && query.channel === "talk" ? "talk" : "text";
+  return { slotId: slot?.id ?? slots[0].id, channel, warmupDay };
+}
+
 export type Schedule = { starts_at: string | null; live_link: string; revision: number };
 export type TextDraft = { body: string; revision: number };
 export type Template = { id: string; name: string; code: string; type: string; keys: string[]; body: string };

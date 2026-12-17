@@ -11,8 +11,8 @@ import { prepareWarmupUploads } from "@/lib/webinar-messages/warmup-image-upload
 type PendingImage = { file: File; url: string };
 type Edit = { body?: string; images?: Partial<Record<number, PendingImage | null>> };
 
-export function WebinarChatWarmups({ courseId, startsAt, initial, active }: { courseId: string; startsAt: string | null; initial: Warmup[]; active: boolean }) {
-  const [day, setDay] = useState<number>(5);
+export function WebinarChatWarmups({ courseId, startsAt, initial, active, initialDay }: { courseId: string; startsAt: string | null; initial: Warmup[]; active: boolean; initialDay: number }) {
+  const [day, setDay] = useState<number>(initialDay);
   const [saved, setSaved] = useState(initial);
   const [edits, setEdits] = useState<Record<number, Edit>>({});
   const [saving, setSaving] = useState(false);

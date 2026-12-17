@@ -8,7 +8,7 @@ import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { channels, dispatchLabel, isQuantityVariable, localInput, messageValues, plannedTime, previewMessage, sessions, slots, suggestedTalkCode,
-  type Channel, type Dispatch, type Draft, type Schedule, type Session } from "@/lib/webinar-messages/model";
+  type plannerSelection, type Channel, type Dispatch, type Draft, type Schedule, type Session } from "@/lib/webinar-messages/model";
 import type { Planner } from "@/lib/webinar-messages/server";
 import type { Warmup } from "@/lib/webinar-messages/warmups";
 import { WebinarChatWarmups } from "./webinar-chat-warmups";
@@ -20,10 +20,12 @@ type Preview = { token: string; count: number; content: string };
 type DraftFields = Pick<Draft, "template_id" | "variables">;
 type Times = Pick<Schedule, "starts_at">;
 
-export function WebinarMessagePlanner({ initial, warmups }: { initial: Planner; warmups: Warmup[] }) {
-  const [warmupOpen, setWarmupOpen] = useState(false);
-  const [slotId, setSlotId] = useState(slots[0].id);
-  const [channel, setChannel] = useState<Channel>("text");
+export function WebinarMessagePlanner({ initial, warmups, initialSelection }: {
+  initial: Planner; warmups: Warmup[]; initialSelection: ReturnType<typeof plannerSelection>;
+}) {
+  const [warmupOpen, setWarmupOpen] = useState(initialSelection.warmupDay !== null);
+  const [slotId, setSlotId] = useState(initialSelection.slotId);
+  const [channel, setChannel] = useState<Channel>(initialSelection.channel);
   const [textDrafts, setTextDrafts] = useState(initial.textDrafts);
   const [textEdits, setTextEdits] = useState<Record<string,string>>({});
   const [schedules, setSchedules] = useState(initial.schedules);
@@ -121,7 +123,7 @@ export function WebinarMessagePlanner({ initial, warmups }: { initial: Planner; 
       </nav>
       {!warmupOpen && <p className="text-sm">무료 명단 발송 대상 <b>{count(initial.targetCount)}명</b> · 중복·번호 오류 제외 {count(initial.excluded)}건</p>}
     </div>
-    <div hidden={!warmupOpen}><WebinarChatWarmups courseId={initial.course.id} startsAt={schedules.webinar.starts_at} initial={warmups} active={warmupOpen}/></div>
+    <div hidden={!warmupOpen}><WebinarChatWarmups initialDay={initialSelection.warmupDay ?? 5} courseId={initial.course.id} startsAt={schedules.webinar.starts_at} initial={warmups} active={warmupOpen}/></div>
     {!warmupOpen && <>
     <fieldset disabled={busy} className="flex flex-wrap items-end gap-3 rounded-xl border px-4 pb-3 pt-1">
       <legend className="px-2 font-semibold">{sessions[session]} 일정 · 한국시간</legend>

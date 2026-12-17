@@ -10,6 +10,7 @@ import { jobFields, privateProfileMarkers, profileAnswers } from "./instructor-i
 import { compareSearchQueryPlans } from "./query-plans.test-fixture";
 import { testCurriculumKeywords } from "./curriculum-search.test-fixture";
 import { testAddressBookSearch } from "./address-book-search.test-fixture";
+import { testWebinarDraftSearch } from "./webinar-drafts.test-fixture";
 
 const id = (n: number) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 const workspace = id(1), otherWorkspace = id(2), user = id(3), otherUser = id(4);
@@ -131,6 +132,7 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
   await db.exec(await readFile("supabase/migrations/20261217221620_search_link_purpose_questions.sql","utf8"));
   await t.test("수업 정보 키워드는 표시할 회차·혜택 필드만 검색한다",()=>testCurriculumKeywords(db));
   await t.test("주소록 연락처 권한·변경·키워드·임베딩 이름 사전",()=>testAddressBookSearch(db));
+  await t.test("웨비나 문자·알림톡 회차와 예열 초안의 원본 검색",()=>testWebinarDraftSearch(db));
   async function search(q: string, type: string, actor = user, team = workspace) {
     return db.transaction(async tx => {
       await tx.exec("set local role service_role");
