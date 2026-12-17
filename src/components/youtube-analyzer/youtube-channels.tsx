@@ -2,13 +2,13 @@
 
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ExternalLink, LoaderCircle, Mail, Pause, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Copy, ExternalLink, LoaderCircle, Mail, Pause, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { ChannelDetailsEditor } from "@/components/youtube-analyzer/channel-details-editor";
 import { EmailDraftSettings } from "@/components/youtube-analyzer/email-draft-settings";
 import { YoutubeVideoTrendChart } from "@/components/youtube-analyzer/youtube-video-trend-chart";
 import { buildGmailComposeWithAccountChooser } from "@/lib/youtube-analyzer/gmail";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { toast } from "@/components/ui/toast";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -77,6 +77,7 @@ function displayUrl(url: string) {
 }
 
 export function YoutubeChannels({ maxUrls = 50 }: { maxUrls?: number }) {
+  const [excludedOpen, setExcludedOpen] = useState(false);
   const [text,setText] = useState("");
   const [addOpen,setAddOpen] = useState(false);
   const [addError,setAddError] = useState("");
@@ -114,8 +115,6 @@ export function YoutubeChannels({ maxUrls = 50 }: { maxUrls?: number }) {
   const [emailTarget,setEmailTarget] = useState<Analysis | null>(null);
   const [selectedEmailCourseId,setSelectedEmailCourseId] = useState("");
   const [emailComposeError,setEmailComposeError] = useState("");
-  const [emailStatusSaving,setEmailStatusSaving] = useState<Set<string>>(new Set());
-  const [emailStatusError,setEmailStatusError] = useState("");
   const viewVersion = useRef(0);
   const [detail,setDetail] = useState<Analysis | null>(null);
   const [videos,setVideos] = useState<Video[] | null>(null);
@@ -127,7 +126,7 @@ export function YoutubeChannels({ maxUrls = 50 }: { maxUrls?: number }) {
   const visibleRuns=useMemo(()=>{
     const valid = runs.filter(run=>!run.excluded_from_updates && (categoryFilter==="all" || (categoryFilter==="uncategorized" ? run.category===null : run.category===categoryFilter)));
     const sorted = sortBy === "custom" && appliedCustomSort ? sortCustomChannels(valid, appliedCustomSort.metric, appliedCustomSort.period, sortDirection) : sortChannels(valid, sortBy, sortDirection);
-    return [...sorted,...runs.filter(run=>run.excluded_from_updates).sort((a,b)=>a.position-b.position || a.channel_id.localeCompare(b.channel_id))];
+    return sorted;
   },[runs,categoryFilter,sortBy,sortDirection,appliedCustomSort]);
   const reanalysisTargets = useMemo(
     () => runs.filter((run) => !run.excluded_from_updates).sort((left, right) => left.position - right.position || left.channel_id.localeCompare(right.channel_id)),
@@ -166,13 +165,15 @@ export function YoutubeChannels({ maxUrls = 50 }: { maxUrls?: number }) {
     const controller=new AbortController();
     async function load() {
       try {
-        const data=await api(batchId ? `?batchId=${batchId}` : "",{signal:controller.signal});
+        const query = new URLSearchParams({ includeExcluded: String(excludedOpen) });
+        if (batchId) query.set("batchId", batchId);
+        const data=await api(`?${query}`,{signal:controller.signal});
         if(cancelled) return;
         const allRuns: Analysis[]=[...data.runs];
         if(requiresAll) {
           let page=data;
           while(page.hasMore) {
-            const params=new URLSearchParams({offset:String(allRuns.length)});
+            const params=new URLSearchParams({offset:String(allRuns.length),includeExcluded:String(excludedOpen)});
             if(batchId) params.set("batchId",batchId);
             page=await api(`?${params}`,{signal:controller.signal});
             if(cancelled) return;
@@ -202,7 +203,7 @@ export function YoutubeChannels({ maxUrls = 50 }: { maxUrls?: number }) {
     }
     void load();
     return () => {cancelled=true;controller.abort();clearTimeout(timer);};
-  },[batchId,revision,requiresAll]);
+  },[batchId,revision,requiresAll,excludedOpen]);
 
   useEffect(() => {
     if(!detail) return;
@@ -353,6 +354,7 @@ export function YoutubeChannels({ maxUrls = 50 }: { maxUrls?: number }) {
       await api(`?channelId=${encodeURIComponent(deleteTarget.channel_id)}`,{method:"DELETE"});
       setRuns(previous=>previous.filter(run=>run.channel_id!==deleteTarget.channel_id));
       if(detail?.channel_id===deleteTarget.channel_id) setDetail(null);
+      toast("채널을 삭제했습니다.");
       setDeleteTarget(null);
       setRevision(value=>value+1);
     } catch(e) {
@@ -363,29 +365,9 @@ export function YoutubeChannels({ maxUrls = 50 }: { maxUrls?: number }) {
   function updateDetails(channelId: string, details: Pick<Analysis,"alias"|"email"|"category"|"appearance_fee"|"rs_percent"|"memo"|"excluded_from_updates">) {
     setRuns(previous=>previous.map(run=>run.channel_id===channelId ? {...run,...details} : run));
     setDetail(previous=>previous?.channel_id===channelId ? {...previous,...details} : previous);
+    setRevision(value => value + 1);
   }
 
-  async function updateAppearanceRequestEmailSent(run: Analysis, sent: boolean) {
-    setEmailStatusSaving(previous=>new Set(previous).add(run.channel_id));
-    setEmailStatusError("");
-    try {
-      const result=await api("",{
-        method:"PATCH",
-        headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({channelId:run.channel_id,appearanceRequestEmailSent:sent}),
-      }) as {appearance_request_email_sent:boolean};
-      setRuns(previous=>previous.map(item=>item.channel_id===run.channel_id ? {...item,appearance_request_email_sent:result.appearance_request_email_sent} : item));
-      setDetail(previous=>previous?.channel_id===run.channel_id ? {...previous,appearance_request_email_sent:result.appearance_request_email_sent} : previous);
-    } catch(caught) {
-      setEmailStatusError(caught instanceof Error ? caught.message : "출연신청 메일 발송 여부를 저장하지 못했습니다.");
-    } finally {
-      setEmailStatusSaving(previous=>{
-        const next=new Set(previous);
-        next.delete(run.channel_id);
-        return next;
-      });
-    }
-  }
 
   function changeCategoryFilter(next: CategoryFilter) {
     const nextRequiresAll=sortBy!=="position" || next!=="all";
@@ -453,6 +435,25 @@ export function YoutubeChannels({ maxUrls = 50 }: { maxUrls?: number }) {
   const currentRun=currentRequest?.resolved_channel_id ? runs.find(run=>run.channel_id===currentRequest.resolved_channel_id) ?? null : null;
   const analysisPending=!!batchId && (!batch || active(batch));
 
+  const renderTable = (items: Analysis[]) => (<div className="overflow-x-auto rounded-md border">
+        <table className="w-full min-w-[1250px] text-sm">
+          <thead className="bg-muted/60"><tr>{["채널","이메일","출연료","RS(%)","구독자","조회수 (최근 20개)","댓글 (최근 20개)","좋아요 (최근 20개)","최근 영상 조회수 변화","관리"].map(heading=><th key={heading} className="whitespace-nowrap px-3 py-3 text-left font-medium">{heading}</th>)}</tr></thead>
+          <tbody>{items.map(run=><tr key={run.channel_id} className={`border-t align-top transition-colors ${run.excluded_from_updates ? "bg-muted/70 text-muted-foreground hover:bg-muted/80" : "hover:bg-muted/20"}`}>
+            <td className="min-w-60 max-w-72 px-3 py-4"><a href={run.channel.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 font-semibold hover:underline">{run.channel.thumbnail && <Image unoptimized src={run.channel.thumbnail} alt="" width={36} height={36} className={`size-9 rounded-full ${run.excluded_from_updates ? "grayscale opacity-60" : ""}`} referrerPolicy="no-referrer"/>}<span className="break-words">{run.channel.name}</span><ExternalLink className="size-3 shrink-0"/></a><Button variant="ghost" size="icon-sm" aria-label={`${run.channel.name} 주소 복사`} onClick={()=>void navigator.clipboard.writeText(run.channel.url).then(()=>toast("주소를 복사했습니다.")).catch(()=>toast("주소를 복사하지 못했습니다.",{tone:"error"}))}><Copy className="size-3.5"/></Button><p className="mt-3 text-xs text-muted-foreground">분류: <span className={run.excluded_from_updates ? "font-medium" : "font-medium text-foreground"}>{run.category ?? "-"}</span></p>{run.excluded_from_updates ? <p className="mt-2 inline-flex rounded-full border bg-background/70 px-2 py-1 text-xs font-medium">유효하지 않은 채널 · 업데이트 제외</p> : null}<div className="mt-2"><ChannelDetailsEditor run={run} onSaved={updateDetails} deleteDisabled={active(batch)} onDelete={()=>{setDeleteError("");setDeleteTarget(run);}}/></div>{run.warnings.map(warning=><p key={warning} className="mt-2 text-xs text-amber-800">{warning}</p>)}</td>
+            <td className="min-w-72 px-3 py-4"><div className="flex items-start gap-3"><div className="min-w-0 flex-1">{run.email ? <button type="button" title="메일에 사용할 강의 선택" className="flex items-start gap-1.5 break-all text-left text-sm text-primary hover:underline" onClick={()=>openEmailComposer(run)}><Mail className="mt-0.5 size-3.5 shrink-0" />{run.email}</button> : <span className="text-muted-foreground">-</span>}</div></div></td>
+            <td className="whitespace-nowrap px-3 py-4 text-right tabular-nums">{run.appearance_fee == null ? "-" : `${number(run.appearance_fee)}원`}</td>
+            <td className="whitespace-nowrap px-3 py-4 text-right tabular-nums">{run.rs_percent == null ? "-" : `${run.rs_percent}%`}</td>
+
+            <td className="px-3 py-4 tabular-nums">{run.channel.subscribers===null ? "비공개" : number(run.channel.subscribers)}</td>
+            <td className="min-w-32 px-3 py-4 text-right tabular-nums">{number(run.metrics.recent20)}</td>
+            <td className="min-w-32 px-3 py-4 text-right tabular-nums">{number(run.metrics.recent20Comments)}</td>
+            <td className="min-w-32 px-3 py-4 text-right tabular-nums">{number(run.metrics.recent20Likes)}</td>
+            <td className="min-w-52 px-3 py-4"><YoutubeVideoTrendChart videos={run.recent_videos ?? []} channelId={run.channel_id} compact /></td>
+            <td className="px-3 py-4"><div className="flex items-center gap-1"><Button variant="outline" size="sm" onClick={()=>openDetail(run)}>더보기</Button></div></td>
+          </tr>)}</tbody>
+        </table>
+      </div>);
+
   return <main className="mx-auto min-h-screen max-w-[1900px] space-y-6 px-4 py-6 sm:px-8">
     <div className="flex flex-wrap items-center justify-end gap-4 pb-5">
       <div className="flex flex-wrap items-center gap-2"><Button variant="outline" asChild><a href="https://app.notion.com/p/546dedee10858312b94e818475d3d9bf" target="_blank" rel="noopener noreferrer"><ExternalLink className="size-4"/>시스템 노바 출연료/RS</a></Button><Button variant="outline" disabled={reanalyzingAll || refreshingEngagement || submitting || analysisPending || loading || !runs.length} onClick={()=>setReanalysisOpen(true)}><RefreshCw className="size-4"/>채널 재분석</Button><Button variant="destructive" disabled={stoppingAll} onClick={()=>void stopAllAnalyses()}>{stoppingAll ? <LoaderCircle className="size-4 animate-spin"/> : <Pause className="size-4"/>}전체 분석 중단 (임시)</Button><Button variant="outline" disabled={refreshingEngagement || reanalyzingAll || analysisPending} onClick={()=>void refreshEngagement()}>{refreshingEngagement ? <LoaderCircle className="size-4 animate-spin"/> : <RefreshCw className="size-4"/>}전체 평균 갱신 (임시)</Button><EmailDraftSettings settings={emailSettings} onSaved={setEmailSettings}/><Button onClick={openAddDialog}>{analysisPending ? <LoaderCircle className="size-4 animate-spin"/> : <Plus className="size-4"/>}{analysisPending ? "분석 중" : "채널 추가"}</Button><Button variant="outline" size="icon" title="새로고침" aria-label="새로고침" onClick={()=>setRevision(value=>value+1)}><RefreshCw className="size-4"/></Button></div>
@@ -463,7 +464,6 @@ export function YoutubeChannels({ maxUrls = 50 }: { maxUrls?: number }) {
     {reanalyzeBatch && batchId && <p role="status" className="flex flex-wrap items-center gap-3 rounded-md border bg-muted/30 p-3 text-sm">{batch ? <>채널 재분석: {statuses[batch.status] ?? batch.status} · 전체 진행 {completed} / {batch.input_count.toLocaleString("ko-KR")}개 · 현재 {requests.find(request=>["resolving","fetching_channel","fetching_videos","saving"].includes(request.status))?.input_url ?? "다음 채널 대기 중"}</> : "채널 재분석 요청을 확인하는 중입니다."}{active(batch) ? <Button variant="outline" size="sm" onClick={()=>void stopReanalysis()}><Pause className="size-4"/>중단</Button> : null}</p>}
     {engagementError && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{engagementError}</p>}
     {engagementMessage && <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{engagementMessage}</p>}
-    {emailStatusError && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{emailStatusError}</p>}
     {stopAllMessage && <p role="status" className="rounded-md border bg-muted/30 p-3 text-sm">{stopAllMessage}</p>}
 
     <section aria-labelledby="upward-channel-recommendations" className="border-y border-emerald-200/70 bg-emerald-50/35 py-4 dark:border-emerald-900/70 dark:bg-emerald-950/15">
@@ -517,26 +517,14 @@ export function YoutubeChannels({ maxUrls = 50 }: { maxUrls?: number }) {
         </div>
       </div>
       {sortBy === "custom" ? <div className="space-y-3 rounded-xl border bg-muted/20 p-3">{(["views","comments","likes"] as CustomMetric[]).map(metric=><div key={metric} className="flex flex-wrap items-center gap-2"><span className="w-12 text-sm font-medium">{metric === "views" ? "조회수" : metric === "comments" ? "댓글" : "좋아요"}</span>{([3,7,15,30] as CustomPeriod[]).map(period=><Button key={period} type="button" size="sm" variant={appliedCustomSort?.metric===metric && appliedCustomSort.period===period ? "default" : "outline"} onClick={()=>{setCustomMetric(metric);setCustomPeriod(period);setAppliedCustomSort({metric,period});setSortDirection("desc");}}>{period}일 이내 높은 순</Button>)}</div>)}<Button type="button" variant="ghost" size="sm" onClick={resetCustomSort}>초기화</Button></div> : null}
-      {loading || loadingAll ? <p role="status" className="flex items-center gap-2 py-10 text-sm"><LoaderCircle className="size-4 animate-spin"/>{loadingAll ? "전체 채널을 불러오는 중입니다." : "분석 목록을 불러오는 중입니다."}</p> : requiresAll && !allLoaded ? <div className="flex items-center gap-3 border-y py-8 text-sm"><span>전체 채널을 불러오지 못했습니다.</span><Button variant="outline" size="sm" onClick={()=>{setLoadingAll(true);setRevision(value=>value+1);}}>다시 시도</Button></div> : !runs.length ? <p className="border-y py-12 text-center text-muted-foreground">{active(batch) ? "첫 번째 채널 분석을 기다리고 있습니다." : "분석한 채널이 없습니다."}</p> : !visibleRuns.length ? <p className="border-y py-12 text-center text-muted-foreground">선택한 필터에 해당하는 채널이 없습니다.</p> : <div className="overflow-x-auto rounded-md border">
-        <table className="w-full min-w-[1660px] text-sm">
-          <thead className="bg-muted/60"><tr>{["채널 / 주소","이메일 / 발송","출연료","RS(%)","전체 / 분석 영상","구독자","조회수","댓글","좋아요","최근 영상 조회수 변화","관리"].map(heading=><th key={heading} className="whitespace-nowrap px-3 py-3 text-left font-medium">{heading}</th>)}</tr></thead>
-          <tbody>{visibleRuns.map(run=><tr key={run.channel_id} className={`border-t align-top transition-colors ${run.excluded_from_updates ? "bg-muted/70 text-muted-foreground hover:bg-muted/80" : "hover:bg-muted/20"}`}>
-            <td className="min-w-60 max-w-72 px-3 py-4"><a href={run.channel.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 font-semibold hover:underline">{run.channel.thumbnail && <Image unoptimized src={run.channel.thumbnail} alt="" width={36} height={36} className={`size-9 rounded-full ${run.excluded_from_updates ? "grayscale opacity-60" : ""}`} referrerPolicy="no-referrer"/>}<span className="break-words">{run.channel.name}</span><ExternalLink className="size-3 shrink-0"/></a><a href={run.channel.url} target="_blank" rel="noreferrer" className="mt-2 block break-all text-xs text-muted-foreground hover:underline">{displayUrl(run.channel.url)}</a><p className="mt-3 text-xs text-muted-foreground">분류: <span className={run.excluded_from_updates ? "font-medium" : "font-medium text-foreground"}>{run.category ?? "-"}</span></p>{run.excluded_from_updates ? <p className="mt-2 inline-flex rounded-full border bg-background/70 px-2 py-1 text-xs font-medium">유효하지 않은 채널 · 업데이트 제외</p> : null}<div className="mt-2"><ChannelDetailsEditor run={run} onSaved={updateDetails}/></div>{run.warnings.map(warning=><p key={warning} className="mt-2 text-xs text-amber-800">{warning}</p>)}</td>
-            <td className="min-w-72 px-3 py-4"><div className="flex items-start gap-3"><div className="min-w-0 flex-1">{run.email ? <button type="button" title="메일에 사용할 강의 선택" className="flex items-start gap-1.5 break-all text-left text-sm text-primary hover:underline" onClick={()=>openEmailComposer(run)}><Mail className="mt-0.5 size-3.5 shrink-0" />{run.email}</button> : <span className="text-muted-foreground">-</span>}</div><label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-muted-foreground" title="출연신청 메일 발송 여부"><Checkbox checked={run.appearance_request_email_sent} disabled={emailStatusSaving.has(run.channel_id)} aria-label={`${run.channel.name} 출연신청 메일 발송 여부`} onCheckedChange={(checked)=>void updateAppearanceRequestEmailSent(run,checked===true)} /><span>발송</span></label></div></td>
-            <td className="whitespace-nowrap px-3 py-4 text-right tabular-nums">{run.appearance_fee == null ? "-" : `${number(run.appearance_fee)}원`}</td>
-            <td className="whitespace-nowrap px-3 py-4 text-right tabular-nums">{run.rs_percent == null ? "-" : `${run.rs_percent}%`}</td>
-            <td className="px-3 py-4 tabular-nums">{number(run.channel.reported)} / {number(run.metrics.count)}</td>
-            <td className="px-3 py-4 tabular-nums">{run.channel.subscribers===null ? "비공개" : number(run.channel.subscribers)}</td>
-            <td className="min-w-32 px-3 py-4 text-right tabular-nums"><span className="block text-xs text-muted-foreground">최근 3개</span>{number(run.metrics.recent3)}<span className="mt-2 block text-xs text-muted-foreground">최근 7개</span>{number(run.metrics.recent7)}<span className="mt-2 block text-xs text-muted-foreground">최근 20개</span>{number(run.metrics.recent20)}</td>
-            <td className="min-w-32 px-3 py-4 text-right tabular-nums"><span className="block text-xs text-muted-foreground">최근 3개</span>{number(run.metrics.recent3Comments)}<span className="mt-2 block text-xs text-muted-foreground">최근 7개</span>{number(run.metrics.recent7Comments)}<span className="mt-2 block text-xs text-muted-foreground">최근 20개</span>{number(run.metrics.recent20Comments)}</td>
-            <td className="min-w-32 px-3 py-4 text-right tabular-nums"><span className="block text-xs text-muted-foreground">최근 3개</span>{number(run.metrics.recent3Likes)}<span className="mt-2 block text-xs text-muted-foreground">최근 7개</span>{number(run.metrics.recent7Likes)}<span className="mt-2 block text-xs text-muted-foreground">최근 20개</span>{number(run.metrics.recent20Likes)}</td>
-            <td className="min-w-52 px-3 py-4"><YoutubeVideoTrendChart videos={run.recent_videos ?? []} channelId={run.channel_id} compact /></td>
-            <td className="px-3 py-4"><div className="flex items-center gap-1"><Button variant="outline" size="sm" onClick={()=>openDetail(run)}>더보기</Button><Button variant="ghost" size="icon-sm" aria-label={`${run.channel.name} 삭제`} title="채널 삭제" disabled={active(batch)} onClick={()=>{setDeleteError("");setDeleteTarget(run);}}><Trash2 className="size-4"/></Button></div></td>
-          </tr>)}</tbody>
-        </table>
-      </div>}
+      {loading || loadingAll ? <p role="status" className="flex items-center gap-2 py-10 text-sm"><LoaderCircle className="size-4 animate-spin"/>{loadingAll ? "전체 채널을 불러오는 중입니다." : "분석 목록을 불러오는 중입니다."}</p> : requiresAll && !allLoaded ? <div className="flex items-center gap-3 border-y py-8 text-sm"><span>전체 채널을 불러오지 못했습니다.</span><Button variant="outline" size="sm" onClick={()=>{setLoadingAll(true);setRevision(value=>value+1);}}>다시 시도</Button></div> : !runs.length ? <p className="border-y py-12 text-center text-muted-foreground">{active(batch) ? "첫 번째 채널 분석을 기다리고 있습니다." : "분석한 채널이 없습니다."}</p> : !visibleRuns.length ? <p className="border-y py-12 text-center text-muted-foreground">선택한 필터에 해당하는 채널이 없습니다.</p> : renderTable(visibleRuns)}
       {!requiresAll && hasMore && <Button variant="outline" disabled={loadingMore} onClick={loadMore}>{loadingMore ? <LoaderCircle className="size-4 animate-spin"/> : null}더 불러오기</Button>}
     </section>
+
+    <details open={excludedOpen} onToggle={event=>setExcludedOpen(event.currentTarget.open)} className="rounded-lg border p-4">
+      <summary className="cursor-pointer font-medium">의미 없는 채널</summary>
+      {excludedOpen && <div className="mt-3">{loading ? "불러오는 중…" : renderTable(runs.filter(run=>run.excluded_from_updates))}</div>}
+    </details>
 
     <Dialog open={reanalysisOpen} onOpenChange={setReanalysisOpen}>
       <DialogContent className="sm:max-w-lg" showCloseButton={!reanalyzingAll}>
@@ -611,7 +599,7 @@ export function YoutubeChannels({ maxUrls = 50 }: { maxUrls?: number }) {
         </section>}
         {detail ? <section className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_15rem]">
           <div>{videos === null ? <div className="rounded-xl border bg-muted/20 p-4 text-sm text-muted-foreground">조회수 변화를 불러오는 중입니다.</div> : <YoutubeVideoTrendChart videos={videos ?? []} />}</div>
-          <div className="rounded-xl border bg-muted/20 p-4 text-sm leading-6"><p className="text-xs text-muted-foreground">분석 이력</p><p className="mt-2">등록 {date(detail.first_analyzed_at)}</p><p>업데이트 {date(detail.last_analyzed_at)}</p></div>
+          <div className="rounded-xl border bg-muted/20 p-4 text-sm leading-6"><p className="text-xs text-muted-foreground">분석 이력</p><p className="mt-2">전체 영상 {number(detail.channel.reported)}개 · 분석 영상 {number(detail.metrics.count)}개</p><p className="mt-2">등록 {date(detail.first_analyzed_at)}</p><p>업데이트 {date(detail.last_analyzed_at)}</p></div>
         </section> : null}
         {detail?.memo ? <section aria-label="채널 메모" className="rounded-lg border bg-muted/20 p-4"><p className="text-xs text-muted-foreground">메모</p><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6">{detail.memo}</p></section> : null}
         {detailError ? <p role="alert" className="text-red-700">{detailError}</p> : videos===null ? <p>영상을 불러오는 중입니다.</p> : !videos.length ? <p>분석된 공개 영상이 없습니다.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[540px] text-sm"><thead><tr>{["영상","게시일","조회수","좋아요","댓글"].map(heading=><th key={heading} className="border-b p-2 text-left">{heading}</th>)}</tr></thead><tbody>{videos.map(video=><tr key={video.id}><td className="max-w-96 border-b p-2"><a className="text-blue-700 hover:underline" href={`https://www.youtube.com/watch?v=${video.id}`} target="_blank" rel="noreferrer">{video.title}</a></td><td className="whitespace-nowrap border-b p-2">{new Date(video.publishedAt).toLocaleDateString("ko-KR")}</td>{[video.views,video.likes,video.comments].map((value,index)=><td key={index} className="border-b p-2 text-right tabular-nums">{number(value)}</td>)}</tr>)}</tbody></table></div>}

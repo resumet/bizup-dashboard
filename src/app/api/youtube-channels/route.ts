@@ -146,6 +146,7 @@ export async function GET(request: Request) {
       .eq("workspace_id",workspaceId)
       .order("position")
       .range(offset,offset+200);
+    if (params.get("includeExcluded") !== "true") channelsQuery.eq("excluded_from_updates", false);
     const batchQuery = batchId
       ? admin.from("youtube_analysis_batches").select("*").eq("id",batchId).eq("workspace_id",workspaceId).maybeSingle()
       : Promise.resolve({data:null,error:null});
@@ -221,7 +222,8 @@ export async function GET(request: Request) {
       }
     } else if (result.error) throw result.error;
     if (batchId && !batch.data) return NextResponse.json({error:"분석 요청을 찾을 수 없습니다."},{status:404});
-    const hydratedRows = await withRecentVideos(admin, workspaceId, rows!.slice(0, 200));
+    const visibleRows = rows!.slice(0, 200).filter(row => params.get("includeExcluded") === "true" || !row.excluded_from_updates);
+    const hydratedRows = await withRecentVideos(admin, workspaceId, visibleRows);
     return NextResponse.json({
       runs:hydratedRows,
       hasMore:rows!.length>200,

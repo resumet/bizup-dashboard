@@ -1,9 +1,10 @@
 "use client";
 
 import { useId, useState, type ChangeEvent, type FormEvent } from "react";
-import { LoaderCircle, Pencil } from "lucide-react";
+import { LoaderCircle, Pencil, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -17,8 +18,10 @@ function groupedDigits(value: string) {
   return value.replace(/\D/gu, "").replace(/\B(?=(\d{3})+(?!\d))/gu, ",");
 }
 
-export function ChannelDetailsEditor({ run, onSaved }: {
+export function ChannelDetailsEditor({ run, onSaved, onDelete, deleteDisabled = false }: {
   run: Analysis;
+  onDelete?: () => void;
+  deleteDisabled?: boolean;
   onSaved: (channelId: string, details: ChannelDetails) => void;
 }) {
   const id = useId();
@@ -98,6 +101,7 @@ export function ChannelDetailsEditor({ run, onSaved }: {
         memo: result.memo,
         excluded_from_updates: result.excluded_from_updates,
       });
+      toast("채널 정보를 저장했습니다.");
       setOpen(false);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "채널 정보를 저장하지 못했습니다.");
@@ -143,10 +147,11 @@ export function ChannelDetailsEditor({ run, onSaved }: {
         </div>
         <label htmlFor={`${id}-excluded`} className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/30 p-3">
           <Checkbox id={`${id}-excluded`} checked={excludedFromUpdates} onCheckedChange={(checked) => setExcludedFromUpdates(checked === true)} disabled={saving} className="mt-0.5" />
-          <span><span className="block text-sm font-medium">유효하지 않은 채널로 설정</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">체크하면 전체 재분석과 평균 갱신 대상에서 제외되며, 채널 명단에 회색으로 표시됩니다.</span></span>
+          <span><span className="block text-sm font-medium">의미 없는 채널로 설정</span><span className="mt-1 block text-xs leading-5 text-muted-foreground">체크하면 전체 재분석과 평균 갱신 대상에서 제외되며, 접힌 ‘의미 없는 채널’ 섹션으로 이동합니다.</span></span>
         </label>
         {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
         <DialogFooter>
+          {onDelete && <Button type="button" variant="destructive" className="sm:mr-auto" disabled={saving || deleteDisabled} onClick={()=>{setOpen(false);onDelete();}}><Trash2 />삭제</Button>}
           <DialogClose asChild><Button type="button" variant="outline" disabled={saving}>취소</Button></DialogClose>
           <Button type="submit" disabled={saving}>{saving ? <LoaderCircle className="size-4 animate-spin" /> : null}저장</Button>
         </DialogFooter>
