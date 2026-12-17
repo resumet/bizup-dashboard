@@ -269,8 +269,12 @@ export function SharedCalendar({ today, initialDate = today, initialCursor, curr
     {error || moveError || searchError ? <p role="alert" className="shrink-0 rounded-md border border-destructive/30 p-3 text-sm text-destructive">{error || moveError || searchError}</p> : null}
     {sourcesWarning ? <p role="alert" className="shrink-0 rounded-md border border-amber-300 p-3 text-sm text-amber-900">{sourcesWarning}</p> : null}
     {moving ? <p role="status" className="shrink-0 text-sm text-muted-foreground">일정 날짜를 변경하는 중…</p> : null}
-    {searchResults !== null ? <CalendarSearchResults results={searchResults} pending={searchPending} onSelect={selectSearchResult} /> : <>
-    <div data-calendar-grid className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background" aria-busy={loading}>
+    {searchResults !== null ? <CalendarSearchResults results={searchResults} pending={searchPending} onSelect={selectSearchResult} /> : <div className="flex min-h-0 flex-1 flex-col gap-2 lg:flex-row lg:gap-4">
+    <CalendarMiniMonths today={today} selectedDate={selectedDate} onSelect={date => {
+      selectMonth(date.slice(0, 7));
+      setSelectedDate(date);
+    }} />
+    <div data-calendar-grid className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background" aria-busy={loading}>
       <div className="grid shrink-0 grid-cols-7 bg-muted/40">{["일", "월", "화", "수", "목", "금", "토"].map((day, index) => <div key={day} className={cn("border-b py-1 text-center text-sm font-medium", index === 0 && "text-red-600", index === 6 && "text-blue-600")}>{day}</div>)}</div>
       <div className="grid min-h-0 flex-1 grid-cols-7 grid-rows-[repeat(6,minmax(0,1fr))]">{days.map((date) => { const dayEvents = byDay.get(date) ?? []; const holidayNames = holidays[date] ?? []; const eventLineClamp = dayEvents.length >= 3 ? "line-clamp-1" : "line-clamp-3"; const dday = dayOffset(date); const important = importantForDay(date); return <div key={date} data-calendar-date={date} onDoubleClick={() => addOnDate(date)} onDragOver={(e) => { if (dragging.current && !movePending.current) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setDropDate(date); } }} onDragLeave={(e) => { if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDropDate((current) => current === date ? null : current); }} onDrop={(e) => { e.preventDefault(); void dropOnDate(date); }} className={cn(
         "flex min-h-0 min-w-0 flex-col border-b border-r p-1 last:border-r-0",
@@ -285,7 +289,7 @@ export function SharedCalendar({ today, initialDate = today, initialCursor, curr
           <div data-calendar-events className="mt-0.5 min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain">{dayEvents.map((event) => "source" in event ? <CalendarSourceLink key={event.id} event={event} backgroundColor={event.source === "webinar" ? webinarColor : defaultCalendarColors[event.source]} lineClamp={eventLineClamp} muted={!related(event.course_id)} /> : <button key={event.id} type="button" disabled={moving} draggable={!moving} aria-label={`${event.title} 수정`} title={`${event.meeting_type.name} · ${event.title} · ${formatCalendarTime(event)} · ${formatLocation(event.location_kind, event.location_text)} · 더블클릭으로 수정`} onClick={(e) => { e.stopPropagation(); setSelectedDate(date); if (e.detail === 0) setEditor({ event, date }); }} onDoubleClick={(e) => { e.stopPropagation(); setSelectedDate(date); setEditor({ event, date }); }} onDragStart={(e) => { dragging.current = event; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", event.id); }} onDragEnd={() => { dragging.current = null; setDropDate(null); }} className={cn("block w-full cursor-grab rounded px-1 py-0.5 text-left text-[10px] font-medium whitespace-normal break-words focus-visible:outline-2 focus-visible:outline-ring active:cursor-grabbing disabled:opacity-50 sm:px-2 sm:text-xs", eventLineClamp, !related(event.course_id) && "opacity-20 grayscale")} style={calendarChipStyle(meetingTypeColor(event.meeting_type))}><span className="hidden sm:inline">{event.time_tbd ? "시간 미정" : formatTime(event.start_minutes)} </span>{event.title}</button>)}</div>
       </div>; })}</div>
     </div>
-    </>}
+    </div>}
     <Dialog open={optionsOpen} onOpenChange={setOptionsOpen}><DialogContent className="sm:max-w-sm"><DialogHeader><DialogTitle>일정 표시 옵션</DialogTitle></DialogHeader><div className="grid gap-3 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={showLeaves} onChange={(e) => { mutation.current += 1; loadedView.current = null; setShowLeaves(e.target.checked); setSources((current) => current.filter((event) => event.source !== "leave")); setSourcesWarning(""); setLoading(true); }} />직원 휴가 표시</label><label className="flex items-center gap-2"><input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} />내가 포함된 항목만 표시</label></div><DialogFooter><Button onClick={() => setOptionsOpen(false)}>닫기</Button></DialogFooter></DialogContent></Dialog>
     {bulkOpen ? <CalendarBulkForm year={Number(month.slice(0, 4))} types={types} courses={courses} isAdmin={isAdmin} onClose={() => setBulkOpen(false)} onImported={(added, meetingTypes, count, alreadyImported) => {
       mutation.current += 1; const ids = new Set(added.map((event) => event.id));
@@ -301,6 +305,33 @@ export function SharedCalendar({ today, initialDate = today, initialCursor, curr
     {details ? <CalendarSearchDetails result={details} onClose={() => setDetails(null)} /> : null}
     {notice ? <ToastNotice message={notice.message} eventKey={notice.id} onDismiss={() => setNotice(null)} /> : null}
   </div></>;
+}
+
+function CalendarMiniMonths({ today, selectedDate, onSelect }: { today: string; selectedDate: string; onSelect: (date: string) => void }) {
+  const thisMonth = today.slice(0, 7);
+  return <aside aria-label="미니 달력" className="grid max-h-[28dvh] shrink-0 grid-cols-2 content-start gap-2 overflow-y-auto rounded-lg border bg-background p-2 lg:max-h-full lg:w-48 lg:grid-cols-1 lg:gap-5">
+    {[thisMonth, shiftMonth(thisMonth, 1)].map(month => {
+      const label = `${month.slice(0, 4)}년 ${Number(month.slice(5))}월`;
+      const days = monthDays(month);
+      return <section key={month} aria-label={label}>
+        <h3 className="mb-1 text-center text-sm font-semibold">{label}</h3>
+        <div className="grid grid-cols-7 text-center text-xs tabular-nums">
+          {["일", "월", "화", "수", "목", "금", "토"].map(day => <span key={day} aria-hidden="true" className="py-1 text-muted-foreground">{day}</span>)}
+          {days.map((date, index) => {
+            if (!date.startsWith(month)) return date < month ? <span key={date} /> : null;
+            return <button key={date} type="button" aria-label={`${date}로 이동`} aria-pressed={date === selectedDate}
+              aria-current={date === today ? "date" : undefined} onClick={() => onSelect(date)}
+              className={cn("h-6 rounded-md hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring",
+                index % 7 === 0 && "text-red-600", index % 7 === 6 && "text-blue-600",
+                date === today && "font-bold ring-1 ring-inset ring-primary",
+                date === selectedDate && "bg-primary text-primary-foreground hover:bg-primary")}>
+              {Number(date.slice(8))}
+            </button>;
+          })}
+        </div>
+      </section>;
+    })}
+  </aside>;
 }
 
 function CalendarSearchResults({ results, pending, onSelect }: { results: CalendarSearchResult[]; pending: boolean; onSelect: (result: CalendarSearchResult) => void }) {
