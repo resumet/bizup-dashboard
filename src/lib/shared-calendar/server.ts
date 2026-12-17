@@ -9,10 +9,11 @@ import { requireCourseOperationsMembership } from "@/lib/course-operations/serve
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { eventSchema, formatCalendarTime, formatLocation, isDateKey, meetingTypeColorUpdateSchema, meetingTypeSchema, moveEventSchema, uuidSchema, versionSchema } from "./calendar";
+import { eventSchema, isDateKey, meetingTypeColorUpdateSchema, meetingTypeSchema, moveEventSchema, uuidSchema, versionSchema } from "./calendar";
 import { webinarCalendarSource, type CalendarWebinar } from "./sources";
 import type { CalendarCourse, CalendarEvent, CalendarPerson, CalendarSearchResult, MeetingType } from "./types";
 import { bulkImportSchema } from "./bulk";
+import { calendarEventDetail } from "./search-destination";
 
 const EVENT_SELECT = "id,title,event_date,start_minutes,duration_minutes,meeting_type_id,course_id,notes,participant_ids,location_kind,location_text,time_tbd,version,meeting_type:shared_calendar_meeting_types!shared_calendar_events_meeting_type_id_workspace_id_fkey(id,name,code,color),course:courses(id,name,instructor_name,cohort)";
 const headers = { "Cache-Control": "private, no-store" };
@@ -135,11 +136,7 @@ export async function loadCalendarSearchResults(supabase: SupabaseClient, worksp
   ]);
   const eventResults = events.flatMap((event): CalendarSearchResult[] => includesCalendarSearchText([
     event.title, event.notes, event.meeting_type.name, event.course?.name, event.course?.instructor_name, event.course?.cohort,
-  ], query) ? [{
-    id: event.id, source: "event", title: event.title, event_date: event.event_date,
-    time_label: formatCalendarTime(event), detail_label: event.meeting_type.name,
-    location_label: formatLocation(event.location_kind, event.location_text), notes: event.notes, course: event.course,
-  }] : []);
+  ], query) ? [calendarEventDetail(event)] : []);
   const webinarResults = webinars.flatMap((course): CalendarSearchResult[] => {
     const event = webinarCalendarSource(course);
     if (!event || !includesCalendarSearchText([course.name, course.instructor_name, course.cohort], query)) return [];

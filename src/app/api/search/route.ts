@@ -10,6 +10,7 @@ import { calendarQuestion, courseQuestions } from "@/lib/dashboard/information-s
 import { hybridSearch } from "@/lib/search/hybrid";
 import { COURSE_STATUSES } from "@/lib/course-operations/course-status";
 import { koreaToday } from "@/lib/shared-calendar/calendar";
+import { calendarResultUrl } from "@/lib/shared-calendar/search-destination";
 
 const inputSchema = z.object({
   q: z.string().trim().max(150),
@@ -90,6 +91,8 @@ export async function POST(request: Request) {
       const { lookupSemanticHits } = await import("@/lib/search/embeddings-server");
       return lookupSemanticHits(admin, user.id, workspaceId, semanticTypes, limit, sanitized);
     } : undefined);
+    result.results = result.results.map(hit => hit.source_type === "schedule"
+      ? { ...hit, url: calendarResultUrl(hit.source_id, hit.url) } : hit);
     const timing = [
       `auth;dur=${(authenticated-started).toFixed(1)}`,
       `search;dur=${(indexed-authenticated).toFixed(1)}`,

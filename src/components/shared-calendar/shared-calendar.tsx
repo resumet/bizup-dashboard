@@ -23,7 +23,8 @@ function applyCalendarChanges<T extends { id: string }>(current: T[], removed: s
   return Array.from(byId.values());
 }
 
-export function SharedCalendar({ today, initialDate = today, initialCursor, currentUserId, initialEvents, initialSources = [], initialSourcesWarning = "", initialTypes, courses, initialError, initialCourseId, isAdmin = false }: {
+export function SharedCalendar({ today, initialDate = today, initialDetail = null, initialCursor, currentUserId, initialEvents, initialSources = [], initialSourcesWarning = "", initialTypes, courses, initialError, initialCourseId, isAdmin = false }: {
+  initialDetail?: CalendarSearchResult | null;
   today: string; initialDate?: string; initialCursor: string | null; currentUserId: string; initialEvents: CalendarEvent[]; initialSources?: CalendarSourceEvent[]; initialSourcesWarning?: string; initialTypes: MeetingType[]; courses: CalendarCourse[]; initialError?: string; initialCourseId?: string; isAdmin?: boolean;
 }) {
   const [month, setMonth] = useState(initialDate.slice(0, 7));
@@ -44,7 +45,7 @@ export function SharedCalendar({ today, initialDate = today, initialCursor, curr
   const [searchPending, setSearchPending] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [pendingSearchResult, setPendingSearchResult] = useState<CalendarSearchResult | null>(null);
-  const [details, setDetails] = useState<CalendarSearchResult | null>(null);
+  const [details, setDetails] = useState<CalendarSearchResult | null>(initialDetail);
   const [editor, setEditor] = useState<{ event: CalendarEvent | null; date: string } | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [error, setError] = useState(initialError ?? "");
@@ -302,7 +303,14 @@ export function SharedCalendar({ today, initialDate = today, initialCursor, curr
       mutation.current += 1; setEvents((current) => [...current.filter((item) => item.id !== event.id), event].sort((a, b) => a.start_minutes - b.start_minutes));
       setSelectedDate(event.event_date); selectMonth(event.event_date.slice(0, 7)); setEditor(null); setMoveError(""); showNotice("일정을 저장했습니다."); setReload((value) => value + 1);
     }} onDeleted={(id) => { mutation.current += 1; setEvents((current) => current.filter((event) => event.id !== id)); setEditor(null); showNotice("일정을 삭제했습니다."); setReload((value) => value + 1); }} /> : null}
-    {details ? <CalendarSearchDetails result={details} onClose={() => setDetails(null)} /> : null}
+    {details ? <CalendarSearchDetails result={details} onClose={() => {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("event") === details.id) {
+        url.searchParams.delete("event");
+        window.history.replaceState(null, "", url);
+      }
+      setDetails(null);
+    }} /> : null}
     {notice ? <ToastNotice message={notice.message} eventKey={notice.id} onDismiss={() => setNotice(null)} /> : null}
   </div></>;
 }
