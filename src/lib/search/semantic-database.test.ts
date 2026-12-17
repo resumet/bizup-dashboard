@@ -5,6 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { prepareSourceChunks } from "./document-input";
 import { jobFields, privateProfileMarkers, profileAnswers } from "./instructor-intake.test-fixture";
+import { testSemanticReconciliation } from "./semantic-reconcile.test-fixture";
 
 const uuid = (n: number) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 const team = uuid(1), otherTeam = uuid(2), user = uuid(3), otherUser = uuid(4);
@@ -102,6 +103,8 @@ test("pgvector 의미 검색의 원본 생명주기, 코사인 순위와 열람 
         [actor,workspace,selectedModel,dimensions,types])).rows[0].ready;
     });
   }
+  await t.test("일일 의미 색인 대조가 누락·고아·변경 원본과 손상된 모델만 복구한다",
+    ()=>testSemanticReconciliation(db,save));
   assert.equal(await ready(),false);
   await t.test("공유하지 않은 강사 정보도 작업공간 강사 검색에서 찾고 워커는 업무 항목만 전송한다",async()=>{
     const selectedModel = "intake-fixture";
@@ -324,6 +327,7 @@ test("pgvector 의미 검색의 원본 생명주기, 코사인 순위와 열람 
   for (const role of ["anon","authenticated"]) {
     for (const sql of [
       "select * from search_private.semantic_sources",
+      "select * from search_private.reconcile_semantic_sources()",
       "select public.save_search_vectors(null,'fixture-model',3,'[]')",
       "select * from public.match_search(null,null,'fixture-model',3,null,null,1,0.1)",
       "select * from public.claim_search_source(null,'fixture-model',3)",
