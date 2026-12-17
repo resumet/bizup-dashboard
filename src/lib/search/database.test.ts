@@ -101,6 +101,11 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
   }]);
   await db.exec(await readFile("supabase/migrations/20261217211030_search_roster_destinations.sql","utf8"));
   await db.exec(await readFile("supabase/migrations/20261217211839_search_embedding_name_mask.sql","utf8"));
+  const previousMask = await db.query<{definition:string}>(
+    "select pg_get_functiondef('public.search_embedding_mask_names(uuid,text)'::regprocedure) definition");
+  await db.exec(previousMask.rows[0].definition.replace("public.search_embedding_mask_names(","search_private.fixture_previous_mask_names("));
+  await db.exec("revoke all on function search_private.fixture_previous_mask_names(uuid,text) from public; grant execute on function search_private.fixture_previous_mask_names(uuid,text) to service_role");
+  await db.exec(await readFile("supabase/migrations/20261217212804_search_mask_name_lookup.sql","utf8"));
   async function search(q: string, type: string, actor = user, team = workspace) {
     return db.transaction(async tx => {
       await tx.exec("set local role service_role");
@@ -147,6 +152,51 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
         await tx.query("select public.search_embedding_mask_names($1,null)",[team]);
       }),/permission denied/i);
     }
+  });
+  await t.test("무료 명단 접두어 색인과 이전 이름 사전이 원본 변경 전후에 같은 배열을 반환한다",async () => {
+    const team = id(940), foreign = id(941), localCourse = id(942), remoteCourse = id(943);
+    const formattingOnly = "\u200B\u2060", historic = "이전등록", added = "신규등록";
+    const baseNames = ["샘","샘플","샘플러","샘플검증","샘다른이름",formattingOnly,"　","",
+      " ＡＢ합성 ","AB합성","에\u200B이","𠮷","𠮷별","별𠮷달","𝔸이름","가나", "홍\u{E0001}길"];
+    const jsonNames = (names:string[])=>JSON.stringify(names.map(username=>({username})));
+    await db.query("insert into workspaces values ($1,false),($2,false)",[team,foreign]);
+    await db.query("insert into courses(id,workspace_id,name,instructor_name) values ($1,$2,'색인용 강의','샘플'),($3,$4,'타사 강의',null)",
+      [localCourse,team,remoteCourse,foreign]);
+    await db.query("insert into course_free_students values ($1,$2),($3,$4)",[
+      localCourse,jsonNames([...baseNames,historic,historic]),remoteCourse,jsonNames(["분리작업공간","외부샘플"]),
+    ]);
+    const inputs = [null,""," ","\u200B","샘","플","샘플","샘플러","샘플 검증","샘플실패","샘다 상이",
+      "AB합성","뒤 Ａ \u200BB 합 성 앞","AB불일치","에이","𠮷","𠮷별","별 𠮷 달","𝔸이름","가 나","홍길",
+      "분리작업공간",historic,added,"업무 ".repeat(70)+"𠮷별"];
+    async function compare(ws:string) {
+      return db.transaction(async tx=>{
+        await tx.exec("set local role service_role");
+        const {rows} = await tx.query<{query:string|null;actual:string[];previous:string[]}>(
+          `select q as query,public.search_embedding_mask_names($1,q) actual,
+            search_private.fixture_previous_mask_names($1,q) previous
+            from unnest($2::text[]) with ordinality queries(q,n) order by n`,[ws,inputs]);
+        for (const {actual,previous,query} of rows) assert.deepEqual(actual,previous,"query "+JSON.stringify(query));
+        return new Map(rows.map(({query,actual})=>[query,actual]));
+      });
+    }
+    const initial = await compare(team);
+    assert.ok(initial.get(null)?.includes(historic));
+    assert.ok(initial.get("")?.includes(formattingOnly));
+    assert.ok(initial.get("샘플실패")?.includes("샘플"));
+    assert.ok(!initial.get("샘플실패")?.includes("샘플검증"));
+    assert.ok(initial.get("뒤 Ａ \u200BB 합 성 앞")?.includes("ＡＢ합성"));
+    assert.ok(initial.get("별 𠮷 달")?.includes("별𠮷달"));
+    assert.ok(!initial.get(null)?.includes("분리작업공간"));
+    const other = await compare(foreign);
+    assert.ok(other.get("분리작업공간")?.includes("분리작업공간"));
+    assert.ok(!other.get(null)?.includes(historic));
+    await db.query("update course_free_students set rows=$1 where course_id=$2",[jsonNames([...baseNames,added]),localCourse]);
+    const afterEdit = await compare(team);
+    assert.ok(!afterEdit.get(historic)?.includes(historic));
+    assert.ok(afterEdit.get(added)?.includes(added));
+    await db.query("delete from course_free_students where course_id=$1",[localCourse]);
+    assert.deepEqual((await compare(team)).get(null),["샘플"]);
+    assert.deepEqual((await compare(foreign)).get(null),other.get(null));
   });
   await t.test("초기 메뉴 RPC는 허용된 워크스페이스 내 강의·설정만 반환하고 소속을 만들지 않는다",async () => {
     const missing = id(470), pending = id(471), held = id(472), elsewhere = id(473);
