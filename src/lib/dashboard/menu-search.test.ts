@@ -81,7 +81,7 @@ test("강의별 매출 검색으로 매출 보고서를 열 수 있다", () => {
 
 test("새 광고 메뉴명과 기존 검색어를 지원하고 입출금 장부는 관리자로 분류한다", () => {
   assert.deepEqual(filterDashboardMenus("퍼포먼스 광고").map(({ label, href }) => [label, href]), [
-    ["내부광고", "/services/ad-performance"], ["외부광고", "/services/external-marketing"],
+    ["광고대시보드", "/services/ad-dashboard"], ["내부광고", "/services/ad-performance"], ["외부광고", "/services/external-marketing"],
   ]);
   assert.deepEqual(filterDashboardMenus("성과기록").map(({ label }) => label), ["내부광고", "외부광고"]);
   assert.equal(filterDashboardMenus("외부광고 성과기록")[0]?.href, "/services/external-marketing");

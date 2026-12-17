@@ -37,6 +37,7 @@ export const DASHBOARD_MENU_SEARCH_ITEMS: readonly DashboardMenuSearchItem[] = [
   { label: "수강생 관리 및 정산", href: "/services/course-operations/students-settlements", group: "수강생 및 메시지 관리" },
   { label: "웨비나 정보/결과", href: "/services/course-webinars", group: "강의 운영", keywords: ["라이브 웨비나", "웨비나 대시보드", "웨비나진행 결과관리"] },
   { label: "유튜브 채널 관리", href: "/services/youtube-channels", group: "유용한 도구들" },
+  { label: "광고대시보드", href: "/services/ad-dashboard", group: "퍼포먼스 광고", keywords: ["캠페인", "광고 성과", "광고 대시보드"] },
   { label: "내부광고", href: "/services/ad-performance", group: "퍼포먼스 광고", keywords: ["내부광고 성과기록", "광고성과", "성과 재무"] },
   { label: "외부광고", href: "/services/external-marketing", group: "퍼포먼스 광고", keywords: ["외부광고 성과기록", "외부마케팅", "외부 마케팅", "외부 마케팅 대행"] },
   { label: "소재성과 관리", href: "/services/ad-performance/creative", group: "내부광고", keywords: ["소재 성과", "구글", "메타", "광고 소재"] },

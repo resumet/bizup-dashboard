@@ -24,12 +24,16 @@ async function download(url: string) {
   return Buffer.concat(chunks);
 }
 
+export async function downloadCreativeWorkbook(id: string) {
+  return readXlsxFile(await download(`https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`));
+}
+
 export async function loadCreativeSource(input: string, webinarName = "") {
   const id = extractGoogleSpreadsheetId(input);
   const url = canonicalGoogleSpreadsheetUrl(id);
   let sheets: { name: string; rows: unknown[][] }[];
   try {
-    const workbook = await readXlsxFile(await download(`https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`));
+    const workbook = await downloadCreativeWorkbook(id);
     sheets = workbook.map(sheet => ({ name: sheet.sheet, rows: sheet.data }));
   } catch {
     const html = await download(`https://docs.google.com/spreadsheets/d/${id}/edit`);

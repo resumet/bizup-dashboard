@@ -13,6 +13,10 @@ const itemAppearance: Record<
   (typeof PERFORMANCE_RECORD_HUB_ITEMS)[number]["href"],
   { icon: LucideIcon; iconClassName: string }
 > = {
+  "/services/ad-dashboard": {
+    icon: ChartNoAxesCombined,
+    iconClassName: "bg-teal-500/10 text-teal-700",
+  },
   "/services/ad-performance": {
     icon: ChartNoAxesCombined,
     iconClassName: "bg-blue-500/10 text-blue-700",
