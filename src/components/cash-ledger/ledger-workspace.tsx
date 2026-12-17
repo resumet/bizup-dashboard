@@ -9,12 +9,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatMoney, summarizeLedger, visibleEntries, type Entry, type LedgerState, type Party } from "@/lib/cash-ledger/model";
 import { EntryDialog, ErrorMessage, ledgerRequest, OpeningDialog, PartiesDialog } from "./ledger-dialogs";
 
-export function LedgerWorkspace() {
+export function LedgerWorkspace({ initialEntryId }: { initialEntryId?: string }) {
   const [state, setState] = useState<LedgerState | null>(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [opening, setOpening] = useState(false), [parties, setParties] = useState(false);
-  const [editor, setEditor] = useState<{ entry: Entry | null; openAttachments?: boolean } | null>(null);
+  const [manualEditor, setEditor] = useState<{ entry: Entry | null; openAttachments?: boolean } | null>(null);
+  const [requestedEntryId, setRequestedEntryId] = useState(initialEntryId);
   const [selectedPartyId, setSelectedPartyId] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const backgroundSync = useRef(0);
@@ -49,6 +50,18 @@ export function LedgerWorkspace() {
   }, []);
   if (!state) return <div className="py-16"><ErrorMessage message={error} />{error ? <Button className="mt-4" onClick={() => void reload().catch(failure => setError(failure.message))}>다시 불러오기</Button> : <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />장부를 불러오는 중…</p>}</div>;
   const summary = summarizeLedger(state.settings, state.entries);
+  const requestedEntry = requestedEntryId ? state.entries.find(item => item.id === requestedEntryId) : undefined;
+  const editor = manualEditor ?? (requestedEntry ? { entry: requestedEntry, openAttachments: false } : null);
+  function closeEditor() {
+    setEditor(null);
+    setSelectedPartyId(null);
+    if (requestedEntryId) {
+      setRequestedEntryId(undefined);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("entry");
+      window.history.replaceState(null, "", url);
+    }
+  }
   const rows = visibleEntries(state, query);
   const pageCount = Math.max(1, Math.ceil(rows.length / 50));
   const currentPage = Math.min(page, pageCount - 1);
@@ -57,6 +70,7 @@ export function LedgerWorkspace() {
   const counts = new Map<string, number>();
   for (const attachment of state.attachments) counts.set(attachment.entryId, (counts.get(attachment.entryId) ?? 0) + 1);
   return <div className="space-y-6">
+    {requestedEntryId && !requestedEntry ? <p role="status" className="text-sm text-muted-foreground">현재 장부에서 선택한 거래를 찾을 수 없습니다.</p> : null}
     <div className="flex flex-wrap items-center justify-between gap-4"><h1 className="text-2xl font-semibold tracking-tight">입출금 장부</h1><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setParties(true)}><Users />거래처 관리</Button><Button variant="outline" onClick={() => setOpening(true)}><Settings2 />시작 잔고 {state.settings ? "수정" : "등록"}</Button><Button disabled={!state.settings} onClick={() => setEditor({ entry: null })}><Plus />내역 등록</Button></div></div>
     <ErrorMessage message={error} />
     {!state.settings ? <div className="rounded-lg border border-dashed px-6 py-14 text-center"><p className="mb-4 text-sm text-muted-foreground">입출금 기록을 시작할 날짜와 은행 잔고를 등록해 주세요.</p><Button onClick={() => setOpening(true)}>시작 잔고 등록</Button></div> : <>
@@ -74,7 +88,7 @@ export function LedgerWorkspace() {
       <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-muted-foreground">날짜별 총액은 검색과 관계없이 전체 기록으로 계산하며, 같은 날짜의 모든 입출금을 포함합니다.</p>{pageCount > 1 ? <div className="flex items-center gap-3"><Button variant="outline" size="sm" disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>이전</Button><span className="text-sm">{currentPage + 1} / {pageCount.toLocaleString("ko-KR")}</span><Button variant="outline" size="sm" disabled={currentPage + 1 === pageCount} onClick={() => setPage(currentPage + 1)}>다음</Button></div> : null}</div>
     </>}
     {opening ? <OpeningDialog settings={state.settings} onClose={() => setOpening(false)} onSaved={reload} /> : null}
-    {editor ? <EntryDialog entry={editor.entry} state={state} openAttachments={editor.openAttachments} onClose={() => { setEditor(null); setSelectedPartyId(null); }} onSaved={applySavedEntry} onRefresh={reload} onManageParties={() => setParties(true)} selectedPartyId={selectedPartyId} onPartySelected={() => setSelectedPartyId(null)} /> : null}
+    {editor ? <EntryDialog entry={editor.entry} state={state} openAttachments={editor.openAttachments} onClose={closeEditor} onSaved={applySavedEntry} onRefresh={reload} onManageParties={() => setParties(true)} selectedPartyId={selectedPartyId} onPartySelected={() => setSelectedPartyId(null)} /> : null}
     {parties ? <PartiesDialog parties={state.parties} onClose={() => setParties(false)} onSaved={async ({ partyId, created }) => { await reload(); if (created && editor) { setSelectedPartyId(partyId); setParties(false); } }} /> : null}
   </div>;
 }

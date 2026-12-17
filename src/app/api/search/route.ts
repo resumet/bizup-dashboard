@@ -80,13 +80,20 @@ export async function POST(request: Request) {
       }))
         .catch(() => null)
       : Promise.resolve([]);
-    const [questions, sharedLinks] = await Promise.all([questionResults, linkResults]);
-    const keywordHits = [...(data.results as SearchHit[]), ...(sharedLinks ?? []), ...questions.filter(h => !types || types.includes(h.source_type))];
+    // Read ledger rows as the signed-in user so the original RLS policies also
+    // apply to joined courses and counterparties. The main RPC already checked the request limit.
+    const ledgerResults = q && data.result_mode !== "refund_ranking" && (!types || types.includes("ledger"))
+      ? Promise.resolve(supabase.rpc("search_cash_ledger_entries", { p_workspace: workspaceId, p_query: q, p_limit: limit }))
+        .then(({ data: rows, error }) => !error && Array.isArray(rows) ? rows as SearchHit[] : null)
+        .catch(() => null)
+      : Promise.resolve([]);
+    const [questions, sharedLinks, ledger] = await Promise.all([questionResults, linkResults, ledgerResults]);
+    const keywordHits = [...(data.results as SearchHit[]), ...(sharedLinks ?? []), ...(ledger ?? []), ...questions.filter(h => !types || types.includes(h.source_type))];
     // A resolved destination question already identifies the exact course link.
     const semanticTypes = (types ?? Object.keys(searchLabels) as SearchType[]).filter(t =>
       t === "course" || t === "course_info" || t === "schedule" || t === "document" || t === "teacher" || t === "student" || (t === "link" && links.length === 0));
     const enableSemantic = process.env.SEARCH_SEMANTIC_ENABLED === "true" && data.result_mode !== "refund_ranking"
-      && semanticTypes.length > 0;
+      && semanticTypes.length > 0 && ledger !== null;
     const result = await hybridSearch(keywordHits, q, limit, enableSemantic ? async sanitized => {
       const { lookupSemanticHits } = await import("@/lib/search/embeddings-server");
       return lookupSemanticHits(admin, user.id, workspaceId, semanticTypes, limit, sanitized);
@@ -98,7 +105,8 @@ export async function POST(request: Request) {
       `search;dur=${(indexed-authenticated).toFixed(1)}`,
       `context;dur=${(performance.now()-indexed).toFixed(1)}`,
     ].join(", ");
-    return respond(sharedLinks === null ? { ...result, commonLinksUnavailable: true } : result, 200, timing);
+    return respond({ ...result, ...(sharedLinks === null && { commonLinksUnavailable: true }),
+      ...(ledger === null && { ledgerUnavailable: true }) }, 200, timing);
   } catch {
     return respond({ message: "검색 결과를 불러오지 못했습니다." }, 500);
   }

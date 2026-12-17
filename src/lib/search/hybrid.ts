@@ -10,7 +10,7 @@ const weights = { semanticBase: 55, semanticRange: 35, corroboration: 8, exact: 
 
 export async function hybridSearch(keywordHits: SearchHit[], query: string, limit: number, lookup?: Lookup) {
   const keywords = () => orderSearchHits([...keywordHits], limit);
-  if (!lookup || keywordHits.some(hit => hit.source_type === "student" || hit.source_type === "teacher" || hit.source_type === "contact")) {
+  if (!lookup || keywordHits.some(hit => hit.source_type === "student" || hit.source_type === "teacher" || hit.source_type === "contact" || hit.source_type === "ledger")) {
     return { results: keywords() };
   }
   const text = prepareEmbeddingText(query);

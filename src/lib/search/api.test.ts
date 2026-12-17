@@ -52,6 +52,20 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   let catalogRevision="", projectedLinks:Array<{title:string;anchor:string}>|undefined;
   let rejectCatalogWrite=false;
   const writes:Array<{p_revision:string;p_entries:Array<{title:string;anchor:string}>}>=[];
+  const ledgerCalls:Array<{p_workspace:string;p_query:string;p_limit:number}>=[];
+  const ledgerQuery="합성입금거래";
+  const ledgerId="11112400-0000-4000-8000-000000000001";
+  const ledgerHit={source_type:"ledger",source_id:"ledger:"+ledgerId,title:ledgerQuery,snippet:"12월 입금",score:85,url:"/services/cash-ledger?entry="+ledgerId};
+  let ledgerFailed=false;
+  const session = createClient("https://session-fixture.invalid","fixture-session",{global:{fetch:async(input,init)=>{
+    const url=new URL(input instanceof Request?input.url:String(input));
+    assert.equal(url.pathname,"/rest/v1/rpc/search_cash_ledger_entries");
+    const args=JSON.parse(String(init?.body));
+    ledgerCalls.push(args);
+    assert.equal(args.p_workspace,workspaceId);
+    return ledgerFailed ? Response.json({message:"synthetic lookup failed"},{status:500})
+      : Response.json(args.p_query===ledgerQuery?[ledgerHit]:[]);
+  }}});
   const fallbackHit:SearchHit = {source_type:"link",source_id:"fixture-fallback",title:commonQuery+" 강의 링크",snippet:"",
     url:"/services/course-operations/"+contextCourse.id,score:60};
   const calls: Array<{p_user: string; p_workspace: string | null; p_query: string; p_types: string[] | null;
@@ -88,7 +102,7 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   // Replace only request-scoped environment boundaries in this isolated test process.
   const dependencies = {
     "next/server":{after:(work:()=>Promise<void>)=>afterResponse.push(work)},
-    "../supabase/server": { createClient: async () => admin },
+    "../supabase/server": { createClient: async () => session },
     "../supabase/admin": { createAdminClient: () => admin },
     "../supabase/auth": { getAuthenticatedUser: () => loggedIn ? { id: userId } : null },
     "../course-operations/server": { configuredCourseOperationsWorkspaceId: () => configured },
@@ -136,6 +150,7 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   assert.equal(calls.length, 0);
   loggedIn = true;
   assert.equal((await send({ q: "검증" })).status, 403);
+  assert.equal(ledgerCalls.length,0);
   assert.equal(calls.length, 1);
   member = true;
   for (const invalid of ["{", { q: "가".repeat(151) }, { q: "검증", types: ["unknown"] }, { q: "검증", limit: -1 }, { q: "검증", workspace_id: "other" }]) {
@@ -147,6 +162,7 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   assert.equal(calls.at(-1)?.p_query,"");
   allowed = false;
   assert.equal((await send({ q: "검증" })).status, 429);
+  assert.equal(ledgerCalls.length,0);
   assert.equal(calls.length,3);
   allowed = true;
   configured = null;
@@ -310,6 +326,24 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   const previousSemantic = process.env.SEARCH_SEMANTIC_ENABLED;
   try {
     process.env.SEARCH_SEMANTIC_ENABLED="true";
+    const ledgerBefore=ledgerCalls.length, semanticBefore=semanticScopes.length;
+    const allLedger=await send({q:ledgerQuery,limit:5});
+    assert.equal(allLedger.status,200);
+    assert.ok(((await allLedger.json()).results as SearchHit[]).some(row=>row.source_id===ledgerHit.source_id));
+    assert.deepEqual(ledgerCalls.at(-1),{p_workspace:workspaceId,p_query:ledgerQuery,p_limit:5});
+    assert.equal(semanticScopes.length,semanticBefore);
+    const ledgerOnly=await send({q:ledgerQuery,types:["ledger"]});
+    assert.deepEqual(((await ledgerOnly.json()).results as SearchHit[]).map(row=>row.url),[ledgerHit.url]);
+    assert.equal(ledgerCalls.length,ledgerBefore+2);
+    await send({q:ledgerQuery,types:["schedule"]});
+    assert.equal(ledgerCalls.length,ledgerBefore+2);
+    ledgerFailed=true;
+    const ledgerFailure=await send({q:ledgerQuery,types:["ledger"]});
+    assert.equal(ledgerFailure.status,200);
+    const failureBody=await ledgerFailure.json();
+    assert.equal(failureBody.ledgerUnavailable,true);
+    assert.deepEqual(failureBody.results,[]);
+    ledgerFailed=false;
     const courseInfo = await send({q:"수업에서 어떤 내용을 학습하나요",types:["course_info"]});
     assert.equal(courseInfo.status,200);
     const {results} = await courseInfo.json() as {results:SearchHit[]};
