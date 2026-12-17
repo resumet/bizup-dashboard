@@ -6,6 +6,7 @@ import { vector } from "@electric-sql/pglite-pgvector";
 import { prepareSourceChunks } from "./document-input";
 import { jobFields, privateProfileMarkers, profileAnswers } from "./instructor-intake.test-fixture";
 import { testSemanticReconciliation } from "./semantic-reconcile.test-fixture";
+import { testUnchangedGenerations } from "./unchanged-generations.test-fixture";
 
 const uuid = (n: number) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 const team = uuid(1), otherTeam = uuid(2), user = uuid(3), otherUser = uuid(4);
@@ -105,6 +106,8 @@ test("pgvector 의미 검색의 원본 생명주기, 코사인 순위와 열람 
   }
   await t.test("일일 의미 색인 대조가 누락·고아·변경 원본과 손상된 모델만 복구한다",
     ()=>testSemanticReconciliation(db,save));
+  await t.test("원본의 표시 내용이 같으면 모델별 벡터와 진행 중인 작업을 보존한다",
+    ()=>testUnchangedGenerations(db,save));
   assert.equal(await ready(),false);
   await t.test("공유하지 않은 강사 정보도 작업공간 강사 검색에서 찾고 워커는 업무 항목만 전송한다",async()=>{
     const selectedModel = "intake-fixture";

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Parser } from "htmlparser2";
 import { prepareEmbeddingChunks, type EmbeddingNameMask } from "./privacy";
 
@@ -27,6 +28,11 @@ function htmlText(html: string) {
   }, { decodeEntities: true });
   parser.end(html);
   return parts.join("").replace(/\s+/gu, " ").trim();
+}
+
+export function guideHtmlFingerprint(html: string) {
+  const digest = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
+  return digest(html) + ":" + digest(htmlText(html));
 }
 
 export function prepareSourceChunks(source: SearchSourceInput, workspaceMask?: EmbeddingNameMask) {
