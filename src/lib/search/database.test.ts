@@ -34,7 +34,15 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
       status text, cohort text, free_webinar_at timestamptz, starts_at timestamptz, course_differentiation text, paid_course_sessions jsonb, paid_course_gifts jsonb,
       free_kakao_room_1_link text, free_kakao_room_2_link text, basic_payment_page_link text, payment_link text, landing_page_link text,
       communication_room_link text, course_viewing_link text, webinar_youtube_live_url text, free_gift_link text, pre_question_form_link text,
-      inquiry_link text, course_canva_link text, course_materials_link text, free_gift_folder_link text, paid_kakao_room_link text);
+      inquiry_link text, course_canva_link text, course_materials_link text, free_gift_folder_link text, paid_kakao_room_link text,
+      free_kakao_room_1_short_link text, free_kakao_room_2_short_link text, encore_zoom_url text, paid_kakao_room_2_link text,
+      paid_kakao_room_entry_code text, paid_kakao_room_2_entry_code text, pre_question_responses_link text,
+      paid_chat_question_form_link text, paid_chat_question_responses_link text, communication_room_short_link text,
+      google_landing_page_link text, google_landing_page_qr_link text, landing_page_qr_link text, curriculum_link text,
+      pre_blog_link_1 text, pre_blog_link_2 text, free_gift_short_link text, payment_guide_short_link text, replay_guide_link text, replay_guide_short_link text,
+      google_ad_short_link text, kakao_ad_short_link text, naver_ad_short_link text, custom_links jsonb);
+    create table course_ad_landings(course_id uuid,variant text,published boolean);
+    create table course_post_sales_pages(course_id uuid,public_url text,public_enabled boolean);
     create table course_options(id uuid, course_id uuid, name text, list_price numeric, sale_price numeric);
     create table instructor_intakes(id uuid, workspace_id uuid, course_id uuid, answers jsonb, updated_at timestamptz);
     create table course_free_students(course_id uuid primary key, rows jsonb);
@@ -85,6 +93,7 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
   await db.exec(await readFile("supabase/migrations/20261217202818_search_keyword_performance.sql","utf8"));
   await db.exec(await readFile("supabase/migrations/20261217204616_search_youtube_records.sql","utf8"));
   await db.exec(await readFile("supabase/migrations/20261217205429_search_question_context.sql","utf8"));
+  await db.exec(await readFile("supabase/migrations/20261217210147_search_course_link_fields.sql","utf8"));
   async function search(q: string, type: string, actor = user, team = workspace) {
     return db.transaction(async tx => {
       await tx.exec("set local role service_role");
@@ -197,7 +206,7 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     ]);
     const links = await search("웨비나 링크", "link");
     assert.equal(links.length, 1);
-    assert.equal(links[0].url, "/services/course-operations/" + course + "#course-links");
+    assert.equal(links[0].url, "/services/course-operations/" + course + "#switch-destination-youtube");
     assert.doesNotMatch(JSON.stringify(links), /privatewebinarfixture/);
     assert.equal((await search("privatewebinarfixture", "link")).length, 0);
     assert.equal((await search("검증반","course_info"))[0].snippet, "950,000원");
@@ -236,7 +245,8 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     assert.equal(reply.results?.length,2);
     for (const hit of reply.results!) {
       assert.equal(hit.source_type,"link");
-      assert.equal(hit.url,"/services/course-operations/"+courseA+"#course-links");
+      const anchor = hit.source_id.endsWith("free_kakao_room_2_link") ? "#course-link-freeKakaoRoom2Link" : "#switch-destination-chat";
+      assert.equal(hit.url,"/services/course-operations/"+courseA+anchor);
     }
     assert.ok(reply.results?.some(hit => hit.source_id.endsWith("free_kakao_room_2_link") && hit.snippet.includes("미등록")));
     assert.ok(reply.results?.some(hit => hit.source_id.endsWith("free_kakao_room_1_link") && !hit.snippet.includes("미등록")));
@@ -251,6 +261,91 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     for (const role of ["anon","authenticated"]) {
       assert.equal((await db.query<{access:boolean}>(
         "select has_function_privilege($1,'public.run_dashboard_search(uuid,uuid,text,text[],integer,jsonb)','execute') access", [role])).rows[0].access,false);
+    }
+  });
+  await t.test("강의 링크 필드 및 사용자 추가 링크는 입력 위치로 연결하고 주소·입장코드를 노출하지 않는다",async () => {
+    await db.exec("delete from search_private.request_windows");
+    const local = id(720), remote = id(721), blank = id(722);
+    const privateUrl = "https://example.invalid/private-link-marker";
+    const entryCode = "8401";
+    const name = "링크항목표본";
+    const fields = [
+      ["free_kakao_room_1_link","무료 단톡방 링크","#switch-destination-chat"],
+      ["free_kakao_room_2_link","무료 단톡방2 링크","#course-link-freeKakaoRoom2Link"],
+      ["course_viewing_link","유튜브 라이브","#switch-destination-youtube"],
+      ["encore_zoom_url","앵콜 줌","#switch-destination-zoom"],
+      ["free_kakao_room_1_short_link","무료 단톡방 짧은 주소","#free-chat-short-url"],
+      ["paid_kakao_room_2_link","추가 유료 단톡방","#course-link-paidKakaoRoom2Link"],
+      ["pre_question_responses_link","사전질문 응답지","#course-link-preQuestionResponsesLink"],
+      ["paid_chat_question_form_link","유료 질문폼","#course-link-paidChatQuestionFormLink"],
+      ["paid_chat_question_responses_link","유료 질문 응답지","#course-link-paidChatQuestionResponsesLink"],
+      ["basic_payment_page_link","결제 링크","#course-link-basicPaymentPageLink"],
+      ["payment_guide_link","결제 및 할부 안내","#course-payment-guide-url"],
+      ["replay_guide_link","다시보기 안내문 주소","#replay-guide-original-url"],
+      ["google_ad_link","구글 광고 랜딩","#course-link-googleAdLink"],
+      ["google_ad_short_link","구글 광고 단축주소","#course-link-googleAdShortLink"],
+      ["kakao_ad_link","카카오 광고 랜딩","#course-link-kakaoAdLink"],
+      ["naver_ad_link","네이버 광고 랜딩","#course-link-naverAdLink"],
+    ];
+    const values = Object.fromEntries(fields.map(([col])=>[col,privateUrl]));
+    const custom = [{name:"매체자료실",url:privateUrl},{name:"두번째자료실",url:privateUrl+"2"},{name:"빈주소자료실",url:" "}];
+    for (const [courseId,ws,cohort] of [[local,workspace,"1"],[remote,otherWorkspace,"1"],[blank,workspace,"2"]]) {
+      await db.query("insert into courses select * from jsonb_populate_record(null::courses,$1::jsonb)",[{
+        id:courseId,workspace_id:ws,name,instructor_name:name,cohort,status:"ongoing",paid_kakao_room_2_entry_code:entryCode,
+        ...(courseId!==blank && {...values,webinar_youtube_live_url:privateUrl,custom_links:[null,custom[0],{url:""},...custom.slice(1)]}),
+      }]);
+    }
+    await db.query("insert into course_ad_landings values ($1,'google',true),($1,'domestic',true),($2,'google',false)",[local,blank]);
+    await db.query("insert into course_post_sales_pages values ($1,$3,true),($2,$3,false)",[local,blank,privateUrl]);
+    type Intent = {col:string;label:string;subject:string;cohort:string};
+    async function lookup(q:string,intents:Intent[]=[],types:string[]|null=["link"],actor=user,ws=workspace) {
+      return db.transaction(async tx=>{
+        await tx.exec("set local role service_role");
+        const {rows} = await tx.query<{reply:{status:number;results:SearchHit[]}}>(
+          "select public.run_dashboard_search($1,$2,$3,$4,50,$5) reply",[actor,ws,q,types,JSON.stringify(intents)]);
+        assert.equal(rows[0].reply.status,200);
+        const found = rows[0].reply.results;
+        assert.doesNotMatch(JSON.stringify(found),/https?:\/\/|private-link-marker|8401/);
+        return found;
+      });
+    }
+    const base = (courseId:string)=>"/services/course-operations/"+courseId;
+    for (const [q,anchor] of [["결제 및 할부 안내","#course-payment-guide-url"],["구글 광고 단축주소","#course-link-googleAdShortLink"]]) {
+      const registered = await lookup(q);
+      assert.ok(registered.some(hit=>hit.url===base(local)+anchor));
+      assert.ok(registered.every(hit=>hit.url!==base(blank)+anchor));
+    }
+    const webinarLinks = await lookup("웨비나 링크");
+    assert.equal(webinarLinks.filter(hit=>hit.url===base(local)+"#switch-destination-youtube").length,1);
+    assert.ok(webinarLinks.every(hit=>!hit.url.startsWith(base(blank)) && !hit.url.startsWith(base(remote))));
+    for (const [col,label,anchor] of fields) {
+      for (const [cohort,courseId,missing] of [["1기",local,false],["2기",blank,true]] as const) {
+        const query = name+" "+cohort+" "+label;
+        const results = await lookup(query,[{col,label,subject:name,cohort}]);
+        const targeted = results.filter(hit=>hit.url===base(courseId)+anchor);
+        assert.equal(targeted.length,1,col);
+        assert.equal(targeted[0].snippet.includes("미등록"),missing,col);
+      }
+    }
+    for (const [index,q] of ["매체자료실","두번째자료실"].entries()) {
+      const expected = "#custom-link-url-"+index;
+      assert.deepEqual((await lookup(q)).map(h=>[h.source_type,h.url]),[["link",base(local)+expected]]);
+      assert.deepEqual((await lookup(q,[],null,otherUser,otherWorkspace)).map(h=>h.url),[base(remote)+expected]);
+      assert.deepEqual(await lookup(q,[],["document"]),[]);
+    }
+    assert.deepEqual(await lookup("빈주소자료실"),[]);
+    for (const q of [entryCode,"private-link-marker"]) assert.deepEqual(await lookup(q),[]);
+    const forbidden = ["paid_kakao_room_2_entry_code","paid_kakao_room_entry_code","custom_links"];
+    for (const col of forbidden) {
+      assert.deepEqual(await lookup(name+" 입력코드",[{col,label:"입력코드",subject:name,cohort:"1기"}]),[]);
+    }
+    await db.query("update courses set custom_links=$1 where id=$2",[JSON.stringify([custom[1]]),local]);
+    assert.deepEqual(await lookup("매체자료실"),[]);
+    assert.deepEqual((await lookup("두번째자료실")).map(h=>h.url),[base(local)+"#custom-link-url-0"]);
+    await db.query("update course_ad_landings set published=false where course_id=$1",[local]);
+    await db.query("update course_post_sales_pages set public_enabled=false where course_id=$1",[local]);
+    for (const [q,anchor] of [["결제 및 할부 안내","#course-payment-guide-url"],["구글 광고 단축주소","#course-link-googleAdShortLink"]]) {
+      assert.ok((await lookup(q)).every(hit=>hit.url!==base(local)+anchor));
     }
   });
   await t.test("기존 무료 명단의 전화번호·이메일 정규화 및 검색 결과 원문 제외", async () => {
@@ -298,6 +393,7 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     assert.equal((await db.query("select from search_private.chunks where parent_id=$1", [note])).rows.length, 0);
   });
   await t.test("서버 측 호출 제한은 사용자별로 동작하고 시간이 지나면 갱신된다", async () => {
+    await db.exec("delete from search_private.request_windows");
     const consume = (actor: string) => db.query<{allowed: boolean}>(
       "select public.consume_dashboard_search_request($1) allowed", [actor]);
     for (let i = 0; i < 90; i++) assert.equal((await consume(user)).rows[0].allowed,true);

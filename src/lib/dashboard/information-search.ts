@@ -12,22 +12,62 @@ const navigationTerms: Record<CourseNavigationKind, string[]> = {
   "ad-landings": ["광고 랜딩", "광고 신청자", "랜딩페이지 UTM"],
 };
 const linkTerms = {
-  basic_payment_page_link: ["결제 링크", "결제 주소", "결제 페이지"],
+  basic_payment_page_link: ["결제 링크", "결제 주소", "결제 페이지", "결제하기"],
   payment_link: ["결제 단축링크", "결제 짧은 주소", "결제 QR"],
-  landing_page_link: ["기본 랜딩페이지", "랜딩 링크"], free_kakao_room_1_link: ["무료 단톡방 링크", "단톡방 링크"],
-  communication_room_link: ["소통방 링크"], course_viewing_link: ["라이브 링크", "웨비나 시청 링크"],
-  free_gift_link: ["사후 세일즈 링크"], pre_question_form_link: ["사전 질문 폼", "사전 질문 링크"],
-  inquiry_link: ["플친 문의 링크", "문의 링크"], course_canva_link: ["교안 링크", "캔바 링크"],
-  course_materials_link: ["강사자료 드라이브", "강의자료 링크"], free_gift_folder_link: ["무료선물 폴더"],
-  free_kakao_room_2_link: ["무료 단톡방2 링크"], paid_kakao_room_link: ["유료 단톡방 링크"],
+  landing_page_link: ["기본 랜딩페이지", "랜딩 링크", "신청 링크"],
+  free_kakao_room_1_link: ["무료 단톡방 링크", "단톡방 링크"],
+  free_kakao_room_2_link: ["무료 단톡방2 링크"],
+  communication_room_link: ["소통방 링크"],
+  course_viewing_link: ["라이브 링크", "웨비나 시청 링크", "웨비나 링크", "유튜브 라이브", "유튜브 라이브 링크", "유튜브 링크"],
+  free_gift_link: ["사후 세일즈 링크", "특강참여 선물받기", "선물받기"],
+  pre_question_form_link: ["사전 질문 폼", "사전 질문 링크", "사전질문지 폼주소"],
+  inquiry_link: ["플친 문의 링크", "문의 링크", "문의하기"],
+  course_canva_link: ["교안 링크", "캔바 링크"],
+  course_materials_link: ["강사자료 드라이브", "강의자료 링크"],
+  free_gift_folder_link: ["무료선물 폴더", "강의 선물"],
+  paid_kakao_room_link: ["유료 단톡방 링크", "유료수강생 단톡방 주소"],
+  pre_question_responses_link: ["사전질문지 응답지 주소", "사전질문 응답지", "사전 질문 응답 링크"],
+  paid_kakao_room_2_link: ["추가 유료수강생 단톡방 주소", "추가 유료 단톡방", "추가 유료 단톡방 링크", "유료 단톡방2"],
+  paid_chat_question_form_link: ["유료수강생 단톡방 질문폼 주소", "유료 질문폼"],
+  paid_chat_question_responses_link: ["유료수강생 단톡방 응답지 주소", "유료 질문 응답지"],
+  encore_zoom_url: ["앵콜 줌 링크", "앵콜 줌", "앵콜 입장링크"],
+  free_kakao_room_1_short_link: ["무료단톡방1 단축주소", "무료단톡방 짧은 주소"],
+  free_kakao_room_2_short_link: ["무료단톡방2 단축주소", "무료단톡방2 짧은 주소"],
+  landing_page_qr_link: ["기본 랜딩 QR", "기본 랜딩 단축주소"],
+  google_landing_page_link: ["구글 전용 랜딩", "구글 전용 랜딩페이지"],
+  google_landing_page_qr_link: ["구글 전용 랜딩 QR", "구글 전용 랜딩 단축주소"],
+  communication_room_short_link: ["소통방 짧은 주소", "소통방 단축주소"],
+  free_gift_short_link: ["사후 세일즈 짧은 주소", "특강참여 선물받기 단축주소"],
+  payment_guide_link: ["결제 안내 링크", "결제 및 할부 안내"],
+  payment_guide_short_link: ["결제 안내 짧은 주소", "결제 안내 단축주소"],
+  replay_guide_link: ["다시보기 안내문 주소", "다시보기 안내문 링크"],
+  replay_guide_short_link: ["다시보기 안내문 짧은 주소", "다시보기 단축주소"],
+  google_ad_link: ["구글 광고 랜딩페이지", "구글 광고 랜딩"],
+  kakao_ad_link: ["카카오 광고 랜딩페이지", "카카오 광고 랜딩"],
+  naver_ad_link: ["네이버애즈 랜딩페이지", "네이버 광고 랜딩"],
+  google_ad_short_link: ["구글 광고 랜딩페이지 짧은 주소", "구글 광고 단축주소"],
+  kakao_ad_short_link: ["카카오 광고 랜딩페이지 짧은 주소", "카카오 광고 단축주소"],
+  naver_ad_short_link: ["네이버애즈 랜딩페이지 짧은 주소", "네이버 광고 단축주소"],
 } as const;
 export type LinkColumn = keyof typeof linkTerms;
+
+const linkAnchors: Partial<Record<LinkColumn, string>> = {
+  free_kakao_room_1_link: "switch-destination-chat",
+  course_viewing_link: "switch-destination-youtube",
+  encore_zoom_url: "switch-destination-zoom",
+  free_kakao_room_1_short_link: "free-chat-short-url",
+  payment_guide_link: "course-payment-guide-url",
+  replay_guide_link: "replay-guide-original-url",
+};
+function linkAnchor(column: LinkColumn) {
+  return linkAnchors[column] ?? "course-link-" + column.replace(/_([a-z0-9])/gu, (_, char: string) => char.toUpperCase());
+}
 type Topic = { label: string; terms: readonly string[]; href: (id: string) => string; column?: LinkColumn; kind?: string };
 const topics: Topic[] = [
   { label: "다시보기 안내문", terms: ["다시보기 안내문", "다시보기"], href: id => courseDetailPath(id) + "/replay-guide" },
   { label: "사후 세일즈", terms: ["사후 세일즈", "결제 안내 페이지"], href: id => courseDetailPath(id) + "/post-sales" },
   { label: "강사 정보", terms: ["강사 정보", "강사 프로필", "강사 연락처"], kind: "instructor", href: id => `/services/instructors/${id}` },
-  ...Object.entries(linkTerms).map(([column, terms]) => ({ label: terms[0], terms, column: column as LinkColumn, href: (id: string) => courseDetailPath(id) + "#course-links" })),
+  ...Object.entries(linkTerms).map(([column, terms]) => ({ label: terms[0], terms, column: column as LinkColumn, href: (id: string) => courseDetailPath(id) + "#" + linkAnchor(column as LinkColumn) })),
   ...getCourseNavigationItems("COURSE_ID").map(item => ({
     label: item.label, terms: [item.label, ...navigationTerms[item.kind]], kind: item.kind,
     href: (id: string) => item.href.replace("COURSE_ID", encodeURIComponent(id)),
@@ -53,6 +93,7 @@ export function courseQuestions(query: string) {
   const lastWord = compact(cleaned.split(/\s+/u).at(-1) ?? "");
   const candidates: Array<ReturnType<typeof questionSubject> & { topic: Topic; length: number; exact: boolean }> = [];
   for (const { topic, term } of searchTerms) {
+    if (topic.column && /(?:_short_link|_qr_link)$/.test(topic.column) && !/(?:짧|단축|qr)/u.test(text)) continue;
     let fragment = text.includes(term) ? term : "";
     // Match the part typed after the course name, including incomplete words.
     for (let length = Math.min(term.length, text.length - 1); length > fragment.length; length--) {

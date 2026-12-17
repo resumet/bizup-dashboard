@@ -359,6 +359,37 @@ export function CourseOperationsEditor({
   const missingLinks = requiredLinkFields.filter(({ field }) => !isLinkDisabled(field) && !draft[field]?.trim());
 
   useEffect(() => {
+    let frame = 0;
+    function reveal(hash: string) {
+      if (!/^#(?:course-link-[\w-]+|switch-destination-(?:chat|youtube|zoom)|custom-link-url-\d+|free-chat-short-url|course-payment-guide-url|replay-guide-original-url)$/.test(hash)) return;
+      setActiveTab("information");
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const field = document.getElementById(hash.slice(1));
+        const details = field?.closest("details");
+        if (details) details.open = true;
+        field?.scrollIntoView({ block: "center" });
+      });
+    }
+    const followHash = () => reveal(window.location.hash);
+    // Same-page Next links can update history without a native hashchange.
+    function followClick(event: MouseEvent) {
+      if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (link instanceof HTMLAnchorElement && link.target !== "_blank" &&
+        link.origin === location.origin && link.pathname === location.pathname) reveal(link.hash);
+    }
+    followHash();
+    window.addEventListener("hashchange", followHash);
+    document.addEventListener("click", followClick, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", followHash);
+      document.removeEventListener("click", followClick, true);
+    };
+  }, [courseId]);
+
+  useEffect(() => {
     const previewUrl = bannerSelection?.previewUrl;
     return () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);

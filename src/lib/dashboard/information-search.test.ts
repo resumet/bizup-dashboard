@@ -44,3 +44,26 @@ test("부분 입력은 강사명을 유지하고 일치하는 모든 항목을 �
   assert.equal(courseQuestion("조은정 무료단톡방2")?.topic.column, "free_kakao_room_2_link");
   assert.equal(courseQuestion("조은정 기본 랜딩페이")?.subject, "조은정");
 });
+
+test("기수가 명시된 링크 질문은 각각의 강의 상세 입력란을 가리킨다", () => {
+  const fields = [
+    ["무료단톡방 링크","free_kakao_room_1_link","switch-destination-chat"],
+    ["무료 단톡방2 링크","free_kakao_room_2_link","course-link-freeKakaoRoom2Link"],
+    ["무료 단톡방 짧은 주소","free_kakao_room_1_short_link","free-chat-short-url"],
+    ["유튜브 라이브 링크","course_viewing_link","switch-destination-youtube"],
+    ["앵콜 줌 링크","encore_zoom_url","switch-destination-zoom"],
+    ["추가 유료 단톡방 링크","paid_kakao_room_2_link","course-link-paidKakaoRoom2Link"],
+    ["사전질문 응답지","pre_question_responses_link","course-link-preQuestionResponsesLink"],
+    ["유료 질문폼","paid_chat_question_form_link","course-link-paidChatQuestionFormLink"],
+    ["유료 질문 응답지","paid_chat_question_responses_link","course-link-paidChatQuestionResponsesLink"],
+    ["결제 주소","basic_payment_page_link","course-link-basicPaymentPageLink"],
+  ];
+  for (const [label,column,anchor] of fields) {
+    const intent = courseQuestion("테스트튜터 2기 "+label+" 알려줘");
+    assert.ok(intent,label);
+    assert.equal(intent.topic.column,column,label);
+    assert.equal(intent.subject,"테스트튜터",label);
+    assert.equal(intent.cohort,"2기",label);
+    assert.equal(intent.topic.href("course-id"),"/services/course-operations/course-id#"+anchor,label);
+  }
+});
