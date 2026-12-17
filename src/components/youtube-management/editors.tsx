@@ -11,6 +11,7 @@ import { channelLandingUtm, landingUtmUrl } from "@/lib/youtube-management/utm";
 import { REQUEST_STATUSES, emptyAppearance, type Appearance } from "@/lib/youtube-management/model";
 import type { YoutubeChannelSuggestion } from "@/lib/course-operations/types";
 import { courseAppearanceChannels, confirmedFeeSummary, formatAppearanceFee } from "@/lib/youtube-management/course-list";
+import { appearanceChannelLabel } from "@/lib/youtube-management/appearance-fees";
 import { BatchAppearanceDialog } from "./batch-appearance-dialog";
 import { mergeBatchAppearances, resolveBatchChannel } from "@/lib/youtube-management/batch-appearances";
 import { toast, ToastNotice } from "@/components/ui/toast";
@@ -40,6 +41,7 @@ function UrlDialog({value,onChange,title,disabled,notify,icon=false}:{value:stri
 
 export function AppearanceEditor({initial,openApplication=false,publicMode=false,suggestions=[],landingUtms=[],addDisabled=false,onSave,onBatchSave,onDelete,renderHeader}:{initial:Appearance[];openApplication?:boolean;publicMode?:boolean;suggestions?:YoutubeChannelSuggestion[];landingUtms?:LandingUtm[];addDisabled?:boolean;onSave:(row:Appearance)=>Promise<Appearance>;onBatchSave?:(labels:string[])=>Promise<Appearance[]>;onDelete?:(row:Appearance)=>Promise<void>;renderHeader?:(saveButton:ReactNode,busy:boolean)=>ReactNode}){
   const [rows,setRows]=useState(initial);
+  const [editingChannel, setEditingChannel] = useState<number | null>(null);
   const [savedRows,setSavedRows]=useState<Record<string, Appearance>>(() => Object.fromEntries(initial.map(row => [row.id, row])));
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
@@ -93,8 +95,8 @@ export function AppearanceEditor({initial,openApplication=false,publicMode=false
             const formId=`appearance-${publicMode?"public":"admin"}-${index}`;
             return <TableRow key={row.id||`new-${index}`} className={row.request_status === "declined" ? "bg-muted text-muted-foreground hover:bg-muted [&_input]:text-muted-foreground [&_select]:text-muted-foreground" : undefined}>
               <TableCell className="min-w-44 max-w-60">
-                {publicMode ? <span className="block max-w-52 truncate font-medium" title={row.channel_name}>{row.channel_name}</span> : <div className="flex items-center gap-1">
-                  <Input form={formId} className="h-9 min-w-0" aria-label={`${index+1}번 채널명`} list="appearance-channel-suggestions" value={row.channel_name} required maxLength={200} disabled={busy} onChange={event=>{const name=event.target.value;const match=suggestions.find(item=>item.channelName===name||item.alias===name);const channelName=match?.channelName??name;update(index,{channel_name:channelName,landing_utm:channelLandingUtm(channelName,landingUtms),channel_url:match?.channelUrl ?? (suggestions.some(item => item.channelUrl === row.channel_url) ? "" : row.channel_url)});}} />
+                {publicMode ? <span className="block max-w-52 truncate font-medium" title={row.channel_name}>{appearanceChannelLabel(row.channel_name)}</span> : <div className="flex items-center gap-1">
+                  <Input form={formId} className="h-9 min-w-0" aria-label={`${index+1}번 채널명`} list="appearance-channel-suggestions" value={editingChannel === index ? row.channel_name : appearanceChannelLabel(row.channel_name, channels[index]?.channelKey)} onFocus={() => setEditingChannel(index)} onBlur={() => setEditingChannel(null)} required maxLength={200} disabled={busy} onChange={event=>{const name=event.target.value;const match=suggestions.find(item=>item.channelName===name||item.alias===name);const channelName=match?.channelName??name;update(index,{channel_name:channelName,landing_utm:channelLandingUtm(channelName,landingUtms),channel_url:match?.channelUrl ?? (suggestions.some(item => item.channelUrl === row.channel_url) ? "" : row.channel_url)});}} />
                   <UrlDialog title="채널 주소" icon value={row.channel_url} disabled={busy} onChange={value=>update(index,{channel_url:value})} notify={setMessage} />
                 </div>}
               </TableCell>

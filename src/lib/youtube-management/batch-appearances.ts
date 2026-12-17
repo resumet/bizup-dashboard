@@ -1,4 +1,5 @@
 import type { YoutubeChannelSuggestion } from "@/lib/course-operations/types";
+import { pairedAppearanceLabel } from "./appearance-fees";
 import { emptyAppearance, type Appearance } from "./model";
 
 export const batchChannelNames = [
@@ -12,6 +13,7 @@ function nameKey(value: string) {
 }
 
 export function resolveBatchChannel(label: string, suggestions: YoutubeChannelSuggestion[]) {
+  if (label === pairedAppearanceLabel) label = "초월스토리";
   const names: string[] = [label];
   if (label === "우동사(우리동네사장)") names.push("우리동네사장", "우동사");
   const keys = names.map(nameKey);

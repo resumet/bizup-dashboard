@@ -11,6 +11,13 @@ export function pairedChannelIdByName(name: string) {
   return null;
 }
 
+export const pairedAppearanceLabel = "초월스토리(두부)";
+
+export function appearanceChannelLabel(name: string, id?: string) {
+  const channelId = id && /^UC[\w-]{22}$/u.test(id) ? id : pairedChannelIdByName(name);
+  return channelId === CHOWOL ? pairedAppearanceLabel : name;
+}
+
 export function applyPairedAppearanceFees<T extends { appearanceFee: number | null }>(
   channels: T[], identity: (channel: T) => ChannelIdentity,
 ): T[] {

@@ -1,3 +1,4 @@
+import { appearanceChannelLabel } from "./appearance-fees";
 import { parseSource, type Channel, type Video } from "@/lib/youtube-analyzer/model";
 import { decodeReadableUrl } from "@/lib/course-operations/youtube-channels";
 
@@ -27,7 +28,7 @@ export function matchAppliedChannels(applications: AppliedChannel[], catalog: Ch
     const key = record?.channel_id ?? (urlKey || normalized);
     if (seen.has(key)) return [];
     seen.add(key);
-    return [{ record, name: record?.channel.name || row.channel_name, url: decodeReadableUrl(record?.channel.url || row.channel_url) }];
+    return [{ record, name: appearanceChannelLabel(record?.channel.name || row.channel_name, record?.channel_id), url: decodeReadableUrl(record?.channel.url || row.channel_url) }];
   });
 }
 

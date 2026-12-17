@@ -14,6 +14,7 @@ const schema=z.discriminatedUnion("action",[
   z.object({action:z.literal("batchAppearances"),channels:z.array(z.string().trim().min(1).max(200)).min(1).max(maxBatchChannels)
     .refine(names => new Set(names).size === names.length, "같은 채널은 한 번만 선택해 주세요.")}),
   z.object({action:z.literal("appearance"),id:z.uuid().optional(),revision:z.number().int().nonnegative(),appearance:appearanceSchema}),
+  z.object({action:z.literal("note"),id:z.uuid(),revision:z.number().int().nonnegative(),note:z.string().max(5000)}),
   z.object({action:z.literal("status"),id:z.uuid(),revision:z.number().int().nonnegative(),status:z.enum(["confirmed","requested","declined"])}),
   z.object({action:z.literal("delete"),id:z.uuid(),revision:z.number().int().nonnegative()}),
 ]);
@@ -44,12 +45,15 @@ export async function POST(request:Request,{params}:Context){
       const {data,error}=await admin.from("course_youtube_settings").update({appearance_not_required:input.appearanceNotRequired,updated_at:new Date().toISOString()}).eq("course_id",courseId).select("appearance_not_required").single();
       if(error)throw new MediaError("유튜브 출연 진행 여부를 저장하지 못했습니다.",500);revalidatePath("/");return Response.json(data,{headers:privateHeaders});
     }
-    if(input.action==="status"){
+    if(input.action==="note" || input.action==="status"){
+      const changes = input.action === "note" ? { note: input.note } : {
+        request_status: input.status,
+        ...(input.status !== "confirmed" ? {filming_confirmed:false,filming_date:null,filming_at:null,upload_date:null} : {}),
+      };
       const {data,error}=await admin.from("course_youtube_appearances")
-        .update({request_status:input.status,revision:input.revision+1,updated_at:new Date().toISOString(),
-          ...(input.status!=="confirmed"?{filming_confirmed:false,filming_date:null,filming_at:null,upload_date:null}:{})})
+        .update({...changes,revision:input.revision+1,updated_at:new Date().toISOString()})
         .eq("course_id",courseId).eq("id",input.id).eq("revision",input.revision).select("revision").maybeSingle();
-      if(error)throw new MediaError("출연 상태를 저장하지 못했습니다.",500);
+      if(error)throw new MediaError(input.action === "note" ? "메모를 저장하지 못했습니다." : "출연 상태를 저장하지 못했습니다.",500);
       if(!data)throw new MediaError("출연 정보가 변경되었습니다. 새로고침해 주세요.",409);
       revalidatePath("/services/youtube-management");
       return Response.json(data,{headers:privateHeaders});

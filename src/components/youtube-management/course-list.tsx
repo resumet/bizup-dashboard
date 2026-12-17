@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useReducer, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "@/components/ui/toast";
@@ -10,9 +10,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ChevronDown, ExternalLink } from "lucide-react";
 import { formatDashboardCohort } from "@/lib/dashboard/course-metadata";
 import { formatWebinarDate } from "@/lib/course-operations/webinar-proximity";
-import { appearanceFeeWithVat } from "@/lib/youtube-management/appearance-fees";
+import { AppearanceNoteDraft } from "@/lib/youtube-management/note-draft";
+import { appearanceChannelLabel, appearanceFeeWithVat } from "@/lib/youtube-management/appearance-fees";
 import { confirmedFeeSummary, formatAppearanceFee, groupYoutubeCourses, YOUTUBE_COURSE_GROUPS, type AppearanceChannel } from "@/lib/youtube-management/course-list";
-import type { CourseMedia } from "@/lib/youtube-management/model";
+import { REQUEST_STATUSES, type CourseMedia } from "@/lib/youtube-management/model";
 
 type YoutubeCourse = CourseMedia & {
   appearanceNotRequired: boolean;
@@ -21,6 +22,38 @@ type YoutubeCourse = CourseMedia & {
 
 export function YoutubeCourseList({ courses, embedded = false }: { courses: YoutubeCourse[]; embedded?: boolean }) {
   const [search, setSearch] = useState("");
+  const [drafts] = useState(() => new Map<string, AppearanceNoteDraft>());
+  const [, redraw] = useReducer((version: number) => version + 1, 0);
+  const router = useRouter();
+
+  useEffect(() => {
+    const flush = () => { for (const draft of drafts.values()) void draft.flush(); };
+    window.addEventListener("pagehide", flush);
+    return () => { window.removeEventListener("pagehide", flush); flush(); };
+  }, [drafts]);
+
+  function editNote(courseId: string, channel: AppearanceChannel, text: string, composing: boolean) {
+    if (!channel.id || channel.revision === undefined) return;
+    let draft = drafts.get(channel.id);
+    if (!draft || (!draft.saving && draft.text === draft.saved && channel.revision > draft.revision)) {
+      draft = new AppearanceNoteDraft(channel.note ?? "", channel.revision, async (note, revision) => {
+        const response = await fetch(`/api/youtube-management/${courseId}`, {
+          method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "note", id: channel.id, revision, note }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || "메모를 저장하지 못했습니다.");
+        return data.revision;
+      }, redraw, error => {
+        if (error) toast(error, { tone: "error" });
+        else toast("메모를 저장했습니다.");
+        router.refresh();
+      });
+      drafts.set(channel.id, draft);
+    }
+    draft.edit(text, composing);
+  }
+
   const visible = courses.filter((course) =>
     `${course.name} ${course.instructor_name} ${course.cohort}`.toLowerCase().includes(search.toLowerCase()),
   );
@@ -40,7 +73,7 @@ export function YoutubeCourseList({ courses, embedded = false }: { courses: Yout
           <div aria-hidden="true" className={rowLayout + " hidden bg-muted/50 px-4 py-2 text-xs font-medium text-muted-foreground lg:grid"}>
             <span>강의 · 웨비나</span><span>출연 채널</span><span className="text-right">확정 출연료 · 부가세 포함</span>
           </div>
-          <ul className="divide-y">{items.map(course => <CourseAppearanceRow key={course.id} course={course} />)}</ul>
+          <ul className="divide-y">{items.map(course => <CourseAppearanceRow key={course.id} course={course} drafts={drafts} onEditNote={editNote} />)}</ul>
         </div> : <p className="p-5 text-sm text-muted-foreground">해당 상태의 강의가 없습니다.</p>}
       </details>;
     })}</div>
@@ -49,20 +82,26 @@ export function YoutubeCourseList({ courses, embedded = false }: { courses: Yout
 
 const rowLayout = "lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(9rem,.55fr)] lg:gap-x-6";
 
-function CourseAppearanceRow({ course }: { course: YoutubeCourse }) {
+function CourseAppearanceRow({ course, drafts, onEditNote }: {
+  course: YoutubeCourse;
+  drafts: Map<string, AppearanceNoteDraft>;
+  onEditNote: (courseId: string, channel: AppearanceChannel, text: string, composing: boolean) => void;
+}) {
   const [expanded, setExpanded] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [sending, setSaving] = useState(false);
+  const [refreshing, startTransition] = useTransition();
+  const saving = sending || refreshing;
   const router = useRouter();
   async function changeStatus(channel: AppearanceChannel, status: "confirmed" | "requested" | "declined") {
     if(saving || !channel.id || channel.revision === undefined) return;
     setSaving(true);
     try {
       const response = await fetch(`/api/youtube-management/${course.id}`, {method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({action:"status",id:channel.id,revision:channel.revision,status})});
+        body:JSON.stringify({action:"status",id:channel.id,revision:Math.max(channel.revision, drafts.get(channel.id)?.revision ?? 0),status})});
       const data = await response.json();
       if(!response.ok) throw new Error(data.message || "출연 상태를 저장하지 못했습니다.");
       toast("출연 상태를 저장했습니다.");
-      router.refresh();
+      startTransition(() => router.refresh());
     } catch(error) { toast(error instanceof Error ? error.message : "저장하지 못했습니다.", {tone:"error"}); }
     finally { setSaving(false); }
   }
@@ -91,7 +130,7 @@ function CourseAppearanceRow({ course }: { course: YoutubeCourse }) {
             <span>신청 현황 {ordered.length.toLocaleString("ko-KR")}개 · </span><span className={confirmed.length ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>확정 {confirmed.length.toLocaleString("ko-KR")}개</span>
             <ChevronDown aria-hidden="true" className={expanded ? "size-4 rotate-180" : "size-4"} />
           </button>
-          {confirmed.length > 0 && <p className="mt-1.5 break-words text-xs text-muted-foreground">{confirmed.map(channel => channel.name).join(" · ")}</p>}
+          {confirmed.length > 0 && <p className="mt-1.5 break-words text-xs text-muted-foreground">{confirmed.map(channel => appearanceChannelLabel(channel.name, channel.channelKey)).join(" · ")}</p>}
         </> : <span className="text-muted-foreground">등록 채널 없음</span>}
       </div>
       <div className="lg:text-right">
@@ -109,21 +148,38 @@ function CourseAppearanceRow({ course }: { course: YoutubeCourse }) {
           if (!members.length) return null;
           return <TableBody key={String(declined)}>
           {declined && <TableRow><th scope="rowgroup" colSpan={5} className="bg-muted/50 px-2 py-2 text-left">출연 불가 채널</th></TableRow>}
-          {members.map(channel => <TableRow key={channel.channelKey}>
-          <TableCell className="whitespace-normal font-medium">{channel.href ? <a className="inline-flex items-center gap-1 hover:underline" href={channel.href} target="_blank" rel="noopener noreferrer">{channel.name}<ExternalLink className="size-3 shrink-0" /><span className="sr-only">새 탭에서 열기</span></a> : channel.name}</TableCell>
-          <TableCell>{!channel.confirmed && !channel.declined && !channel.requested && <span className="text-xs text-muted-foreground">요청전</span>}<div role="group" aria-label={`${channel.name} 출연 상태`} className="flex gap-1">
+          {members.map(channel => {
+            const draft = channel.id ? drafts.get(channel.id) : undefined;
+            const pending = draft && (draft.saving || draft.text !== draft.saved);
+            const name = appearanceChannelLabel(channel.name, channel.channelKey);
+            const note = draft && (pending || draft.revision >= (channel.revision ?? 0)) ? draft.text : channel.note ?? "";
+            return <TableRow key={channel.id ?? channel.channelKey}>
+          <TableCell className="whitespace-normal font-medium">{channel.href ? <a className="inline-flex items-center gap-1 hover:underline" href={channel.href} target="_blank" rel="noopener noreferrer">{name}<ExternalLink className="size-3 shrink-0" /><span className="sr-only">새 탭에서 열기</span></a> : name}</TableCell>
+          <TableCell>{!channel.confirmed && !channel.declined && !channel.requested && <span className="text-xs text-muted-foreground">요청전</span>}<div role="group" aria-label={`${name} 출연 상태`} className="flex gap-1">
             {(["confirmed","requested","declined"] as const).map(status => {
               const selected = status === "confirmed" ? channel.confirmed : status === "declined" ? channel.declined : channel.requested === true;
-              const label = {confirmed:"확정",requested:"요청완료",declined:"불가"}[status];
+              const label = {confirmed:"확정",requested:REQUEST_STATUSES.requested,declined:"불가"}[status];
               const color = {confirmed:"bg-emerald-100 text-emerald-800 border-emerald-500",requested:"bg-amber-100 text-amber-800 border-amber-500",declined:"bg-red-100 text-red-800 border-red-500"}[status];
-              return <button key={status} type="button" aria-pressed={selected} disabled={saving || !channel.id || selected}
+              return <button key={status} type="button" aria-pressed={selected} disabled={saving || !!pending || !channel.id || selected}
                 onClick={()=>void changeStatus(channel,status)} className={`rounded-full border px-2.5 py-1 text-xs font-medium disabled:cursor-default ${selected ? color : "bg-background text-muted-foreground hover:bg-muted"}`}>{label}</button>;
             })}
           </div></TableCell>
-          <TableCell className="min-w-32 max-w-96 whitespace-pre-wrap break-words">{channel.note || "—"}</TableCell>
+          <TableCell className="min-w-48 max-w-96">
+            <textarea aria-label={`${name} 메모`} rows={2} maxLength={5000} value={note}
+              disabled={saving || !channel.id || channel.revision === undefined}
+              className="block w-full resize-y rounded-md border bg-background px-2 py-1.5 text-sm"
+              onChange={event => onEditNote(course.id, channel, event.target.value, (event.nativeEvent as InputEvent).isComposing)}
+              onCompositionEnd={event => onEditNote(course.id, channel, event.currentTarget.value, false)}
+              onBlur={() => void draft?.flush()} />
+            {draft?.error && <button type="button" className="text-xs underline" onClick={() => {
+              draft.revision = Math.max(draft.revision, channel.revision ?? 0);
+              draft.error = "";
+              void draft.flush();
+            }}>내 메모 다시 저장</button>}
+          </TableCell>
           <TableCell className="text-right tabular-nums">{formatAppearanceFee(channel.appearanceFee)}</TableCell>
           <TableCell className="text-right tabular-nums">{channel.confirmed ? formatAppearanceFee(channel.appearanceFee === null ? null : appearanceFeeWithVat(channel.appearanceFee)) : "—"}</TableCell>
-        </TableRow>)}</TableBody>;
+        </TableRow>; })}</TableBody>;
         })}
       </Table>}
     </div>

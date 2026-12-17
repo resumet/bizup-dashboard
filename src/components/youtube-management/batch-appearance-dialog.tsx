@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
+import { appearanceChannelLabel } from "@/lib/youtube-management/appearance-fees";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -31,7 +32,7 @@ export function BatchAppearanceDialog({ initiallyOpen = false, rows, suggestions
     pending.current = true;
     try {
       await onSubmit(selected);
-      toast(`${selected.length.toLocaleString("ko-KR")}개 채널을 요청완료로 저장했습니다.`);
+      toast(`${selected.length.toLocaleString("ko-KR")}개 채널을 ${REQUEST_STATUSES.requested}으로 저장했습니다.`);
       setOpen(false);
     } catch (error) { toast(error instanceof Error ? error.message : "일괄출연 신청을 저장하지 못했습니다.", { tone: "error" }); }
     finally { pending.current = false; }
@@ -54,7 +55,7 @@ export function BatchAppearanceDialog({ initiallyOpen = false, rows, suggestions
             if (selectedNames.has(channel.name.replace(/\s/gu, "").toLowerCase())) return null;
             return <Button key={label} type="button" size="sm" variant="outline" className="rounded-full" disabled={busy || !!existing || selected.length >= maxBatchChannels}
               onClick={() => { setSelected(current => [...current, label]); setQuery(""); }}>
-              {label}{existing ? <span className="text-xs">{REQUEST_STATUSES[existing.request_status]}</span> : <Plus aria-hidden="true" />}
+              {appearanceChannelLabel(label)}{existing ? <span className="text-xs">{REQUEST_STATUSES[existing.request_status]}</span> : <Plus aria-hidden="true" />}
             </Button>;
           })}
         </div>
@@ -63,13 +64,13 @@ export function BatchAppearanceDialog({ initiallyOpen = false, rows, suggestions
         <h3 className="text-sm font-semibold">선택한 채널 ({selected.length.toLocaleString("ko-KR")}개)</h3>
         <div className="flex flex-wrap gap-2">
           {selected.map(label => <Button key={label} type="button" size="sm" className="rounded-full" disabled={busy}
-            aria-label={`${label} 선택 해제`} onClick={() => setSelected(current => current.filter(item => item !== label))}>
-            {label}<X aria-hidden="true" />
+            aria-label={`${appearanceChannelLabel(label)} 선택 해제`} onClick={() => setSelected(current => current.filter(item => item !== label))}>
+            {appearanceChannelLabel(label)}<X aria-hidden="true" />
           </Button>)}
           {!selected.length && <p className="text-sm text-muted-foreground">신청할 채널을 선택해 주세요.</p>}
         </div>
       </section>
-      <p className="text-xs text-muted-foreground">한 번에 최대 {maxBatchChannels}개까지 요청완료로 등록합니다. 채널에는 별도로 연락해 주세요.</p>
+      <p className="text-xs text-muted-foreground">한 번에 최대 {maxBatchChannels}개까지 {REQUEST_STATUSES.requested}으로 등록합니다. 채널에는 별도로 연락해 주세요.</p>
       <DialogFooter>
         <Button type="button" variant="outline" disabled={busy} onClick={() => setOpen(false)}>취소</Button>
         <Button type="button" disabled={disabled || !selected.length} onClick={() => void submit()}>{busy ? "저장 중…" : "신청 등록"}</Button>
