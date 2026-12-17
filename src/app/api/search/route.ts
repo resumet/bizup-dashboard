@@ -5,9 +5,10 @@ import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { configuredCourseOperationsWorkspaceId } from "@/lib/course-operations/server";
 import { hasAdminAccess } from "@/lib/admin/access";
 import { searchLabels, type SearchHit, type SearchType } from "@/lib/search/model";
-import { courseQuestions } from "@/lib/dashboard/information-search";
+import { calendarQuestion, courseQuestions } from "@/lib/dashboard/information-search";
 import { hybridSearch } from "@/lib/search/hybrid";
-import { searchQuestions } from "@/lib/search/questions";
+import { COURSE_STATUSES } from "@/lib/course-operations/course-status";
+import { koreaToday } from "@/lib/shared-calendar/calendar";
 
 const inputSchema = z.object({
   q: z.string().trim().max(150),
@@ -37,10 +38,20 @@ export async function POST(request: Request) {
     const intents = courseQuestions(q);
     const links = intents.flatMap(({ topic, subject, cohort }) => topic.column
       ? [{ col: topic.column, label: topic.label, subject, cohort: cohort ?? null }] : []);
-    const { data, error } = await admin.rpc("run_dashboard_search", {
+    const calendarRange = calendarQuestion(q, koreaToday());
+    const dates = !types || types.includes("schedule") ? calendarRange : null;
+    const navigation = calendarRange ? [] : intents.filter(({ topic }) => !topic.column && (
+      !types || (topic.kind === "instructor" ? types.includes("teacher") || types.includes("course") : types.includes("course_info"))
+    ));
+    const args = {
       p_user: user.id, p_workspace: configuredCourseOperationsWorkspaceId() || null,
       p_query: q, p_types: types ?? null, p_limit: limit, p_links: links,
-    });
+    };
+    const { data, error } = navigation.length ? await admin.rpc("run_dashboard_search_with_context", {
+      ...args, p_subject: navigation[0].subject, p_cohort: navigation[0].cohort ?? null, p_statuses: COURSE_STATUSES,
+      p_include_channels: navigation.some(({ topic }) => topic.kind === "youtube"),
+      p_include_instructors: navigation.some(({ topic }) => topic.kind === "instructor"),
+    }) : await admin.rpc("run_dashboard_search", args);
     if (error || !data) throw error;
     if (data.status === 403) return respond({ message: "검색 권한이 없습니다." }, 403);
     if (data.status === 429) return respond({ message: "잠시 후 다시 검색해 주세요." }, 429);
@@ -48,8 +59,12 @@ export async function POST(request: Request) {
     const workspaceId: string = data.workspace_id;
     const membership = { workspace_id: workspaceId, role: data.role };
     const indexed = performance.now();
-    const questions = data.result_mode === "refund_ranking" || !q || types?.every(t => ["link", "student", "document"].includes(t)) || (intents.length && intents.every(i => i.topic.column)) ? []
-      : await searchQuestions(q, { admin, user, membership }, { supabase, user, workspaceId, isAdmin: hasAdminAccess(user.email, data.role) });
+    let questions: SearchHit[] = [];
+    if (data.result_mode !== "refund_ranking" && (dates || navigation.length)) {
+      const { searchQuestions } = await import("@/lib/search/questions");
+      questions = await searchQuestions(navigation, dates, data, { admin, user, membership },
+        { supabase, user, workspaceId, isAdmin: hasAdminAccess(user.email, data.role) });
+    }
     const keywordHits = [...(data.results as SearchHit[]), ...questions.filter(h => !types || types.includes(h.source_type))];
     const enableSemantic = process.env.SEARCH_SEMANTIC_ENABLED === "true" && data.result_mode !== "refund_ranking"
       && (!types || types.some(t => t === "course" || t === "schedule" || t === "document"));

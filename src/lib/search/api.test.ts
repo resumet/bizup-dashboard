@@ -4,6 +4,8 @@ import test from "node:test";
 import { createClient } from "@supabase/supabase-js";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { config } from "../../proxy";
+import { COURSE_STATUSES } from "../course-operations/course-status";
+import type { SearchHit } from "./model";
 
 test("검색 API 경로만 세션 프록시를 건너뛰고 인접 경로와 일반 페이지에는 적용한다", () => {
   const matches = (url: string) => unstable_doesMiddlewareMatch({config, nextConfig: {}, url});
@@ -22,19 +24,27 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   let member = false;
   let allowed = true;
   let configured: string | null = workspaceId;
+  const contextCourse = {id:"33333333-3333-4333-8333-333333333333", name:"질문 검증 강의", instructor_name:"합성강사", cohort:"2기",
+    free_webinar_at:null, channels:[{channel_name:"합성채널",request_status:"confirmed"}]};
+  const paths: string[] = [];
+  let sourceCalls = 0, eventCalls = 0, instructorCalls = 0;
   const calls: Array<{p_user: string; p_workspace: string | null; p_query: string; p_types: string[] | null;
-    p_limit: number; p_links: Array<{col: string; label: string; subject: string; cohort?: string | null}>}> = [];
+    p_limit: number; p_links: Array<{col: string; label: string; subject: string; cohort?: string | null}>;
+    p_subject?:string; p_cohort?:string|null; p_statuses?:string[]; p_include_channels?:boolean; p_include_instructors?:boolean}> = [];
   const admin = createClient("https://fixture.invalid", "fixture-key", { global: {
     fetch: async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : String(input));
-      assert.equal(url.pathname, "/rest/v1/rpc/run_dashboard_search");
+      const operation = url.pathname.replace("/rest/v1/rpc/","");
+      assert.ok(["run_dashboard_search","run_dashboard_search_with_context"].includes(operation));
+      paths.push(operation);
       assert.equal(url.search, "");
       const payload = JSON.parse(String(init?.body));
       assert.equal(payload.p_user, userId);
       assert.equal(payload.p_workspace, configured);
       calls.push(payload);
       return Response.json(!member ? {status:403} : !allowed ? {status:429} :
-        {status:200, workspace_id:workspaceId, role:"operator", results:[]});
+        {status:200, workspace_id:workspaceId, role:"operator", results:[],
+          ...(operation==="run_dashboard_search_with_context" && {matched_courses:[contextCourse],matched_instructors:["뒤쪽후보강사"]})});
     },
   } });
   const load = createRequire(import.meta.url);
@@ -44,7 +54,12 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
     "../supabase/admin": { createAdminClient: () => admin },
     "../supabase/auth": { getAuthenticatedUser: () => loggedIn ? { id: userId } : null },
     "../course-operations/server": { configuredCourseOperationsWorkspaceId: () => configured },
-    "./questions": { searchQuestions: async () => [] },
+    "../shared-calendar/server": {loadCalendarEvents:async ()=>{eventCalls++; return [];}},
+    "../shared-calendar/sources-server": {loadCalendarSources:async ()=>{sourceCalls++; return {sources:[]};}},
+    "../instructors/server": {instructorIndex:async ()=>{instructorCalls++; return [
+      {id:"matched",name:"일치강사",courseName:"뒤쪽후보강사",count:16},
+      {id:"other",name:"다른강사",courseName:"다른강의",count:1},
+    ];}},
   };
   for (const [specifier, exports] of Object.entries(dependencies)) {
     const id = load.resolve(specifier);
@@ -96,4 +111,45 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   const timing = privateResult.headers.get("server-timing") ?? "";
   assert.match(timing,/^auth;dur=\d+(?:\.\d+)?,\s*search;dur=\d+(?:\.\d+)?,\s*context;dur=\d+(?:\.\d+)?$/);
   for (const value of [userId,workspaceId,privateQuery]) assert.equal(timing.includes(value),false);
+  assert.ok(paths.every(p=>p==="run_dashboard_search"));
+  async function question(q:string,types:string[],rpc:string) {
+    const before = calls.length;
+    const response = await send({q,types});
+    assert.equal(response.status,200);
+    assert.equal(calls.length,before+1,q);
+    assert.equal(paths.at(-1),rpc,q);
+    return (await response.json()).results as SearchHit[];
+  }
+  const contextRpc = "run_dashboard_search_with_context", baseRpc = "run_dashboard_search";
+  const channelHits = await question("합성강사 2기 유튜브 출연 채널",["course_info"],contextRpc);
+  assert.equal(calls.at(-1)?.p_subject,"합성");
+  assert.equal(calls.at(-1)?.p_cohort,"2기");
+  assert.deepEqual(calls.at(-1)?.p_statuses,COURSE_STATUSES);
+  assert.equal(calls.at(-1)?.p_include_channels,true);
+  assert.equal(calls.at(-1)?.p_include_instructors,false);
+  assert.ok(channelHits.some(hit=>hit.url==="/services/youtube-management/"+contextCourse.id && hit.snippet.includes("합성채널 · 출연 확정")));
+  const teacherHits = await question("합성강사 2기 강사 프로필",["teacher"],contextRpc);
+  assert.equal(calls.at(-1)?.p_include_instructors,true);
+  assert.equal(calls.at(-1)?.p_include_channels,false);
+  assert.equal(instructorCalls,1);
+  assert.deepEqual(teacherHits.map(hit=>hit.url),["/services/instructors/matched"]);
+  await question("합성강사 종료 보고서",["course_info"],contextRpc);
+  assert.equal(calls.at(-1)?.p_cohort,null);
+  assert.equal(calls.at(-1)?.p_include_instructors,false);
+  assert.equal(calls.at(-1)?.p_include_channels,false);
+  await question("합성강사 2기 유튜브 출연 채널",["document"],baseRpc);
+  await question("합성강사 2기 강사 프로필",["student"],baseRpc);
+  const agenda = await question("이번주 팀 일정",["schedule"],baseRpc);
+  assert.equal(agenda[0]?.source_type,"schedule");
+  assert.equal(eventCalls,1);
+  assert.equal(sourceCalls,1);
+  await question("이번주 팀 일정",["course_info"],baseRpc);
+  assert.equal(eventCalls,1);
+  assert.equal(sourceCalls,1);
+  member = false;
+  assert.equal((await send({q:"합성강사 강사 프로필"})).status,403);
+  member = true;
+  allowed = false;
+  assert.equal((await send({q:"합성강사 강사 프로필"})).status,429);
+  assert.equal(instructorCalls,1);
 });

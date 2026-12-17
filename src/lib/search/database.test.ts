@@ -45,7 +45,7 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     create table shared_calendar_events(id uuid primary key, workspace_id uuid, meeting_type_id uuid, course_id uuid,
       title text, event_date date, notes text, location_text text, participant_ids uuid[]);
     create table instructor_directory_profiles(workspace_id uuid, instructor_key text, name text, email text, phone text);
-    create table course_youtube_appearances(id uuid, course_id uuid, channel_name text, request_status text, video_url text);
+    create table course_youtube_appearances(id uuid, course_id uuid, channel_name text, request_status text, video_url text, sort_order integer default 0);
     create table youtube_analyzed_channels(workspace_id uuid, channel_id text, channel jsonb, alias text, memo text,
       excluded_from_updates boolean default false, primary key(workspace_id,channel_id));
     create table youtube_channel_videos(workspace_id uuid,channel_id text,video_id text,data jsonb,primary key(workspace_id,channel_id,video_id));
@@ -84,6 +84,7 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     {studentName:"윤결%표본",customerName:"윤결_신청",studentPhone:"010-0000-7139",email:"qa-enroll@example.invalid"}]);
   await db.exec(await readFile("supabase/migrations/20261217202818_search_keyword_performance.sql","utf8"));
   await db.exec(await readFile("supabase/migrations/20261217204616_search_youtube_records.sql","utf8"));
+  await db.exec(await readFile("supabase/migrations/20261217205429_search_question_context.sql","utf8"));
   async function search(q: string, type: string, actor = user, team = workspace) {
     return db.transaction(async tx => {
       await tx.exec("set local role service_role");
@@ -460,6 +461,81 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     await db.query("delete from youtube_analyzed_channels where workspace_id=$1 and channel_id=$2",[workspace,channel]);
     await db.query("delete from course_live_videos where id=$1",[video]);
     for (const q of ["변경채널별칭","수정메모검색어"]) assert.deepEqual(await hits(q),[]);
+  });
+  await t.test("질문 검색은 허용된 강의 12개와 전체 매칭 강사를 같은 작업공간에서 선별한다",async () => {
+    await db.exec("delete from search_private.request_windows");
+    const fixtureIds = Array.from({length:15},(_,index)=>id(600+index));
+    // Two webinars have the same date and update time. Another pair differs only by update time.
+    const offsets = [3,0,0,3,-1,-5,null,1,2,4,5,6,7,8,9];
+    for (const [i,courseId] of fixtureIds.entries()) {
+      await db.query(`insert into courses(id,workspace_id,name,instructor_name,instructor_nickname,cohort,status,free_webinar_at,updated_at)
+        values ($1,$2,$3,$4,$5,$6,'ongoing',((now() at time zone 'Asia/Seoul')::date+$7::integer+time '19:00') at time zone 'Asia/Seoul',
+          timestamptz '2026-01-10 10:00+09' + $8::int * interval '1 day')`,
+        [courseId,workspace,"질문 표본 강의 "+i,"후보강사"+i,"검색별명 "+i,i%2?"2기":"2",offsets[i],i===3?1:0]);
+    }
+    const held = id(620), remote = id(621), unrelated = id(622), otherCohort = id(623);
+    await db.query(`insert into courses(id,workspace_id,name,instructor_name,cohort,status) values
+      ($1,$5,'질문 표본 보류','보류강사','2기','on_hold'),($2,$6,'질문 표본 타사','타사강사','2기','ongoing'),
+      ($3,$5,'다른 주제','무관강사','2기','ongoing'),($4,$5,'질문 표본 다른기수','기수강사','12기','ongoing')`,
+      [held,remote,unrelated,otherCohort,workspace,otherWorkspace]);
+    await db.query(`insert into course_youtube_appearances(id,course_id,channel_name,request_status,sort_order) values
+      ($1,$5,'세번째채널','declined',2),($2,$5,'둘째채널','requested',1),($3,$5,'첫채널','confirmed',1),
+      ($4,$6,'다른강의채널','confirmed',0)`,[id(633),id(632),id(631),id(634),fixtureIds[1],unrelated]);
+    type ContextCourse = {id:string;name:string;instructor_name:string;cohort:string;
+      free_webinar_at:string|null;channels:{channel_name:string;request_status:string}[]};
+    type ContextReply = {status:number;results?:SearchHit[];matched_courses?:ContextCourse[];matched_instructors?:string[]};
+    async function context({subject="질문표본",cohort="2기" as string|null,statuses=["ongoing"],channels=true,instructors=true,
+      actor=user,team=workspace as string|null,q="질문표본 2기 유튜브 출연 채널"}={}) {
+      return db.transaction(async tx=>{
+        await tx.exec("set local role service_role");
+        return (await tx.query<{reply:ContextReply}>(
+          "select public.run_dashboard_search_with_context($1,$2,$3,null,20,'[]',$4,$5,$6,$7,$8) reply",
+          [actor,team,q,subject,cohort,statuses,channels,instructors])).rows[0].reply;
+      });
+    }
+    const all = await context({team:null});
+    assert.equal(all.status,200);
+    assert.deepEqual(all.matched_courses?.map(c=>c.id),[1,2,7,8,3,0,9,10,11,12,13,14].map(i=>fixtureIds[i]));
+    assert.deepEqual([...(all.matched_instructors??[])].sort(),fixtureIds.map((_,i)=>"후보강사"+i).sort());
+    const first = all.matched_courses![0];
+    assert.equal(first.name,"질문 표본 강의 1");
+    assert.equal(first.instructor_name,"후보강사1");
+    assert.equal(first.cohort,"2기");
+    assert.ok(first.free_webinar_at);
+    assert.deepEqual(first.channels,[{channel_name:"첫채널",request_status:"confirmed"},{channel_name:"둘째채널",request_status:"requested"},
+      {channel_name:"세번째채널",request_status:"declined"}]);
+    assert.ok(all.matched_courses!.slice(1).every(c=>c.channels.length===0));
+    const counter = await db.query<{requests:number}>("select requests from search_private.request_windows where user_id=$1",[user]);
+    assert.equal(counter.rows[0].requests,1);
+    const nickname = await context({subject:"검색별명6",channels:false,instructors:false});
+    assert.deepEqual(nickname.matched_courses?.map(c=>c.id),[fixtureIds[6]]);
+    assert.deepEqual(nickname.matched_instructors,[]);
+    assert.deepEqual((await context({subject:"후보강사1",channels:false})).matched_courses?.[0].channels,[]);
+    for (const subject of ["질문표본x","질문_표본","질문%표본"]) {
+      assert.deepEqual((await context({subject})).matched_courses,[],subject);
+    }
+    assert.deepEqual((await context({cohort:"12기"})).matched_courses?.map(c=>c.id),[otherCohort]);
+    assert.deepEqual((await context({statuses:["on_hold"]})).matched_courses?.map(c=>c.id),[held]);
+    assert.deepEqual((await context({actor:otherUser,team:otherWorkspace})).matched_courses?.map(c=>c.id),[remote]);
+    const special = [1,12,4,5,6].map(i=>fixtureIds[i]);
+    await db.query("update courses set instructor_name='Qa 단계 검증' where id=any($1::uuid[])",[special]);
+    const normalized = await context({subject:"ＱＡ단계 검",cohort:null});
+    assert.deepEqual(normalized.matched_courses?.map(c=>c.id),special);
+    assert.deepEqual(normalized.matched_instructors,["Qa 단계 검증"]);
+    const query = "질문 표본 강의 10";
+    const withContext = await context({q:query});
+    const base = await db.query<{reply:ContextReply}>(
+      "select public.run_dashboard_search($1,$2,$3,null,20,'[]') reply",[user,workspace,query]);
+    assert.ok(base.rows[0].reply.results?.some(hit=>hit.source_id===fixtureIds[10]));
+    assert.deepEqual(withContext.results,base.rows[0].reply.results);
+    assert.deepEqual(await context({actor:otherUser}),{status:403});
+    await db.query("update search_private.request_windows set requests=90,started=now() where user_id=$1",[user]);
+    assert.deepEqual(await context(),{status:429});
+    for (const role of ["anon","authenticated"]) {
+      const privilege = await db.query<{allowed:boolean}>(
+        "select has_function_privilege($1,'public.run_dashboard_search_with_context(uuid,uuid,text,text[],integer,jsonb,text,text,text[],boolean,boolean)','execute') allowed",[role]);
+      assert.equal(privilege.rows[0].allowed,false);
+    }
   });
   await t.test("환불자 수 순위가 현재 유료 명단 집계와 일치하고 동점 강의는 웨비나 순이다", async () => {
     await db.exec("delete from search_private.request_windows");
