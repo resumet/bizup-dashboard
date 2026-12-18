@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { configuredCourseOperationsWorkspaceId } from "@/lib/course-operations/server";
-import { hasAdminAccess, isSuperAdminEmail } from "@/lib/admin/access";
+import { hasAdminAccess, isSuperAdminEmail, SUPER_ADMIN_EMAIL } from "@/lib/admin/access";
 import { searchLabels, type SearchHit, type SearchType } from "@/lib/search/model";
 import { calendarQuestion, courseQuestions } from "@/lib/dashboard/information-search";
 import { hybridSearch } from "@/lib/search/hybrid";
@@ -93,14 +93,22 @@ export async function POST(request: Request) {
       })).then(({ data: rows, error }) => !error && Array.isArray(rows) ? rows as SearchHit[] : null)
         .catch(() => null)
       : Promise.resolve([]);
-    const [questions, sharedLinks, ledger, supplies] = await Promise.all([questionResults, linkResults, ledgerResults, supplyResults]);
-    const keywordHits = [...(data.results as SearchHit[]), ...(sharedLinks ?? []), ...(ledger ?? []), ...(supplies ?? []),
+    const workdayResults = q && data.result_mode !== "refund_ranking" && (!types || types.includes("workday"))
+      ? Promise.resolve(admin.rpc("search_workday_records", {
+        p_user: user.id, p_workspace: workspaceId, p_super_admin_email: SUPER_ADMIN_EMAIL, p_query: q, p_limit: limit,
+      })).then(({ data: rows, error }) => !error && Array.isArray(rows) ? rows as SearchHit[] : null)
+        .catch(() => null)
+      : Promise.resolve([]);
+    const [questions, sharedLinks, ledger, supplies, workday] = await Promise.all([
+      questionResults, linkResults, ledgerResults, supplyResults, workdayResults,
+    ]);
+    const keywordHits = [...(data.results as SearchHit[]), ...(sharedLinks ?? []), ...(ledger ?? []), ...(supplies ?? []), ...(workday ?? []),
       ...questions.filter(h => !types || types.includes(h.source_type))];
     // A resolved destination question already identifies the exact course link.
     const semanticTypes = (types ?? Object.keys(searchLabels) as SearchType[]).filter(t =>
       t === "course" || t === "course_info" || t === "schedule" || t === "document" || t === "teacher" || t === "student" || (t === "link" && links.length === 0));
     const enableSemantic = process.env.SEARCH_SEMANTIC_ENABLED === "true" && data.result_mode !== "refund_ranking"
-      && semanticTypes.length > 0 && ledger !== null && supplies !== null;
+      && semanticTypes.length > 0 && ledger !== null && supplies !== null && workday !== null;
     const result = await hybridSearch(keywordHits, q, limit, enableSemantic ? async sanitized => {
       const { lookupSemanticHits } = await import("@/lib/search/embeddings-server");
       return lookupSemanticHits(admin, user.id, workspaceId, semanticTypes, limit, sanitized);
@@ -113,7 +121,8 @@ export async function POST(request: Request) {
       `context;dur=${(performance.now()-indexed).toFixed(1)}`,
     ].join(", ");
     return respond({ ...result, ...(sharedLinks === null && { commonLinksUnavailable: true }),
-      ...(ledger === null && { ledgerUnavailable: true }), ...(supplies === null && { supplyUnavailable: true }) }, 200, timing);
+      ...(ledger === null && { ledgerUnavailable: true }), ...(supplies === null && { supplyUnavailable: true }),
+      ...(workday === null && { workdayUnavailable: true }) }, 200, timing);
   } catch {
     return respond({ message: "검색 결과를 불러오지 못했습니다." }, 500);
   }

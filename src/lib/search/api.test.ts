@@ -59,6 +59,11 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   const supplyHit={source_type:"supply",source_id:"supply:"+supplyId,title:supplyQuery,snippet:"승인 대기",score:85,url:"/hr/supplies/"+supplyId};
   const companion={source_type:"course",source_id:contextCourse.id,title:"관련 강의",snippet:"",score:75,url:"/services/course-operations/"+contextCourse.id};
   let supplyFailed=false;
+  const workdayCalls:Array<{p_user:string;p_workspace:string;p_super_admin_email:string;p_query:string;p_limit:number}>=[];
+  const workdayQuery="합성 팀업무 진행";
+  const workId="71110000-0000-4000-8000-000000000001";
+  const taskHit={source_type:"workday",source_id:"task:"+workId,title:workdayQuery,snippet:"업무",score:85,url:"/hr?task="+workId+"#work-task-"+workId};
+  let workdayFailed=false;
   const ledgerQuery="합성입금거래";
   const ledgerId="11112400-0000-4000-8000-000000000001";
   const ledgerHit={source_type:"ledger",source_id:"ledger:"+ledgerId,title:ledgerQuery,snippet:"12월 입금",score:85,url:"/services/cash-ledger?entry="+ledgerId};
@@ -82,6 +87,11 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
       const url = new URL(input instanceof Request ? input.url : String(input));
       const operation = url.pathname.replace("/rest/v1/rpc/","");
       const payload = JSON.parse(String(init?.body));
+      if (operation==="search_workday_records") {
+        workdayCalls.push(payload);
+        return workdayFailed ? Response.json({message:"synthetic workday failure"},{status:500})
+          : Response.json(payload.p_query===workdayQuery?[taskHit]:[]);
+      }
       if (operation==="search_supply_requests") {
         supplyCalls.push(payload);
         return supplyFailed ? Response.json({message:"synthetic supply failure"},{status:500})
@@ -102,6 +112,7 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
         {status:200, workspace_id:workspaceId, role:"operator", results:[],
           ...(payload.p_query===contactQuery && {results:[contactHit]}),
           ...(payload.p_query===supplyQuery && (!payload.p_types || payload.p_types.includes("course")) && {results:[companion]}),
+          ...(payload.p_query===workdayQuery && (!payload.p_types || payload.p_types.includes("course")) && {results:[companion]}),
           ...(payload.p_query===commonQuery && (!payload.p_types || payload.p_types.includes("link")) &&
             {common_link_revision:catalogRevision || (storageFailed?"api-broken":"api-loaded"),results:[fallbackHit],
               ...(projectedLinks!==undefined && {common_link_entries:projectedLinks})}),
@@ -164,6 +175,7 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   assert.equal((await send({ q: "검증" })).status, 403);
   assert.equal(ledgerCalls.length,0);
   assert.equal(supplyCalls.length,0);
+  assert.equal(workdayCalls.length,0);
   assert.equal(calls.length, 1);
   member = true;
   for (const invalid of ["{", { q: "가".repeat(151) }, { q: "검증", types: ["unknown"] }, { q: "검증", limit: -1 }, { q: "검증", workspace_id: "other" }]) {
@@ -177,6 +189,7 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   assert.equal((await send({ q: "검증" })).status, 429);
   assert.equal(ledgerCalls.length,0);
   assert.equal(supplyCalls.length,0);
+  assert.equal(workdayCalls.length,0);
   assert.equal(calls.length,3);
   allowed = true;
   configured = null;
@@ -340,6 +353,23 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   const previousSemantic = process.env.SEARCH_SEMANTIC_ENABLED;
   try {
     process.env.SEARCH_SEMANTIC_ENABLED="true";
+    const workdayBefore=workdayCalls.length, workdaySemanticBefore=semanticScopes.length;
+    const work=await send({q:workdayQuery,types:["workday"]});
+    assert.equal(work.status,200);
+    assert.deepEqual(((await work.json()).results as SearchHit[]).map(hit=>hit.url),[taskHit.url]);
+    assert.equal(workdayCalls.at(-1)?.p_user,userId);
+    assert.equal(workdayCalls.at(-1)?.p_workspace,workspaceId);
+    assert.equal(workdayCalls.at(-1)?.p_query,workdayQuery);
+    workdayFailed=true;
+    const missingWork=await send({q:workdayQuery,types:["workday","course"]});
+    assert.equal(missingWork.status,200);
+    const missingWorkBody=await missingWork.json();
+    assert.equal(missingWorkBody.workdayUnavailable,true);
+    assert.deepEqual((missingWorkBody.results as SearchHit[]).map(hit=>hit.source_id),[companion.source_id]);
+    assert.equal(semanticScopes.length,workdaySemanticBefore);
+    workdayFailed=false;
+    await send({q:workdayQuery,types:["ad"]});
+    assert.equal(workdayCalls.length,workdayBefore+2);
     const supplyBefore=supplyCalls.length,supplySemanticBefore=semanticScopes.length;
     const supplies=await send({q:supplyQuery,limit:6});
     assert.equal(supplies.status,200);

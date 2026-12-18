@@ -2,7 +2,7 @@ import { redactSearchText } from "./privacy";
 
 export const searchLabels = {
   schedule: "일정", course: "강의", student: "수강생", document: "문서",
-  teacher: "강사", course_info: "강의 운영", link: "링크", contact: "주소록 연락처", ad: "광고성과", ledger: "입출금 장부", supply: "비품 신청",
+  teacher: "강사", course_info: "강의 운영", link: "링크", contact: "주소록 연락처", ad: "광고성과", ledger: "입출금 장부", supply: "비품 신청", workday: "업무일지",
 } as const;
 export type SearchType = keyof typeof searchLabels;
 export type SearchHit = {

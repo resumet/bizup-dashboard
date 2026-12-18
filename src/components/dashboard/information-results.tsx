@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type RefObject } from "react";
-import { BarChart3, BookOpen, CalendarDays, ContactRound, FileText, ChevronDown, GraduationCap, Link2, ListChecks, Package, ReceiptText, Users } from "lucide-react";
+import { BarChart3, BookOpen, CalendarDays, ContactRound, FileText, ChevronDown, GraduationCap, Link2, ListChecks, NotebookPen, Package, ReceiptText, Users } from "lucide-react";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DashboardCourseOptions } from "@/components/dashboard/dashboard-course-options";
 import { EncoreCourseChip } from "@/components/course-operations/encore-course-chip";
@@ -10,14 +10,22 @@ import type { DashboardCourseSearchItem } from "@/lib/dashboard/menu-search";
 import { searchLabels, type SearchHit, type SearchType } from "@/lib/search/model";
 import { Button } from "@/components/ui/button";
 
-const icons = { schedule: CalendarDays, course: BookOpen, student: Users, document: FileText, teacher: GraduationCap, course_info: ListChecks, link: Link2, contact: ContactRound, ad: BarChart3, ledger: ReceiptText, supply: Package };
+const icons = { schedule: CalendarDays, course: BookOpen, student: Users, document: FileText, teacher: GraduationCap, course_info: ListChecks, link: Link2, contact: ContactRound, ad: BarChart3, ledger: ReceiptText, supply: Package, workday: NotebookPen };
 const allTypes = Object.keys(searchLabels) as SearchType[];
+
+const sourceErrors = {
+  commonLinksUnavailable: "공통 링크를 불러오지 못했습니다.",
+  ledgerUnavailable: "입출금 장부를 불러오지 못했습니다.",
+  supplyUnavailable: "비품 신청을 불러오지 못했습니다.",
+  workdayUnavailable: "업무일지를 불러오지 못했습니다.",
+} as const;
+type SearchResponse = { results: SearchHit[]; degraded?: boolean } & Partial<Record<keyof typeof sourceErrors, boolean>>;
 
 export function useInformationSearch(query: string) {
   const keyword = query.trim();
   const [type, setType] = useState<SearchType | "all">("all");
   const [recent, setRecent] = useState<string[]>([]);
-  const [response, setResponse] = useState<{ key: string; results: SearchHit[]; commonLinksUnavailable?: boolean; ledgerUnavailable?: boolean; supplyUnavailable?: boolean; degraded?: boolean; error?: string } | null>(null);
+  const [response, setResponse] = useState<(SearchResponse & { key: string; error?: string }) | null>(null);
   const [retry, setRetry] = useState(0);
   const key = JSON.stringify([keyword, type, retry]);
   useEffect(() => {
@@ -31,8 +39,8 @@ export function useInformationSearch(query: string) {
           body: JSON.stringify({ q: keyword, ...(type !== "all" && { types: [type] }) }),
         });
         if (!res.ok) throw new Error();
-        const body: { results: SearchHit[]; commonLinksUnavailable?: boolean; ledgerUnavailable?: boolean; supplyUnavailable?: boolean; degraded?: boolean } = await res.json();
-        if (!controller.signal.aborted) setResponse({ key, results: body.results, degraded: body.degraded === true, commonLinksUnavailable: body.commonLinksUnavailable === true, ledgerUnavailable: body.ledgerUnavailable === true, supplyUnavailable: body.supplyUnavailable === true });
+        const body: SearchResponse = await res.json();
+        if (!controller.signal.aborted) setResponse({ ...body, key });
       } catch {
         if (!controller.signal.aborted) setResponse({ key, results: [], error: "검색 결과를 불러오지 못했습니다." });
       }
@@ -44,7 +52,8 @@ export function useInformationSearch(query: string) {
   const groups = [...new Set(results.map(hit => hit.source_type))].map(group => ({
     type: group, items: results.filter(hit => hit.source_type === group),
   }));
-  return { keyword, type, setType, recent, groups, results, commonLinksUnavailable: current?.commonLinksUnavailable, ledgerUnavailable: current?.ledgerUnavailable, supplyUnavailable: current?.supplyUnavailable, degraded: current?.degraded, error: keyword.length > 150 ? "검색어는 150자까지 입력해 주세요." : current?.error,
+  const unavailable = (Object.keys(sourceErrors) as (keyof typeof sourceErrors)[]).filter(flag => current?.[flag] === true);
+  return { keyword, type, setType, recent, groups, results, unavailable, degraded: current?.degraded, error: keyword.length > 150 ? "검색어는 150자까지 입력해 주세요." : current?.error,
     pending: Boolean(keyword && keyword.length <= 150 && !current), retry: () => setRetry(n => n + 1),
     remember: () => setRecent(items => [keyword, ...items.filter(item => item !== keyword)].slice(0, 5)) };
 }
@@ -65,10 +74,10 @@ export function InformationResults({ search, resultsId, targets, active, highlig
     </div>
     {search.pending ? <p role="status" className="text-sm text-muted-foreground">검색 중입니다.</p> :
       search.error ? <div role="alert" className="text-sm">{search.error} <Button size="sm" variant="outline" onClick={search.retry}>다시 시도</Button></div> :
-      !search.results.length && !search.commonLinksUnavailable && !search.ledgerUnavailable && !search.supplyUnavailable ? <p className="text-sm text-muted-foreground">일치하는 자료가 없습니다.</p> : null}
-    {search.commonLinksUnavailable && <p role="status" className="text-sm">공통 링크를 불러오지 못했습니다. <Button size="sm" variant="outline" onClick={search.retry}>다시 시도</Button></p>}
-    {search.ledgerUnavailable && <p role="status" className="text-sm">입출금 장부를 불러오지 못했습니다. <Button size="sm" variant="outline" onClick={search.retry}>다시 시도</Button></p>}
-    {search.supplyUnavailable && <p role="status" className="text-sm">비품 신청을 불러오지 못했습니다. <Button size="sm" variant="outline" onClick={search.retry}>다시 시도</Button></p>}
+      !search.results.length && !search.unavailable.length ? <p className="text-sm text-muted-foreground">일치하는 자료가 없습니다.</p> : null}
+    {search.unavailable.map(flag => <p key={flag} role="status" className="text-sm">
+      {sourceErrors[flag]} <Button size="sm" variant="outline" onClick={search.retry}>다시 시도</Button>
+    </p>)}
     {search.degraded && <p role="status" className="text-xs text-muted-foreground">의미 검색 연결이 지연되어 키워드 검색 결과를 표시합니다.</p>}
     {search.groups.map((group, groupIndex) => {
       const start = search.groups.slice(0, groupIndex).reduce((count, previous) => count + previous.items.length, 0);

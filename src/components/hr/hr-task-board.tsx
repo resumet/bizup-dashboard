@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowRightLeft, Check, CheckCircle2, ChevronDown, ChevronUp, Clock3, EllipsisVertical, FileText, History, Inbox, LayoutGrid, List, Loader2, Pencil, Plus, RotateCcw, Save, Search, Trash2, UsersRound } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -42,6 +42,8 @@ function initials(name: string) {
 
 export function HrTaskBoard({
   initialTasks,
+  target,
+  missingTarget,
   people,
   userId,
   isSuperAdmin,
@@ -50,6 +52,8 @@ export function HrTaskBoard({
   initialReports,
 }: {
   initialTasks: WorkTask[];
+  target?: { anchor: string; personId: string };
+  missingTarget?: boolean;
   people: WorkTaskPerson[];
   userId: string;
   isSuperAdmin: boolean;
@@ -72,7 +76,7 @@ export function HrTaskBoard({
   const [historyError, setHistoryError] = useState("");
   const [deleteTaskId, setDeleteTaskId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState("");
-  const [expandedPeople, setExpandedPeople] = useState<Set<string>>(() => new Set());
+  const [expandedPeople, setExpandedPeople] = useState<Set<string>>(() => new Set(target ? [target.personId] : []));
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [review, setReview] = useState<Review>(initialReview);
@@ -85,6 +89,13 @@ export function HrTaskBoard({
   const [reportDraft, setReportDraft] = useState(() => initialReports.find((report) => report.user_id === userId)?.content ?? "");
   const [reportError, setReportError] = useState("");
   const [reportNotice, setReportNotice] = useState("");
+
+  useEffect(() => {
+    if (!target) return;
+    const element = document.getElementById(target.anchor);
+    element?.scrollIntoView({ block: "center" });
+    element?.focus({ preventScroll: true });
+  }, [target]);
 
   const peopleById = useMemo(() => new Map(people.map((person) => [person.id, person])), [people]);
   const visibleTasks = tasks.filter((task) => taskAppearsOnWorkday(task, today));
@@ -317,7 +328,9 @@ export function HrTaskBoard({
     const canChange = isSuperAdmin || task.assignee_id === userId;
     const carried = task.planned_date < today;
     const color = carried ? "border-red-200 bg-red-50/70 dark:border-red-900 dark:bg-red-950/20" : "border-blue-200 bg-blue-50/70 dark:border-blue-900 dark:bg-blue-950/20";
-    return <div key={task.id} className={`rounded-xl border p-3 ${color} ${task.status === "done" ? "opacity-65" : ""}`}>
+    const selected = target?.anchor === "work-task-" + task.id;
+    return <div key={task.id} id={selected ? target.anchor : undefined} tabIndex={selected ? -1 : undefined} aria-current={selected ? "location" : undefined}
+      className={`rounded-xl border p-3 aria-[current=location]:ring-2 aria-[current=location]:ring-blue-600 ${color} ${task.status === "done" ? "opacity-65" : ""}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-start gap-2.5">
           <Checkbox
@@ -349,6 +362,7 @@ export function HrTaskBoard({
       </div>
     </div>
 
+    {missingTarget && <p role="status" className="text-sm text-muted-foreground">오늘 업무일지에서 선택한 항목을 찾을 수 없습니다.</p>}
     {error && !createOpen ? <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p> : null}
     {review ? <p className="rounded-xl bg-sky-50 p-3 text-sm text-sky-900">퇴근 확인 완료 · 내 미완료 업무 {review.incomplete_count.toLocaleString("ko-KR")}건은 다음 업무일에 자동 표시됩니다.</p> : null}
 
@@ -381,6 +395,7 @@ export function HrTaskBoard({
             const personMatches = Boolean(normalizedSearch && person.name.toLocaleLowerCase("ko").includes(normalizedSearch));
             const reportMatches = workReportMatches(report, person.name, normalizedSearch);
             const employeeTasks = normalizedSearch && !personMatches ? allEmployeeTasks.filter(taskMatchesSearch) : allEmployeeTasks;
+            const selectedReport = target?.anchor === "work-report-" + person.id;
             const showReport = !normalizedSearch || personMatches || reportMatches;
             if (normalizedSearch && !personMatches && !employeeTasks.length && !reportMatches) return null;
             const employeeOpen = allEmployeeTasks.filter((task) => task.status === "open").length;
@@ -407,7 +422,8 @@ export function HrTaskBoard({
                   {shownTasks.length ? <div className="space-y-2.5">{shownTasks.map(renderTask)}</div> : <div className="grid min-h-20 place-items-center rounded-xl border border-dashed text-muted-foreground"><Inbox className="size-5" aria-hidden="true" /><span className="sr-only">표시할 업무가 없습니다.</span></div>}
                 </section>
                 {hasMore ? <Button type="button" variant="outline" className="w-full" aria-expanded={isExpanded} onClick={() => togglePersonTasks(person.id)}>{isExpanded ? <ChevronUp /> : <ChevronDown />}{isExpanded ? "접기" : `${hiddenCount.toLocaleString("ko-KR")}개 더보기`}</Button> : null}
-                {showReport ? <section className="space-y-2.5 border-t pt-4" aria-label={`${person.name} 오늘 업무보고`}>
+                {showReport ? <section id={selectedReport ? target.anchor : undefined} tabIndex={selectedReport ? -1 : undefined} aria-current={selectedReport ? "location" : undefined}
+                  className="space-y-2.5 border-t pt-4 aria-[current=location]:rounded-lg aria-[current=location]:ring-2 aria-[current=location]:ring-blue-600" aria-label={`${person.name} 오늘 업무보고`}>
                   <div className="flex items-center justify-between px-1"><h3 className="flex items-center gap-2 text-base font-semibold"><FileText className="size-5 text-violet-700" />오늘 업무보고</h3>{report?.updated_at ? <span className="text-[11px] text-muted-foreground">{new Date(report.updated_at).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })} 저장</span> : null}</div>
                   {isCurrentUser ? <div className="space-y-2">
                     <Textarea value={reportDraft} onChange={(event) => { setReportDraft(event.target.value); setReportError(""); setReportNotice(""); }} maxLength={10000} rows={5} placeholder="오늘 진행한 업무, 결과, 공유할 내용을 작성하세요." className="bg-background" />
