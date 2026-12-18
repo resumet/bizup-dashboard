@@ -102,7 +102,8 @@ export async function POST(request: Request) {
     const [questions, sharedLinks, ledger, supplies, workday] = await Promise.all([
       questionResults, linkResults, ledgerResults, supplyResults, workdayResults,
     ]);
-    const keywordHits = [...(data.results as SearchHit[]), ...(sharedLinks ?? []), ...(ledger ?? []), ...(supplies ?? []), ...(workday ?? []),
+    const templateHits: SearchHit[] = Array.isArray(data.template_hits) ? data.template_hits : [];
+    const keywordHits = [...(data.results as SearchHit[]), ...templateHits, ...(sharedLinks ?? []), ...(ledger ?? []), ...(supplies ?? []), ...(workday ?? []),
       ...questions.filter(h => !types || types.includes(h.source_type))];
     // A resolved destination question already identifies the exact course link.
     const semanticTypes = (types ?? Object.keys(searchLabels) as SearchType[]).filter(t =>

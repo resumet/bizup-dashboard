@@ -4,10 +4,11 @@ import { useState } from "react";
 import { Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { toast } from "@/components/ui/toast";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
-export function TemplatePreviewEditor({ templateId, templateName, initialBody = "", showPreviewButton = true, onBodyChange }: { templateId: string; templateName: string; initialBody?: string; showPreviewButton?: boolean; onBodyChange?: (body: string) => void }) {
+export function TemplatePreviewEditor({ templateId, templateName, workspaceId, initialBody = "", showPreviewButton = true, onBodyChange }: { templateId: string; templateName: string; workspaceId?: string; initialBody?: string; showPreviewButton?: boolean; onBodyChange?: (body: string) => void }) {
   const [open, setOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [savedBody, setSavedBody] = useState(initialBody);
@@ -15,7 +16,7 @@ export function TemplatePreviewEditor({ templateId, templateName, initialBody = 
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
-  const url = `/api/message-templates/${encodeURIComponent(templateId)}/preview`;
+  const url = `/api/message-templates/${encodeURIComponent(templateId)}/preview` + (workspaceId ? "?workspace=" + encodeURIComponent(workspaceId) : "");
 
   async function edit() {
     setOpen(true);
@@ -45,9 +46,10 @@ export function TemplatePreviewEditor({ templateId, templateName, initialBody = 
       if (!response.ok) throw new Error(result.message);
       setSavedBody(body);
       onBodyChange?.(body);
+      toast("미리보기 본문을 저장했습니다.");
       setOpen(false);
     } catch (error) {
-      setError(error instanceof Error ? error.message : "본문 저장 실패");
+      toast(error instanceof Error ? error.message : "본문 저장 실패", { tone: "error" });
     } finally { setBusy(false); }
   }
 

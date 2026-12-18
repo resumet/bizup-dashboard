@@ -8,7 +8,7 @@ type Lookup = (sanitizedQuery: string) => Promise<SemanticHit[]>;
 // keyword hits; cosine similarity alone cannot outrank an exact keyword hit.
 const weights = { semanticBase: 55, semanticRange: 35, corroboration: 8, exact: 100 };
 
-const internalKeywordTypes = new Set<SearchHit["source_type"]>(["student", "teacher", "contact", "ledger", "supply", "workday"]);
+const internalKeywordTypes = new Set<SearchHit["source_type"]>(["student", "teacher", "contact", "ledger", "supply", "workday", "template"]);
 
 export async function hybridSearch(keywordHits: SearchHit[], query: string, limit: number, lookup?: Lookup) {
   const keywords = () => orderSearchHits([...keywordHits], limit);

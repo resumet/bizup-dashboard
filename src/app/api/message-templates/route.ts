@@ -1,3 +1,4 @@
+import { templateMembership } from "@/lib/messages/template-membership";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -26,12 +27,7 @@ export async function POST(request: Request) {
   }
 
   const admin = createAdminClient();
-  const { data: membership } = await admin
-    .from("workspace_members")
-    .select("workspace_id")
-    .eq("user_id", user.id)
-    .limit(1)
-    .single();
+  const { data: membership } = await templateMembership(supabase, user.id, new URL(request.url).searchParams.get("workspace"));
   if (!membership) {
     return Response.json(
       { message: "워크스페이스 권한이 없습니다." },
@@ -72,11 +68,13 @@ export async function POST(request: Request) {
     created_by: user.id,
   };
   const query = existing
-    ? admin
+    ? supabase
         .from("message_templates")
         .update(templateValues)
         .eq("id", parsed.templateCode)
-    : admin.from("message_templates").insert(templateValues);
+        .eq("workspace_id", membership.workspace_id)
+        .eq("is_system", false)
+    : supabase.from("message_templates").insert(templateValues);
   const { data, error } = await query
     .select(
       "id,name,template_code,send_type,applicant_variable,course_variable,variable_names,is_system",

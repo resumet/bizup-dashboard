@@ -1,3 +1,4 @@
+import { templateMembership } from "@/lib/messages/template-membership";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -9,7 +10,7 @@ async function handle(request: Request, { params }: Context) {
   const user = await getAuthenticatedUser(supabase);
   if (!user) return Response.json({ message: "로그인이 필요합니다." }, { status: 401 });
   const [membership, template] = await Promise.all([
-    supabase.from("workspace_members").select("workspace_id").eq("user_id", user.id).limit(1).maybeSingle(),
+    templateMembership(supabase, user.id, new URL(request.url).searchParams.get("workspace")),
     supabase.from("message_templates").select("id,workspace_id").eq("id", templateId).maybeSingle(),
   ]);
   if (membership.error || template.error) return Response.json({ message: "권한을 확인하지 못했습니다." }, { status: 500 });

@@ -1,10 +1,11 @@
+import { templateMembership } from "@/lib/messages/template-membership";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
 
 type Context = { params: Promise<{ templateId: string }> };
 
-export async function DELETE(_request: Request, { params }: Context) {
+export async function DELETE(request: Request, { params }: Context) {
   const { templateId } = await params;
   const supabase = await createClient();
   const user = await getAuthenticatedUser(supabase);
@@ -14,12 +15,7 @@ export async function DELETE(_request: Request, { params }: Context) {
 
   const admin = createAdminClient();
   const [{ data: membership }, { data: template }] = await Promise.all([
-    admin
-      .from("workspace_members")
-      .select("workspace_id")
-      .eq("user_id", user.id)
-      .limit(1)
-      .maybeSingle(),
+    templateMembership(supabase, user.id, new URL(request.url).searchParams.get("workspace")),
     admin
       .from("message_templates")
       .select("id,name,workspace_id,is_system")

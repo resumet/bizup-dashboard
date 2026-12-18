@@ -64,6 +64,10 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   const workId="71110000-0000-4000-8000-000000000001";
   const taskHit={source_type:"workday",source_id:"task:"+workId,title:workdayQuery,snippet:"업무",score:85,url:"/hr?task="+workId+"#work-task-"+workId};
   let workdayFailed=false;
+  const templateQuery="합성 템플릿 문구";
+  const templateKey="4".repeat(64);
+  const templateHit={source_type:"template",source_id:"template:"+templateKey,title:templateQuery,snippet:"알림톡",score:85,
+    url:"/services/message-automation/templates?template="+templateKey+"&workspace="+workspaceId+"#selected-template-preview"};
   const ledgerQuery="합성입금거래";
   const ledgerId="11112400-0000-4000-8000-000000000001";
   const ledgerHit={source_type:"ledger",source_id:"ledger:"+ledgerId,title:ledgerQuery,snippet:"12월 입금",score:85,url:"/services/cash-ledger?entry="+ledgerId};
@@ -113,6 +117,8 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
           ...(payload.p_query===contactQuery && {results:[contactHit]}),
           ...(payload.p_query===supplyQuery && (!payload.p_types || payload.p_types.includes("course")) && {results:[companion]}),
           ...(payload.p_query===workdayQuery && (!payload.p_types || payload.p_types.includes("course")) && {results:[companion]}),
+          ...(payload.p_query===templateQuery && (!payload.p_types || payload.p_types.includes("template")) && {template_hits:[templateHit]}),
+          ...(payload.p_query===templateQuery && (!payload.p_types || payload.p_types.includes("course")) && {results:[companion]}),
           ...(payload.p_query===commonQuery && (!payload.p_types || payload.p_types.includes("link")) &&
             {common_link_revision:catalogRevision || (storageFailed?"api-broken":"api-loaded"),results:[fallbackHit],
               ...(projectedLinks!==undefined && {common_link_entries:projectedLinks})}),
@@ -353,6 +359,14 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   const previousSemantic = process.env.SEARCH_SEMANTIC_ENABLED;
   try {
     process.env.SEARCH_SEMANTIC_ENABLED="true";
+    const semanticBeforeTemplates=semanticScopes.length;
+    for (const types of [undefined,["template"],["course","template"]]) {
+      const result=await send({q:templateQuery,types});
+      assert.equal(result.status,200);
+      const hits=(await result.json()).results as SearchHit[];
+      assert.deepEqual(hits.map(h=>h.url).sort(),(types?.length===1?[templateHit.url]:[templateHit.url,companion.url]).sort());
+    }
+    assert.equal(semanticScopes.length,semanticBeforeTemplates);
     const workdayBefore=workdayCalls.length, workdaySemanticBefore=semanticScopes.length;
     const work=await send({q:workdayQuery,types:["workday"]});
     assert.equal(work.status,200);

@@ -27,6 +27,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { getTemplateSendTypeLabel } from "@/lib/messages/shoong-guide";
+import { toast } from "@/components/ui/toast";
 import { TemplatePreviewEditor } from "./template-preview-editor";
 
 type Template = {
@@ -154,10 +155,16 @@ function TemplateCard({
 
 export function TemplateManager({
   templates,
+  initialTemplateId,
+  missingTarget,
+  workspaceId,
   loadError,
   previewLoadError,
 }: {
   templates: Template[];
+  initialTemplateId?: string;
+  missingTarget?: boolean;
+  workspaceId?: string;
   loadError?: string;
   previewLoadError?: string;
 }) {
@@ -165,10 +172,9 @@ export function TemplateManager({
   const [open, setOpen] = useState(false);
   const [guide, setGuide] = useState("");
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [deleteError, setDeleteError] = useState("");
   const [deletingId, setDeletingId] = useState("");
-  const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [selectedTemplateId, setSelectedTemplateId] = useState(initialTemplateId ?? "");
+  const workspaceQuery = workspaceId ? "?workspace=" + encodeURIComponent(workspaceId) : "";
   const [savedBodies, setSavedBodies] = useState<Record<string, string>>({});
   const selectedTemplate = templates.find((template) => template.id === selectedTemplateId);
   const selectedBody = selectedTemplate
@@ -180,15 +186,13 @@ export function TemplateManager({
     setOpen(nextOpen);
     if (!nextOpen) {
       setGuide("");
-      setError("");
     }
   }
 
   async function saveTemplate() {
     setSaving(true);
-    setError("");
     try {
-      const response = await fetch("/api/message-templates", {
+      const response = await fetch("/api/message-templates" + workspaceQuery, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ guide }),
@@ -197,15 +201,12 @@ export function TemplateManager({
       if (!response.ok) {
         throw new Error(body.message ?? "템플릿을 저장하지 못했습니다.");
       }
+      toast("템플릿을 저장했습니다.");
       setOpen(false);
       setGuide("");
       router.refresh();
     } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "템플릿을 저장하지 못했습니다.",
-      );
+      toast(caught instanceof Error ? caught.message : "템플릿을 저장하지 못했습니다.", { tone: "error" });
     } finally {
       setSaving(false);
     }
@@ -215,22 +216,18 @@ export function TemplateManager({
     if (!window.confirm(`'${template.name}' 템플릿을 삭제할까요?`)) return;
 
     setDeletingId(template.id);
-    setDeleteError("");
     try {
-      const response = await fetch(`/api/message-templates/${template.id}`, {
+      const response = await fetch(`/api/message-templates/${encodeURIComponent(template.id)}${workspaceQuery}`, {
         method: "DELETE",
       });
       const body = await response.json();
       if (!response.ok) {
         throw new Error(body.message ?? "템플릿을 삭제하지 못했습니다.");
       }
+      toast("템플릿을 삭제했습니다.");
       router.refresh();
     } catch (caught) {
-      setDeleteError(
-        caught instanceof Error
-          ? caught.message
-          : "템플릿을 삭제하지 못했습니다.",
-      );
+      toast(caught instanceof Error ? caught.message : "템플릿을 삭제하지 못했습니다.", { tone: "error" });
     } finally {
       setDeletingId("");
     }
@@ -314,12 +311,6 @@ export function TemplateManager({
                 onChange={(event) => setGuide(event.target.value)}
               />
             </div>
-            {error ? (
-              <Alert variant="destructive">
-                <AlertTitle>템플릿을 추가할 수 없습니다</AlertTitle>
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            ) : null}
             <DialogFooter>
               <Button
                 type="button"
@@ -348,12 +339,6 @@ export function TemplateManager({
         <Alert variant="destructive">
           <AlertTitle>미리보기 조회 실패</AlertTitle>
           <AlertDescription>{previewLoadError}</AlertDescription>
-        </Alert>
-      ) : null}
-      {deleteError ? (
-        <Alert variant="destructive">
-          <AlertTitle>템플릿을 삭제할 수 없습니다</AlertTitle>
-          <AlertDescription>{deleteError}</AlertDescription>
         </Alert>
       ) : null}
 
@@ -423,6 +408,7 @@ export function TemplateManager({
                     </Button>
                     <TemplatePreviewEditor
                       key={`${selectedTemplate.id}:${selectedTemplate.preview_body ?? ""}`}
+                      workspaceId={workspaceId}
                       templateId={selectedTemplate.id}
                       templateName={selectedTemplate.name}
                       initialBody={selectedBody}
@@ -431,7 +417,7 @@ export function TemplateManager({
                     />
                   </>
                 ) : (
-                  <p className="py-10 text-center text-sm text-muted-foreground">템플릿 카드를 선택하면 본문과 보내기 버튼이 표시됩니다.</p>
+                  <p role="status" className="py-10 text-center text-sm text-muted-foreground">{missingTarget || selectedTemplateId ? "선택한 템플릿을 찾을 수 없습니다." : "템플릿 카드를 선택하면 본문과 보내기 버튼이 표시됩니다."}</p>
                 )}
               </CardContent>
             </Card>
