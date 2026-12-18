@@ -6,6 +6,7 @@ import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import type { SearchHit } from "./model";
 import { testShortRosterTerms } from "./short-roster-terms.test-fixture";
 import { testCourseCohortSearch } from "./course-cohort-search.test-fixture";
+import { testTextNormalization } from "./text-normalization.test-fixture";
 import { guideHtmlSearchFields } from "./document-input";
 import { summarizePaidRoster } from "../jobs/paid-roster-summary";
 import type { RosterRow } from "../jobs/types";
@@ -1367,5 +1368,6 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
   });
   await t.test("명단의 한두 글자 검색은 색인 도입 전과 같은 행·순위·권한을 유지한다", () => testShortRosterTerms(db));
   await t.test("강사·강의명과 기수 검색은 정확한 강의를 반환하고 일별 광고 성과를 제외한다", () => testCourseCohortSearch(db));
+  await t.test("정규화 최적화가 문자열·검색 순서·기존 명단 색인의 값을 보존한다", () => testTextNormalization(db));
 
 });
