@@ -28,6 +28,25 @@ test("기본 랜딩 약칭과 전체 이름이 같은 강사의 기본 랜딩페
   assert.equal(courseQuestion("조은정 광고 랜딩")?.topic.kind, "ad-landings");
 });
 
+test("목적지 별칭만 입력하면 등록된 링크 한 종류를 찾고 일반 검색어의 강사명은 추측하지 않는다", () => {
+  for (const [alias, column] of [
+    ["웨비나 링크","course_viewing_link"],
+    ["결제 주소","basic_payment_page_link"],
+    ["앵콜 줌 링크","encore_zoom_url"],
+  ]) {
+    for (const [query, subject, cohort] of [
+      [alias,"",undefined],
+      [alias.replaceAll(" ",""),"",undefined],
+      ["합성튜터 2기 "+alias,"합성튜터","2기"],
+    ]) {
+      assert.ok(query);
+      const intents = courseQuestions(query).map(intent=>[intent.topic.column,intent.subject,intent.cohort]);
+      assert.deepEqual(intents,[[column,subject,cohort]],query);
+    }
+  }
+  assert.deepEqual(courseQuestions("웨비나"),[]);
+});
+
 test("팀 일정의 상대 기간은 한국 날짜의 월요일부터 계산한다", () => {
   assert.deepEqual(calendarQuestion("다음 주 팀 촬영 일정 알려줘", "2026-12-27"), {
     from: "2026-12-28", to: "2027-01-03", keyword: "촬영",

@@ -121,6 +121,13 @@ export function courseQuestions(query: string) {
       .replace(/(?:대표님|강사님|선생님|\s+(?:대표|강사|강의)|의)+$/u, "");
     return [{ topic, subject: compact(name), cohort: cohort ? cohort[1] + "기" : undefined, length: match[2].length, exact: true }];
   }
+  const standaloneLinks = searchTerms.filter(({topic, term}) => topic.column && term === question);
+  if (standaloneLinks.length) {
+    return standaloneLinks.map(({topic, term}) => ({ topic, subject: "", cohort: undefined, length: term.length, exact: true }));
+  }
+  // A standalone topic or its prefix has no course subject to look up.
+  if (!question || searchTerms.some(({term}) => term.startsWith(question))) return [];
+
   const lastWord = compact(cleaned.split(/\s+/u).at(-1) ?? "");
   const candidates: Array<ReturnType<typeof questionSubject> & { topic: Topic; length: number; exact: boolean }> = [];
   for (const { topic, term } of searchTerms) {

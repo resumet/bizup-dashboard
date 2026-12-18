@@ -210,7 +210,7 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   assert.match(timing,/^auth;dur=\d+(?:\.\d+)?,\s*search;dur=\d+(?:\.\d+)?,\s*context;dur=\d+(?:\.\d+)?$/);
   for (const value of [userId,workspaceId,privateQuery]) assert.equal(timing.includes(value),false);
   assert.ok(paths.every(p=>p==="run_dashboard_search"));
-  async function question(q:string,types:string[],rpc:string) {
+  async function question(q:string,types:string[] | undefined,rpc:string) {
     const before = calls.length;
     const response = await send({q,types});
     assert.equal(response.status,200);
@@ -219,6 +219,23 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
     return (await response.json()).results as SearchHit[];
   }
   const contextRpc = "run_dashboard_search_with_context", baseRpc = "run_dashboard_search";
+  for (const [alias,col,label] of [
+    ["웨비나 링크","course_viewing_link","라이브 링크"],
+    ["결제 주소","basic_payment_page_link","결제 링크"],
+    ["앵콜 줌 링크","encore_zoom_url","앵콜 줌 링크"],
+  ]) {
+    for (const types of [undefined,["link"]]) {
+      await question(alias,types,baseRpc);
+      assert.deepEqual(calls.at(-1)?.p_links,[{col,label,subject:"",cohort:null}],alias);
+      assert.deepEqual(calls.at(-1)?.p_types,types ?? null);
+    }
+    const scoped = "합성튜터 2기 "+alias;
+    await question(scoped,undefined,baseRpc);
+    assert.deepEqual(calls.at(-1)?.p_links,[{col,label,subject:"합성튜터",cohort:"2기"}],scoped);
+  }
+  await question("웨비나",undefined,baseRpc);
+  assert.deepEqual(calls.at(-1)?.p_links,[]);
+  assert.equal(calls.at(-1)?.p_subject,undefined);
   const channelHits = await question("합성강사 2기 유튜브 출연 채널",["course_info"],contextRpc);
   assert.equal(calls.at(-1)?.p_subject,"합성");
   assert.equal(calls.at(-1)?.p_cohort,"2기");
