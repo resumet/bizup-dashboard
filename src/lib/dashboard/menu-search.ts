@@ -35,11 +35,6 @@ export const DASHBOARD_MENU_SEARCH_ITEMS: readonly DashboardMenuSearchItem[] = [
   { label: "수강생 관리 및 정산", href: "/services/course-operations/students-settlements", group: "수강생 및 메시지 관리" },
   { label: "웨비나 정보/결과", href: "/services/course-webinars", group: "강의 운영", keywords: ["라이브 웨비나", "웨비나 대시보드", "웨비나진행 결과관리"] },
   { label: "유튜브 채널 관리", href: "/services/youtube-channels", group: "유용한 도구들" },
-  { label: "광고대시보드", href: "/services/ad-dashboard", group: "퍼포먼스 광고", keywords: ["캠페인", "광고 성과", "광고 대시보드"] },
-  { label: "내부광고", href: "/services/ad-performance", group: "퍼포먼스 광고", keywords: ["내부광고 성과기록", "광고성과", "성과 재무"] },
-  { label: "외부광고", href: "/services/external-marketing", group: "퍼포먼스 광고", keywords: ["외부광고 성과기록", "외부마케팅", "외부 마케팅", "외부 마케팅 대행"] },
-  { label: "소재성과 관리", href: "/services/ad-performance/creative", group: "내부광고", keywords: ["소재 성과", "구글", "메타", "광고 소재"] },
-  { label: "입출금 장부", href: "/services/cash-ledger", group: "관리자" },
   { label: "수강생 명단 분석", href: "/services/course-roster", group: "수강생 및 메시지 관리" },
   { label: "주소록 매니저", href: "/services/address-books", group: "수강생 및 메시지 관리" },
   { label: "전화 세일즈 명단", href: "/services/phone-sales-list", group: "수강생 및 메시지 관리" },
@@ -76,10 +71,13 @@ export function filterDashboardMenus(
 }
 
 export function filterDashboardCourses(courses: readonly DashboardCourseSearchItem[], query: string) {
-  const terms = query.trim().split(/\s+/u).map(normalizeDashboardSearchText).filter(Boolean);
-  if (!terms.length) return [];
+  const text = query.normalize("NFKC").trim();
+  const edition = /^(.*?)([0-9]+)\s*기$/u.exec(text);
+  const terms = (edition?.[1] ?? text).split(/\s+/u).map(normalizeDashboardSearchText).filter(Boolean);
+  if (!terms.length && !edition) return [];
   return courses.filter((course) => {
     if (!isActiveCourseStatus(course.status) && course.status !== "preparing" && course.status !== "completed") return false;
+    if (edition && normalizeDashboardSearchText(course.cohort).replace(/기$/u, "") !== edition[2]) return false;
     const instructor = normalizeDashboardSearchText(course.instructor);
     const name = normalizeDashboardSearchText(course.name);
     return terms.every(term => instructor.includes(term) || name.includes(term))

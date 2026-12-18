@@ -52,7 +52,7 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   let catalogRevision="", projectedLinks:Array<{title:string;anchor:string}>|undefined;
   let rejectCatalogWrite=false;
   const writes:Array<{p_revision:string;p_entries:Array<{title:string;anchor:string}>}>=[];
-  const ledgerCalls:Array<{p_workspace:string;p_query:string;p_limit:number}>=[];
+  const ledgerCalls:string[]=[];
   const supplyCalls:Array<{p_user:string;p_workspace:string;p_super_admin:boolean;p_query:string;p_limit:number}>=[];
   const supplyQuery="합성 촬영비품";
   const supplyId="11112500-0000-4000-8000-000000000001";
@@ -69,17 +69,9 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   const templateHit={source_type:"template",source_id:"template:"+templateKey,title:templateQuery,snippet:"알림톡",score:85,
     url:"/services/message-automation/templates?template="+templateKey+"&workspace="+workspaceId+"#selected-template-preview"};
   const ledgerQuery="합성입금거래";
-  const ledgerId="11112400-0000-4000-8000-000000000001";
-  const ledgerHit={source_type:"ledger",source_id:"ledger:"+ledgerId,title:ledgerQuery,snippet:"12월 입금",score:85,url:"/services/cash-ledger?entry="+ledgerId};
-  let ledgerFailed=false;
-  const session = createClient("https://session-fixture.invalid","fixture-session",{global:{fetch:async(input,init)=>{
-    const url=new URL(input instanceof Request?input.url:String(input));
-    assert.equal(url.pathname,"/rest/v1/rpc/search_cash_ledger_entries");
-    const args=JSON.parse(String(init?.body));
-    ledgerCalls.push(args);
-    assert.equal(args.p_workspace,workspaceId);
-    return ledgerFailed ? Response.json({message:"synthetic lookup failed"},{status:500})
-      : Response.json(args.p_query===ledgerQuery?[ledgerHit]:[]);
+  const session = createClient("https://session-fixture.invalid","fixture-session",{global:{fetch:async(input)=>{
+    ledgerCalls.push(String(input));
+    throw new Error("검색에서 장부 RPC를 호출했습니다.");
   }}});
   const fallbackHit:SearchHit = {source_type:"link",source_id:"fixture-fallback",title:commonQuery+" 강의 링크",snippet:"",
     url:"/services/course-operations/"+contextCourse.id,score:60};
@@ -371,24 +363,11 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
       assert.ok(body.results.every((h:SearchHit)=>!["supply","workday","template"].includes(h.source_type)));
     }
     assert.deepEqual([workdayCalls.length,supplyCalls.length],beforeExcluded);
-    const ledgerBefore=ledgerCalls.length, semanticBefore=semanticScopes.length;
     const allLedger=await send({q:ledgerQuery,limit:5});
     assert.equal(allLedger.status,200);
-    assert.ok(((await allLedger.json()).results as SearchHit[]).some(row=>row.source_id===ledgerHit.source_id));
-    assert.deepEqual(ledgerCalls.at(-1),{p_workspace:workspaceId,p_query:ledgerQuery,p_limit:5});
-    assert.equal(semanticScopes.length,semanticBefore);
-    const ledgerOnly=await send({q:ledgerQuery,types:["ledger"]});
-    assert.deepEqual(((await ledgerOnly.json()).results as SearchHit[]).map(row=>row.url),[ledgerHit.url]);
-    assert.equal(ledgerCalls.length,ledgerBefore+2);
-    await send({q:ledgerQuery,types:["schedule"]});
-    assert.equal(ledgerCalls.length,ledgerBefore+2);
-    ledgerFailed=true;
-    const ledgerFailure=await send({q:ledgerQuery,types:["ledger"]});
-    assert.equal(ledgerFailure.status,200);
-    const failureBody=await ledgerFailure.json();
-    assert.equal(failureBody.ledgerUnavailable,true);
-    assert.deepEqual(failureBody.results,[]);
-    ledgerFailed=false;
+    assert.ok((await allLedger.json()).results.every((row:SearchHit)=>!["ledger","ad"].includes(row.source_type)));
+    for (const type of ["ad","ledger"]) assert.equal((await send({q:ledgerQuery,types:[type]})).status,400);
+    assert.deepEqual(ledgerCalls,[]);
     const courseInfo = await send({q:"수업에서 어떤 내용을 학습하나요",types:["course_info"]});
     assert.equal(courseInfo.status,200);
     const {results} = await courseInfo.json() as {results:SearchHit[]};
@@ -400,8 +379,7 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
     assert.ok((await attendees.json()).results.some((h:SearchHit)=>h.source_id==="enrollment:fixture" && h.source_type==="student"));
     const lookupCount=semanticScopes.length;
     const adResponse=await send({q:"구글 일별 광고 지표",types:["ad"]});
-    assert.equal(adResponse.status,200);
-    assert.deepEqual(calls.at(-1)?.p_types,["ad"]);
+    assert.equal(adResponse.status,400);
     assert.equal(semanticScopes.length,lookupCount);
     for (const types of [undefined,["contact"],["course","document","course_info","schedule","student","teacher","link","contact"]]) {
       const response=await send({q:contactQuery,types});

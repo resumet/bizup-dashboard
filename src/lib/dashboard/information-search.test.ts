@@ -14,7 +14,7 @@ test("강사 호칭, 기수, 닉네임과 검색 목적을 구분한다", () => 
   const channels = courseQuestion("이프로 유튜브 출연 채널 알려줘");
   assert.equal(channels?.subject, "이프로");
   assert.equal(channels?.topic.href("abc"), "/services/youtube-management/abc");
-  assert.equal(courseQuestion("퍼널 강의 메타 광고 성과")?.subject, "퍼널");
+  assert.ok(courseQuestions("퍼널 강의 메타 광고 성과").every(intent=>intent.topic.kind!=="ads"));
   assert.equal(courseQuestion("그냥메모"), null);
 });
 

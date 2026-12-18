@@ -107,7 +107,7 @@ export function CourseManagementMenu({ courseId, align = "end", itemClassName, r
             </DropdownMenuPortal>
           </DropdownMenuSub>
         );
-        if (item.href !== null) return renderLink(item);
+        if (item.href !== null) return searchMenu && !isSearchableCourseNavigation(item.kind) ? null : renderLink(item);
         return <Fragment key={item.kind}>
           {item.kind === "status" ? <DropdownMenuSeparator /> : null}
           <DropdownMenuItem className={itemClassName} variant={item.kind === "delete" ? "destructive" : "default"} onSelect={() => void open(item.kind)}>

@@ -23,7 +23,7 @@ const teacher = { source_type: "teacher", source_id: courseId, title: "합성 �
   url: "/services/instructors/" + courseId, score: 99 };
 const meeting = { source_type: "schedule", source_id: "22222222-2222-4222-8222-222222222222", title: "합성 강사 미팅",
   snippet: "2026-12-18 · 10:00", url: "/calendar?date=2026-12-18&event=22222222-2222-4222-8222-222222222222", score: 95 };
-const excludedQueries = ["근태", "안내 페이지", "안내 문서", "웨비나 문자", "알림톡", "예열 메시지", "계약서", "메시지 템플릿", "업무일지", "비품신청"];
+const excludedQueries = ["근태", "안내 페이지", "안내 문서", "웨비나 문자", "알림톡", "예열 메시지", "계약서", "메시지 템플릿", "업무일지", "비품신청", "입출금 장부", "광고성과"];
 
 async function verifySearchResults(browser, origin, home, width) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
@@ -79,11 +79,12 @@ async function verifySearchResults(browser, origin, home, width) {
     const phrase = options.filter({hasText:"공통문구 제작"});
     await phrase.waitFor();
     assert.equal(await phrase.getAttribute("href"), "/services/tools/links/phrases");
-    for (const label of ["비품 신청", "업무일지", "메시지 템플릿"]) {
+    for (const label of ["비품 신청", "업무일지", "메시지 템플릿", "입출금 장부", "광고성과"]) {
       assert.equal(await filters.getByRole("button", {name:label,exact:true}).count(), 0);
     }
     await searchAction("검증 강사", undefined, () => input.fill("검증 강사"));
     await panel.getByRole("option", {name: "상단 검색 검증 강의 이동 메뉴 열기"}).click();
+    assert.equal(await page.getByRole("menuitem", {name:"광고성과관리",exact:true}).count(), 0);
     await page.getByRole("menuitem", {name: "강의준비", exact: true}).focus();
     await page.keyboard.press("ArrowRight");
     await page.getByRole("menuitem", {name: "강사정보 받기", exact: true}).waitFor();

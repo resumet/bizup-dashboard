@@ -3,7 +3,7 @@ export type CourseNavigationKind =
   | "webinar-brief" | "wbs" | "youtube" | "instagram" | "free-students" | "students" | "ads" | "ad-landings";
 
 export function isSearchableCourseNavigation(kind: CourseNavigationKind) {
-  return kind !== "webinar-messages" && kind !== "chat-room-info";
+  return kind !== "webinar-messages" && kind !== "chat-room-info" && kind !== "ads";
 }
 
 export type CourseNavigationItem = {

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type RefObject } from "react";
-import { BarChart3, BookOpen, CalendarDays, ContactRound, FileText, ChevronDown, GraduationCap, Link2, ListChecks, ReceiptText, Users } from "lucide-react";
+import { BookOpen, CalendarDays, ContactRound, FileText, ChevronDown, GraduationCap, Link2, ListChecks, Users } from "lucide-react";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DashboardCourseOptions } from "@/components/dashboard/dashboard-course-options";
 import { EncoreCourseChip } from "@/components/course-operations/encore-course-chip";
@@ -10,12 +10,11 @@ import type { DashboardCourseSearchItem } from "@/lib/dashboard/menu-search";
 import { searchLabels, type SearchHit, type SearchType } from "@/lib/search/model";
 import { Button } from "@/components/ui/button";
 
-const icons = { schedule: CalendarDays, course: BookOpen, student: Users, document: FileText, teacher: GraduationCap, course_info: ListChecks, link: Link2, contact: ContactRound, ad: BarChart3, ledger: ReceiptText };
+const icons = { schedule: CalendarDays, course: BookOpen, student: Users, document: FileText, teacher: GraduationCap, course_info: ListChecks, link: Link2, contact: ContactRound };
 const allTypes = Object.keys(searchLabels) as SearchType[];
 
 const sourceErrors = {
   commonLinksUnavailable: "공통 링크를 불러오지 못했습니다.",
-  ledgerUnavailable: "입출금 장부를 불러오지 못했습니다.",
 } as const;
 type SearchResponse = { results: SearchHit[]; degraded?: boolean } & Partial<Record<keyof typeof sourceErrors, boolean>>;
 

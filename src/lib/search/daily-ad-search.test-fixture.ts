@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import type { PGlite } from "@electric-sql/pglite";
-import type { SearchHit } from "./model";
+import type { SearchHit as CurrentHit } from "./model";
+
+type SearchHit = Omit<CurrentHit,"source_type"> & {source_type:CurrentHit["source_type"] | "ad"};
 
 const id=(n:number)=>"91000000-0000-4000-8000-"+String(n).padStart(12,"0");
 const ws=id(1), remoteWs=id(2), user=id(3), other=id(4), course=id(5), remoteCourse=id(6);

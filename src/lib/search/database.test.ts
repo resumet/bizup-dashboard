@@ -4,6 +4,8 @@ import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import type { SearchHit } from "./model";
+import { testShortRosterTerms } from "./short-roster-terms.test-fixture";
+import { testCourseCohortSearch } from "./course-cohort-search.test-fixture";
 import { guideHtmlSearchFields } from "./document-input";
 import { summarizePaidRoster } from "../jobs/paid-roster-summary";
 import type { RosterRow } from "../jobs/types";
@@ -1363,5 +1365,7 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     await db.query("update instructor_intakes set answers=answers-'nickname' where id=$1",[intake]);
     assert.ok(!(await search("입력서별칭","teacher")).length);
   });
+  await t.test("명단의 한두 글자 검색은 색인 도입 전과 같은 행·순위·권한을 유지한다", () => testShortRosterTerms(db));
+  await t.test("강사·강의명과 기수 검색은 정확한 강의를 반환하고 일별 광고 성과를 제외한다", () => testCourseCohortSearch(db));
 
 });

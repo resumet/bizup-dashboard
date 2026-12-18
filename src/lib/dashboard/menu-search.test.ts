@@ -77,16 +77,10 @@ test("강의별 매출 검색으로 매출 보고서를 열 수 있다", () => {
   }
 });
 
-test("새 광고 메뉴명과 기존 검색어를 지원하고 입출금 장부는 관리자로 분류한다", () => {
-  assert.deepEqual(filterDashboardMenus("퍼포먼스 광고").map(({ label, href }) => [label, href]), [
-    ["광고대시보드", "/services/ad-dashboard"], ["내부광고", "/services/ad-performance"], ["외부광고", "/services/external-marketing"],
-  ]);
-  assert.deepEqual(filterDashboardMenus("성과기록").map(({ label }) => label), ["내부광고", "외부광고"]);
-  assert.equal(filterDashboardMenus("외부광고 성과기록")[0]?.href, "/services/external-marketing");
-  assert.equal(filterDashboardMenus("외부 마케팅")[0]?.href, "/services/external-marketing");
-  assert.equal(filterDashboardMenus("내부광고 성과기록")[0]?.href, "/services/ad-performance");
-  assert.ok(filterDashboardMenus("광고성과").some(({ href }) => href === "/services/ad-performance"));
-  assert.equal(filterDashboardMenus("입출금 장부")[0]?.group, "관리자");
+test("광고성과와 입출금 장부는 검색 메뉴에서 제외한다", () => {
+  for (const term of ["광고성과", "소재성과 관리", "외부광고 성과기록", "광고대시보드", "입출금 장부"]) {
+    assert.deepEqual(filterDashboardMenus(term), []);
+  }
 });
 
 test("유튜브 채널 관리와 유용한 도구들은 기타로 분류한다", () => {
@@ -117,6 +111,10 @@ test("강사명과 강의명으로 강의를 검색한다", () => {
   assert.deepEqual(filterDashboardCourses(courses, "김선아 마케팅실").map(({ id }) => id), ["a"]);
   assert.deepEqual(filterDashboardCourses(courses, "마케팅 김선아").map(({ id }) => id), ["a"]);
   assert.deepEqual(filterDashboardCourses(courses, "신예영 마케팅"), []);
+  const editions = ["1기","2기","3기","13기"].map(cohort=>({...courses[0],id:cohort,cohort}));
+  for (const query of ["김선아 3기","김선아3기","마케팅 실전 3 기","김선아 ３기"]) {
+    assert.deepEqual(filterDashboardCourses(editions,query).map(c=>c.id),["3기"]);
+  }
   assert.deepEqual(filterDashboardCourses(courses, "김선아마케팅실전").map(({ id }) => id), ["a"]);
 });
 
