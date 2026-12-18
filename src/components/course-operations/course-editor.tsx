@@ -319,6 +319,8 @@ export function CourseOperationsEditor({
   } | null>(null);
   const [bannerRemoved, setBannerRemoved] = useState(false);
   const [creatingTemporaryBanner, setCreatingTemporaryBanner] = useState(false);
+  const [connectingBanner, setConnectingBanner] = useState(false);
+  const bannerBusy = creatingTemporaryBanner || connectingBanner || saving;
   const [error, setError] = useState("");
   const [copiedMessagePosition, setCopiedMessagePosition] = useState<
     number | null
@@ -607,6 +609,32 @@ export function CourseOperationsEditor({
   function removeBanner() {
     setBannerSelection(null);
     setBannerRemoved(true);
+  }
+
+  async function connectLandingBanner() {
+    if (!courseId || bannerBusy) return;
+    const url = draft.landingPageLink?.trim();
+    if (!url) {
+      toast("강의 랜딩페이지 주소를 먼저 입력해 주세요.", { tone: "info" });
+      return;
+    }
+    setConnectingBanner(true);
+    try {
+      const response = await fetch(courseBannerUrl(courseId), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      if (!response.ok) throw new Error((await response.json()).message);
+      const file = new File([await response.blob()], "landing.webp", { type: "image/webp" });
+      validateCourseBannerFile(file);
+      selectBanner(file);
+      toast("대표이미지를 불러왔습니다. 변경사항 저장을 누르면 반영됩니다.", { tone: "info" });
+    } catch (error) {
+      toast(error instanceof Error && error.message ? error.message : "대표이미지를 불러오지 못했습니다.", { tone: "error" });
+    } finally {
+      setConnectingBanner(false);
+    }
   }
 
   async function createTemporaryBanner() {
@@ -909,7 +937,7 @@ export function CourseOperationsEditor({
           liveVideos: draft.liveVideos,
         }}
       />
-      <Button className="min-h-10" onClick={saveCourse} disabled={saving || switchBusy || issuingQrField !== null}>
+      <Button className="min-h-10" onClick={saveCourse} disabled={bannerBusy || switchBusy || issuingQrField !== null}>
         {saving ? <Loader2 className="animate-spin" /> : <Save />}
         {saving ? "저장 중" : courseId ? "변경사항 저장" : "강의 만들기"}
       </Button>
@@ -1056,14 +1084,18 @@ export function CourseOperationsEditor({
                   onChange={(event) => selectBanner(event.currentTarget.files?.[0])}
                 />
                 <div role="group" aria-label="배너 작업" className="flex flex-col gap-1.5">
-                  <Button type="button" size="sm" variant="outline" disabled={creatingTemporaryBanner} onClick={createTemporaryBanner}>
+                  {courseId && <Button type="button" size="sm" variant="outline" disabled={bannerBusy} onClick={connectLandingBanner}>
+                    {connectingBanner ? <Loader2 className="animate-spin" /> : <ExternalLink />}
+                    랜딩연결
+                  </Button>}
+                  <Button type="button" size="sm" variant="outline" disabled={bannerBusy} onClick={createTemporaryBanner}>
                     {creatingTemporaryBanner ? <Loader2 className="animate-spin" /> : <ImagePlus />}
                     임시
                   </Button>
-                  <Button type="button" size="sm" variant="outline" disabled={creatingTemporaryBanner} onClick={() => bannerInputRef.current?.click()}>
+                  <Button type="button" size="sm" variant="outline" disabled={bannerBusy} onClick={() => bannerInputRef.current?.click()}>
                     <ImagePlus /> 교체
                   </Button>
-                  <Button type="button" size="sm" variant="ghost" className="text-destructive hover:text-destructive" disabled={!bannerPreviewUrl || creatingTemporaryBanner} onClick={removeBanner}>
+                  <Button type="button" size="sm" variant="ghost" className="text-destructive hover:text-destructive" disabled={!bannerPreviewUrl || bannerBusy} onClick={removeBanner}>
                     <Trash2 /> 삭제
                   </Button>
                 </div>

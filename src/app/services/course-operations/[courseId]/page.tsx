@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import Link from "next/link";
@@ -15,7 +16,7 @@ import { loadCourseChatAudience } from "@/lib/ad-performance/chat-alert-server";
 import { ChatAudienceNotice } from "@/components/ad-performance/chat-audience-notice";
 import { PendingLinkLabel } from "@/components/navigation/pending-link-label";
 import { Button } from "@/components/ui/button";
-import { courseBannerUrl } from "@/lib/course-operations/banner";
+import { COURSE_BANNER_BUCKET, courseBannerUrl } from "@/lib/course-operations/banner";
 import { formatCourseDetailSubtitle } from "@/lib/course-operations/course-detail-heading";
 import { getWebinarDayDifference } from "@/lib/course-operations/webinar-proximity";
 import { toKoreaDate } from "@/lib/course-operations/schedule";
@@ -70,6 +71,29 @@ type Props = {
   params: Promise<{ courseId: string }>;
   searchParams: Promise<{ tab?: string }>;
 };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { courseId } = await params;
+  const supabase = await createClient();
+  const { data: course } = await supabase.from("courses")
+    .select("name,instructor_name,cohort,free_webinar_at,banner_image_path")
+    .eq("id", courseId).maybeSingle();
+  if (!course) return {};
+
+  const description = [
+    toKoreaDate(course.free_webinar_at ?? "") || "웨비나 미정",
+    course.name,
+    course.instructor_name,
+    `(${formatDashboardCohort(course.cohort)})`,
+  ].filter(Boolean).join(" - ");
+  const image = course.banner_image_path
+    ? (await supabase.storage.from(COURSE_BANNER_BUCKET).createSignedUrl(course.banner_image_path, 3600)).data?.signedUrl
+    : undefined;
+  return {
+    description,
+    openGraph: { title: course.name, description, images: image ? [image] : [] },
+  };
+}
 
 export default async function CourseOperationsDetailPage({ params, searchParams }: Props) {
   // eslint-disable-next-line react-hooks/purity -- Server request timing only; does not affect rendered content.
