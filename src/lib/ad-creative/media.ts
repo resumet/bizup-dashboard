@@ -14,14 +14,23 @@ export function creativeMediaFromWorkbook(book: { sheet: string; data: unknown[]
   };
   const rules = records("campaignList_raw");
   for (const platform of ["google", "meta"] as const) {
+    const performance = records(platform === "google" ? "gads_api_raw" : "meta_api_raw");
+    const campaignsByAd = new Map<string, Set<string>>();
+    for (const row of performance) {
+      const campaigns = campaignsByAd.get(text(row.ad_id)) ?? new Set<string>();
+      campaigns.add(text(row.campaign_name));
+      campaignsByAd.set(text(row.ad_id), campaigns);
+    }
     for (const row of records(platform === "google" ? "gads_creatives_raw" : "meta_creatives_raw")) {
-      const campaign = text(row.campaign_name).toLowerCase();
-      const webinar = text(rules.find(rule => text(rule.condition) && campaign.includes(text(rule.condition).toLowerCase()))?.webinarName);
-      if (!webinar || !row.ad_name) continue;
+      const campaigns = campaignsByAd.get(text(row.ad_id)) ?? new Set([text(row.campaign_name)]);
+      if (!row.ad_name) continue;
       const name = text(row.ad_name);
       const image = safeUrl(row.image_url);
-      const url = safeUrl(text(row.youtube_urls).split(/\s*\|\s*/)[0]) || safeUrl(row.instagram_permalink) || safeUrl(row.preview_link) || image;
-      if (url || image) media[creativeMediaKey({ platform, webinar, ad: name })] = { name, url, image };
+      const url = safeUrl(text(row.youtube_urls).split(/\s*\|\s*/)[0]) || safeUrl(row.instagram_permalink) || safeUrl(row.preview_link) || safeUrl(row.facebook_post) || image;
+      for (const campaign of campaigns) {
+        const webinar = text(rules.find(rule => text(rule.condition) && campaign.toLowerCase().includes(text(rule.condition).toLowerCase()))?.webinarName);
+        if (webinar && (url || image)) media[creativeMediaKey({ platform, webinar, ad: name })] = { name, url, image };
+      }
     }
   }
   for (const row of book.find(tab => tab.sheet === "creative_links")?.data.slice(1) ?? []) {

@@ -24,11 +24,11 @@ function preview(url: string, image: string) {
       return { src: "https://www.youtube.com/embed/" + id, image: false };
   }
   if (
-    u.hostname === "www.instagram.com" &&
+    ["www.instagram.com", "instagram.com"].includes(u.hostname) &&
     /^\/(p|reel)\/[\w-]+\/?$/.test(u.pathname)
   )
     return {
-      src: u.origin + u.pathname.replace(/\/$/, "") + "/embed/",
+      src: "https://www.instagram.com" + u.pathname.replace(/\/$/, "") + "/embed/",
       image: false,
     };
   if (image === url || /\.(png|jpe?g|webp)$/i.test(u.pathname))
