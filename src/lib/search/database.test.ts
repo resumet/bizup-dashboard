@@ -1333,4 +1333,35 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     assert.equal((await db.query("select from search_private.course_link_fields((select c from public.courses c where c.id=$1)) where col in ('payment_guide_link','replay_guide_link','payment_guide_short_link','replay_guide_short_link')",[course])).rows.length,0);
   });
 
+  await t.test("강사 실명·활동명 정확 일치는 본문 언급보다 먼저 찾고 기존 원본 권한을 따른다", async () => {
+    await db.exec(await readFile("supabase/migrations/20261218011000_rank_instructor_identities.sql","utf8"));
+    const teacherCourse=id(3150), intake=id(3151), distractor=id(3152);
+    await db.query(`insert into courses(id,workspace_id,name,instructor_name,instructor_nickname,status,free_webinar_at)
+      values($1,$2,'준비된 합성 수업','표본강사 （시험 별칭）','독립닉네임','ongoing',now()+interval '1 month')`,[teacherCourse,workspace]);
+    await db.query("insert into instructor_intakes(id,workspace_id,course_id,title,answers) values($1,$2,$3,'운영서류',$4)",
+      [intake,workspace,teacherCourse,{realName:"합성실명", nickname:"입력서별칭",phone:"010-0000-9989",availableStudentCandidates:[{nickname:"학생후보별칭"}]}]);
+    await db.query("insert into course_phrase_templates(id,workspace_id,title,body) values($1,$2,'시험 별칭 자료','참고 문구')",[distractor,workspace]);
+    async function operations(q:string, team=workspace) {
+      return (await db.query<SearchHit>("select * from search_private.operational_hits($1,$2,null,1)",[team,q])).rows;
+    }
+    for (const q of ["시험별칭","시험 별칭","독립닉네임","합성실명","입력서별칭","표본강사"]) {
+      const [hit]=await operations(q);
+      assert.equal(hit.source_id,"intake:"+intake);
+      assert.equal(hit.score,104);
+      assert.equal(hit.url,"/services/instructor-intakes/"+intake);
+    }
+    assert.ok(!(await operations("시험")).some(hit=>hit.score>=104));
+    assert.ok(!(await operations("학생후보별칭")).some(hit=>hit.source_id==="intake:"+intake));
+    assert.ok(!(await operations("시험별칭",otherWorkspace)).length);
+    assert.ok(!(await search("시험별칭","teacher")).some(hit=>hit.source_id===teacherCourse));
+    await db.query("update courses set status='completed' where id=$1",[teacherCourse]);
+    for (const q of ["시험별칭","독립닉네임","합성실명","입력서별칭"]) {
+      const [profile]=await search(q,"teacher");
+      assert.equal(profile.source_id,teacherCourse);
+      assert.equal(profile.score,104);
+    }
+    await db.query("update instructor_intakes set answers=answers-'nickname' where id=$1",[intake]);
+    assert.ok(!(await search("입력서별칭","teacher")).length);
+  });
+
 });

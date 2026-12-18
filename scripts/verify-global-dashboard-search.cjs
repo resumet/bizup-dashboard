@@ -16,8 +16,89 @@ const privateQueries = ["qa-privacy@example.invalid", "010-0000-0000"];
 const privateMarkers = ["qa-privacy", "01000000000"];
 const fixtureResult = {
   source_type: "link", source_id: courseId, title: "숏폼대행 · 결제 링크", snippet: "검증 강사 · 2기",
-  url: "/services/course-operations/" + courseId + "#course-links", score: 1,
+  url: "/services/course-operations/" + courseId + "#course-link-basicPaymentPageLink", score: 1,
 };
+const groupQueries = ["합성강사 프로필 조회", "합성강사 일정 조회"];
+const teacher = { source_type: "teacher", source_id: courseId, title: "합성 강사 프로필", snippet: "강의 2개",
+  url: "/services/instructors/" + courseId, score: 99 };
+const meeting = { source_type: "schedule", source_id: "22222222-2222-4222-8222-222222222222", title: "합성 강사 미팅",
+  snippet: "2026-12-18 · 10:00", url: "/calendar?date=2026-12-18&event=22222222-2222-4222-8222-222222222222", score: 95 };
+const excludedQueries = ["근태", "안내 페이지", "안내 문서", "웨비나 문자", "알림톡", "예열 메시지", "계약서", "메시지 템플릿", "업무일지", "비품신청"];
+
+async function verifySearchResults(browser, origin, home, width) {
+  const page = await browser.newPage({ viewport: { width, height: 900 } });
+  try {
+    await page.goto(origin + (home ? "/home" : "/"));
+    const input = page.getByRole("combobox");
+    await input.waitFor();
+    await page.keyboard.press("Meta+k");
+    assert.ok(await input.evaluate(el => document.activeElement === el));
+    const panel = page.getByRole("listbox");
+    const filters = panel.getByRole("group", { name: "검색 종류" });
+    const options = panel.getByRole("option");
+    async function searchAction(q, types, action) {
+      const [res] = await Promise.all([
+        page.waitForResponse(r => r.url() === origin + "/api/search" && r.request().method() === "POST" && r.request().postDataJSON()?.q === q),
+        action(),
+      ]);
+      assert.equal(res.status(), 200);
+      assert.deepEqual(res.request().postDataJSON(), types ? { q, types } : { q });
+    }
+    async function checkOrder(expected) {
+      await options.first().filter({hasText:expected[0].title}).waitFor();
+      assert.deepEqual(await panel.getByRole("heading").allTextContents(), expected.map(item => item === teacher ? "강사" : "일정"));
+      assert.deepEqual(await options.evaluateAll(items => items.map(el => el.getAttribute("href"))), expected.map(item => item.url));
+      for (const [index, hit] of expected.entries()) {
+        assert.ok((await options.nth(index).innerText()).includes(hit.snippet));
+        const rect = await options.nth(index).boundingBox();
+        assert.ok(rect && rect.x >= 0 && rect.x + rect.width <= width + 1);
+      }
+    }
+    const [profileQuery, scheduleQuery] = groupQueries;
+    await searchAction(profileQuery, undefined, () => input.fill(profileQuery));
+    await checkOrder([teacher, meeting]);
+    await input.press("ArrowDown");
+    assert.equal(await options.nth(1).getAttribute("aria-selected"), "true");
+    assert.equal(await input.getAttribute("aria-activedescendant"), await options.nth(1).getAttribute("id"));
+    await input.press("ArrowUp");
+    assert.equal(await options.first().getAttribute("aria-selected"), "true");
+    for (const [type, label, hit] of [["schedule", "일정", meeting], ["teacher", "강사", teacher]]) {
+      await searchAction(profileQuery, [type], () => filters.getByRole("button", {name:label,exact:true}).click());
+      await checkOrder([hit]);
+    }
+    await searchAction(profileQuery, undefined, () => filters.getByRole("button", {name:"전체",exact:true}).click());
+    await checkOrder([teacher,meeting]);
+    await searchAction(scheduleQuery, undefined, () => input.fill(scheduleQuery));
+    await checkOrder([meeting,teacher]);
+    for (const query of excludedQueries) {
+      await searchAction(query, undefined, () => input.fill(query));
+      await panel.getByText("일치하는 자료가 없습니다.", {exact:true}).waitFor();
+      assert.equal(await options.count(), 0, query);
+    }
+    await searchAction("공통문구", undefined, () => input.fill("공통문구"));
+    const phrase = options.filter({hasText:"공통문구 제작"});
+    await phrase.waitFor();
+    assert.equal(await phrase.getAttribute("href"), "/services/tools/links/phrases");
+    for (const label of ["비품 신청", "업무일지", "메시지 템플릿"]) {
+      assert.equal(await filters.getByRole("button", {name:label,exact:true}).count(), 0);
+    }
+    await searchAction("검증 강사", undefined, () => input.fill("검증 강사"));
+    await panel.getByRole("option", {name: "상단 검색 검증 강의 이동 메뉴 열기"}).click();
+    await page.getByRole("menuitem", {name: "강의준비", exact: true}).focus();
+    await page.keyboard.press("ArrowRight");
+    await page.getByRole("menuitem", {name: "강사정보 받기", exact: true}).waitFor();
+    for (const label of ["단톡방정보 생성", "웨비나 문자/알림 톡 준비"]) {
+      assert.equal(await page.getByRole("menuitem", {name:label,exact:true}).count(), 0);
+    }
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await searchAction(scheduleQuery, undefined, () => input.fill(scheduleQuery));
+    await checkOrder([meeting,teacher]);
+    await Promise.all([page.waitForURL(origin + meeting.url), input.press("Enter")]);
+  } finally {
+    await page.close();
+  }
+}
 
 async function verifyPrivateQueries(browser, origin, home) {
   const page = await browser.newPage();
@@ -178,18 +259,21 @@ const bootstrap = {
         req.setEncoding("utf8");
         req.on("data", chunk => { body += chunk; });
         req.on("end", () => {
-          const { q } = JSON.parse(body);
-          let result = fixtureResult;
+          const { q, types } = JSON.parse(body);
+          let results = [];
           const degraded = q === "의미 검색 장애 표본";
-          if (degraded) result = { ...fixtureResult, title: "장애 중 키워드로 찾은 강의 링크" };
+          if (q === groupQueries[0]) results = [teacher, meeting];
+          if (q === groupQueries[1]) results = [{...meeting, score:105}, teacher];
+          if (privateQueries.includes(q) || q === "숏폼대행 2기 결제 링크") results = [fixtureResult];
+          if (degraded) results = [{ ...fixtureResult, title: "장애 중 키워드로 찾은 강의 링크" }];
           if (q === "검증 강사" || q === "환불 많은 강의") {
             const ranking = q === "환불 많은 강의";
-            result = { source_type: "course", source_id: courseId, title: bootstrap.courses[0].name, score: 1,
+            results = [{ source_type: "course", source_id: courseId, title: bootstrap.courses[0].name, score: 1,
               snippet: ranking ? "환불자 5명" : "검증 강사 · 3기",
-              url: ranking ? paidRosterPath : "/services/course-operations/" + courseId };
+              url: ranking ? paidRosterPath : "/services/course-operations/" + courseId }];
           }
           res.setHeader("Content-Type", "application/json; charset=utf-8");
-          res.end(JSON.stringify({ results: [result], ...(degraded && { degraded: true }) }));
+          res.end(JSON.stringify({ results: results.filter(hit => !types || types.includes(hit.source_type)), ...(degraded && { degraded: true }) }));
         });
         return;
       }
@@ -208,6 +292,8 @@ const bootstrap = {
     console.log("PASS: header and home send private terms only in POST /api/search bodies.");
 
     for (const width of [1280, 390]) {
+      for (const home of [false, true]) await verifySearchResults(browser, origin, home, width);
+      console.log(`PASS: home and header ranking, filters, exclusions and keyboard navigation at ${width}px.`);
       console.log(`Checking ${width}px viewport...`);
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       const errors = [];
@@ -255,7 +341,7 @@ const bootstrap = {
       assert.equal(await delayNotice.count(), 0);
       assert.equal(await fallback.count(), 0);
       assert.equal(await payment.getAttribute("aria-selected"), "true");
-      assert.equal(await payment.getAttribute("href"), "/services/course-operations/" + courseId + "#course-links");
+      assert.equal(await payment.getAttribute("href"), "/services/course-operations/" + courseId + "#course-link-basicPaymentPageLink");
       const filterGroup = page.getByRole("group", { name: "검색 종류" });
       await Promise.all([
         page.waitForRequest(req => req.url() === origin + "/api/search" && req.method() === "POST" && req.postDataJSON()?.types?.[0] === "link"),
