@@ -813,6 +813,33 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     assert.equal((await search("교체본문","document")).length, 0);
     assert.equal((await db.query("select from search_private.chunks where parent_id=$1", [note])).rows.length, 0);
   });
+  await t.test("정규화 후 길어진 검색어가 원본의 청크 경계에서도 일치한다", async () => {
+    const sampleId = id(999);
+    const ligatures = "ﬃ".repeat(75);
+    const longQuery = "ﷺ".repeat(150);
+    // The Arabic fixture exercises an already normalized source as well as a compact keyboard query.
+    const source = "바".repeat(1000) + ligatures + "끝" + "바".repeat(2869)
+      + longQuery.normalize("NFKC") + "뒷문구" + "바".repeat(5000);
+    await db.query("insert into workspace_notes values ($1,$2,'경계검증문서',$3)",[sampleId,workspace,source]);
+    assert.deepEqual(await search(ligatures,"document"),[]);
+    await db.exec(await readFile("supabase/migrations/20261218005000_search_normalized_query_overlap.sql","utf8"));
+    const limit = await db.query<{maximum:number}>(`select max(length(lower(normalize(chr(n),NFKC)))) maximum
+      from generate_series(1,1114111) n where n not between 55296 and 57343`);
+    assert.equal(limit.rows[0].maximum,18);
+    const chunks = (await db.query<{chunk:number;keywords:string}>(
+      "select chunk,keywords from search_private.chunks where parent_id=$1 order by chunk",[sampleId])).rows;
+    assert.equal(chunks.length,3);
+    const normalized = (await db.query<{value:string}>("select search_private.compact($1) value",[longQuery])).rows[0].value;
+    assert.ok(normalized.length>2000 && chunks[0].keywords.includes(normalized));
+    for (const query of [ligatures,longQuery,"뒷문구"]) {
+      assert.deepEqual((await search(query,"document")).map(hit=>hit.title),["경계검증문서"]);
+    }
+    assert.deepEqual(await search(longQuery,"document",otherUser,otherWorkspace),[]);
+    await db.query("update workspace_notes set search_text='짧은문서' where id=$1",[sampleId]);
+    assert.deepEqual(await search(longQuery,"document"),[]);
+    assert.equal((await db.query("select from search_private.chunks where parent_id=$1",[sampleId])).rows.length,1);
+    await db.query("delete from workspace_notes where id=$1",[sampleId]);
+  });
   await t.test("서버 측 호출 제한은 사용자별로 동작하고 시간이 지나면 갱신된다", async () => {
     await db.exec("delete from search_private.request_windows");
     const consume = (actor: string) => db.query<{allowed: boolean}>(
