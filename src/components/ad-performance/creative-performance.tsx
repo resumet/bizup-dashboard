@@ -197,7 +197,7 @@ export function CreativePerformance({ initialData, embedded = false }: { initial
   const [query, setQuery] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [view, setView] = useState<"date" | "creative">("date");
+  const [view, setView] = useState<"date" | "creative">("creative");
   const filtered = useMemo(() => data.rows.filter(row =>
     (!from || row.date >= from) && (!to || row.date <= to) &&
     [row.instructor, row.webinar, row.campaign, row.group, row.ad].some(value => value.toLocaleLowerCase("ko-KR").includes(query.trim().toLocaleLowerCase("ko-KR")))), [data.rows, from, to, query]);

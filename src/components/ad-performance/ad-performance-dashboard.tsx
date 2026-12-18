@@ -247,8 +247,10 @@ export function AdPerformanceDashboard({
           {courseId !== (initialData.course?.id ?? "") ? <p role="status">매체별 요약을 불러오는 중입니다.</p> :
             mediaSummary ?? <p className="text-sm text-muted-foreground">사전설정에서 강의를 선택해 주세요.</p>}
         </section>
-        <AdPerformanceOutcomeCard collapsible metrics={initialData.metrics} webinar={courseId === initialData.course?.id ? webinarOutcome : null} courseId={courseId} error={webinarError} />
-        <AdPerformanceVisualization metrics={initialData.metrics} />
+        <section aria-labelledby="course-creative-heading" className="mt-10 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-4 border-t pt-6 [&>p]:col-span-full">
+          <h2 id="course-creative-heading" className="text-2xl font-semibold tracking-tight">소재성과</h2>
+          {courseId === (initialData.course?.id ?? "") ? children : <p role="status">소재성과를 불러오는 중입니다.</p>}
+        </section>
 
         <AdPerformanceSheetWorkspace
           dashboardId={initialData.id}
@@ -259,10 +261,8 @@ export function AdPerformanceDashboard({
           trackingImportLabel="업데이트"
           freeChatRoomLinks={[course?.freeKakaoRoom1Link ?? "", course?.freeKakaoRoom2Link ?? ""]}
         />
-        <section aria-labelledby="course-creative-heading" className="mt-10 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-4 border-t pt-6 [&>p]:col-span-full">
-          <h2 id="course-creative-heading" className="text-2xl font-semibold tracking-tight">소재성과</h2>
-          {courseId === (initialData.course?.id ?? "") ? children : <p role="status">소재성과를 불러오는 중입니다.</p>}
-        </section>
+        <AdPerformanceOutcomeCard collapsible metrics={initialData.metrics} webinar={courseId === initialData.course?.id ? webinarOutcome : null} courseId={courseId} error={webinarError} />
+        <AdPerformanceVisualization metrics={initialData.metrics} />
       </div>
 
       <Dialog open={settingsOpen} onOpenChange={open => { if (!saving) setSettingsOpen(open); }}>
