@@ -686,6 +686,49 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
       assert.doesNotMatch(JSON.stringify(hits), /example\.invalid|0100000|010-0000/i);
     }
   });
+  await t.test("서식과 청크 경계를 넘는 본문 검색, 기존 문서 재색인 및 변경·삭제", async () => {
+    const documentId = id(993), guideId = id(994), contractId = id(995);
+    const rich = JSON.stringify([{ id: id(996), type: "rich_text", content: {
+      type: "paragraph", content: [
+        { type: "text", text: "가".repeat(3069) + "서식경계" },
+        { type: "text", text: "너머의문구", marks: [{ type: "bold" }] },
+        { type: "text", text: " https://private.example/" },
+        { type: "text", text: "hiddenlinkfixture", marks: [{ type: "italic" }] },
+      ],
+    } }, { id: id(997), type: "rich_text", content: { type: "linkPreview", attrs: { title: "카드표시제목", description: "카드설명표본", image: "https://private.example/hiddenimagefixture" } } }]);
+    await db.query("insert into course_documents(id,workspace_id,title,content) values($1,$2,'편집문서',$3)", [documentId,workspace,rich]);
+    await db.query("insert into workspace_guide_pages(id,workspace_id,title,editor_mode,content) values($1,$2,'편집안내','rich',$3)", [guideId,workspace,rich]);
+    await db.query("insert into instructor_contracts(id,workspace_id,title,rendered_content) values($1,$2,'편집계약',$3)", [contractId,workspace,rich]);
+    // The exact-search fixture omits the vector schema. Load the shared extractor from its migration.
+    const original = await readFile("supabase/migrations/20261217203629_search_semantic_documents.sql", "utf8");
+    const extractor = original.match(/create function search_private\.editor_text\(node jsonb\)[\s\S]*?grant execute on function search_private\.editor_text\(jsonb\) to service_role;/);
+    assert.ok(extractor);
+    await db.exec(extractor[0]);
+    await db.exec(await readFile("supabase/migrations/20261218003000_search_visible_editor_chunks.sql","utf8"));
+    async function titles(phrase: string) {
+      return db.transaction(async tx => {
+        await tx.exec("set local role service_role");
+        const { rows } = await tx.query<{reply:{status:number; results:SearchHit[]}}>(
+          "select public.run_dashboard_search($1,$2,$3,$4,20,'[]') reply", [user,workspace,phrase,["document"]]);
+        assert.equal(rows[0].reply.status,200);
+        return rows[0].reply.results.map(hit => hit.title).sort();
+      });
+    }
+    for (const term of ["서식경계너머의문구","카드설명표본"]) {
+      assert.deepEqual(await titles(term), ["편집계약","편집문서","편집안내"]);
+    }
+    for (const term of ["hiddenlinkfixture","hiddenimagefixture"]) {
+      assert.deepEqual(await titles(term), []);
+      assert.equal((await db.query("select from search_private.chunks where strpos(keywords,$1)>0",[term])).rows.length, 0);
+    }
+    await db.query("update course_documents set content=$2 where id=$1", [documentId, JSON.stringify([{type:"paragraph",content:"수정된문서문구"}])]);
+    await db.query("delete from workspace_guide_pages where id=$1",[guideId]);
+    await db.query("delete from instructor_contracts where id=$1",[contractId]);
+    assert.deepEqual(await titles("서식경계너머의문구"), []);
+    assert.deepEqual(await titles("수정된문서문구"), ["편집문서"]);
+    await db.query("update course_documents set deleted_at=now() where id=$1",[documentId]);
+    assert.deepEqual(await titles("수정된문서문구"), []);
+  });
   await t.test("원본 열람 권한과 워크스페이스 범위", async () => {
     assert.equal((await search("게시물본문", "document")).length, 1);
     assert.equal((await search("게시물본문", "document", otherUser, workspace)).length, 0);
