@@ -10,6 +10,7 @@ import { testUnchangedGenerations } from "./unchanged-generations.test-fixture";
 import { testSemanticCourseLinks } from "./semantic-course-links.test-fixture";
 import { testCurriculumVectors } from "./curriculum-search.test-fixture";
 import { testStudentContexts } from "./student-context.test-fixture";
+import { testSemanticWorkerLookup } from "./semantic-worker-lookup.test-fixture";
 
 const uuid = (n: number) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 const team = uuid(1), otherTeam = uuid(2), user = uuid(3), otherUser = uuid(4);
@@ -361,5 +362,6 @@ test("pgvector 의미 검색의 원본 생명주기, 코사인 순위와 열람 
     }
     assert.ok((await db.query("select from search_private.semantic_sources where kind='note' limit 1")).rows.length);
   });
+  await t.test("의미 검색 워커부터 원본 삭제·권한 철회까지 실제 벡터 저장소를 사용한다", child => testSemanticWorkerLookup(db,child));
 
 });

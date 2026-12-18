@@ -4,7 +4,7 @@ import type { SemanticHit } from "./hybrid";
 import type { SearchType } from "./model";
 import { prepareSourceChunks, type SearchSourceInput } from "./document-input";
 import { readEmbeddingNameMask } from "./embedding-names-server";
-import { prepareEmbeddingText, type EmbeddingNameMask } from "./privacy";
+import { prepareEmbeddingText } from "./privacy";
 
 export function embeddingSettings() {
   if (process.env.SEARCH_SEMANTIC_ENABLED !== "true") return null;
@@ -59,14 +59,14 @@ export async function lookupSemanticHits(db: SupabaseClient, user: string, works
 type Claimed = SearchSourceInput & { generation: string; token: string };
 export async function indexSearchBatch(db: SupabaseClient, settings: Settings, limit: number, provide: Provider = requestVectors) {
   const totals = { saved: 0, superseded: 0, deferred: 0 };
-  let mask: EmbeddingNameMask | undefined;
   for (let i = 0; i < limit; i++) {
     const claim = await db.rpc("claim_search_source_v2", { p_workspace: settings.workspace, p_model: settings.model, p_dimensions: settings.dimensions });
     if (claim.error) throw new Error("색인 대상을 조회할 수 없습니다.");
     const source: Claimed | undefined = claim.data?.[0];
     if (!source) break;
     try {
-      mask ??= await readEmbeddingNameMask(db, settings.workspace, null);
+      // A newly claimed source can mention people added after the previous claim.
+      const mask = await readEmbeddingNameMask(db, settings.workspace, null);
       const chunks = prepareSourceChunks(source, mask);
       const vectors: number[][] = [];
       for (let start = 0; start < chunks.length; start += 16) {

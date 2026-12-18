@@ -31,7 +31,7 @@ test("인덱싱 워커가 마스킹한 청크를 전송하고 결과 index 순�
   const html = {...claimed,format:"html",title:"안내 제목",body:"<p data-marker='hiddenattr'>사전표본 " + claimed.body + "</p><script>hiddenfixture</script>"};
   const second = {...claimed,generation:"second-generation",body:"직 원표본과 가상작성긴이름의 강의 안내"};
   const {db,calls} = rpcFixture({claim_search_source_v2:[[html],[second],[]], save_search_vectors:[true,true],
-    search_embedding_mask_names:[["사전표본","직원표본","가상작성긴이름"]]});
+    search_embedding_mask_names:[["사전표본"],["사전표본","직원표본","가상작성긴이름"]]});
   const expected:number[][] = [];
   const http = t.mock.method(globalThis,"fetch",async (input:RequestInfo | URL,init?: RequestInit) => {
     assert.equal(String(input),"https://api.openai.com/v1/embeddings");
@@ -57,7 +57,8 @@ test("인덱싱 워커가 마스킹한 청크를 전송하고 결과 index 순�
   assert.deepEqual(await indexSearchBatch(db,settings,6),{saved:2,superseded:0,deferred:0});
   assert.equal(http.mock.callCount(),2);
   assert.ok(expected.length>2);
-  assert.deepEqual(calls.filter(c=>c.name==="search_embedding_mask_names").map(c=>c.body),[{p_workspace:settings.workspace,p_text:null}]);
+  assert.deepEqual(calls.filter(c=>c.name==="search_embedding_mask_names").map(c=>c.body),
+    Array(2).fill({p_workspace:settings.workspace,p_text:null}));
   assert.deepEqual(calls.filter(c=>c.name==="claim_search_source_v2").map(c=>c.body),
     Array(3).fill({p_workspace:settings.workspace,p_model:settings.model,p_dimensions:3}));
   assert.deepEqual(calls.filter(c=>c.name==="save_search_vectors").map(c=>c.body),[
@@ -86,7 +87,7 @@ test("빈 문서와 식별정보뿐인 문서는 외부 전송 없이 빈 벡터
   const http = t.mock.method(globalThis,"fetch",async () => {throw new Error("Unexpected external request");});
   const {db,calls} = rpcFixture({claim_search_source_v2:[
     [{...claimed,body:""}],[{...claimed,body:"qa-empty@example.invalid",generation:"replaced"}],[],
-  ],save_search_vectors:[true,false],search_embedding_mask_names:[[]]});
+  ],save_search_vectors:[true,false],search_embedding_mask_names:[[],[]]});
   assert.deepEqual(await indexSearchBatch(db,settings,4),{saved:1,superseded:1,deferred:0});
   assert.equal(http.mock.callCount(),0);
   assert.deepEqual(calls.filter(call=>call.name==="save_search_vectors").map(call=>call.body.p_vectors),[[],[]]);
@@ -137,6 +138,21 @@ test("워크스페이스와 기능 상태를 검사하고 색인이 준비된 �
   await assert.rejects(lookupSemanticHits(db,"fixture-user",settings.workspace,["course"],10,mixed));
   assert.equal(http.mock.callCount(),2);
   assert.deepEqual(calls.filter(call=>call.name==="search_embedding_mask_names").map(call=>call.body.p_text),["합성 검색",name,mixed,mixed]);
+});
+
+test("배치 도중 이름 사전 조회가 실패하면 다음 원본의 전송을 보류한다",async () => {
+  const next = {...claimed,generation:"next-generation",token:"next-lease",body:"새등록표본 수업 일정"};
+  const {db,calls} = rpcFixture({claim_search_source_v2:[[claimed],[next]],save_search_vectors:[true],
+    search_embedding_mask_names:[[],new Response("",{status:503})],defer_search_source:[null]});
+  const sent:string[] = [];
+  const result = await indexSearchBatch(db,settings,5,async (_settings,inputs)=>{
+    sent.push(...inputs);
+    return inputs.map(()=>[1,0,0]);
+  });
+  assert.deepEqual(result,{saved:1,superseded:0,deferred:1});
+  assert.ok(sent.length>0);
+  assert.ok(sent.every(text=>!text.includes("새등록표본")));
+  assert.deepEqual(calls.at(-1),{name:"defer_search_source",body:{p_token:next.token}});
 });
 
 test("워커가 이름 사전을 읽지 못하면 문서 내용을 외부로 보내지 않는다",async t=>{
