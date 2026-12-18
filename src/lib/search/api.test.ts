@@ -53,6 +53,12 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   let rejectCatalogWrite=false;
   const writes:Array<{p_revision:string;p_entries:Array<{title:string;anchor:string}>}>=[];
   const ledgerCalls:Array<{p_workspace:string;p_query:string;p_limit:number}>=[];
+  const supplyCalls:Array<{p_user:string;p_workspace:string;p_super_admin:boolean;p_query:string;p_limit:number}>=[];
+  const supplyQuery="합성 촬영비품";
+  const supplyId="11112500-0000-4000-8000-000000000001";
+  const supplyHit={source_type:"supply",source_id:"supply:"+supplyId,title:supplyQuery,snippet:"승인 대기",score:85,url:"/hr/supplies/"+supplyId};
+  const companion={source_type:"course",source_id:contextCourse.id,title:"관련 강의",snippet:"",score:75,url:"/services/course-operations/"+contextCourse.id};
+  let supplyFailed=false;
   const ledgerQuery="합성입금거래";
   const ledgerId="11112400-0000-4000-8000-000000000001";
   const ledgerHit={source_type:"ledger",source_id:"ledger:"+ledgerId,title:ledgerQuery,snippet:"12월 입금",score:85,url:"/services/cash-ledger?entry="+ledgerId};
@@ -76,6 +82,11 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
       const url = new URL(input instanceof Request ? input.url : String(input));
       const operation = url.pathname.replace("/rest/v1/rpc/","");
       const payload = JSON.parse(String(init?.body));
+      if (operation==="search_supply_requests") {
+        supplyCalls.push(payload);
+        return supplyFailed ? Response.json({message:"synthetic supply failure"},{status:500})
+          : Response.json(payload.p_query===supplyQuery?[supplyHit]:[]);
+      }
       if (operation==="save_search_common_link_catalog") {
         writes.push(payload);
         return rejectCatalogWrite ? Response.json({message:"fixture catalog unavailable"},{status:500}) : Response.json(true);
@@ -90,6 +101,7 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
       return Response.json(!member ? {status:403} : !allowed ? {status:429} :
         {status:200, workspace_id:workspaceId, role:"operator", results:[],
           ...(payload.p_query===contactQuery && {results:[contactHit]}),
+          ...(payload.p_query===supplyQuery && (!payload.p_types || payload.p_types.includes("course")) && {results:[companion]}),
           ...(payload.p_query===commonQuery && (!payload.p_types || payload.p_types.includes("link")) &&
             {common_link_revision:catalogRevision || (storageFailed?"api-broken":"api-loaded"),results:[fallbackHit],
               ...(projectedLinks!==undefined && {common_link_entries:projectedLinks})}),
@@ -151,6 +163,7 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   loggedIn = true;
   assert.equal((await send({ q: "검증" })).status, 403);
   assert.equal(ledgerCalls.length,0);
+  assert.equal(supplyCalls.length,0);
   assert.equal(calls.length, 1);
   member = true;
   for (const invalid of ["{", { q: "가".repeat(151) }, { q: "검증", types: ["unknown"] }, { q: "검증", limit: -1 }, { q: "검증", workspace_id: "other" }]) {
@@ -163,6 +176,7 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   allowed = false;
   assert.equal((await send({ q: "검증" })).status, 429);
   assert.equal(ledgerCalls.length,0);
+  assert.equal(supplyCalls.length,0);
   assert.equal(calls.length,3);
   allowed = true;
   configured = null;
@@ -326,6 +340,23 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   const previousSemantic = process.env.SEARCH_SEMANTIC_ENABLED;
   try {
     process.env.SEARCH_SEMANTIC_ENABLED="true";
+    const supplyBefore=supplyCalls.length,supplySemanticBefore=semanticScopes.length;
+    const supplies=await send({q:supplyQuery,limit:6});
+    assert.equal(supplies.status,200);
+    assert.deepEqual(((await supplies.json()).results as SearchHit[]).map(h=>h.source_id).sort(),[companion.source_id,supplyHit.source_id].sort());
+    assert.deepEqual(supplyCalls.at(-1),{p_user:userId,p_workspace:workspaceId,p_super_admin:false,p_query:supplyQuery,p_limit:6});
+    const onlySupplies=await send({q:supplyQuery,types:["supply"]});
+    assert.deepEqual(((await onlySupplies.json()).results as SearchHit[]).map(h=>h.url),[supplyHit.url]);
+    supplyFailed=true;
+    const failedSupply=await send({q:supplyQuery,types:["course","supply"]});
+    assert.equal(failedSupply.status,200);
+    const failedSupplyBody=await failedSupply.json();
+    assert.equal(failedSupplyBody.supplyUnavailable,true);
+    assert.deepEqual((failedSupplyBody.results as SearchHit[]).map(h=>h.source_id),[companion.source_id]);
+    assert.equal(semanticScopes.length,supplySemanticBefore);
+    supplyFailed=false;
+    await send({q:supplyQuery,types:["ad"]});
+    assert.equal(supplyCalls.length,supplyBefore+3);
     const ledgerBefore=ledgerCalls.length, semanticBefore=semanticScopes.length;
     const allLedger=await send({q:ledgerQuery,limit:5});
     assert.equal(allLedger.status,200);

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { MAX_FILE_SIZE } from "@/lib/cash-ledger/model";
+import { SupplyRequestFields } from "./supply-request-fields";
 import type { SupplyRequest } from "@/lib/supply-requests/types";
 
 type Receipt = { id: string; name: string; mime_type: string };
@@ -123,29 +124,18 @@ function Receipts({ requestId, uploading, setUploading }: {
   </section>;
 }
 
-export function SupplyInfoDialog({ item, canEdit, canAccessReceipts, date, price, approval }: {
-  item: SupplyRequest; canEdit: boolean; canAccessReceipts: boolean; date: string; price: string; approval: string;
+export function SupplyInfoDialog({ item, canEdit, canAccessReceipts }: {
+  item: SupplyRequest; canEdit: boolean; canAccessReceipts: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const fields = [
-    ["신청 날짜", date], ["신청자", item.requesterName], ["담당자", item.assigneeName || "미지정"],
-    ["가격", price], ["승인 여부", approval], ["구매 여부", item.purchased ? "구매 완료" : "미구매"],
-    ["신청 목적", item.purpose], ["비고", item.note || "-"],
-  ];
   return <Dialog open={open} onOpenChange={value => { if (!uploading) setOpen(value); }}>
     <DialogTrigger asChild>
       <button type="button" title={item.itemName} className="block max-w-full truncate text-left font-medium text-primary underline underline-offset-2">{item.itemName}</button>
     </DialogTrigger>
     <DialogContent aria-describedby={undefined} showCloseButton={!uploading} className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
       <DialogHeader><DialogTitle className="break-words pr-6">{item.itemName}</DialogTitle></DialogHeader>
-      <dl className="grid grid-cols-[5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
-        {fields.map(([label, value]) => <div className="contents" key={label}>
-          <dt className="text-muted-foreground">{label}</dt><dd className="whitespace-pre-wrap break-words">{value}</dd>
-        </div>)}
-        <dt className="text-muted-foreground">구매링크</dt>
-        <dd>{item.purchaseUrl ? <a className="break-all text-primary underline" href={item.purchaseUrl} target="_blank" rel="noopener noreferrer">{item.purchaseUrl}</a> : "-"}</dd>
-      </dl>
+      <SupplyRequestFields item={item} />
       {canAccessReceipts && <Receipts requestId={item.id} uploading={uploading} setUploading={setUploading} />}
       {canEdit && !uploading && <Button asChild variant="outline"><Link href={`/hr/supplies/${item.id}`}>신청 내용 수정</Link></Button>}
     </DialogContent>

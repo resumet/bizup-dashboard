@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ArrowLeft, Loader2, Trash2 } from "lucide-react";
 
+import { SupplyRequestFields } from "./supply-request-fields";
 import { SupplyRequestForm } from "@/components/hr/supply-request-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -59,8 +60,9 @@ export function SupplyRequestDetail({
       {error ? <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">{error}</p> : null}
       {canEdit ? <SupplyRequestForm request={request} /> : (
         <Card>
-          <CardContent className="py-8 text-sm text-muted-foreground">
-            승인된 비품 신청은 수정할 수 없습니다.
+          <CardContent className="space-y-4 py-6">
+            <h2 className="break-words text-lg font-semibold">{request.itemName}</h2>
+            <SupplyRequestFields item={request} />
           </CardContent>
         </Card>
       )}

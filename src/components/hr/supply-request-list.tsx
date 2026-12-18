@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ExternalLink, Loader2, PackageOpen, Trash2 } from "lucide-react";
+import { supplyApprovalLabel, supplyDateFormatter, supplyPriceFormatter } from "./supply-request-fields";
 import { SupplyInfoDialog } from "./supply-info-dialog";
 
 import { Badge } from "@/components/ui/badge";
@@ -31,27 +32,13 @@ type SupplyRequestCommandWithoutVersion =
 
 type SupplyAssignee = { id: string; name: string };
 
-const dateFormatter = new Intl.DateTimeFormat("ko-KR", {
-  timeZone: "Asia/Seoul",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-const priceFormatter = new Intl.NumberFormat("ko-KR");
-
-const approvalLabel: Record<SupplyApprovalStatus, string> = {
-  pending: "승인 대기",
-  approved: "승인",
-  rejected: "거부",
-};
-
 function ApprovalBadge({ status }: { status: SupplyApprovalStatus }) {
   const className = status === "approved"
     ? "border-emerald-200 bg-emerald-50 text-emerald-700"
     : status === "rejected"
       ? "border-rose-200 bg-rose-50 text-rose-700"
       : "border-amber-200 bg-amber-50 text-amber-700";
-  return <Badge variant="outline" className={className}>{approvalLabel[status]}</Badge>;
+  return <Badge variant="outline" className={className}>{supplyApprovalLabel[status]}</Badge>;
 }
 
 function PurchaseBadge({ purchased }: { purchased: boolean }) {
@@ -178,7 +165,7 @@ export function SupplyRequestList({
                   const canEdit = item.requesterId === currentUserId && item.approvalStatus === "pending";
                   return (
                     <TableRow key={item.id}>
-                      <TableCell className="pl-4 whitespace-nowrap">{dateFormatter.format(new Date(item.requestedAt))}</TableCell>
+                      <TableCell className="pl-4 whitespace-nowrap">{supplyDateFormatter.format(new Date(item.requestedAt))}</TableCell>
                       <TableCell className="truncate font-medium" title={item.requesterName}>{item.requesterName}</TableCell>
                       <TableCell>
                         {canManage ? (
@@ -200,9 +187,7 @@ export function SupplyRequestList({
                         ) : <span className="block truncate font-medium" title={item.assigneeName}>{item.assigneeName}</span>}
                       </TableCell>
                       <TableCell>
-                        <SupplyInfoDialog item={item} canEdit={canEdit} canAccessReceipts={canManage || item.requesterId === currentUserId}
-                          date={dateFormatter.format(new Date(item.requestedAt))} price={`${priceFormatter.format(item.priceKrw)}원`}
-                          approval={approvalLabel[item.approvalStatus]} />
+                        <SupplyInfoDialog item={item} canEdit={canEdit} canAccessReceipts={canManage || item.requesterId === currentUserId} />
                       </TableCell>
                       <TableCell>
                         {item.purchaseUrl ? (
@@ -219,7 +204,7 @@ export function SupplyRequestList({
                           </div>
                         ) : "-"}
                       </TableCell>
-                      <TableCell className="text-right whitespace-nowrap">{priceFormatter.format(item.priceKrw)}원</TableCell>
+                      <TableCell className="text-right whitespace-nowrap">{supplyPriceFormatter.format(item.priceKrw)}원</TableCell>
                       <TableCell className="break-words whitespace-pre-wrap">{item.purpose}</TableCell>
                       <TableCell className="break-words whitespace-pre-wrap text-muted-foreground">{item.note || "-"}</TableCell>
                       <TableCell>
