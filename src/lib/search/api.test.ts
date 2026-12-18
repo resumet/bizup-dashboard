@@ -359,48 +359,18 @@ test("검색 POST는 인증·소속·입력·호출 제한을 검사하고 결�
   const previousSemantic = process.env.SEARCH_SEMANTIC_ENABLED;
   try {
     process.env.SEARCH_SEMANTIC_ENABLED="true";
-    const semanticBeforeTemplates=semanticScopes.length;
-    for (const types of [undefined,["template"],["course","template"]]) {
-      const result=await send({q:templateQuery,types});
-      assert.equal(result.status,200);
-      const hits=(await result.json()).results as SearchHit[];
-      assert.deepEqual(hits.map(h=>h.url).sort(),(types?.length===1?[templateHit.url]:[templateHit.url,companion.url]).sort());
+    for (const type of ["workday","supply","template"]) {
+      assert.equal((await send({q:"테스트",types:[type]})).status,400);
     }
-    assert.equal(semanticScopes.length,semanticBeforeTemplates);
-    const workdayBefore=workdayCalls.length, workdaySemanticBefore=semanticScopes.length;
-    const work=await send({q:workdayQuery,types:["workday"]});
-    assert.equal(work.status,200);
-    assert.deepEqual(((await work.json()).results as SearchHit[]).map(hit=>hit.url),[taskHit.url]);
-    assert.equal(workdayCalls.at(-1)?.p_user,userId);
-    assert.equal(workdayCalls.at(-1)?.p_workspace,workspaceId);
-    assert.equal(workdayCalls.at(-1)?.p_query,workdayQuery);
-    workdayFailed=true;
-    const missingWork=await send({q:workdayQuery,types:["workday","course"]});
-    assert.equal(missingWork.status,200);
-    const missingWorkBody=await missingWork.json();
-    assert.equal(missingWorkBody.workdayUnavailable,true);
-    assert.deepEqual((missingWorkBody.results as SearchHit[]).map(hit=>hit.source_id),[companion.source_id]);
-    assert.equal(semanticScopes.length,workdaySemanticBefore);
-    workdayFailed=false;
-    await send({q:workdayQuery,types:["ad"]});
-    assert.equal(workdayCalls.length,workdayBefore+2);
-    const supplyBefore=supplyCalls.length,supplySemanticBefore=semanticScopes.length;
-    const supplies=await send({q:supplyQuery,limit:6});
-    assert.equal(supplies.status,200);
-    assert.deepEqual(((await supplies.json()).results as SearchHit[]).map(h=>h.source_id).sort(),[companion.source_id,supplyHit.source_id].sort());
-    assert.deepEqual(supplyCalls.at(-1),{p_user:userId,p_workspace:workspaceId,p_super_admin:false,p_query:supplyQuery,p_limit:6});
-    const onlySupplies=await send({q:supplyQuery,types:["supply"]});
-    assert.deepEqual(((await onlySupplies.json()).results as SearchHit[]).map(h=>h.url),[supplyHit.url]);
-    supplyFailed=true;
-    const failedSupply=await send({q:supplyQuery,types:["course","supply"]});
-    assert.equal(failedSupply.status,200);
-    const failedSupplyBody=await failedSupply.json();
-    assert.equal(failedSupplyBody.supplyUnavailable,true);
-    assert.deepEqual((failedSupplyBody.results as SearchHit[]).map(h=>h.source_id),[companion.source_id]);
-    assert.equal(semanticScopes.length,supplySemanticBefore);
-    supplyFailed=false;
-    await send({q:supplyQuery,types:["ad"]});
-    assert.equal(supplyCalls.length,supplyBefore+3);
+    const beforeExcluded = [workdayCalls.length,supplyCalls.length];
+    for (const q of [workdayQuery,supplyQuery,templateQuery]) {
+      const res = await send({q});
+      assert.equal(res.status,200);
+      const body = await res.json();
+      assert.ok(body.results.some((h:SearchHit)=>h.source_id===companion.source_id));
+      assert.ok(body.results.every((h:SearchHit)=>!["supply","workday","template"].includes(h.source_type)));
+    }
+    assert.deepEqual([workdayCalls.length,supplyCalls.length],beforeExcluded);
     const ledgerBefore=ledgerCalls.length, semanticBefore=semanticScopes.length;
     const allLedger=await send({q:ledgerQuery,limit:5});
     assert.equal(allLedger.status,200);

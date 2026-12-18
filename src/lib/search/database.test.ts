@@ -1316,4 +1316,21 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     assert.equal(await projected(inserted),undefined);
     assert.deepEqual(await ids("재등록표본",outsider,outside),[]);
   });
+  await t.test("제외된 원본은 신규 저장·일일 대조·제한된 검색에서 돌아오지 않는다", async () => {
+    const migration = await readFile("supabase/migrations/20261218010000_exclude_search_sources.sql","utf8");
+    await db.exec(migration.split("-- Dedicated search routes")[0]);
+    const term="공통제외검증본문";
+    await db.query("insert into instructor_contracts(id,workspace_id,title,rendered_content) values($1,$2,$3,'[]')",[id(3100),workspace,term]);
+    await db.query("insert into course_documents(id,workspace_id,title,content) values($1,$2,$3,'[]')",[id(3101),workspace,term]);
+    await db.query("insert into workspace_guide_pages(id,workspace_id,title,editor_mode,html_source) values($1,$2,$3,'html',$3)",[id(3102),workspace,term]);
+    await db.query("insert into workspace_notes values($1,$2,'유지한 업무 메모',$3)",[id(3103),workspace,term]);
+    await db.exec("select search_private.reconcile()");
+    assert.equal((await db.query("select from search_private.chunks where kind in ('guide','document','contract')")).rows.length,0);
+    assert.deepEqual((await search(term,"document")).map(h=>h.title),["유지한 업무 메모"]);
+    assert.equal((await db.query("select from search_private.operational_hits($1,$2,null,1)",[workspace,term])).rows.length,0);
+    await db.query("insert into course_phrase_templates(id,workspace_id,title,body) values($1,$2,'공통문구유지검증','합성문구')",[id(3104),workspace]);
+    assert.deepEqual((await db.query<{source_id:string}>("select source_id from search_private.operational_hits($1,'공통문구유지검증',array['document'],1)",[workspace])).rows.map(h=>h.source_id),["phrase:"+id(3104)]);
+    assert.equal((await db.query("select from search_private.course_link_fields((select c from public.courses c where c.id=$1)) where col in ('payment_guide_link','replay_guide_link','payment_guide_short_link','replay_guide_short_link')",[course])).rows.length,0);
+  });
+
 });

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type RefObject } from "react";
-import { BarChart3, BookOpen, CalendarDays, ContactRound, FileText, ChevronDown, GraduationCap, Link2, ListChecks, MessageSquareText, NotebookPen, Package, ReceiptText, Users } from "lucide-react";
+import { BarChart3, BookOpen, CalendarDays, ContactRound, FileText, ChevronDown, GraduationCap, Link2, ListChecks, ReceiptText, Users } from "lucide-react";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DashboardCourseOptions } from "@/components/dashboard/dashboard-course-options";
 import { EncoreCourseChip } from "@/components/course-operations/encore-course-chip";
@@ -10,14 +10,12 @@ import type { DashboardCourseSearchItem } from "@/lib/dashboard/menu-search";
 import { searchLabels, type SearchHit, type SearchType } from "@/lib/search/model";
 import { Button } from "@/components/ui/button";
 
-const icons = { schedule: CalendarDays, course: BookOpen, student: Users, document: FileText, teacher: GraduationCap, course_info: ListChecks, link: Link2, contact: ContactRound, ad: BarChart3, ledger: ReceiptText, supply: Package, workday: NotebookPen, template: MessageSquareText };
+const icons = { schedule: CalendarDays, course: BookOpen, student: Users, document: FileText, teacher: GraduationCap, course_info: ListChecks, link: Link2, contact: ContactRound, ad: BarChart3, ledger: ReceiptText };
 const allTypes = Object.keys(searchLabels) as SearchType[];
 
 const sourceErrors = {
   commonLinksUnavailable: "공통 링크를 불러오지 못했습니다.",
   ledgerUnavailable: "입출금 장부를 불러오지 못했습니다.",
-  supplyUnavailable: "비품 신청을 불러오지 못했습니다.",
-  workdayUnavailable: "업무일지를 불러오지 못했습니다.",
 } as const;
 type SearchResponse = { results: SearchHit[]; degraded?: boolean } & Partial<Record<keyof typeof sourceErrors, boolean>>;
 
@@ -97,7 +95,7 @@ export function InformationResults({ search, resultsId, targets, active, highlig
                   {course && <EncoreCourseChip status={course.status} />}{hit.title}</span>
                   <span className="block truncate text-xs text-muted-foreground">{hit.snippet}{course && " · " + course.webinarDate}</span></span>
                 <ChevronDown className="size-4 shrink-0" />
-              </button></DropdownMenuTrigger><DashboardCourseOptions courseId={hit.source_id} />
+              </button></DropdownMenuTrigger><DashboardCourseOptions searchMenu courseId={hit.source_id} />
             </DropdownMenu>;
           }
           return <Link key={hit.source_id} href={hit.url} prefetch={false}

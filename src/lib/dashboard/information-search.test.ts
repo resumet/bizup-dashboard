@@ -37,7 +37,6 @@ test("팀 일정의 상대 기간은 한국 날짜의 월요일부터 계산한�
 test("한국어로 링크 용도를 묻는 질문은 강사·기수를 보존하고 숫자·일정 질문과 구별한다", () => {
   for (const [q,col] of [
     ["라이브를 어디서 보나요?","course_viewing_link"],
-    ["다시보기는 어디서 보나요?","replay_guide_link"],
     ["어디서 결제하나요?","basic_payment_page_link"],
     ["무료 강의는 어디서 신청하나요?","landing_page_link"],
     ["앵콜 줌은 어디로 들어가나요?","encore_zoom_url"],

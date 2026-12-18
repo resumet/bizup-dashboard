@@ -13,7 +13,7 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { getCourseMenuItems, type CourseMenuKind, type CourseNavigationItem } from "@/lib/course-operations/course-menu";
+import { getCourseMenuItems, isSearchableCourseNavigation, type CourseMenuKind, type CourseNavigationItem } from "@/lib/course-operations/course-menu";
 import { COURSE_STATUSES, COURSE_STATUS_LABELS, isCourseStatus, type CourseStatus } from "@/lib/course-operations/course-status";
 
 const courseMenuIcons: Record<CourseMenuKind, LucideIcon> = {
@@ -26,8 +26,8 @@ const courseMenuIcons: Record<CourseMenuKind, LucideIcon> = {
 type Subject = { name: string; status: CourseStatus; canDelete: boolean };
 type Blocker = { id: string; title: string; href: string; status: string; leadCount: number };
 
-export function CourseManagementMenu({ courseId, align = "end", itemClassName, returnToListOnDelete = false, openLinksInNewTab = false }: {
-  courseId: string; align?: "start" | "end"; itemClassName?: string; returnToListOnDelete?: boolean; openLinksInNewTab?: boolean;
+export function CourseManagementMenu({ courseId, align = "end", itemClassName, returnToListOnDelete = false, openLinksInNewTab = false, searchMenu = false }: {
+  courseId: string; align?: "start" | "end"; itemClassName?: string; returnToListOnDelete?: boolean; openLinksInNewTab?: boolean; searchMenu?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -102,7 +102,7 @@ export function CourseManagementMenu({ courseId, align = "end", itemClassName, r
                   data-[side=right]:translate-x-[min(0px,calc(var(--radix-dropdown-menu-content-available-width)_-_100%))]
                   data-[side=left]:translate-x-[max(0px,calc(100%_-_var(--radix-dropdown-menu-content-available-width)))]"
               >
-                {item.children.map(renderLink)}
+                {item.children.filter(child => !searchMenu || isSearchableCourseNavigation(child.kind)).map(renderLink)}
               </DropdownMenuSubContent>
             </DropdownMenuPortal>
           </DropdownMenuSub>

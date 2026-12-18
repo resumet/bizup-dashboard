@@ -15,13 +15,11 @@ test("새 메뉴명과 기존 메뉴명 모두 같은 메뉴를 추천한다", (
 });
 
 test("업무 관리 허브와 강의 일정 플래너를 새 위치로 추천한다", () => {
-  const hub = filterDashboardMenus("업무 관리")[0];
+  assert.ok(!filterDashboardMenus("업무 관리").some(item => item.href === "/services/work-management"));
   const result = filterDashboardMenus("강의 일정 플래너")[0];
 
-  assert.equal(hub?.href, "/services/work-management");
-  assert.equal(hub?.group, "기타");
   assert.equal(result?.href, "/services/course-schedule-planner");
-  assert.equal(result?.group, "근태관리/업무일지/비품신청");
+  assert.equal(result?.group, "업무 관리");
 });
 
 test("기타의 도구 허브와 영상 대본 추출을 추천한다", () => {
@@ -49,19 +47,19 @@ test("변경된 웨비나 메뉴명과 기존 검색어를 모두 지원한다",
   assert.equal(filterDashboardMenus("라이브 웨비나")[0]?.href, "/services/course-webinars");
 });
 
-test("업무일지의 새 메뉴명과 기존 팀 업무 검색어를 모두 지원한다", () => {
+test("제외된 메뉴는 이름과 별칭으로 검색되지 않는다", () => {
   const workJournalResults = filterDashboardMenus("업무일지").map(
     ({ href }) => href,
   );
-  assert.equal(workJournalResults[0], "/services/work-management");
-  assert.ok(workJournalResults.includes("/hr"));
-  assert.equal(filterDashboardMenus("팀 업무")[0]?.href, "/hr");
+  assert.deepEqual(workJournalResults, []);
+  assert.equal(filterDashboardMenus("공통문구")[0]?.href,"/services/tools/links/phrases");
+  for (const term of ["근태","안내 문서","안내 페이지","비품 신청","팀 업무","알림톡","계약서"]) assert.deepEqual(filterDashboardMenus(term),[]);
 });
 
 test("출장보고서를 업무 관리 하위 메뉴로 추천한다", () => {
   const report = filterDashboardMenus("출장 비용")[0];
   assert.equal(report?.href, "/services/business-trip-reports");
-  assert.equal(report?.group, "근태관리/업무일지/비품신청");
+  assert.equal(report?.group, "업무 관리");
 });
 
 test("기타의 보고서 메뉴와 종료 강의의 결과 보고서를 찾을 수 있다", () => {

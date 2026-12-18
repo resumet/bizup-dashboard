@@ -349,4 +349,17 @@ test("pgvector 의미 검색의 원본 생명주기, 코사인 순위와 열람 
   await t.test("등록된 링크의 워커 입력·내부 경로·게시 원본·복구",()=>testSemanticCourseLinks(db,save));
   await t.test("강의 차별점·유료 회차·혜택의 의미 검색",()=>testCurriculumVectors(db,save));
   await t.test("수강생 명단의 비식별 문맥 색인과 현재 권한 내 개인별 결과",()=>testStudentContexts(db,save));
+  await t.test("안내 페이지와 인스타 강의 문서는 의미 검색 원본·벡터·재색인에서 제외한다", async () => {
+    const migration = await readFile("supabase/migrations/20261218010000_exclude_search_sources.sql","utf8");
+    await db.exec(migration.split("-- Semantic registry")[1].split("-- Discard derived fields")[0]);
+    await db.query("update workspace_guide_pages set title='변경한 제외 안내문'");
+    await db.query("update course_documents set title='변경한 제외 강의문서'");
+    await db.query("select * from search_private.reconcile_semantic_sources()");
+    for (const relation of ["semantic_origin_inputs","semantic_sources"]) {
+      const r = await db.query("select from search_private."+relation+" where kind in ('guide','document')");
+      assert.equal(r.rows.length,0);
+    }
+    assert.ok((await db.query("select from search_private.semantic_sources where kind='note' limit 1")).rows.length);
+  });
+
 });

@@ -1,4 +1,4 @@
-import { courseDetailPath, getCourseNavigationItems, type CourseNavigationKind } from "@/lib/course-operations/course-menu";
+import { courseDetailPath, getCourseNavigationItems, isSearchableCourseNavigation, type CourseNavigationKind } from "@/lib/course-operations/course-menu";
 import { normalizeDashboardSearchText as compact } from "./menu-search";
 
 const navigationTerms: Record<CourseNavigationKind, string[]> = {
@@ -38,10 +38,6 @@ const linkTerms = {
   google_landing_page_qr_link: ["구글 전용 랜딩 QR", "구글 전용 랜딩 단축주소"],
   communication_room_short_link: ["소통방 짧은 주소", "소통방 단축주소"],
   free_gift_short_link: ["사후 세일즈 짧은 주소", "특강참여 선물받기 단축주소"],
-  payment_guide_link: ["결제 안내 링크", "결제 및 할부 안내"],
-  payment_guide_short_link: ["결제 안내 짧은 주소", "결제 안내 단축주소"],
-  replay_guide_link: ["다시보기 안내문 주소", "다시보기 안내문 링크"],
-  replay_guide_short_link: ["다시보기 안내문 짧은 주소", "다시보기 단축주소"],
   google_ad_link: ["구글 광고 랜딩페이지", "구글 광고 랜딩"],
   kakao_ad_link: ["카카오 광고 랜딩페이지", "카카오 광고 랜딩"],
   naver_ad_link: ["네이버애즈 랜딩페이지", "네이버 광고 랜딩"],
@@ -56,19 +52,15 @@ const linkAnchors: Partial<Record<LinkColumn, string>> = {
   course_viewing_link: "switch-destination-youtube",
   encore_zoom_url: "switch-destination-zoom",
   free_kakao_room_1_short_link: "free-chat-short-url",
-  payment_guide_link: "course-payment-guide-url",
-  replay_guide_link: "replay-guide-original-url",
 };
 function linkAnchor(column: LinkColumn) {
   return linkAnchors[column] ?? "course-link-" + column.replace(/_([a-z0-9])/gu, (_, char: string) => char.toUpperCase());
 }
 type Topic = { label: string; terms: readonly string[]; href: (id: string) => string; column?: LinkColumn; kind?: string };
 const topics: Topic[] = [
-  { label: "다시보기 안내문", terms: ["다시보기 안내문", "다시보기"], href: id => courseDetailPath(id) + "/replay-guide" },
-  { label: "사후 세일즈", terms: ["사후 세일즈", "결제 안내 페이지"], href: id => courseDetailPath(id) + "/post-sales" },
   { label: "강사 정보", terms: ["강사 정보", "강사 프로필", "강사 연락처"], kind: "instructor", href: id => `/services/instructors/${id}` },
   ...Object.entries(linkTerms).map(([column, terms]) => ({ label: terms[0], terms, column: column as LinkColumn, href: (id: string) => courseDetailPath(id) + "#" + linkAnchor(column as LinkColumn) })),
-  ...getCourseNavigationItems("COURSE_ID").map(item => ({
+  ...getCourseNavigationItems("COURSE_ID").filter(item => isSearchableCourseNavigation(item.kind)).map(item => ({
     label: item.label, terms: [item.label, ...navigationTerms[item.kind]], kind: item.kind,
     href: (id: string) => item.href.replace("COURSE_ID", encodeURIComponent(id)),
   })),
@@ -96,7 +88,6 @@ const enter = "(?:입장하|참여하|접속하|들어가|들어갈수있|참여
 const doAction = "(?:하|해|할수있|해야하|되)";
 const destinations: { column: LinkColumn; object: string; action: string; to: string }[] = [
   { column: "course_viewing_link", object: "(?:유튜브)?(?:라이브(?:방송)?|생방송|(?:무료)?웨비나)", action: watch, to: "(?:보려면|시청하려면)" },
-  { column: "replay_guide_link", object: "(?:다시보기|재방송|(?:강의|웨비나)녹화(?:본|영상))", action: watch, to: "(?:보려면|시청하려면)" },
   { column: "encore_zoom_url", object: "(?:앵콜|앙코르)(?:강의|웨비나)?(?:줌|zoom)?", action: "(?:" + enter + "|" + watch + ")", to: "(?:입장하려면|참여하려면|보려면)" },
   { column: "basic_payment_page_link", object: "(?:수강료|강의료|결제)", action: "(?:결제하|결제할수있|" + doAction + ")", to: "(?:결제하려면|하려면)" },
   { column: "landing_page_link", object: "(?:무료(?:강의|웨비나|수강)(?:신청)?)", action: "(?:신청하|신청해|신청할수있|" + doAction + ")", to: "(?:신청하려면|하려면)" },
