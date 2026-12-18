@@ -128,11 +128,20 @@ function preview(url: string, image: string) {
     return { src: url, image: true };
   return null;
 }
+function creativeThumbnail(ad: Snapshot["ads"][number]) {
+  if (ad.image) return ad.image;
+  const player = preview(ad.url, "");
+  if (player?.image) return player.src;
+  if (player?.src.startsWith("https://www.youtube.com/embed/"))
+    return `https://i.ytimg.com/vi/${player.src.split("/").pop()}/hqdefault.jpg`;
+  const driveId = player?.src.match(/drive\.google\.com\/file\/d\/([\w-]+)/)?.[1];
+  return driveId ? `https://drive.google.com/thumbnail?sz=w960&id=${driveId}` : "";
+}
 function CreativePreview({ ad }: { ad: Snapshot["ads"][number] }) {
   const [playing, setPlaying] = useState(false);
   const player = preview(ad.url, ad.image);
   const video = player && !player.image ? player.src : "";
-  const thumbnail = ad.image.replace("drive.google.com/thumbnail?sz=w256", "drive.google.com/thumbnail?sz=w960");
+  const thumbnail = creativeThumbnail(ad).replace("drive.google.com/thumbnail?sz=w256", "drive.google.com/thumbnail?sz=w960");
   const poster = player?.image ? player.src : thumbnail || (
     video.startsWith("https://www.youtube.com/embed/") ? `https://i.ytimg.com/vi/${video.split("/").pop()}/hqdefault.jpg` : ""
   );
@@ -258,7 +267,7 @@ export function AdDashboard() {
     [range, setRange] = useState(() => dates("최근 7일"));
   const [course, setCourse] = useState(""),
     [media, setMedia] = useState(""),
-    [status, setStatus] = useState("active");
+    [status, setStatus] = useState("");
   const [open, setOpen] = useState<string[]>([]),
     [selected, select] = useState<{ key: string; ad: number } | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -540,25 +549,29 @@ export function AdDashboard() {
                       {open.includes(c.key) &&
                         c.ads.map(([id, m]) => {
                           const a = data.ads[id];
+                          const thumbnail = creativeThumbnail(a);
                           return (
                             <tr key={id} className="border-t bg-muted/20">
                               <td colSpan={3} className="py-2 pl-8 pr-3">
                                 <button
+                                  type="button"
+                                  aria-label={a.name + " 소재 영상과 성과 보기"}
+                                  aria-haspopup="dialog"
                                   className="flex items-center gap-3 text-left"
                                   onClick={(e) => {
                                     trigger.current = e.currentTarget;
                                     select({ key: c.key, ad: id });
                                   }}
                                 >
-                                  {a.image ? (
+                                  {thumbnail ? (
                                     <Image
                                       unoptimized
-                                      width={56}
-                                      height={36}
-                                      src={a.image}
+                                      width={96}
+                                      height={54}
+                                      src={thumbnail}
                                       alt=""
                                       loading="lazy"
-                                      className="h-9 w-14 rounded object-cover"
+                                      className="h-[54px] w-24 shrink-0 rounded object-contain bg-black"
                                     />
                                   ) : (
                                     <ImageIcon className="h-9 w-14 rounded bg-muted p-2 text-muted-foreground" />
