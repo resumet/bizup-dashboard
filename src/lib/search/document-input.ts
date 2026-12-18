@@ -30,9 +30,10 @@ function htmlText(html: string) {
   return parts.join("").replace(/\s+/gu, " ").trim();
 }
 
-export function guideHtmlFingerprint(html: string) {
+export function guideHtmlSearchFields(html: string) {
   const digest = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
-  return digest(html) + ":" + digest(htmlText(html));
+  const visible = htmlText(html);
+  return { html_visible_text: visible, html_search_fingerprint: digest(html) + ":" + digest(visible) };
 }
 
 export function prepareSourceChunks(source: SearchSourceInput, workspaceMask?: EmbeddingNameMask) {

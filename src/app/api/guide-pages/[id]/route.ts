@@ -3,7 +3,7 @@ import { isDeletedEditorImageError } from "@/lib/editor-images/conflict";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { guideMutationContext, guideEditStamp, GuideError, guideFailure, guideId, guideTable } from "@/lib/guide-pages/server";
-import { guideHtmlFingerprint } from "@/lib/search/document-input";
+import { guideHtmlSearchFields } from "@/lib/search/document-input";
 import { guideInput } from "@/lib/guide-pages/input";
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -19,7 +19,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       }
     }
     const stamp = guideEditStamp(user);
-    const body = input.mode === "html" ? { html_source: input.html, html_search_fingerprint: guideHtmlFingerprint(input.html), content: [] } : { content: input.content };
+    const body = input.mode === "html" ? { html_source: input.html, ...guideHtmlSearchFields(input.html), content: [] } : { content: input.content };
     const changes = { title, ...body, ...stamp, ...(shareCard && {
       share_title: shareCard.title, share_description: shareCard.description, share_image_path: shareCard.imagePath,
     }) };

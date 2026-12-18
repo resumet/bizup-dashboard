@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import type { PGlite } from "@electric-sql/pglite";
-import { guideHtmlFingerprint } from "./document-input";
+import { guideHtmlSearchFields } from "./document-input";
 
 const id = (n:number) => "98000000-0000-4000-8000-"+String(n).padStart(12,"0");
 const ws=id(1), otherWs=id(2), a=id(3), b=id(4), doc=id(5), note=id(6), rich=id(7), html=id(8), intake=id(9);
@@ -55,14 +55,14 @@ export async function testUnchangedGenerations(db:PGlite,save:Save) {
     assert.equal(row.models.length,2);
     assert.equal(row.leases.length,1);
   }
-  await db.query("update workspace_guide_pages set html_search_fingerprint=$1 where id=$2",[await guideHtmlFingerprint(originalHtml),html]);
+  await db.query("update workspace_guide_pages set html_search_fingerprint=$1 where id=$2",[guideHtmlSearchFields(originalHtml).html_search_fingerprint,html]);
   assert.deepEqual(await state(html),before[sourceIds.indexOf(html)]);
   await db.query("update workspace_notes set summary='다른 목록 요약' where id=$1",[note]);
   await db.query("update course_documents set course_id=$1,content=$2 where id=$3",[b,editorContent(true),doc]);
   await db.query("update workspace_guide_pages set content=$1 where id=$2",[editorContent(true),rich]);
   const decorated = "<section><b>운영</b> <a href='https://example.invalid/b'>준비</a><span hidden>다른 비공개 속성</span></section>";
   await db.query("update workspace_guide_pages set html_source=$1,html_search_fingerprint=$2 where id=$3",
-    [decorated,await guideHtmlFingerprint(decorated),html]);
+    [decorated,guideHtmlSearchFields(decorated).html_search_fingerprint,html]);
   await db.query("update instructor_intakes set answers=$1 where id=$2",[{...baseAnswers,instagramAccountId:"fixture-new"},intake]);
   const after = await Promise.all(sourceIds.map(state));
   assert.deepEqual(after,before);

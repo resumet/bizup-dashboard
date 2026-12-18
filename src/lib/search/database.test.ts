@@ -4,6 +4,7 @@ import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import type { SearchHit } from "./model";
+import { guideHtmlSearchFields } from "./document-input";
 import { summarizePaidRoster } from "../jobs/paid-roster-summary";
 import type { RosterRow } from "../jobs/types";
 import { jobFields, privateProfileMarkers, profileAnswers } from "./instructor-intake.test-fixture";
@@ -728,6 +729,53 @@ test("키워드 검색 마이그레이션과 PostgreSQL 원본 동기화", async
     assert.deepEqual(await titles("수정된문서문구"), ["편집문서"]);
     await db.query("update course_documents set deleted_at=now() where id=$1",[documentId]);
     assert.deepEqual(await titles("수정된문서문구"), []);
+  });
+  await t.test("HTML 안내문 가시본문 저장·복구와 검색 권한", async () => {
+    const fresh = id(998);
+    await db.exec("alter table workspace_guide_pages add column version int default 1, add column html_search_fingerprint text; grant update on workspace_guide_pages to service_role");
+    const original = (await db.query<{html_source:string}>("select html_source from workspace_guide_pages where id=$1",[guide])).rows[0].html_source;
+    const projection = guideHtmlSearchFields(original);
+    await db.query("update workspace_guide_pages set html_search_fingerprint=$1 where id=$2",[projection.html_search_fingerprint,guide]);
+    await db.exec(await readFile("supabase/migrations/20261218004000_search_html_guide_body.sql","utf8"));
+    const matches = async (term: string,actor=user) => (await search(term,"document",actor)).map(hit => hit.title);
+    async function repair(key: string, version: number, html: string) {
+      const fields = guideHtmlSearchFields(html);
+      return db.transaction(async tx => {
+        await tx.exec("set local role service_role");
+        return (await tx.query<{ok:boolean}>("select public.repair_guide_search_body($1,$2,$3,$4) ok",
+          [key,version,fields.html_search_fingerprint,fields.html_visible_text])).rows[0].ok;
+      });
+    }
+    assert.deepEqual(await matches("게시물본문"), []);
+    assert.ok(await repair(guide,1,original));
+    assert.equal(await repair(guide,1,original),false);
+
+    const html = '<p>A &amp; B &lt;표시라벨&gt;</p><p>' + '가'.repeat(3050) +
+      '경계<b>가시문구</b></p><div hidden>숨김검증</div><script>스크립트검증</script>' +
+      '<span style="display:none">스타일숨김</span><a href="https://example.invalid/속성주소">링크제목</a> https://example.invalid/본문주소';
+    const fields = guideHtmlSearchFields(html);
+    await db.query("insert into workspace_guide_pages(id,workspace_id,title,editor_mode,html_source,html_search_fingerprint,html_visible_text) values($1,$2,'새 HTML','html',$3,$4,$5)",
+      [fresh,workspace,html,fields.html_search_fingerprint,fields.html_visible_text]);
+    for (const term of ["A & B","<표시라벨>","경계가시문구","링크제목"]) assert.deepEqual(await matches(term),["새 HTML"]);
+    for (const term of ["숨김검증","스크립트검증","스타일숨김","속성주소","본문주소","&amp;"]) {
+      assert.deepEqual(await matches(term),[]);
+      assert.equal((await db.query("select from search_private.chunks where parent_id=$1 and strpos(keywords,$2)>0",[fresh,term])).rows.length,0);
+    }
+    assert.deepEqual(await matches("경계가시문구",otherUser),[]);
+    await db.query("update workspace_guide_pages set title='바뀐 제목' where id=$1",[fresh]);
+    assert.deepEqual(await matches("경계가시문구"),["바뀐 제목"]);
+    // Legacy edit that does not increment version, followed by a repair based on the stale read.
+    await db.query("update workspace_guide_pages set html_source='<p hidden>숨긴새본문</p>' where id=$1",[fresh]);
+    assert.equal(await repair(fresh,1,html),false);
+    assert.deepEqual(await matches("경계가시문구"),[]);
+    assert.deepEqual(await matches("숨긴새본문"),[]);
+    assert.ok(await repair(fresh,1,"<p hidden>숨긴새본문</p>"));
+    assert.equal((await db.query<{body:string}>("select html_visible_text body from workspace_guide_pages where id=$1",[fresh])).rows[0].body,"");
+    await db.query("delete from workspace_guide_pages where id=$1",[fresh]);
+    assert.deepEqual(await matches("바뀐 제목"),[]);
+    for (const role of ["anon","authenticated"]) {
+      assert.equal((await db.query<{allowed:boolean}>("select has_function_privilege($1,'public.repair_guide_search_body(uuid,integer,text,text)','execute') allowed",[role])).rows[0].allowed,false);
+    }
   });
   await t.test("원본 열람 권한과 워크스페이스 범위", async () => {
     assert.equal((await search("게시물본문", "document")).length, 1);

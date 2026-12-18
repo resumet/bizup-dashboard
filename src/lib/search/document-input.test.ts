@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { guideHtmlFingerprint, prepareSourceChunks } from "./document-input";
+import { guideHtmlSearchFields, prepareSourceChunks } from "./document-input";
 
 test("HTML 지문은 원문 UTF-8과 실제로 표시할 문구를 각각 해시한다",async () => {
   const hash = (value:string) => createHash("sha256").update(value,"utf8").digest("hex");
   const visible = "자료 & 일정 📆";
   const plain = "<p>자료 &amp; 일정 📆</p>";
   const decorated = '<div data-note="메모"><b>자료</b> &amp; <a href="https://example.invalid/fixture">일정 📆</a></div><span hidden>숨김</span><script>fixture()</script>';
-  for (const html of [plain,decorated]) assert.equal(await guideHtmlFingerprint(html),hash(html)+":"+hash(visible));
+  for (const html of [plain,decorated]) assert.equal(guideHtmlSearchFields(html).html_search_fingerprint,hash(html)+":"+hash(visible));
   const changed = plain.replace("일정","수업");
-  assert.equal(await guideHtmlFingerprint(changed),hash(changed)+":"+hash("자료 & 수업 📆"));
-  assert.equal(await guideHtmlFingerprint(""),hash("")+":"+hash(""));
+  assert.equal(guideHtmlSearchFields(changed).html_search_fingerprint,hash(changed)+":"+hash("자료 & 수업 📆"));
+  assert.equal(guideHtmlSearchFields("").html_search_fingerprint,hash("")+":"+hash(""));
 });
 
 test("HTML 안내문에서는 보이는 본문·제목만 남기고 엔티티를 해석한 뒤 식별정보를 제거한다", () => {
