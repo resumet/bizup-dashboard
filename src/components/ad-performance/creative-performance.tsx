@@ -1,6 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import Image from "next/image";
+import { ImageIcon } from "lucide-react";
+import { creativeMediaKey, type CreativeMedia } from "@/lib/ad-creative/media";
+import { CreativePreview, creativeThumbnail } from "./creative-preview";
 import { ArrowDown, ArrowUp, ArrowUpDown, ArrowLeft, ChevronRight, Loader2, RefreshCw, Settings2 } from "lucide-react";
 import { BackLink } from "@/components/layout/back-link";
 import { Button } from "@/components/ui/button";
@@ -8,7 +12,7 @@ import { CourseExtraMenu } from "@/components/course-operations/course-extra-men
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { aggregateCreativeRows, creativeStatusTone, creativeUnitCost, summarizeCreativeRows, groupCreativeRows, nextCreativeSort, sortCreativeRows, type CreativeData, type CreativeRow, type CreativeMetric, type CreativeSort } from "@/lib/ad-creative/model";
 import { ToastNotice } from "@/components/ui/toast";
@@ -16,6 +20,37 @@ import { calculateCreativeRates } from "@/lib/ad-creative/media-summary";
 import { creativeRateColumns } from "./creative-columns";
 
 const number = (value: number | null) => value === null ? "—" : value.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
+const MediaContext = createContext<{ media: Record<string, CreativeMedia>; pending: boolean; error: string }>({ media: {}, pending: false, error: "" });
+
+function CreativeDetail({ row, aggregated }: { row: CreativeRow; aggregated: boolean }) {
+  const [open, setOpen] = useState(false);
+  const { media, pending, error } = useContext(MediaContext);
+  const ad = media[creativeMediaKey(row)] ?? { name: row.ad, url: "", image: "" };
+  const thumbnail = creativeThumbnail(ad);
+  const money = (value: number | null) => value === null ? "—" : Math.round(value).toLocaleString("ko-KR") + "원";
+  const metrics = [
+    ["광고비", money(row.cost)], ["DB 수", number(row.conversions)],
+    ["DB당 단가", money(creativeUnitCost(row.cost, row.conversions))],
+    ["노출 수", number(row.impressions)], ["클릭 수", number(row.clicks)],
+    ["클릭률", row.impressions && row.clicks !== null ? (row.clicks / row.impressions * 100).toFixed(2) + "%" : "—"],
+    ["클릭당 비용", money(creativeUnitCost(row.cost, row.clicks))],
+  ];
+  return <Dialog open={open} onOpenChange={setOpen}>
+    <DialogTrigger asChild><button type="button" aria-haspopup="dialog" className="flex items-center gap-3 text-left font-medium hover:text-primary">
+      {thumbnail ? <Image unoptimized src={thumbnail} alt="" width={96} height={54} className="h-[54px] w-24 shrink-0 rounded bg-black object-contain" />
+        : <ImageIcon className="h-[54px] w-24 shrink-0 rounded bg-muted p-3 text-muted-foreground" />}
+      {row.ad || "이름 없는 소재"}
+    </button></DialogTrigger>
+    <DialogContent aria-describedby={undefined} className="inset-y-0 right-0 left-auto flex h-dvh max-w-full translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none p-4 sm:max-w-4xl sm:p-6">
+      <DialogTitle className="pr-9">{row.ad}</DialogTitle>
+      {pending ? <p role="status">영상 정보를 불러오는 중입니다.</p> : error ? <p role="alert" className="text-destructive">{error}</p> : <CreativePreview ad={ad} />}
+      <p className="text-sm text-muted-foreground">{aggregated ? "현재 조회 조건의 소재 합계" : row.date} · {row.platform === "google" ? "Google" : "Meta"}</p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">{metrics.map(([label, value]) =>
+        <div key={label} className="rounded-xl border p-3"><p className="text-sm text-muted-foreground">{label}</p><strong className="text-xl tabular-nums">{value}</strong></div>
+      )}</div>
+    </DialogContent>
+  </Dialog>;
+}
 function unitCost(cost: number | null, quantity: number | null) {
   const value = creativeUnitCost(cost, quantity);
   return value === null ? null : `${number(Math.round(value))}원/회`;
@@ -85,7 +120,7 @@ function AdTable({ rows, aggregated = false }: { rows: (CreativeRow & { statuses
   const sortedRows = useMemo(() => sortCreativeRows(rows, sort), [rows, sort]);
   const google = rows[0]?.platform === "google";
   const metricHeaders: Record<string, CreativeMetric> = { 비용: "cost", 노출수: "impressions", 클릭수: "clicks", 전환: "conversions", adCost: "cost", impression: "impressions", linkClick: "clicks", leads: "conversions" };
-  const headers = google ? ["광고 이름", aggregated ? "최근 광고상태" : "광고상태", "광고유형", "비용", "노출수", "클릭수", "전환"] : [...(aggregated ? ["adName"] : []), aggregated ? "최근 status" : "status", "adCost", "impression", "linkClick", "leads"];
+  const headers = google ? ["광고 이름", aggregated ? "최근 광고상태" : "광고상태", "광고유형", "비용", "노출수", "클릭수", "전환"] : ["adName", aggregated ? "최근 status" : "status", "adCost", "impression", "linkClick", "leads"];
   headers.push(...creativeRateColumns.map(([, label]) => label));
   headers.push(google ? "웨비나네임" : "webinarName");
   const pageCount = Math.ceil(rows.length / 100);
@@ -107,7 +142,7 @@ function AdTable({ rows, aggregated = false }: { rows: (CreativeRow & { statuses
       </TableHead>;
     })}</TableRow></TableHeader>
       <TableBody>{sortedRows.slice(page * 100, (page + 1) * 100).map((row, index) => <TableRow key={`${page}-${index}`}>
-        {google || aggregated ? <TableCell className="min-w-48 whitespace-normal break-words">{row.ad}</TableCell> : null}
+        <TableCell className="min-w-48 whitespace-normal break-words"><CreativeDetail row={row} aggregated={aggregated} /></TableCell>
         <TableCell><span className="flex flex-wrap gap-1">{(row.statuses ?? [row.status]).map(status => <Badge key={status} variant="outline" className={statusColors[creativeStatusTone(status)]}>{status || "미입력"}</Badge>)}</span></TableCell>{google ? <TableCell>{row.adType || "—"}</TableCell> : null}
         {[row.cost, row.impressions, row.clicks, row.conversions].map((value, column) => <TableCell key={column} className="text-right tabular-nums">{number(value)}{column > 0 && unitCost(row.cost, value) ? <span className="ml-1 text-xs text-muted-foreground">({unitCost(row.cost, value)})</span> : null}</TableCell>)}
         <CreativeRateCells row={row} />
@@ -139,6 +174,21 @@ function Hierarchy({ rows, depth = 0 }: { rows: CreativeRow[]; depth?: number })
 export function CreativePerformance({ initialData, embedded = false }: { initialData: CreativeData; embedded?: boolean }) {
   const [managedData, setData] = useState(initialData);
   const data = embedded ? initialData : managedData;
+  const [mediaState, setMediaState] = useState({ media: {} as Record<string, CreativeMedia>, pending: false, error: "" });
+  useEffect(() => {
+    if (!data.url) return;
+    const controller = new AbortController();
+    setMediaState({ media: {}, pending: true, error: "" });
+    fetch("/api/ad-creative/media", { signal: controller.signal, cache: "no-store" })
+      .then(async response => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || "영상 정보를 불러오지 못했습니다.");
+        if (!controller.signal.aborted) setMediaState({ media: result.media, pending: false, error: "" });
+      }).catch(error => {
+        if (!controller.signal.aborted) setMediaState({ media: {}, pending: false, error: error instanceof Error ? error.message : "영상 정보를 불러오지 못했습니다." });
+      });
+    return () => controller.abort();
+  }, [data.url, data.updatedAt]);
   const [filterSettingsOpen, setFilterSettingsOpen] = useState(false);
   const [webinarName, setWebinarName] = useState(initialData.webinarName);
   const [busy, setBusy] = useState(false);
@@ -173,6 +223,7 @@ export function CreativePerformance({ initialData, embedded = false }: { initial
     </div>
   );
   const results = (
+    <MediaContext.Provider value={mediaState}>
     <div key={`${view}:${data.updatedAt}:${query}:${from}:${to}`} className="space-y-3">
       {groups.map(([name, rows]) => <Branch key={name} title={name} count={rows.length} defaultOpen>
         {(["google", "meta"] as const).map(platform => {
@@ -185,6 +236,7 @@ export function CreativePerformance({ initialData, embedded = false }: { initial
       </Branch>)}
       {!groups.length ? <p className="rounded-xl border p-10 text-center text-muted-foreground">{data.rows.length ? "검색 조건에 맞는 데이터가 없습니다." : !data.course ? "시트에 성과 데이터가 없습니다." : data.course.instructor_nickname ? `‘${data.course.instructor_nickname}’ 닉네임과 일치하는 소재성과가 없습니다.` : "강의 기본 정보에 강사 닉네임을 입력해 주세요."}</p> : null}
     </div>
+    </MediaContext.Provider>
   );
   const missingSource = <div className="rounded-xl border p-10 text-center"><p className="text-muted-foreground">내부광고 성과기록 화면에서 Google Sheets 주소를 설정해 주세요.</p></div>;
 
