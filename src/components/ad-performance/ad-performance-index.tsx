@@ -182,6 +182,7 @@ export function AdPerformanceIndex({ initialData, returnCourseId }: { initialDat
         {returnCourseId && <CourseHeaderActions courseId={returnCourseId} />}
         <OngoingUpdateButton disabled={Boolean(initialData.loadError)} />
         <Button variant="outline" onClick={openSourceSettings}><Settings2 />원본 데이터 설정</Button>
+        <Button variant="outline" asChild><Link href="/services/ad-performance/creative/all">소재성과 전체보기</Link></Button>
         <Button variant="outline" asChild><Link href="/services/ad-performance/bulk">일괄 보기</Link></Button>
         <Button className="min-h-10" disabled={creating || Boolean(initialData.loadError)} onClick={() => void createDashboard()}>{creating ? <Loader2 className="animate-spin" /> : <Plus />}대시보드 만들기</Button>
       </div>
