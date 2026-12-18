@@ -116,7 +116,8 @@ export function parseWorkbook(book: Grid[]) {
     const creative = new Map(
       records(grid(prefix + "_creatives_raw")).map((r) => [str(r.ad_id), r]),
     );
-    const legacy = parseCreativeRows(platform, grid(platform + "_raw"));
+    const legacyGrid = grid(platform + "_raw");
+    const legacy = legacyGrid.length > 1 ? parseCreativeRows(platform, legacyGrid) : [];
     const names = new Map(legacy.map((r) => [str(r.campaign), str(r.webinar)]));
     const covered = new Set<string>();
     const byDay = new Map<string, Record<string, unknown>>();
@@ -159,6 +160,9 @@ export function parseWorkbook(book: Grid[]) {
         platform,
         campaign,
         campaignId: str(row.campaign_id),
+        group: str(row.ad_group_name ?? row.adset_name),
+        adStatus: str(row.ad_status ?? asset?.ad_status ?? asset?.effective_status),
+        adType: str(row.ad_type ?? asset?.ad_type),
         name,
         webinar,
         image: img,
@@ -244,6 +248,9 @@ export function parseWorkbook(book: Grid[]) {
             ? [...campaignIds.get(str(r.campaign))!][0]
             : undefined,
         name: str(r.ad),
+        group: str(r.group),
+        adStatus: str(r.status),
+        adType: str(r.adType),
         webinar: str(r.webinar),
         url: "",
         image: "",

@@ -10,6 +10,9 @@ export type Ad = {
   name: string;
   campaign: string;
   campaignId?: string;
+  group?: string;
+  adStatus?: string;
+  adType?: string;
   platform: Platform;
   webinar: string;
   url: string;
