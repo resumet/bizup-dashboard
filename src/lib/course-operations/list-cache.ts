@@ -77,10 +77,13 @@ async function loadGroupActivity(workspaceId: string, status: CourseStatus, toda
 export async function getCourseListGroup(
   workspaceId: string, status: CourseStatus, today = toKoreaDate(new Date().toISOString()),
 ): Promise<CourseListItem[]> {
-  const [courses, activity] = await Promise.all([
-    loadCourseGroupRows(workspaceId, status), loadGroupActivity(workspaceId, status, today),
+  const admin = createAdminClient();
+  const [courses, activity, channelResult] = await Promise.all([
+    loadCourseGroupRows(workspaceId, status),
+    loadGroupActivity(workspaceId, status, today),
+    admin.from("youtube_analyzed_channels").select("channel,alias,appearance_fee,rs_percent").eq("workspace_id", workspaceId),
   ]);
-  const items = courses.flatMap(course => {
+  const items = courses.flatMap<CourseListItem>(course => {
     const stats = activity.get(course.id);
     // A status change may arrive while the course rows are being read.
     if (!stats) return [];
@@ -90,8 +93,53 @@ export async function getCourseListGroup(
       ad_performance_dashboard_id: stats.ad_performance_dashboard_id, free_applicant_count: stats.free_applicant_count,
       chatRoomMembers: stats.chat_room_members,
       chatAudienceAlert: chatAudienceAlert(stats.ad_leads, stats.chat_room_members) ?? undefined,
+      youtube_confirmed_count: 0,
+      youtube_appearances: [],
     }];
   });
+  if (items.length) {
+    const appearances: { id: string; revision: number; course_id: string; channel_name: string; request_status: string; note: string | null; filming_completed: boolean }[] = [];
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await admin.from("course_youtube_appearances")
+        .select("id,revision,course_id,channel_name,request_status,note,filming_completed").in("course_id", items.map(course => course.id))
+        .in("request_status", ["confirmed", "requested", "declined"])
+        .order("course_id").order("sort_order").order("created_at").range(offset, offset + pageSize - 1);
+      if (error) throw new Error(`유튜브 출연 현황 조회 실패 (${error.code}): ${error.message}`);
+      appearances.push(...data);
+      if (data.length < pageSize) break;
+    }
+    const normalize = (value: unknown) => typeof value === "string"
+      ? value.normalize("NFKC").replace(/[\s_-]/gu, "").toLocaleLowerCase("ko-KR")
+      : "";
+    const channelDirectory = new Map<string, { appearance_fee: number | null; rs_percent: number | null }>();
+    for (const item of channelResult.data ?? []) {
+      const name = item.channel && typeof item.channel === "object" && !Array.isArray(item.channel)
+        ? (item.channel as Record<string, unknown>).name
+        : typeof item.channel === "string" ? item.channel : "";
+      const match = { appearance_fee: item.appearance_fee ?? null, rs_percent: item.rs_percent ?? null };
+      for (const label of [name, item.alias]) {
+        const key = normalize(label);
+        if (key && !channelDirectory.has(key)) channelDirectory.set(key, match);
+      }
+    }
+    const appearancesByCourse = new Map<string, NonNullable<CourseListItem["youtube_appearances"]>>();
+    const counts = new Map<string, number>();
+    for (const row of appearances) {
+      if (row.request_status === "confirmed") counts.set(row.course_id, (counts.get(row.course_id) ?? 0) + 1);
+      const match = channelDirectory.get(normalize(row.channel_name));
+      const mapped = appearancesByCourse.get(row.course_id) ?? [];
+      mapped.push({
+        id: row.id, revision: row.revision, channel_name: row.channel_name, request_status: row.request_status,
+        note: row.note, filming_completed: row.filming_completed,
+        appearance_fee: match?.appearance_fee ?? null, rs_percent: match?.rs_percent ?? null,
+      });
+      appearancesByCourse.set(row.course_id, mapped);
+    }
+    for (const course of items) {
+      course.youtube_confirmed_count = counts.get(course.id) ?? 0;
+      course.youtube_appearances = appearancesByCourse.get(course.id) ?? [];
+    }
+  }
   return sortByNearestWebinar(items, today);
 }
 

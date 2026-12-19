@@ -11,10 +11,12 @@ import { CourseListCalendar } from "@/components/course-operations/course-list-c
 import { CourseManagementMenu } from "@/components/course-operations/course-management-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { CourseListItem } from "@/lib/course-operations/types";
+import type { CourseListItem, CourseYoutubeAppearanceSummary } from "@/lib/course-operations/types";
 import type { CourseSettlementOverview } from "@/lib/course-settlements/preliminary-server";
 import { courseBannerUrl } from "@/lib/course-operations/banner";
 import { COURSE_LIST_COLLAPSIBLE_STATUS_ORDER, COURSE_LIST_INITIAL_OPEN_STATUSES, formatCourseWbsProgress } from "@/lib/course-operations/course-list-display";
@@ -207,7 +209,7 @@ function CourseTable({ courses, todayKoreaDate, subdued = false, settlement }: {
   if (!courses.length) return <div className="rounded-xl border border-dashed bg-background px-5 py-10 text-center text-sm text-muted-foreground">표시할 강의가 없습니다.</div>;
   return <Card className={`gap-0 overflow-hidden py-0 shadow-none ${subdued ? "bg-muted/30" : ""}`}>
     <Table>
-      <TableHeader><TableRow><TableHead>강의명</TableHead><TableHead>웨비나 날짜</TableHead>{settlement ? null : <><TableHead>강의 페이지 링크</TableHead><TableHead>WBS 일정</TableHead></>}<TableHead className="text-right">신청자DB숫자</TableHead><TableHead className="text-right">카톡방 인원</TableHead>{!subdued ? <TableHead>광고접수 DB 단가</TableHead> : null}{settlement ? SETTLEMENT_FIELDS.map(field => <TableHead key={field.key} className="text-right">{field.label}</TableHead>) : null}<TableHead className="text-right">관리</TableHead></TableRow></TableHeader>
+      <TableHeader><TableRow><TableHead>강의명</TableHead><TableHead>웨비나 날짜</TableHead>{settlement ? null : <><TableHead>강의 페이지 링크</TableHead><TableHead>WBS 일정</TableHead><TableHead className="text-right">유튜브 출연 확정</TableHead></>}<TableHead className="text-right">신청자DB숫자</TableHead><TableHead className="text-right">카톡방 인원</TableHead>{!subdued ? <TableHead>광고접수 DB 단가</TableHead> : null}{settlement ? SETTLEMENT_FIELDS.map(field => <TableHead key={field.key} className="text-right">{field.label}</TableHead>) : null}<TableHead className="text-right">관리</TableHead></TableRow></TableHeader>
       <TableBody>{courses.map((course) => <TableRow key={course.id} className={subdued ? "text-muted-foreground" : ""}>
         <TableCell>
           <Link href={`/services/course-operations/${course.id}`} className="font-medium hover:underline"><EncoreCourseChip status={course.status} />{course.name}</Link>
@@ -224,6 +226,7 @@ function CourseTable({ courses, todayKoreaDate, subdued = false, settlement }: {
               {formatCourseWbsProgress(course.wbs_overdue_item_count, course.wbs_total_item_count)}
             </Badge>
           </TableCell>
+          <TableCell className="text-right"><YoutubeAppearanceDialog courseId={course.id} count={course.youtube_confirmed_count} appearances={course.youtube_appearances ?? []} /></TableCell>
         </>}
         <TableCell className="text-right tabular-nums">{course.free_applicant_count == null ? "—" : number.format(course.free_applicant_count)}</TableCell>
         <TableCell className="text-right tabular-nums">{course.chatRoomMembers == null ? "—" : number.format(course.chatRoomMembers)}</TableCell>
@@ -236,6 +239,66 @@ function CourseTable({ courses, todayKoreaDate, subdued = false, settlement }: {
       </TableRow>)}</TableBody>
     </Table>
   </Card>;
+}
+
+function YoutubeAppearanceDialog({ courseId, count, appearances }: { courseId: string; count: number; appearances: CourseYoutubeAppearanceSummary[] }) {
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState<{ appearances: CourseYoutubeAppearanceSummary[]; loading: boolean; error: string }>(() => ({ appearances, loading: false, error: "" }));
+  const [savingFilmingId, setSavingFilmingId] = useState<string | null>(null);
+  useEffect(() => {
+    setState(previous => ({ ...previous, appearances }));
+  }, [appearances]);
+  const sections = [
+    { status: "confirmed", label: "출연 확정" },
+    { status: "requested", label: "보류·검토중" },
+    { status: "declined", label: "취소·출연 불가" },
+  ];
+  async function saveFilming(row: CourseYoutubeAppearanceSummary, completed: boolean) {
+    setSavingFilmingId(row.id);
+    try {
+      const response = await fetch(`/api/youtube-management/${encodeURIComponent(courseId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "filmingCompleted", id: row.id, revision: row.revision, filmingCompleted: completed }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "촬영 상태를 저장하지 못했습니다.");
+      setState(previous => ({ ...previous, appearances: previous.appearances.map(item => item.id === row.id ? { ...item, revision: result.revision, filming_completed: result.filming_completed } : item) }));
+      toast("촬영 상태를 저장했습니다.");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "촬영 상태를 저장하지 못했습니다.", { tone: "error" });
+    } finally {
+      setSavingFilmingId(null);
+    }
+  }
+  return <Dialog open={open} onOpenChange={setOpen}>
+    <DialogTrigger asChild><button type="button" className="rounded-md px-2 py-1 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring" aria-label={`유튜브 출연 확정 ${count}개, 상태 및 메모 보기`}>{number.format(count)}개</button></DialogTrigger>
+    <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
+      <DialogHeader><DialogTitle>유튜브 출연 현황</DialogTitle></DialogHeader>
+      <div className="flex justify-end">
+        <Button asChild size="sm" variant="outline"><Link href={`/services/youtube-management/${encodeURIComponent(courseId)}`}>유튜브 관리 바로가기</Link></Button>
+      </div>
+      {state.loading ? <p role="status">출연 현황을 불러오는 중입니다.</p> : state.error ? <p role="alert" className="text-destructive">{state.error}</p> : sections.map(section => {
+        const rows = state.appearances.filter(row => row.request_status === section.status);
+        return <section key={section.status} className="space-y-2 border-t pt-3">
+          <h3 className="font-semibold">{section.label} · {number.format(rows.length)}개</h3>
+          {rows.length ? <div className="overflow-x-auto rounded-lg border"><Table>
+            <TableHeader><TableRow><TableHead>채널이름</TableHead><TableHead>촬영상태</TableHead><TableHead className="text-right">출연료</TableHead><TableHead className="text-right">RS비율</TableHead></TableRow></TableHeader>
+            <TableBody>{rows.map(row => <TableRow key={row.id}>
+              <TableCell className="min-w-40 whitespace-normal"><div className="font-medium">{row.channel_name}</div><div className="mt-1 whitespace-pre-wrap text-xs text-muted-foreground">{row.note?.trim() || "메모 없음"}</div></TableCell>
+              <TableCell className="whitespace-nowrap">
+                <button type="button" disabled={savingFilmingId === row.id || row.request_status !== "confirmed"} onClick={() => void saveFilming(row, !row.filming_completed)} className={`rounded-full border px-2.5 py-1 text-xs font-semibold transition-all duration-150 ease-out active:scale-95 motion-reduce:transition-none disabled:opacity-50 ${row.filming_completed ? "border-blue-500 bg-blue-100 text-blue-800 hover:bg-blue-200" : "border-red-500 bg-red-50 text-red-700 hover:bg-red-100"}`}>
+                  {row.filming_completed ? "완료" : "미촬영"}
+                </button>
+              </TableCell>
+              <TableCell className="text-right tabular-nums">{row.appearance_fee === null ? "—" : `${number.format(row.appearance_fee)}원`}</TableCell>
+              <TableCell className="text-right tabular-nums">{row.rs_percent === null ? "—" : `${number.format(row.rs_percent)}%`}</TableCell>
+            </TableRow>)}</TableBody>
+          </Table></div> : <p className="text-sm text-muted-foreground">등록된 채널이 없습니다.</p>}
+        </section>;
+      })}
+    </DialogContent>
+  </Dialog>;
 }
 
 async function fetchCoursesByStatus(status: CollapsibleCourseStatus): Promise<CourseListItem[]> {

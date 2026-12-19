@@ -7,6 +7,7 @@ import { inviteRedirectScript } from "@/lib/supabase/invite-redirect-script";
 import { createClient } from "@/lib/supabase/server";
 import "./globals.css";
 import { ToastProvider } from "@/components/ui/toast";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -53,6 +54,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             {children}
           </AppShell>
         </ToastProvider>
+        <SpeedInsights />
       </body>
     </html>
   );

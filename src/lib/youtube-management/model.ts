@@ -7,7 +7,7 @@ const webUrl = z.string().trim().max(4000).refine(value => !value || /^https?:\/
 const appearanceBase = z.object({
   channel_name: z.string().trim().min(1,"채널명을 입력해 주세요.").max(200), channel_url: webUrl, video_url: webUrl,
   landing_utm: z.string().max(4000), request_status: z.enum(["planned","requested","confirmed","declined"]),
-  filming_date: z.iso.date().nullable(), upload_date: z.iso.date().nullable(), filming_confirmed: z.boolean(), is_internal: z.boolean().default(false), note: z.string().max(5000), respondent: z.string().max(100),
+  filming_date: z.iso.date().nullable(), upload_date: z.iso.date().nullable(), filming_confirmed: z.boolean(), filming_completed: z.boolean().default(false), is_internal: z.boolean().default(false), note: z.string().max(5000), respondent: z.string().max(100),
 });
 const appearanceScheduleRules = appearanceBase
   .refine(value => !value.filming_confirmed || value.request_status === "confirmed", "출연 확정 후 촬영 일정을 확정해 주세요.")
@@ -27,4 +27,4 @@ export type CourseMedia = { id:string; name:string; instructor_name:string; coho
 export type YoutubeSettings = { public_enabled:boolean; public_token:string; public_short_code:string; appearance_not_required:boolean };
 export type LiveVideo = { id: string; name: string; videoUrl: string; note: string };
 export type MediaData = { liveVideos: LiveVideo[]; course:CourseMedia; settings:YoutubeSettings; appearances:Appearance[]; landingUtms:LandingUtm[]; suggestions:YoutubeChannelSuggestion[] };
-export const emptyAppearance = (): Appearance => ({id:"",revision:0,channel_name:"",channel_url:"",video_url:"",landing_utm:"",request_status:"planned",filming_date:null,upload_date:null,filming_confirmed:false,is_internal:false,note:"",respondent:""});
+export const emptyAppearance = (): Appearance => ({id:"",revision:0,channel_name:"",channel_url:"",video_url:"",landing_utm:"",request_status:"planned",filming_date:null,upload_date:null,filming_confirmed:false,filming_completed:false,is_internal:false,note:"",respondent:""});

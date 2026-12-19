@@ -1,19 +1,17 @@
 "use client";
-import { useMemo, useState, type ReactNode } from "react";
-import { Copy, ExternalLink, Hourglass, Plus, Save, Trash2, Link2 } from "lucide-react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Copy, GripVertical, Hourglass, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { validWebUrl, type LandingUtm } from "@/lib/course-landing-utms/model";
-import { channelLandingUtm, landingUtmUrl } from "@/lib/youtube-management/utm";
-import { REQUEST_STATUSES, emptyAppearance, type Appearance } from "@/lib/youtube-management/model";
+import { landingUtmUrl } from "@/lib/youtube-management/utm";
+import { type Appearance } from "@/lib/youtube-management/model";
 import type { YoutubeChannelSuggestion } from "@/lib/course-operations/types";
 import { courseAppearanceChannels, confirmedFeeSummary, formatAppearanceFee } from "@/lib/youtube-management/course-list";
 import { appearanceChannelLabel } from "@/lib/youtube-management/appearance-fees";
-import { BatchAppearanceDialog } from "./batch-appearance-dialog";
-import { mergeBatchAppearances, resolveBatchChannel } from "@/lib/youtube-management/batch-appearances";
 import { toast, ToastNotice } from "@/components/ui/toast";
 
 export function MediaNotice({message,onClose}:{message:string;onClose:()=>void}){
@@ -23,29 +21,34 @@ export async function mediaRequest(url:string,payload:unknown){
   const response=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
   const body=await response.json();if(!response.ok)throw new Error(body.message||"저장하지 못했습니다.");return body;
 }
-function UrlDialog({value,onChange,title,disabled,notify,icon=false}:{value:string;onChange:(value:string)=>void;title:string;disabled:boolean;notify:(message:string)=>void;icon?:boolean}) {
-  return <Dialog>
-    <DialogTrigger asChild><Button type="button" size={icon ? "icon-sm" : "sm"} variant="outline" disabled={disabled} aria-label={`${title} ${icon ? "보기" : "설정"}`}>{icon ? <Link2 /> : "설정"}</Button></DialogTrigger>
-    <DialogContent aria-describedby={undefined}>
-      <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
-      <Input aria-label={title} type="url" placeholder="https://" maxLength={4000} value={value} disabled={disabled} onChange={event=>onChange(event.target.value)} />
-      <p className="text-xs text-muted-foreground">변경 후 표의 저장 버튼을 눌러 주세요.</p>
-      <DialogFooter>
-        {validWebUrl(value) && <Button type="button" asChild variant="outline"><a href={value} target="_blank" rel="noopener noreferrer"><ExternalLink />열기</a></Button>}
-        <Button type="button" variant="outline" disabled={!value} onClick={()=>void navigator.clipboard.writeText(value).then(()=>notify("주소를 복사했습니다.")).catch(()=>notify("복사하지 못했습니다."))}><Copy />복사하기</Button>
-        <DialogClose asChild><Button type="button">닫기</Button></DialogClose>
-      </DialogFooter>
-    </DialogContent>
-  </Dialog>;
-}
-
-export function AppearanceEditor({initial,openApplication=false,publicMode=false,suggestions=[],landingUtms=[],addDisabled=false,onSave,onBatchSave,onDelete,renderHeader}:{initial:Appearance[];openApplication?:boolean;publicMode?:boolean;suggestions?:YoutubeChannelSuggestion[];landingUtms?:LandingUtm[];addDisabled?:boolean;onSave:(row:Appearance)=>Promise<Appearance>;onBatchSave?:(labels:string[])=>Promise<Appearance[]>;onDelete?:(row:Appearance)=>Promise<void>;renderHeader?:(saveButton:ReactNode,busy:boolean)=>ReactNode}){
+export function AppearanceEditor({initial,publicMode=false,suggestions=[],landingUtms=[],onSave,onDelete,renderHeader}:{initial:Appearance[];openApplication?:boolean;publicMode?:boolean;suggestions?:YoutubeChannelSuggestion[];landingUtms?:LandingUtm[];addDisabled?:boolean;onSave:(row:Appearance)=>Promise<Appearance>;onBatchSave?:(labels:string[])=>Promise<Appearance[]>;onDelete?:(row:Appearance)=>Promise<void>;renderHeader?:(saveButton:ReactNode,busy:boolean)=>ReactNode}){
   const [rows,setRows]=useState(initial);
-  const [editingChannel, setEditingChannel] = useState<number | null>(null);
   const [savedRows,setSavedRows]=useState<Record<string, Appearance>>(() => Object.fromEntries(initial.map(row => [row.id, row])));
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState("");
+  const [draggingId,setDraggingId]=useState<string|null>(null);
+  const rowNodes=useRef(new Map<string,HTMLTableRowElement>());
+  const previousRowRects=useRef<Map<string,DOMRect>|null>(null);
+  function captureRowPositions(){previousRowRects.current=new Map([...rowNodes.current].map(([id,node])=>[id,node.getBoundingClientRect()]));}
+  useLayoutEffect(()=>{
+    const previous=previousRowRects.current;
+    if(!previous)return;
+    rowNodes.current.forEach((node,id)=>{
+      const before=previous.get(id);
+      if(!before)return;
+      const after=node.getBoundingClientRect();
+      const x=before.left-after.left;
+      const y=before.top-after.top;
+      if((x||y)&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches)node.animate([{transform:`translate(${x}px,${y}px)`},{transform:"translate(0, 0)"}],{duration:220,easing:"cubic-bezier(0.2, 0.8, 0.2, 1)"});
+    });
+    previousRowRects.current=null;
+  },[rows]);
   function update(index:number,patch:Partial<Appearance>){setRows(current=>current.map((row,i)=>i===index?{...row,...patch}:row));}
+  function reorderRows(source:number,target:number){
+    if(source===target)return;
+    captureRowPositions();
+    setRows(current=>{if(source<0||target<0||source>=current.length||target>=current.length)return current;const next=[...current];const [moved]=next.splice(source,1);next.splice(target,0,moved);return next;});
+  }
   function persist(row:Appearance,index:number) {
     return onSave(row).then((saved) => {
       update(index,saved);
@@ -69,16 +72,6 @@ export function AppearanceEditor({initial,openApplication=false,publicMode=false
     catch(error){setMessage(error instanceof Error?error.message:"게시된 영상 주소를 저장하지 못했습니다.");}
     finally{setBusy(false);}
   }
-  async function requestBatch(labels: string[]) {
-    if (!onBatchSave) throw new Error("일괄출연 신청을 사용할 수 없습니다.");
-    setBusy(true);
-    try {
-      const saved = await onBatchSave(labels);
-      const channels = labels.map(label => resolveBatchChannel(label, suggestions));
-      setRows(current => mergeBatchAppearances(current, savedRows, saved, channels));
-      setSavedRows(current => ({ ...current, ...Object.fromEntries(saved.map(row => [row.id, row])) }));
-    } finally { setBusy(false); }
-  }
   const channels = useMemo(() => publicMode ? [] : courseAppearanceChannels(suggestions, rows), [publicMode, rows, suggestions]);
   const fees = confirmedFeeSummary(channels);
   const hasChanges=rows.some(row=>JSON.stringify(row)!==JSON.stringify(savedRows[row.id]));
@@ -89,22 +82,24 @@ export function AppearanceEditor({initial,openApplication=false,publicMode=false
   const indexedRows = rows.map((row, index) => ({ row, index }));
   const renderTable = (items: typeof indexedRows) => (
       <Table className={publicMode?"min-w-[760px]":"min-w-[1040px]"}>
-        <TableHeader><TableRow><TableHead>채널이름</TableHead>{!publicMode&&<TableHead className="w-24 text-center">자체 진행</TableHead>}<TableHead>출연여부</TableHead>{!publicMode && <TableHead className="text-right">출연료 (부가세 별도)</TableHead>}<TableHead>메모</TableHead><TableHead>UTM</TableHead><TableHead>게시된 영상</TableHead>{!publicMode&&<TableHead className="text-right">작업</TableHead>}</TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>채널이름</TableHead>{!publicMode&&<TableHead className="w-24 text-center">자체 진행</TableHead>}<TableHead>출연여부</TableHead>{!publicMode&&<TableHead>촬영완료</TableHead>}{!publicMode && <TableHead className="text-right">출연료 (부가세 별도)</TableHead>}<TableHead>메모</TableHead><TableHead>UTM</TableHead><TableHead>게시된 영상</TableHead>{!publicMode&&<TableHead className="text-right">작업</TableHead>}</TableRow></TableHeader>
         <TableBody className={publicMode ? undefined : "[&>tr]:border-b-0"}>
           {items.map(({row,index})=>{
             const formId=`appearance-${publicMode?"public":"admin"}-${index}`;
-            return <TableRow key={row.id||`new-${index}`} id={row.id ? `appearance-${row.id}` : undefined} className={row.request_status === "declined" ? "bg-muted text-muted-foreground hover:bg-muted [&_input]:text-muted-foreground [&_select]:text-muted-foreground" : undefined}>
+            const rowKey=row.id||`new-${index}`;
+            return <TableRow key={rowKey} ref={node=>{if(node)rowNodes.current.set(rowKey,node);else rowNodes.current.delete(rowKey);}} onDragOver={!publicMode&&draggingId ? event=>{const source=rows.findIndex((item,i)=>(item.id||`new-${i}`)===draggingId);if(source>=0&&((rows[source].request_status==="declined")===(row.request_status==="declined"))&&source!==index){event.preventDefault();reorderRows(source,index);}} : undefined} onDrop={!publicMode ? event=>{event.preventDefault();setDraggingId(null);} : undefined} id={row.id ? `appearance-${row.id}` : undefined} className={`transition-[transform,box-shadow,background-color] duration-200 ${draggingId===rowKey ? "relative z-20 scale-[1.01] bg-sky-50 shadow-[0_10px_26px_rgba(15,23,42,0.22)] ring-2 ring-sky-400/70 dark:bg-sky-950/80" : row.request_status === "declined" ? "bg-muted text-muted-foreground hover:bg-muted [&_input]:text-muted-foreground [&_select]:text-muted-foreground" : ""}`}>
               <TableCell className="min-w-44 max-w-60">
-                {publicMode ? <span className="block max-w-52 truncate font-medium" title={row.channel_name}>{appearanceChannelLabel(row.channel_name)}</span> : <div className="flex items-center gap-1">
-                  <Input form={formId} className="h-9 min-w-0" aria-label={`${index+1}번 채널명`} list="appearance-channel-suggestions" value={editingChannel === index ? row.channel_name : appearanceChannelLabel(row.channel_name, channels[index]?.channelKey)} onFocus={() => setEditingChannel(index)} onBlur={() => setEditingChannel(null)} required maxLength={200} disabled={busy} onChange={event=>{const name=event.target.value;const match=suggestions.find(item=>item.channelName===name||item.alias===name);const channelName=match?.channelName??name;update(index,{channel_name:channelName,landing_utm:channelLandingUtm(channelName,landingUtms),channel_url:match?.channelUrl ?? (suggestions.some(item => item.channelUrl === row.channel_url) ? "" : row.channel_url)});}} />
-                  <UrlDialog title="채널 주소" icon value={row.channel_url} disabled={busy} onChange={value=>update(index,{channel_url:value})} notify={setMessage} />
-                </div>}
+                <div className="flex items-center gap-2">
+                  {!publicMode && <button type="button" draggable={!busy} aria-label={`${appearanceChannelLabel(row.channel_name)} 이동 핸들`} className="cursor-grab touch-none text-muted-foreground active:cursor-grabbing" onDragStart={event=>{setDraggingId(rowKey);event.dataTransfer.effectAllowed="move";event.dataTransfer.setData("text/plain",rowKey);}} onDragEnd={()=>setDraggingId(null)}><GripVertical className="size-4" /></button>}
+                  {publicMode ? <span className="block max-w-52 truncate font-medium" title={row.channel_name}>{appearanceChannelLabel(row.channel_name)}</span> : row.channel_url ? <a className="max-w-52 truncate font-medium text-primary hover:underline" href={row.channel_url} target="_blank" rel="noopener noreferrer" title={row.channel_name}>{appearanceChannelLabel(row.channel_name)}</a> : <span className="max-w-52 truncate font-medium" title={row.channel_name}>{appearanceChannelLabel(row.channel_name)}</span>}
+                </div>
               </TableCell>
-              {!publicMode&&<TableCell className="w-24 text-center"><input form={formId} type="checkbox" aria-label={`${index+1}번 자체 진행`} checked={row.is_internal} disabled={busy} onChange={event=>update(index,{is_internal:event.target.checked})} className="size-4 cursor-pointer accent-primary disabled:cursor-not-allowed" /></TableCell>}
-              <TableCell className="w-40 min-w-40"><select form={formId} aria-label={`${index+1}번 출연 여부`} className={selectClass} required={publicMode} value={publicMode && !["confirmed","declined"].includes(row.request_status) ? "" : row.request_status} disabled={busy} onChange={event=>{const status=event.target.value as Appearance["request_status"];update(index,{request_status:status,...(status!=="confirmed"?{filming_confirmed:false,filming_date:null,upload_date:null}:{})});}}>{publicMode && <option value="">출연 여부 선택</option>}{Object.entries(REQUEST_STATUSES).filter(([value])=>!publicMode||value==="confirmed"||value==="declined").map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></TableCell>
+              {!publicMode&&<TableCell className="w-24 text-center"><input form={formId} type="checkbox" aria-label={`${index+1}번 자체 진행`} checked={row.is_internal} disabled={busy} onChange={event=>update(index,{is_internal:event.target.checked})} className="size-4 cursor-pointer accent-primary transition-transform duration-150 active:scale-90 disabled:cursor-not-allowed motion-reduce:transition-none" /></TableCell>}
+              <TableCell className="w-40 min-w-40">{publicMode ? <select form={formId} aria-label={`${index+1}번 출연 여부`} className={selectClass} required value={!['confirmed','declined'].includes(row.request_status) ? "" : row.request_status} disabled={busy} onChange={event=>{const status=event.target.value as Appearance["request_status"];update(index,{request_status:status,...(status!=="confirmed"?{filming_confirmed:false,filming_date:null,upload_date:null}:{})});}}><option value="">출연 여부 선택</option><option value="declined">출연 불가</option><option value="confirmed">확정</option></select> : row.request_status === "declined" ? <span className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-medium text-red-800">출연 불가</span> : <button type="button" aria-pressed={row.request_status === "confirmed"} aria-label={`${row.channel_name} 출연 여부 ${row.request_status === "confirmed" ? "확정" : "검토중"}`} disabled={busy} onClick={()=>update(index,row.request_status === "confirmed" ? {request_status:"requested",filming_confirmed:false,filming_date:null,upload_date:null} : {request_status:"confirmed"})} className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-all duration-150 ease-out active:scale-95 motion-reduce:transition-none ${row.request_status === "confirmed" ? "border-blue-500 bg-blue-50 text-blue-700 shadow-sm hover:bg-blue-100" : "border-red-500 bg-red-50 text-red-700 shadow-sm hover:bg-red-100"}`}>{row.request_status === "confirmed" ? "확정" : "검토중"}</button>}</TableCell>
+              {!publicMode && <TableCell><button type="button" aria-pressed={row.filming_completed} disabled={busy || row.request_status !== "confirmed"} onClick={()=>update(index,{filming_completed:!row.filming_completed})} className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-all duration-150 ease-out active:scale-95 motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 ${row.filming_completed ? "border-blue-500 bg-blue-100 text-blue-800" : "border-red-500 bg-red-100 text-red-800"}`}>{row.filming_completed ? "완료" : "미촬영"}</button></TableCell>}
               {!publicMode && <TableCell className="text-right tabular-nums">{formatAppearanceFee(channels[index].appearanceFee)}</TableCell>}
               <TableCell className="min-w-52">
-                <textarea aria-label={`${row.channel_name || (index+1)+"번 채널"} 메모`} className="block min-h-10 w-full resize-y rounded-md border bg-background px-2 py-1.5 text-sm" rows={2} maxLength={5000}
+                <Input aria-label={`${row.channel_name || (index+1)+"번 채널"} 메모`} className="h-9" maxLength={5000}
                   value={row.note ?? ""} disabled={busy} onChange={event=>update(index,{note:event.target.value})} />
               </TableCell>
               <TableCell className="min-w-40 max-w-52">
@@ -125,36 +120,25 @@ export function AppearanceEditor({initial,openApplication=false,publicMode=false
         </TableBody>
       </Table>
   );
-  const mainRows = indexedRows.filter(({ row }) => row.request_status !== "requested" && row.request_status !== "declined");
-  const sections = (["requested", "declined"] as const).map(status => ({
-    status,
-    title: `${REQUEST_STATUSES[status]} 채널`,
-    items: indexedRows.filter(({ row }) => row.request_status === status),
-  }));
-  const table = <>
-    {(mainRows.length > 0 || !indexedRows.length) && renderTable(mainRows)}
-    {sections.filter(({ items }) => items.length > 0).map(({ status, title, items }) => (
-      <section key={status} aria-label={title} className="px-0 pt-4 [&:not(:first-child)]:mt-5 [&:not(:first-child)]:border-t">
-        <h3 className="mb-2 px-2 text-sm font-semibold">{title} · {items.length.toLocaleString("ko-KR")}개</h3>
-        {renderTable(items)}
-      </section>
-    ))}
+  const activeRows = indexedRows.filter(({ row }) => row.request_status !== "declined");
+  const declinedRows = indexedRows.filter(({ row }) => row.request_status === "declined");
+  const table = publicMode ? renderTable(indexedRows) : <>
+    <section aria-label="확정/검토중" className="px-0 pt-2" onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();const source=rows.findIndex((item,i)=>(item.id||`new-${i}`)===draggingId);if(source>=0&&rows[source]?.request_status==="declined"){captureRowPositions();update(source,{request_status:"requested",filming_confirmed:false,filming_date:null,upload_date:null,filming_completed:false});}setDraggingId(null);}}>
+      <h3 className="mb-2 px-2 text-sm font-semibold">확정/검토중 · {activeRows.length.toLocaleString("ko-KR")}개</h3>
+      {activeRows.length ? renderTable(activeRows) : <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">채널을 이곳에 끌어 놓으면 검토중으로 이동합니다.</div>}
+    </section>
+    <section aria-label="출연 불가" className="mt-5 border-t px-0 pt-4" onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();const source=rows.findIndex((item,i)=>(item.id||`new-${i}`)===draggingId);if(source>=0&&rows[source]?.request_status!=="declined"){captureRowPositions();update(source,{request_status:"declined",filming_confirmed:false,filming_date:null,upload_date:null,filming_completed:false});}setDraggingId(null);}}>
+      <h3 className="mb-2 px-2 text-sm font-semibold">출연 불가 · {declinedRows.length.toLocaleString("ko-KR")}개</h3>
+      {declinedRows.length ? renderTable(declinedRows) : <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">출연 불가로 옮길 채널을 이곳에 끌어 놓으세요.</div>}
+    </section>
   </>;
   return <div className="min-w-0 space-y-3">
-    <datalist id="appearance-channel-suggestions">{suggestions.flatMap((item,index)=>[
-      <option key={`${index}-name`} value={item.channelName}>{item.channelUrl}</option>,
-      ...(item.alias ? [<option key={`${index}-alias`} value={item.alias}>{item.channelName}</option>] : []),
-    ])}</datalist>
     {publicMode ? <>
       {renderHeader?.(saveButton, busy)}
       <div className="overflow-hidden rounded-lg border">{table}</div>
     </> : <Card>
       <CardHeader className="flex flex-wrap items-center gap-2">
         <CardTitle className="mr-auto">출연 유튜브 채널</CardTitle>
-        {onBatchSave && <BatchAppearanceDialog initiallyOpen={openApplication} rows={[...Object.values(savedRows), ...rows.filter(row => row.request_status === "confirmed")]}
-          suggestions={suggestions} disabled={busy || addDisabled} busy={busy} onSubmit={requestBatch} />}
-        <Button type="button" size="sm" variant="outline" disabled={busy || addDisabled}
-          onClick={() => setRows(current => [...current, emptyAppearance()])}><Plus />출연추가</Button>
         {saveButton}
       </CardHeader>
       <CardContent className="space-y-3">

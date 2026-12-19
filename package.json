@@ -2,7 +2,9 @@
   "name": "bizup-service-dashboard",
   "version": "0.1.0",
   "private": true,
-  "workspaces": ["apps/landing"],
+  "workspaces": [
+    "apps/landing"
+  ],
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build",
@@ -38,6 +40,7 @@
     "@tiptap/starter-kit": "^3.31.4",
     "@tosspayments/tosspayments-sdk": "^2.10.0",
     "@vercel/sandbox": "3.3.0",
+    "@vercel/speed-insights": "^2.1.1",
     "ai": "^7.0.79",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
