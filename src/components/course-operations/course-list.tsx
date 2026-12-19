@@ -15,6 +15,7 @@ import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { CourseListItem } from "@/lib/course-operations/types";
+import type { CourseSettlementOverview } from "@/lib/course-settlements/preliminary-server";
 import { courseBannerUrl } from "@/lib/course-operations/banner";
 import { COURSE_LIST_COLLAPSIBLE_STATUS_ORDER, COURSE_LIST_INITIAL_OPEN_STATUSES, formatCourseWbsProgress } from "@/lib/course-operations/course-list-display";
 import { COURSE_STATUS_LABELS, type ActiveCourseStatus, type CourseStatus } from "@/lib/course-operations/course-status";
@@ -71,14 +72,33 @@ function CoursePageLinkCount({ filled }: { filled: number }) {
   </Badge>;
 }
 
+type SettlementState = { settlements?: Record<string, CourseSettlementOverview | null>; error?: string };
+
+const SETTLEMENT_FIELDS = [
+  { key: "paymentCount", label: "결제건수", unit: "건" },
+  { key: "sales", label: "매출", unit: "원" },
+  { key: "cost", label: "비용", unit: "원" },
+  { key: "instructorSettlement", label: "강사정산금액", unit: "원" },
+  { key: "companySettlement", label: "회사정산금액", unit: "원" },
+] as const satisfies readonly { key: keyof CourseSettlementOverview; label: string; unit: string }[];
+
+function formatSettlementValue(state: SettlementState, courseId: string, field: (typeof SETTLEMENT_FIELDS)[number]) {
+  if (state.error) return "—";
+  if (!state.settlements) return "…";
+  const overview = state.settlements[courseId];
+  if (!overview) return "—";
+  return `${number.format(Math.round(overview[field.key]))}${field.unit}`;
+}
+
 function CourseActionsMenu({ course }: { course: CourseListItem }) {
   return <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" size="sm" aria-label={`${course.name} 관리 메뉴`}>관리<ChevronDown aria-hidden="true" /></Button></DropdownMenuTrigger><CourseManagementMenu courseId={course.id} /></DropdownMenu>;
 }
 
-function CourseCards({ courses, todayKoreaDate, subdued = false }: {
+function CourseCards({ courses, todayKoreaDate, subdued = false, settlement }: {
   courses: CourseListItem[];
   todayKoreaDate: string;
   subdued?: boolean;
+  settlement?: SettlementState;
 }) {
   if (!courses.length) return <div className="rounded-xl border border-dashed bg-background px-5 py-10 text-center text-sm text-muted-foreground">표시할 강의가 없습니다.</div>;
   return <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">{courses.map((course, index) => (
@@ -107,20 +127,31 @@ function CourseCards({ courses, todayKoreaDate, subdued = false }: {
           <dt className="text-xs text-muted-foreground">카톡방 인원</dt>
           <dd className="mt-1 font-medium tabular-nums">{course.chatRoomMembers == null ? "—" : number.format(course.chatRoomMembers)}</dd>
         </div>
-        <div className="border-b px-5 py-4">
-          <dt className="text-xs text-muted-foreground">강의 페이지 링크</dt>
-          <dd className="mt-1"><CoursePageLinkCount filled={course.course_page_link_count} /></dd>
-        </div>
-        <div className="border-b border-l px-5 py-4">
-          <dt className="text-xs text-muted-foreground">웨비나 날짜</dt>
-          <dd className="mt-1 font-medium tabular-nums">{formatCourseListWebinarDate(course.free_webinar_at)}</dd>
-        </div>
-        <div className="col-span-2 px-5 py-4">
-          <dt className="text-xs text-muted-foreground">WBS 일정</dt>
-          <dd className={`mt-1 font-medium tabular-nums ${course.wbs_overdue_item_count > 0 ? "text-destructive" : ""}`}>
-            {formatCourseWbsProgress(course.wbs_overdue_item_count, course.wbs_total_item_count)}
-          </dd>
-        </div>
+        {settlement ? <>
+          <div className="col-span-2 border-b px-5 py-4">
+            <dt className="text-xs text-muted-foreground">웨비나 날짜</dt>
+            <dd className="mt-1 font-medium tabular-nums">{formatCourseListWebinarDate(course.free_webinar_at)}</dd>
+          </div>
+          {SETTLEMENT_FIELDS.map((field, index) => <div key={field.key} className={`px-5 py-4 ${index % 2 ? "border-l" : ""} ${index < SETTLEMENT_FIELDS.length - 1 ? "border-b" : "col-span-2"}`}>
+            <dt className="text-xs text-muted-foreground">{field.label}</dt>
+            <dd className="mt-1 font-medium tabular-nums">{formatSettlementValue(settlement, course.id, field)}</dd>
+          </div>)}
+        </> : <>
+          <div className="border-b px-5 py-4">
+            <dt className="text-xs text-muted-foreground">강의 페이지 링크</dt>
+            <dd className="mt-1"><CoursePageLinkCount filled={course.course_page_link_count} /></dd>
+          </div>
+          <div className="border-b border-l px-5 py-4">
+            <dt className="text-xs text-muted-foreground">웨비나 날짜</dt>
+            <dd className="mt-1 font-medium tabular-nums">{formatCourseListWebinarDate(course.free_webinar_at)}</dd>
+          </div>
+          <div className="col-span-2 px-5 py-4">
+            <dt className="text-xs text-muted-foreground">WBS 일정</dt>
+            <dd className={`mt-1 font-medium tabular-nums ${course.wbs_overdue_item_count > 0 ? "text-destructive" : ""}`}>
+              {formatCourseWbsProgress(course.wbs_overdue_item_count, course.wbs_total_item_count)}
+            </dd>
+          </div>
+        </>}
         {!subdued ? <div className="col-span-2 grid grid-cols-2 border-t text-sm">
           <div className="px-5 py-4">
             <dt className="text-xs text-muted-foreground">광고접수 DB 단가</dt>
@@ -167,15 +198,16 @@ function CourseStatusSection({
   );
 }
 
-function CourseTable({ courses, todayKoreaDate, subdued = false }: {
+function CourseTable({ courses, todayKoreaDate, subdued = false, settlement }: {
   courses: CourseListItem[];
   todayKoreaDate: string;
   subdued?: boolean;
+  settlement?: SettlementState;
 }) {
   if (!courses.length) return <div className="rounded-xl border border-dashed bg-background px-5 py-10 text-center text-sm text-muted-foreground">표시할 강의가 없습니다.</div>;
   return <Card className={`gap-0 overflow-hidden py-0 shadow-none ${subdued ? "bg-muted/30" : ""}`}>
     <Table>
-      <TableHeader><TableRow><TableHead>강의명</TableHead><TableHead>웨비나 날짜</TableHead><TableHead>강의 페이지 링크</TableHead><TableHead>WBS 일정</TableHead><TableHead className="text-right">신청자DB숫자</TableHead><TableHead className="text-right">카톡방 인원</TableHead>{!subdued ? <TableHead>광고접수 DB 단가</TableHead> : null}<TableHead className="text-right">관리</TableHead></TableRow></TableHeader>
+      <TableHeader><TableRow><TableHead>강의명</TableHead><TableHead>웨비나 날짜</TableHead>{settlement ? null : <><TableHead>강의 페이지 링크</TableHead><TableHead>WBS 일정</TableHead></>}<TableHead className="text-right">신청자DB숫자</TableHead><TableHead className="text-right">카톡방 인원</TableHead>{!subdued ? <TableHead>광고접수 DB 단가</TableHead> : null}{settlement ? SETTLEMENT_FIELDS.map(field => <TableHead key={field.key} className="text-right">{field.label}</TableHead>) : null}<TableHead className="text-right">관리</TableHead></TableRow></TableHeader>
       <TableBody>{courses.map((course) => <TableRow key={course.id} className={subdued ? "text-muted-foreground" : ""}>
         <TableCell>
           <Link href={`/services/course-operations/${course.id}`} className="font-medium hover:underline"><EncoreCourseChip status={course.status} />{course.name}</Link>
@@ -183,20 +215,23 @@ function CourseTable({ courses, todayKoreaDate, subdued = false }: {
           <ChatAudienceNotice message={course.chatAudienceAlert} />
         </TableCell>
         <TableCell>{formatCourseListWebinarDate(course.free_webinar_at)}</TableCell>
-        <TableCell>
-          <CoursePageLinkCount filled={course.course_page_link_count} />
-        </TableCell>
-        <TableCell>
-          <Badge variant={course.wbs_overdue_item_count > 0 ? "destructive" : "secondary"}>
-            {formatCourseWbsProgress(course.wbs_overdue_item_count, course.wbs_total_item_count)}
-          </Badge>
-        </TableCell>
+        {settlement ? null : <>
+          <TableCell>
+            <CoursePageLinkCount filled={course.course_page_link_count} />
+          </TableCell>
+          <TableCell>
+            <Badge variant={course.wbs_overdue_item_count > 0 ? "destructive" : "secondary"}>
+              {formatCourseWbsProgress(course.wbs_overdue_item_count, course.wbs_total_item_count)}
+            </Badge>
+          </TableCell>
+        </>}
         <TableCell className="text-right tabular-nums">{course.free_applicant_count == null ? "—" : number.format(course.free_applicant_count)}</TableCell>
         <TableCell className="text-right tabular-nums">{course.chatRoomMembers == null ? "—" : number.format(course.chatRoomMembers)}</TableCell>
         {!subdued ? <TableCell className="text-xs tabular-nums">
           <div>G : {formatAdLeadCost(course.google_ad_lead_cost)}</div>
           <div className="mt-1">M : {formatAdLeadCost(course.meta_ad_lead_cost)}</div>
         </TableCell> : null}
+        {settlement ? SETTLEMENT_FIELDS.map(field => <TableCell key={field.key} className="text-right tabular-nums">{formatSettlementValue(settlement, course.id, field)}</TableCell>) : null}
         <TableCell className="text-right"><CourseActionsMenu course={course} /></TableCell>
       </TableRow>)}</TableBody>
     </Table>
@@ -208,6 +243,30 @@ async function fetchCoursesByStatus(status: CollapsibleCourseStatus): Promise<Co
   const body = await response.json();
   if (!response.ok || !Array.isArray(body.courses)) throw new Error(body.message || "강의 목록을 불러오지 못했습니다.");
   return body.courses;
+}
+
+async function fetchCompletedSettlements(): Promise<Record<string, CourseSettlementOverview | null>> {
+  const response = await fetch("/api/course-operations/list/settlements", { cache: "no-store" });
+  const body = await response.json();
+  if (!response.ok || !body.settlements) throw new Error(body.message || "정산 금액을 불러오지 못했습니다.");
+  return body.settlements;
+}
+
+function useCompletedSettlements(enabled: boolean, revision: unknown) {
+  const [state, setState] = useState<SettlementState & { for?: unknown; attempt?: number }>({});
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    fetchCompletedSettlements()
+      .then(settlements => { if (active) setState({ settlements, for: revision, attempt }); })
+      .catch(caught => {
+        if (active) setState({ error: caught instanceof Error ? caught.message : "정산 금액을 불러오지 못했습니다.", for: revision, attempt });
+      });
+    return () => { active = false; };
+  }, [enabled, revision, attempt]);
+  const current: SettlementState = state.for === revision && state.attempt === attempt ? state : {};
+  return { state: current, retry: () => setAttempt(value => value + 1) };
 }
 
 type CourseGroupResult = { courses?: CourseListItem[]; error?: string };
@@ -255,6 +314,10 @@ function CollapsibleCourseSection({ status, count, current, load, viewMode, toda
   useEffect(() => {
     if (needed) load(status);
   }, [needed, status, load]);
+  const isCompleted = status === "completed";
+  // Refetch whenever the course group itself reloads (status change, deletion, etc.).
+  const { state: settlement, retry: retrySettlement } = useCompletedSettlements(isCompleted && open, current?.courses);
+  const settlementProps = isCompleted ? { settlement } : {};
 
   return (
     <CourseStatusSection title={COURSE_STATUS_LABELS[status]} count={current?.courses?.length ?? count} open={open} onToggle={() => setOpen(!open)}>
@@ -263,11 +326,15 @@ function CollapsibleCourseSection({ status, count, current, load, viewMode, toda
           <span className="text-destructive">{current.error}</span>
           <Button type="button" size="sm" variant="outline" onClick={() => load(status)}>다시 시도</Button>
         </div>
-      ) : current?.courses ? (
-        viewMode === "cards"
-          ? <CourseCards courses={current.courses} todayKoreaDate={todayKoreaDate} subdued={status !== "preparing"} />
-          : <CourseTable courses={current.courses} todayKoreaDate={todayKoreaDate} subdued={status !== "preparing"} />
-      ) : <p role="status" className="text-sm text-muted-foreground">강의 목록을 불러오는 중입니다.</p>}
+      ) : current?.courses ? (<>
+        {isCompleted && settlement.error ? <div role="alert" className="mb-3 flex items-center gap-3 text-sm">
+          <span className="text-destructive">{settlement.error}</span>
+          <Button type="button" size="sm" variant="outline" onClick={retrySettlement}>다시 시도</Button>
+        </div> : null}
+        {viewMode === "cards"
+          ? <CourseCards courses={current.courses} todayKoreaDate={todayKoreaDate} subdued={status !== "preparing"} {...settlementProps} />
+          : <CourseTable courses={current.courses} todayKoreaDate={todayKoreaDate} subdued={status !== "preparing"} {...settlementProps} />}
+      </>) : <p role="status" className="text-sm text-muted-foreground">강의 목록을 불러오는 중입니다.</p>}
     </CourseStatusSection>
   );
 }

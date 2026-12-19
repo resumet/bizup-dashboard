@@ -9,6 +9,7 @@ import { sanitizeSettlementStatementDraft } from "./statement";
 
 async function loadOrderRevenue(admin: SupabaseClient, courseId: string) {
   let cents = 0;
+  let paymentCount = 0;
   for (let start = 0; ; start += 1000) {
     const { data, error } = await admin.from("course_orders").select("status,current_amount,payment_amount,refund_amount")
       .eq("course_id", courseId).order("id").range(start, start + 999);
@@ -17,8 +18,10 @@ async function loadOrderRevenue(admin: SupabaseClient, courseId: string) {
       status: row.status, currentAmount: Number(row.current_amount),
       paymentAmount: Number(row.payment_amount), refundAmount: Number(row.refund_amount),
     }));
-    cents += Math.round(summarizeCourseOrderOverview(rows).totalRevenueAmount * 100);
-    if (rows.length < 1000) return cents / 100;
+    const overview = summarizeCourseOrderOverview(rows);
+    cents += Math.round(overview.totalRevenueAmount * 100);
+    paymentCount += overview.completedCount + overview.partialRefundCount;
+    if (rows.length < 1000) return { amount: cents / 100, paymentCount };
   }
 }
 
@@ -42,7 +45,25 @@ async function loadAppliedCosts(admin: SupabaseClient, courseId: string) {
 }
 
 export async function loadPreliminarySettlement(admin: SupabaseClient, courseId: string, workspaceId: string) {
-  const [orderRevenue, cash, costs, project] = await Promise.all([
+  return (await loadSettlementEstimate(admin, courseId, workspaceId)).settlement;
+}
+
+/** Totals shown for completed courses in the course list, from the same preliminary settlement. */
+export async function loadCourseSettlementOverview(admin: SupabaseClient, courseId: string, workspaceId: string) {
+  const { settlement, paymentCount } = await loadSettlementEstimate(admin, courseId, workspaceId);
+  return {
+    paymentCount,
+    sales: settlement.totalSales,
+    cost: settlement.costs.instructor + settlement.costs.company + settlement.costs.shared,
+    instructorSettlement: settlement.instructorFinal,
+    companySettlement: settlement.companyFinal,
+  };
+}
+
+export type CourseSettlementOverview = Awaited<ReturnType<typeof loadCourseSettlementOverview>>;
+
+async function loadSettlementEstimate(admin: SupabaseClient, courseId: string, workspaceId: string) {
+  const [orders, cash, costs, project] = await Promise.all([
     loadOrderRevenue(admin, courseId),
     loadManualCashSummary(admin, courseId),
     loadAppliedCosts(admin, courseId),
@@ -50,6 +71,7 @@ export async function loadPreliminarySettlement(admin: SupabaseClient, courseId:
       .eq("workspace_id", workspaceId).maybeSingle(),
   ]);
   if (project.error) throw new Error("정산 배분율을 불러오지 못했습니다.");
+  const orderRevenue = orders.amount;
   const draft = sanitizeSettlementStatementDraft(project.data?.statement_draft, "");
   const fees = estimatedSettlementFees(orderRevenue);
   const targetCost = costs
@@ -66,8 +88,9 @@ export async function loadPreliminarySettlement(admin: SupabaseClient, courseId:
       else items.push({ label, amount: cost.amount });
       return items;
     }, [] as { label: string; amount: number }[]);
-  return calculateCostSettlement({
+  const settlement = calculateCostSettlement({
     totalSales: orderRevenue, manualCashSales: cash.amount, costs, instructorRatioPercent: draft.instructorRatioPercent,
     pgFee: roundWon(fees.pg), novaFee: roundWon(fees.fee), settlementTargetCost: roundWon(targetCost), settlementTargetCostItems: targetCostItems,
   });
+  return { settlement, paymentCount: orders.paymentCount + cash.paymentCount };
 }
