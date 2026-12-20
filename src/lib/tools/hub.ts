@@ -1,3 +1,7 @@
+export function toolLinkProps(href: string) {
+  return href === "/editor" ? { target: "_blank", rel: "noopener noreferrer", title: "새 창에서 열기" } : {};
+}
+
 export const TOOL_HUB_ITEMS = [
   { label: "상세페이지 & 대표이미지 제작", href: "/editor" },
   { label: "수강생 명단 중복 검사", href: "/services/roster-duplicates" },

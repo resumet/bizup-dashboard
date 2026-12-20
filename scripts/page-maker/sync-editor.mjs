@@ -1,3 +1,4 @@
+import { withPriceLayout } from "./price-layout.mjs";
 import { cp, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -40,6 +41,7 @@ try {
   if (!moduleTag.test(html)) throw new Error("Editor index.html does not contain its module bundle script");
   html = html.replace(/<head\b[^>]*>/i, match => `${match}\n    <base href="/editor/" />`);
   html = html.replace(moduleTag, match => `<script src="./claude-config.js"></script>\n    <script src="./claude-shim.js"></script>\n    ${match}`);
+  html = await withPriceLayout(stage, html);
   await writeFile(join(stage, "index.html"), html, "utf8");
 
   for (const match of html.matchAll(/(?:src|href)=["']\.\/(assets\/[^"']+)["']/g)) {

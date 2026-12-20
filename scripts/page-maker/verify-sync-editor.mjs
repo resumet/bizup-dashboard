@@ -11,8 +11,8 @@ const script = resolve("scripts/page-maker/sync-editor.mjs");
 try {
   await mkdir(join(source, "assets"), { recursive: true });
   await mkdir(join(target, "models/Xenova/modnet/onnx"), { recursive: true });
-  await writeFile(join(source, "index.html"), '<!doctype html><html><head></head><body><script type="module" src="./assets/app.js"></script></body></html>');
-  await writeFile(join(source, "assets/app.js"), "console.log('editor');");
+  await writeFile(join(source, "index.html"), '<!doctype html><html><head></head><body><script type="module" src="./assets/index-test.js"></script></body></html>');
+  await writeFile(join(source, "assets/index-test.js"), '/* n as le, case`price`: className:`p-row`,children:[e.before&& */');
   await writeFile(join(target, "claude-shim.js"), "window.claude = {};");
   await writeFile(join(target, "models/Xenova/modnet/onnx/model-0.json"), "model-shard");
 
@@ -24,7 +24,9 @@ try {
   assert(html.indexOf("./claude-shim.js") < html.indexOf('type="module"'));
   assert.equal(await readFile(join(target, "claude-shim.js"), "utf8"), "window.claude = {};");
   assert.equal(await readFile(join(target, "models/Xenova/modnet/onnx/model-0.json"), "utf8"), "model-shard");
-  await stat(join(target, "assets/app.js"));
+  await stat(join(target, "assets/index-test.js"));
+  const entry = html.match(/src="\.\/(assets\/index-price-\w+\.js)"/)[1];
+  assert((await readFile(join(target, entry), "utf8")).includes("정가 위치"));
   console.log("Editor sync preserved the shim and model files and inserted bootstrap scripts in the correct order.");
 } finally {
   const resolvedRoot = resolve(temporaryRoot);

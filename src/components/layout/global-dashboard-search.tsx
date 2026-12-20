@@ -4,6 +4,7 @@ import { InformationResults, useInformationSearch } from "@/components/dashboard
 import { cleanQuestion } from "@/lib/dashboard/information-search";
 
 import Link from "next/link";
+import { toolLinkProps } from "@/lib/tools/hub";
 import { usePathname } from "next/navigation";
 import { useDeferredValue, useEffect, useId, useRef, useState } from "react";
 import { ArrowRight, Search, X } from "lucide-react";
@@ -150,7 +151,7 @@ export function GlobalDashboardSearch() {
               <Button type="button" variant="ghost" size="icon-sm" aria-label="검색 패널 닫기" onClick={() => setOpen(false)}><X /></Button>
             </div>
             <div className="flex flex-wrap gap-2">
-              {menus.map((menu, menuIndex) => { const index = informationCount + menuIndex; return <Button key={menu.href} variant="outline" size="sm" className={`${MENU_CHIP_COLORS[index % MENU_CHIP_COLORS.length]} ${activeIndex === index ? "ring-2 ring-slate-900 ring-offset-1" : ""}`} asChild><Link id={`${resultsId}-item-${index}`} ref={(node) => { searchTargets.current[index] = node; }} role="option" aria-selected={activeIndex === index} href={menu.href} onMouseEnter={() => setActiveIndex(index)} onClick={() => setOpen(false)}>{menu.label}<ArrowRight className="size-3.5" /></Link></Button>; })}
+              {menus.map((menu, menuIndex) => { const index = informationCount + menuIndex; return <Button key={menu.href} variant="outline" size="sm" className={`${MENU_CHIP_COLORS[index % MENU_CHIP_COLORS.length]} ${activeIndex === index ? "ring-2 ring-slate-900 ring-offset-1" : ""}`} asChild><Link id={`${resultsId}-item-${index}`} ref={(node) => { searchTargets.current[index] = node; }} role="option" aria-selected={activeIndex === index} href={menu.href} {...toolLinkProps(menu.href)} onMouseEnter={() => setActiveIndex(index)} onClick={() => setOpen(false)}>{menu.label}<ArrowRight className="size-3.5" /></Link></Button>; })}
             </div>
           </section>
           {search.status === "loading" && <p role="status" className="mt-3 text-sm text-muted-foreground">검색 목록을 불러오는 중입니다.</p>}

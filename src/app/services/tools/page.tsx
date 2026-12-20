@@ -26,7 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
-import { TOOL_HUB_ITEMS } from "@/lib/tools/hub";
+import { TOOL_HUB_ITEMS, toolLinkProps } from "@/lib/tools/hub";
 import {
   formatReleaseAssetLabel,
   formatReleaseAssetSize,
@@ -203,7 +203,7 @@ export default async function ToolsPage() {
               return (
                 <Link
                   key={href}
-                  href={href}
+                  href={href} {...toolLinkProps(href)}
                   className="group rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                 >
                   <Card className="h-full transition-colors group-hover:border-primary/35 group-hover:bg-muted/20">

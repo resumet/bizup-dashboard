@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { toolLinkProps } from "@/lib/tools/hub";
 import { usePathname } from "next/navigation";
 import {
   useEffect,
@@ -167,7 +168,7 @@ function SidebarLink({
   const active = isActive(pathname, item);
   return (
     <Link
-      href={item.href}
+      href={item.href} {...toolLinkProps(item.href)}
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       className={cn(

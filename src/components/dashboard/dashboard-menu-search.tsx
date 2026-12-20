@@ -3,6 +3,7 @@
 import { InformationResults, useInformationSearch } from "@/components/dashboard/information-results";
 import { cleanQuestion } from "@/lib/dashboard/information-search";
 import Link from "next/link";
+import { toolLinkProps } from "@/lib/tools/hub";
 import { useDeferredValue, useEffect, useId, useRef, useState } from "react";
 import { ArrowRight, Search, X } from "lucide-react";
 
@@ -132,7 +133,7 @@ export function DashboardMenuSearch({
         <p className="mb-2 text-xs font-semibold tracking-wide text-slate-500">{hasQuery ? "추천 메뉴" : "자주 찾는 메뉴"}</p>
         {menus.length ? <div className="flex flex-wrap gap-2">
           {menus.map((menu, menuIndex) => { const index = informationCount + menuIndex; return <Button key={menu.href} variant="outline" size="sm" className={`h-auto min-h-9 ${MENU_CHIP_COLORS[index % MENU_CHIP_COLORS.length]} ${activeIndex === index ? "ring-2 ring-slate-900 ring-offset-1" : ""}`} asChild>
-            <Link id={`${resultsId}-item-${index}`} ref={(node) => { searchTargets.current[index] = node; }} role="option" aria-selected={activeIndex === index} href={menu.href} onMouseEnter={() => setActiveIndex(index)}><span>{menu.label}</span><ArrowRight className="size-3.5 opacity-60" /></Link>
+            <Link id={`${resultsId}-item-${index}`} ref={(node) => { searchTargets.current[index] = node; }} role="option" aria-selected={activeIndex === index} href={menu.href} {...toolLinkProps(menu.href)} onMouseEnter={() => setActiveIndex(index)}><span>{menu.label}</span><ArrowRight className="size-3.5 opacity-60" /></Link>
           </Button>; })}
         </div> : <p className="text-sm text-muted-foreground">일치하는 메뉴가 없습니다.</p>}
 
