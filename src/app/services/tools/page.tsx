@@ -48,6 +48,9 @@ const KAKAO_TAG_MANAGER_REPOSITORY = {
   cacheTag: "kakao-opentalk-manager-release",
 } satisfies GitHubReleaseRepository;
 
+const toolsGrid = "grid grid-cols-1 gap-4 @min-[380px]:grid-cols-2 @min-[600px]:grid-cols-3 @min-[860px]:grid-cols-5";
+const downloadButton = "h-auto min-h-9 w-full min-w-0 px-1.5 py-1.5 text-xs whitespace-normal @min-[170px]/actions:text-sm";
+
 function ReleaseDownloadCard({
   title,
   description,
@@ -64,9 +67,9 @@ function ReleaseDownloadCard({
   repository: GitHubReleaseRepository;
 }) {
   return (
-    <Card className="h-full">
-      <CardContent className="flex min-h-56 flex-col items-center gap-4 p-5 text-center">
-        <div className="flex flex-col items-center gap-3">
+    <Card className="h-full min-w-0">
+      <CardContent className="flex min-h-56 flex-1 flex-col items-center gap-4 px-3 py-5 text-center">
+        <div className="flex w-full flex-col items-center gap-3 break-keep">
           <span
             className={`grid size-12 shrink-0 place-items-center rounded-xl ${iconClassName}`}
           >
@@ -83,33 +86,33 @@ function ReleaseDownloadCard({
           </div>
         </div>
 
-        <div className="mt-auto flex flex-wrap justify-center gap-2">
+        <div className="@container/actions mt-auto grid w-full auto-rows-fr grid-cols-1 gap-2">
           {release?.assets.map((asset) => {
             const fileSize = formatReleaseAssetSize(asset.size);
             return (
-              <Button key={asset.downloadUrl} size="sm" asChild>
+              <Button key={asset.downloadUrl} size="sm" className={downloadButton} asChild>
                 <a
                   href={asset.downloadUrl}
                   target="_blank"
                   rel="noreferrer"
                   title={asset.name}
                 >
-                  <Download />
-                  {formatReleaseAssetLabel(asset.name)}
-                  {fileSize ? (
-                    <span className="opacity-70">{fileSize}</span>
-                  ) : null}
+                  <Download className="hidden @min-[160px]/actions:block" />
+                  <span className="min-w-0 break-keep [overflow-wrap:anywhere]">
+                    {formatReleaseAssetLabel(asset.name)}
+                    {fileSize ? <span className="block text-xs opacity-70 @min-[250px]/actions:inline-block @min-[250px]/actions:pl-1">{fileSize}</span> : null}
+                  </span>
                 </a>
               </Button>
             );
           })}
-          <Button variant="outline" size="sm" asChild>
+          <Button variant="outline" size="sm" className={downloadButton} asChild>
             <a
               href={release?.releaseUrl ?? getGitHubReleasesUrl(repository)}
               target="_blank"
               rel="noreferrer"
             >
-              <ExternalLink />
+              <ExternalLink className="hidden @min-[160px]/actions:block" />
               릴리즈 보기
             </a>
           </Button>
@@ -192,12 +195,12 @@ export default async function ToolsPage() {
         </div>
       </header>
 
-      <div className="mx-auto max-w-[1900px] space-y-10 px-5 py-10 lg:px-8">
+      <div className="@container mx-auto max-w-[1900px] space-y-10 px-5 py-10 lg:px-8">
         <section className="space-y-4" aria-labelledby="online-tools-heading">
           <h2 id="online-tools-heading" className="text-lg font-semibold">
             온라인 도구
           </h2>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className={toolsGrid}>
             {TOOL_HUB_ITEMS.map(({ label, href }) => {
               const { icon: Icon, iconClassName } = toolAppearance[href];
               return (
@@ -213,7 +216,7 @@ export default async function ToolsPage() {
                       >
                         <Icon className="size-6" aria-hidden="true" />
                       </span>
-                      <h3 className="font-semibold leading-snug tracking-tight">
+                      <h3 className="break-keep font-semibold leading-snug tracking-tight">
                         {label}
                       </h3>
                     </CardContent>
@@ -229,7 +232,7 @@ export default async function ToolsPage() {
           <h2 id="downloads-heading" className="text-lg font-semibold">
             다운로드
           </h2>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className={toolsGrid}>
             <ReleaseDownloadCard
               title="유튜브 라이브 레코더"
               description="최신 GitHub 릴리즈의 설치 파일을 내려받습니다."

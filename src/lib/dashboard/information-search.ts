@@ -9,7 +9,7 @@ const navigationTerms: Record<CourseNavigationKind, string[]> = {
   wbs: ["해야 할 일", "작업 일정", "WBS"], youtube: ["유튜브 출연 채널", "유튜브 채널", "출연 채널", "유튜브 어디 나왔어", "유튜브 촬영일", "유튜브 업로드일"],
   instagram: ["인스타그램", "인스타 콘텐츠"], "free-students": ["무료 신청자", "무료 수강생 명단"],
   students: ["유료 수강생", "결제자 명단", "정산"], ads: ["메타 광고 성과", "구글 광고 성과", "소재 성과", "광고비", "광고 성과"],
-  "ad-landings": ["광고 랜딩", "광고 신청자", "랜딩페이지 UTM"],
+  "ad-landings": ["광고 랜딩·신청자", "광고/랜딩 신청자", "광고 랜딩", "광고 신청자", "랜딩페이지 UTM", "국내매체 전용 랜딩 제작", "구글 전용 랜딩 제작"],
 };
 const linkTerms = {
   basic_payment_page_link: ["결제 링크", "결제 주소", "결제 페이지", "결제하기"],
