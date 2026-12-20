@@ -6,6 +6,7 @@ import { ClosingReportUtmTable } from "./closing-report-utm-table";
 import type { CourseClosingReportData } from "@/lib/course-operations/closing-report-server";
 import { ClosingReportApplicationDays } from "./closing-report-application-days";
 import { ClosingReportYoutube } from "./closing-report-youtube";
+import { ClosingReportAds } from "./closing-report-ads";
 
 export function ClosingReportContent({ courseId, webinarAt, report, headingAs: Heading = "h2" }: {
   courseId: string;
@@ -17,6 +18,8 @@ export function ClosingReportContent({ courseId, webinarAt, report, headingAs: H
   const webinarDay = webinarAt ? toKoreaDate(webinarAt) : "";
   return (
     <>
+      <ClosingReportAds headingId={`ad-performance-${courseId}`} headingAs={Heading}
+        performance={report.performance} adsFailed={report.adsFailed} audienceFailed={report.audienceFailed} />
       <FreeApplicationSummary summary={report.applicationSummary} total={report.applicantCount} liveDay={report.liveDay}
         campaign={{ start: report.ads?.start, webinarDay, failed: report.adsFailed }}>
         <section aria-labelledby={dateHeadingId} className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5">

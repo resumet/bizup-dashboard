@@ -16,19 +16,29 @@ export async function loadWebinarSourceMetrics(client: Awaited<ReturnType<typeof
   checkWebinarError(course.error);
   checkWebinarError(dashboard.error);
   const webinarAt = course.data?.free_webinar_at;
-  const day = webinarAt && toKoreaDate(webinarAt);
-  const [chat, recording] = await Promise.all([
+  const [chat, values] = await Promise.all([
     dashboard.data && client.from("ad_performance_dashboard_metrics").select("chat_room_members")
       .eq("dashboard_id", dashboard.data.id).not("chat_room_members", "is", null).order("metric_date", { ascending: false }).limit(1).maybeSingle(),
-    day ? client.from("webinar_viewer_recordings").select("scheduled_start_at,peak_viewers,peak_measured_at,live_ended_at")
-      .eq("course_id", courseId).eq("webinar_day", day).maybeSingle() : null,
+    loadWebinarViewerMetrics(client, courseId, webinarAt),
   ]);
   checkWebinarError(chat?.error ?? null);
-  checkWebinarError(recording?.error ?? null);
-  const values: Partial<WebinarMetrics> = {};
   if (chat?.data) values.group_chat_count = Number(chat.data.chat_room_members);
   if (dashboard.data?.total_budget != null) values.ad_spend = Number(dashboard.data.total_budget);
-  const run = recording?.data;
+  return values;
+}
+
+export async function loadWebinarViewerMetrics(
+  client: Awaited<ReturnType<typeof webinarClient>>,
+  courseId: string,
+  webinarAt?: string | null,
+): Promise<Partial<WebinarMetrics>> {
+  const values: Partial<WebinarMetrics> = {};
+  if (!webinarAt) return values;
+  const day = toKoreaDate(webinarAt);
+  const { data: run, error } = await client.from("webinar_viewer_recordings")
+    .select("scheduled_start_at,peak_viewers,peak_measured_at,live_ended_at")
+    .eq("course_id", courseId).eq("webinar_day", day).maybeSingle();
+  checkWebinarError(error);
   if (!run) return values;
   const start = run.scheduled_start_at ?? viewerStartAt(day, webinarAt, "course");
   const measured = () => client.from("webinar_viewer_samples").select("viewers").eq("course_id", courseId)

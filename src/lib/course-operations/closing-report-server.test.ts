@@ -46,7 +46,12 @@ test("한 요청에서 완료 강의별 명단 조회를 제한하고 공용 채
         return Response.json([{ id: "ads", start_date: "2026-12-01" }]);
       case "ad_performance_dashboard_metrics":
         assert.equal(request.searchParams.get("dashboard_id"), "eq.ads");
-        return Response.json([{ metric_date: "2026-12-02", google_spend: 100, meta_spend: 200 }]);
+        return Response.json([{ metric_date: "2026-12-02", google_spend: 100, meta_spend: 200,
+          google_ad_leads: 2, meta_ad_leads: 1, google_impressions: 500, meta_impressions: 1000, chat_room_members: 77 }]);
+      case "course_webinar_metrics":
+        assert(ids.includes(id));
+        if (id === "absent") return fail();
+        return Response.json([{ group_chat_count: 80, live_start_count: 20, live_peak_count: 50, live_end_count: 0 }]);
       case "course_free_students":
         requestedRosters.push(id);
         if (requestedRosters.length === 3) signalStarted();
@@ -87,6 +92,11 @@ test("한 요청에서 완료 강의별 명단 조회를 제한하고 공용 채
   assert.deepEqual(a?.channels.map(row => [row.applicants, row.payers, row.revenue]), [[1, 1, 10000]]);
   assert.deepEqual(a, b);
   assert.deepEqual(a?.ads, { start: "2026-12-01", rows: [{ metric_date: "2026-12-02", google_spend: 100, meta_spend: 200 }] });
+  assert.deepEqual(a?.performance.channels[2], { label: "합계", spend: 300, cpl: 100, cpm: 200 });
+  assert.equal(a?.performance.chat, 80);
+  assert.equal(a?.performance.end, 0);
+  assert.equal(absent?.audienceFailed, true);
+  assert.equal(absent?.performance.chat, 77);
   assert.deepEqual(failedChannel?.days, [{ day: "2026-12-01", count: 1 }]);
   assert.equal(failedChannel?.channelLoadFailed, true);
   assert.equal(failedRoster, null);
