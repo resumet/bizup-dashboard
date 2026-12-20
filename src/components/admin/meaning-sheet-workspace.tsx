@@ -196,7 +196,7 @@ export function MeaningSheetWorkspace({
   const exportInProgressRef = useRef(false);
   const updateInProgressRef = useRef(false);
   const [pendingUpdate, setPendingUpdate] = useState<{
-    action: "upload" | "refresh" | "applicants";
+    action: "upload" | "refresh";
     file: File | null;
     preview: SheetUpdatePreview;
   } | null>(null);
@@ -382,31 +382,33 @@ export function MeaningSheetWorkspace({
           formData.set("fingerprint", confirmation.fingerprint);
         }
         body = formData;
-      } else body = JSON.stringify(review);
+      } else body = JSON.stringify(action === "applicants" ? { action: "update", version: sheetState?.version } : review);
       const response = await fetch(
         `/api/ad-performance/${dashboardId}/${action === "upload" ? "tracking-import" : action === "applicants" ? "update" : "source-sheet"}`,
         { method: "POST", body, ...(action !== "upload" ? { headers: { "Content-Type": "application/json" } } : {}) },
       );
       const result = await response.json() as { preview?: SheetUpdatePreview; saved?: boolean; message?: string };
-      if (result.preview && (response.ok || response.status === 409)) {
+      if (action !== "applicants" && result.preview && (response.ok || response.status === 409)) {
         setPendingUpdate({ action, file, preview: result.preview });
         setTrackingDialogOpen(false);
-        if (action === "applicants") {
-          setNotice("매체별 요약·소재성과와 무료 신청자 명단을 갱신했습니다. 광고성과는 변경 내역 확인 후 적용됩니다.");
-          router.refresh();
-        }
         if (response.status === 409) setError(result.message ?? "변경 내역을 다시 확인해 주세요.");
         return;
       }
       if (!response.ok || !result.saved) throw new Error(result.message || "데이터를 업데이트하지 못했습니다.");
+      if (action === "applicants") {
+        toast("무료 신청자 명단과 광고성과를 함께 저장했습니다.");
+        setPage(1);
+        router.refresh();
+        return;
+      }
       setPendingUpdate(null);
       setTrackingDialogOpen(false);
       setSelectedFile(null);
       refreshAfterSave("확인한 변경 내역을 과거 날짜까지 반영했습니다.");
     } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "데이터를 업데이트하지 못했습니다.",
-      );
+      const message = caught instanceof Error ? caught.message : "데이터를 업데이트하지 못했습니다.";
+      if (action === "applicants") toast(message, { tone: "error" });
+      else setError(message);
     } finally {
       updateInProgressRef.current = false;
       setBusyAction(null);

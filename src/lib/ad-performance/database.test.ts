@@ -262,6 +262,28 @@ test("강의마다 하나의 광고성과 대시보드와 날짜별 지표를 �
     assert.equal((await saveManual(rosterVersion, false)).rows[0].version, 2);
     await assert.rejects(saveManual(rosterVersion, false), /다른 사용자가 시트 데이터를 변경했습니다/);
 
+    await db.exec(await readFile("supabase/migrations/20261205005231_google_landing_page.sql", "utf8"));
+    const atomicMigration = (await readdir("supabase/migrations")).find(name => name.endsWith("_ad_performance_with_applicants.sql"));
+    assert.ok(atomicMigration);
+    await db.exec(await readFile(`supabase/migrations/${atomicMigration}`, "utf8"));
+    const saveBoth = (version: number, stamp: string | null) => db.query<{ version: number }>(
+      `select public.save_ad_performance_with_applicants($1,$2,$3,
+        'https://docs.google.com/spreadsheets/d/1234567890abcdef/edit','1234567890abcdef','첫번째 시트',
+        '[]',null,null,'{}','[]',$4,$5,'2026-09-01',$6,$7,false,'','[{"username":"신청자"}]') as version`,
+      [dashboardId, userId, version, workspaceId, courseId, applicantUrl, stamp],
+    );
+    await db.exec("set role authenticated");
+    await assert.rejects(saveBoth(2, rosterVersion), /permission denied/);
+    await db.exec("reset role");
+    await assert.rejects(saveBoth(1, rosterVersion), /다른 사용자가 시트 데이터를 변경했습니다/);
+    assert.deepEqual((await db.query("select rows from public.course_free_students")).rows, [{ rows: [] }]);
+    await assert.rejects(saveBoth(2, null), /MANUAL_UPDATE_CHANGED/);
+    assert.equal((await saveBoth(2, rosterVersion)).rows[0].version, 3);
+    assert.deepEqual((await db.query("select rows from public.course_free_students")).rows, [{ rows: [{ username: "신청자" }] }]);
+    await assert.rejects(saveBoth(3, rosterVersion), /MANUAL_UPDATE_CHANGED/);
+    await db.query("delete from public.course_free_students");
+    assert.equal((await saveBoth(3, null)).rows[0].version, 4);
+
     await db.query("delete from public.ad_performance_dashboards where id = $1", [dashboardId]);
     assert.equal((await db.query("select * from public.ad_performance_dashboard_metrics")).rows.length, 0);
     assert.equal((await db.query("select * from public.ad_performance_organic_channels")).rows.length, 0);

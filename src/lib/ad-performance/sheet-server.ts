@@ -11,6 +11,7 @@ import {
   parseMeaningTrackingSheet,
 } from "@/lib/admin/meaning-tracking";
 import { createAdminClient } from "@/lib/supabase/admin";
+import type { Applicant } from "@/lib/free-students/model";
 import { invalidateCourseOperationsList } from "@/lib/course-operations/list-cache";
 import type {
   AdPerformanceSheetState,
@@ -504,7 +505,10 @@ export async function persistAdPerformanceSheetState(input: {
   actorId: string;
   state: Omit<AdPerformanceSheetState, "version" | "updatedAt">;
   expectedVersion: number;
-  manualUpdate?: { courseId: string; landingUrl: string; googleLandingUrl: string; rosterVersion: string | null; requireOngoing: boolean };
+  manualUpdate?: {
+    courseId: string; landingUrl: string; googleLandingUrl: string; rosterVersion: string | null;
+    requireOngoing: boolean; applicants?: Applicant[];
+  };
 }) {
   const metricSnapshot = buildAdPerformanceMetricSnapshot({
     sourceRows: input.state.sourceRows,
@@ -514,7 +518,9 @@ export async function persistAdPerformanceSheetState(input: {
   });
   const admin = createAdminClient();
   const guard = input.manualUpdate;
-  const { data, error } = await admin.rpc(guard ? "save_ad_performance_manual_update" : "save_ad_performance_sheet_state", {
+  const rpc = guard?.applicants ? "save_ad_performance_with_applicants"
+    : guard ? "save_ad_performance_manual_update" : "save_ad_performance_sheet_state";
+  const { data, error } = await admin.rpc(rpc, {
     p_dashboard_id: input.context.dashboardId,
     p_actor_id: input.actorId,
     p_expected_version: input.expectedVersion,
@@ -530,6 +536,7 @@ export async function persistAdPerformanceSheetState(input: {
       p_workspace_id: input.context.workspaceId, p_course_id: guard.courseId, p_start_date: input.context.startDate,
       p_landing_url: guard.landingUrl, p_roster_version: guard.rosterVersion, p_require_ongoing: guard.requireOngoing,
       p_google_landing_url: guard.googleLandingUrl,
+      ...(guard.applicants && { p_applicants: guard.applicants }),
     }),
   });
   if (error?.message === "MANUAL_UPDATE_CHANGED") throw new Error("강의 연결 또는 신청자 명단이 변경되었습니다. 업데이트를 다시 눌러 주세요.");

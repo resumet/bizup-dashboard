@@ -203,11 +203,19 @@ export function adPerformanceDataRows<T extends readonly string[]>(
 ) {
   const rows = sourceRows.slice(2);
   if (!tracking || !("googleDedicatedCountsByDate" in tracking) || !tracking.googleDedicatedCountsByDate) return rows;
-  const existingDates = new Set(rows.map(row => resolveAdPerformanceSourceDate(row[0], startDate)));
-  const missingDates = Object.keys(tracking.googleDedicatedCountsByDate).filter(date =>
-    date >= startDate && !existingDates.has(date) && (googleDedicatedLandingCount(tracking, date) ?? 0) > 0,
-  ).sort();
-  return [...rows, ...missingDates.map(date => [date])];
+  // Internal applicant imports include the dedicated counts map even without a separate Google page.
+  // Older imports may only have dedicated counts. Their counts are already included in applications.
+  const dated = rows.map(row => ({ row, date: resolveAdPerformanceSourceDate(row[0], startDate) }));
+  const existingDates = new Set(dated.map(item => item.date));
+  const counts = tracking.applicationCountsByDate ?? {};
+  const dates = new Set([...Object.keys(counts), ...Object.keys(tracking.googleDedicatedCountsByDate)]);
+  const missing = [...dates].filter(date => validIsoDate(date) && date >= startDate
+    && tracking.bizupDbCumulativeDate && date <= tracking.bizupDbCumulativeDate && !existingDates.has(date)
+    && (counts[date] > 0 || (googleDedicatedLandingCount(tracking, date) ?? 0) > 0));
+  if (!missing.length) return rows;
+  return [...dated, ...missing.map(date => ({ date, row: [date] }))]
+    .sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""))
+    .map(item => item.row);
 }
 
 export function buildAdPerformanceMetricSnapshot(input: {

@@ -4,6 +4,7 @@ import { parseMeaningTrackingApplyList } from "@/lib/admin/meaning-tracking";
 import type { Applicant } from "@/lib/free-students/model";
 import { trackingFromApplicants } from "./applicant-tracking";
 import { applyTrackingToSheet } from "./sheet-update";
+import { adPerformanceDataRows, buildAdPerformanceMetricSnapshot } from "./sheet-workspace";
 import { createSheetUpdatePreview, sheetUpdateReviewResponse } from "./sheet-update-review";
 import type { AdPerformanceSheetState } from "./types";
 
@@ -68,6 +69,32 @@ test("빈 명단도 과거 DB를 0으로 갱신하되 톡방 인원과 시트 �
 
 test("잘못된 신청일은 일부 명단으로 집계하지 않고 중단한다", () => {
   assert.throws(() => trackingFromApplicants([applicant("bad-date", "", "")]), /신청일/);
+});
+
+test("내부광고는 원본에 없는 기본 랜딩·오가닉 신청일도 시작일부터 어제까지 날짜순으로 한 번씩 반영한다", () => {
+  const start = "2026-08-14";
+  const sourceRows = [["일자"], [""], ["8월19일", "", "", "", "", "", "", "", "", "", "700"]];
+  const tracking = trackingFromApplicants([
+    applicant("2026-08-13T00:00Z", "그로스임팩트", "메타"),
+    applicant("2026-08-13T15:00Z", "그로스임팩트", "메타"),
+    applicant("2026-08-18T02:00Z", "채널", "유튜브"),
+    applicant("2026-08-19T02:00Z", "그로스임팩트", "구글"),
+    applicant("2026-08-20T02:00Z", "퍼널", "구글"),
+    applicant("2026-08-21T02:00Z", "그로스임팩트", "메타"),
+  ], "2026-08-21", []);
+  const next = applyTrackingToSheet({
+    sourceRows, spreadsheetId: "sheet", spreadsheetUrl: "", sheetName: "강의", version: 1, updatedAt: "",
+    tracking: null, trackingFileName: null, manualInputs: { [start]: { bizupDbCumulative: null, chatMembersCumulative: 9 } },
+  }, tracking, start);
+  assert.deepEqual(adPerformanceDataRows(sourceRows, start, next.tracking).map(row => row[0]),
+    [start, "2026-08-18", "8월19일", "2026-08-20"]);
+  assert.equal(sourceRows.length, 3);
+  const metrics = buildAdPerformanceMetricSnapshot({ ...next, dashboardStartDate: start, exclusiveEndDate: "2026-08-21" });
+  assert.deepEqual(metrics.map(row => [row.googleLandingLeads, row.metaLandingLeads, row.adminCumulativeLeads]),
+    [[0, 1, 2], [0, 0, 3], [1, 0, 4], [1, 0, 5]]);
+  assert.equal(metrics[0].chatRoomMembers, 9);
+  assert.equal(metrics[1].organicLeadsByName["채널"], 1);
+  assert.equal(metrics[2].googleSpend, 700);
 });
 
 test("구글전용 페이지 신청은 한국 날짜 기준 전날까지 구글 접수와 누적에만 더한다", () => {
