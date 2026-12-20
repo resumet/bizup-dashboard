@@ -60,20 +60,19 @@ Vercel에서는 프로젝트 OIDC 인증으로 임시 Sandbox를 생성하여 �
 
 ## 강의 상세페이지 메이커 로컬 운영
 
-광고 상세페이지 편집기는 `/editor`에서 열립니다. 원본 편집기 번들을 갱신할 때는 원본 폴더를 인자로 전달합니다.
+편집기는 대시보드의 유용한 도구들 → 상세페이지 & 대표이미지 제작에서 새 창으로 열립니다. `page-maker/` 소스를 수정한 후 로컬에서 빌드하고 검증합니다.
 
 ```powershell
-npm run page-maker:serve-static
-node scripts/page-maker/sync-editor.mjs D:\00_Service\lecture-page-maker-handoff\editor
-npm run page-maker:verify-sync
+npm run build:page-maker
 npm run page-maker:verify-json-import
 npm run page-maker:verify-assets
 npm run page-maker:verify-migration
 npm run page-maker:verify-static-editor
+npm run page-maker:serve-static
 ```
 
 `page-maker:serve-static`은 Docker와 Supabase 연결 없이 편집기를 `http://127.0.0.1:4173/editor/`에서 보여 줍니다. 편집 데이터는 브라우저 IndexedDB에 저장됩니다. 팀 공유·로그인 검증은 포함하지 않습니다. 서버를 종료하려면 실행 중인 터미널에서 `Ctrl+C`를 누릅니다.
 
-동기화 도구는 원본 번들을 `public/editor/`에 교체하고 기존 `claude-shim.js`와 `models/`를 보존합니다. 빌드에서 shim을 다시 생성합니다. 팀 공유는 `public`의 호출자 권한 뷰와 RPC로 `page_maker`에 접근합니다. 별도 스키마 노출 설정은 필요 없습니다.
+운영 빌드에서는 편집기와 연결 스크립트를 함께 생성합니다. 팀 공유는 `public`의 호출자 권한 뷰와 RPC로 `page_maker`에 접근합니다. 별도 스키마 노출 설정은 필요 없습니다.
 
 기존 작업은 원본 편집기의 내 상세페이지에서 문서별로 JSON을 내보낸 뒤 대시보드의 유용한 도구들 → 상세페이지 & 대표이미지 제작 → 내 상세페이지 → 파일 불러오기로 옮깁니다.

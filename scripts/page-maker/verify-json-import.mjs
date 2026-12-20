@@ -93,6 +93,37 @@ try {
   }
   assert(importedPage.blocks.every(block => block.type !== "cover"), "detail page import should not retain a cover block");
 
+  const price = existingPage.blocks.find(block => block.type === "price");
+  assert(price, "the initial project should provide a price block");
+  await importProject({
+    id: "legacy-price-test",
+    name: "가격 위치 검증",
+    kind: "page",
+    updatedAt: Date.now(),
+    blocks: [{
+      ...price,
+      data: {
+        items: [
+          { label: "A", before: "329", after: "279", unit: "만원" },
+          { label: "B", before: "", after: "99", unit: "만원" },
+        ],
+      },
+    }],
+  });
+  const rows = page.locator(".stage .p-row");
+  const isStacked = () => rows.first().evaluate(row =>
+    row.querySelector("s").getBoundingClientRect().bottom <=
+    row.querySelector("strong").getBoundingClientRect().top + 1);
+  assert.equal(await isStacked(), false, "legacy prices default to horizontal layout");
+  await page.getByRole("button", { name: "할인가 위", exact: true }).click();
+  assert(await isStacked(), "the original price should move above the discounted price");
+  assert.equal(await rows.last().locator("s").count(), 0, "missing prices stay hidden");
+  await page.waitForFunction(() => document.body.innerText.includes("저장됨"));
+  await page.reload();
+  assert(await isStacked(), "price position should survive a reload");
+  await page.getByRole("button", { name: "할인가 왼쪽", exact: true }).click();
+  assert.equal(await isStacked(), false);
+
   const importedThumb = await importProject({
     ...existingThumb,
     id: "json-import-thumb-test",
