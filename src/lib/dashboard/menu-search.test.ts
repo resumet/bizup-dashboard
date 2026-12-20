@@ -4,6 +4,7 @@ import test from "node:test";
 import { filterDashboardCourses, filterDashboardMenus } from "./menu-search";
 
 test("새 메뉴명과 기존 메뉴명 모두 같은 메뉴를 추천한다", () => {
+  assert.equal(filterDashboardMenus("무료수강생분석")[0]?.href, "/services/free-student-analysis");
   assert.equal(filterDashboardMenus("인스타그램")[0]?.href, "/services/instagram-management");
   assert.equal(filterDashboardMenus("강사 출연 유튜브")[0]?.href, "/services/youtube-management");
   assert.equal(filterDashboardMenus("유튜브 출연 관리")[0]?.href, "/services/youtube-management");

@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   BookUser,
   ChartColumn,
+  ChartBar,
   ContactRound,
   MessageSquareText,
   PhoneCall,
@@ -31,6 +32,12 @@ const services: ReadonlyArray<{
     href: "/services/course-roster",
     icon: BookUser,
     iconClassName: "bg-indigo-500/10 text-indigo-700",
+  },
+  {
+    title: "무료 수강생 분석",
+    href: "/services/free-student-analysis",
+    icon: ChartBar,
+    iconClassName: "bg-sky-500/10 text-sky-700",
   },
   {
     title: "유료 수강생 분석",

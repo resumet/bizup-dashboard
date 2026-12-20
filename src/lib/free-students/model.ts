@@ -17,12 +17,17 @@ export function mergeLandingApplicants(base: Applicant[], google: Applicant[]) {
 
 const koreaDateTime = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
 
-export function formatApplicantDateTime(value: Applicant[keyof Applicant]): string {
-  if (typeof value !== "string" || !value.trim()) return "";
+export function applicantTimestamp(value: Applicant[keyof Applicant]): number | null {
+  if (typeof value !== "string" || !value.trim()) return null;
   const text = value.trim();
   const local = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/u.test(text);
   const time = Date.parse(local ? text.replace(" ", "T") + "+09:00" : text);
-  return Number.isNaN(time) ? "" : koreaDateTime.format(time);
+  return Number.isNaN(time) ? null : time;
+}
+
+export function formatApplicantDateTime(value: Applicant[keyof Applicant]): string {
+  const time = applicantTimestamp(value);
+  return time === null ? "" : koreaDateTime.format(time);
 }
 
 export function applicantValue(key: string, value: Applicant[keyof Applicant]): string {

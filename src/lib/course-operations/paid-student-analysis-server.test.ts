@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createClient } from "@supabase/supabase-js";
 import { loadPaidStudentAnalysis } from "./paid-student-analysis-server";
+import { loadFreeStudentAnalysis } from "./free-student-analysis-server";
 import { COURSE_STATUSES } from "./course-status";
 
 test("워크스페이스 멤버만 모든 상태의 강의를 조회하고 무료 신청만 한 강의도 연결한다", async t => {
@@ -27,6 +28,7 @@ test("워크스페이스 멤버만 모든 상태의 강의를 조회하고 무�
     return Response.json(courses);
   } } });
   const reads: string[] = [];
+  let rosterReads = 0;
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new URL(input.toString());
     if (request.pathname.endsWith("/paid_roster_snapshot")) {
@@ -40,6 +42,7 @@ test("워크스페이스 멤버만 모든 상태의 강의를 조회하고 무�
       return Response.json({ enrollments, orders: [] });
     }
     assert.equal(request.searchParams.get("workspace_id"), "eq.ws");
+    rosterReads++;
     const ids = request.searchParams.get("id")!.slice(4, -1).split(",");
     assert(ids.length <= 4);
     return Response.json(ids.map(id => ({ id, free: id === "five" ? { rows: [
@@ -47,6 +50,12 @@ test("워크스페이스 멤버만 모든 상태의 강의를 조회하고 무�
     ] } : null })));
   });
   assert.equal(await loadPaidStudentAnalysis(client, "outsider"), null);
+  assert.equal(await loadFreeStudentAnalysis(client, "outsider"), null);
+  assert.equal(rosterReads, 0);
+  const free = await loadFreeStudentAnalysis(client, "member");
+  assert.equal(rosterReads, 2);
+  assert.equal(free?.studentCount, 2);
+  assert.deepEqual(free?.ranking.map(student => student.courses), [["five"], ["five"]]);
   assert.equal(reads.length, 0);
   const data = await loadPaidStudentAnalysis(client, "member");
   assert.deepEqual(reads.sort(), courses.map(course => course.id).sort());

@@ -92,6 +92,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     icon: Users,
     items: [
       { label: "수강생 및 메시지 관리", href: "/services/student-management" },
+      { label: "무료 수강생 분석", href: "/services/free-student-analysis" },
       { label: "유료 수강생 분석", href: "/services/paid-student-analysis" },
     ],
   },
