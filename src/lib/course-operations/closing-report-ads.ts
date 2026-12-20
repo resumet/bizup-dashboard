@@ -1,5 +1,6 @@
 import type { WebinarMetrics } from "@/lib/course-webinars/metrics";
 import type { DailySpend } from "./closing-report-daily";
+import { outcomeRatio } from "@/lib/ad-performance/outcome-summary";
 
 export type ClosingAdRow = DailySpend & {
   google_impressions: number;
@@ -38,6 +39,9 @@ export function summarizeClosingAds(
   }
   // The query is ordered by metric_date. Chat counts are cumulative snapshots.
   const latestChat = rows.findLast(row => row.chat_room_members != null)?.chat_room_members;
+  const chat = saved?.group_chat_count ?? latestChat ?? null;
+  const peakChat = rows.reduce<number | null>((max, row) => row.chat_room_members == null
+    ? max : Math.max(max ?? 0, Number(row.chat_room_members)), chat);
   return {
     channels: [
       costs("구글", google),
@@ -48,9 +52,30 @@ export function summarizeClosingAds(
         impressions: google.impressions + meta.impressions,
       }),
     ],
-    chat: saved?.group_chat_count ?? latestChat ?? null,
+    chat, peakChat,
     start: saved?.live_start_count ?? measured?.live_start_count ?? null,
     peak: saved?.live_peak_count ?? measured?.live_peak_count ?? null,
     end: saved?.live_end_count ?? measured?.live_end_count ?? null,
+  };
+}
+
+export function closingOutcomes(
+  ads: ReturnType<typeof summarizeClosingAds>,
+  database: number | null,
+  payments: number,
+  revenue: number,
+) {
+  const liveToDb = outcomeRatio(ads.peak, database);
+  const liveToChat = outcomeRatio(ads.peak, ads.peakChat);
+  return {
+    database, payments, revenue, liveToDb, liveToChat,
+    lowDb: liveToDb !== null && liveToDb < 30,
+    lowChat: liveToChat !== null && liveToChat < 25,
+    chatToDb: outcomeRatio(ads.chat, database),
+    endToChat: outcomeRatio(ads.end, ads.peakChat),
+    paymentToDb: outcomeRatio(payments, database),
+    paymentToChat: outcomeRatio(payments, ads.chat),
+    paymentToLive: outcomeRatio(payments, ads.peak),
+    revenueMultiple: outcomeRatio(revenue, ads.channels[2].spend, true),
   };
 }

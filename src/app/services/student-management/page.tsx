@@ -2,6 +2,7 @@ import Link from "next/link";
 import {
   ArrowLeft,
   BookUser,
+  ChartColumn,
   ContactRound,
   MessageSquareText,
   PhoneCall,
@@ -30,6 +31,12 @@ const services: ReadonlyArray<{
     href: "/services/course-roster",
     icon: BookUser,
     iconClassName: "bg-indigo-500/10 text-indigo-700",
+  },
+  {
+    title: "유료 수강생 분석",
+    href: "/services/paid-student-analysis",
+    icon: ChartColumn,
+    iconClassName: "bg-blue-500/10 text-blue-700",
   },
   {
     title: "주소록 매니저",

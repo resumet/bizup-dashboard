@@ -19,6 +19,7 @@ export function ClosingReportContent({ courseId, webinarAt, report, headingAs: H
   return (
     <>
       <ClosingReportAds headingId={`ad-performance-${courseId}`} headingAs={Heading}
+        outcomes={report.outcomes} adPayers={report.adPayers}
         performance={report.performance} adsFailed={report.adsFailed} audienceFailed={report.audienceFailed} />
       <FreeApplicationSummary summary={report.applicationSummary} total={report.applicantCount} liveDay={report.liveDay}
         campaign={{ start: report.ads?.start, webinarDay, failed: report.adsFailed }}>

@@ -94,6 +94,10 @@ function closingPaymentSnapshot(snapshot: RosterSnapshot): RosterSnapshot {
 }
 
 export function coursePayerContacts(snapshot: RosterSnapshot) {
+  return coursePaymentRecords(snapshot).map(record => record.contact);
+}
+
+export function coursePaymentRecords(snapshot: RosterSnapshot) {
   const { orders, enrollments } = activePaymentRecords(closingPaymentSnapshot(snapshot));
   const byOrder = new Map(orders.map(order => {
     const amounts = { status: order.status, paymentAmount: order.payment_amount, refundAmount: order.refund_amount };
@@ -107,6 +111,7 @@ export function coursePayerContacts(snapshot: RosterSnapshot) {
     return [order.record_key, { ...contactKeys(order.phone, order.email), name: order.member_name.trim(), day: formatApplicantDateTime(order.payment_completed_at || order.payment_date).slice(0, 10), revenue }];
   }));
   const contacts = [...byOrder.values()];
+  const enrollmentByPayment = new Map<typeof contacts[number], string>();
   for (const row of enrollments) {
     const values = row.normalized_values;
     const orderKey = typeof values.orderRecordKey === "string" ? values.orderRecordKey : "";
@@ -117,6 +122,7 @@ export function coursePayerContacts(snapshot: RosterSnapshot) {
     const rosterDate = values.paymentCompletedAt || values.paymentDate || row.original_values["결제완료일시"] || row.original_values["결제일"];
     const day = typeof rosterDate === "string" ? formatApplicantDateTime(rosterDate).slice(0, 10) : "";
     if (linked) {
+      enrollmentByPayment.set(linked, row.id);
       linked.day ||= day;
       linked.name ||= String(values.customerName ?? "").trim();
       for (const number of payer.phones) if (!linked.phones.includes(number)) linked.phones.push(number);
@@ -128,10 +134,11 @@ export function coursePayerContacts(snapshot: RosterSnapshot) {
     } else if (Number.isFinite(amount) && amount > 0) {
       const payment = { ...payer, name: String(values.customerName ?? "").trim(), day, revenue: amount };
       contacts.push(payment);
+      enrollmentByPayment.set(payment, row.id);
       if (orderKey) byOrder.set(orderKey, payment);
     }
   }
-  return contacts;
+  return contacts.map(contact => ({ contact, enrollmentId: enrollmentByPayment.get(contact) }));
 }
 
 export function addPaidApplicantContacts({ phones, emails }: PaidApplicantContacts, snapshot: RosterSnapshot) {

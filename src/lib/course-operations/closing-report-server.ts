@@ -1,7 +1,10 @@
 import "server-only";
 import { readAllPerformanceRows } from "@/lib/ad-performance/bulk-server";
 import { loadWebinarViewerMetrics } from "@/lib/course-webinars/server";
-import { summarizeClosingAds, type ClosingAdRow, type ClosingAudience } from "./closing-report-ads";
+import { closingOutcomes, summarizeClosingAds, type ClosingAdRow, type ClosingAudience } from "./closing-report-ads";
+import { summarizeWebinarPayments } from "@/lib/course-webinars/paid-roster";
+import type { RosterRow } from "@/lib/jobs/types";
+import { refundDate } from "@/lib/jobs/refund";
 import type { DailySpend } from "./closing-report-daily";
 
 import { toKoreaDate } from "./schedule";
@@ -15,7 +18,8 @@ import { loadClosingYoutubeContext } from "./closing-report-channels";
 import { loadReportCourses } from "@/lib/reports/courses-server";
 
 async function loadClosingAds(admin: ReturnType<typeof createAdminClient>, course: { id: string; workspace_id: string }) {
-  const { data, error } = await admin.from("ad_performance_dashboards").select("id,start_date")
+  const { data, error } = await admin.from("ad_performance_dashboard_summaries")
+    .select("id,start_date,metric_count,paid_landing_leads,organic_landing_leads")
     .eq("workspace_id", course.workspace_id).eq("service_scope", "bizup").eq("course_id", course.id).maybeSingle();
   if (error) throw error;
   if (!data) return null;
@@ -24,7 +28,8 @@ async function loadClosingAds(admin: ReturnType<typeof createAdminClient>, cours
       .select("metric_date,google_spend,meta_spend,google_ad_leads,meta_ad_leads,google_impressions,meta_impressions,chat_room_members")
       .eq("dashboard_id", data.id).gte("metric_date", data.start_date).lte("metric_date", toKoreaDate(new Date().toISOString()))
       .order("metric_date").range(from, to));
-  return { start: String(data.start_date), rows };
+  const database = Number(data.metric_count) > 0 ? Number(data.paid_landing_leads) + Number(data.organic_landing_leads) : null;
+  return { start: String(data.start_date), rows, database };
 }
 
 async function loadClosingAudience(admin: ReturnType<typeof createAdminClient>, course: { id: string; free_webinar_at?: string | null }) {
@@ -46,6 +51,8 @@ export type CourseClosingReportData = ReturnType<typeof summarizeClosingReport> 
   ads: { start: string; rows: DailySpend[] } | null;
   adsFailed: boolean;
   performance: ReturnType<typeof summarizeClosingAds>;
+  outcomes: ReturnType<typeof closingOutcomes>;
+  adPayers: Record<string, number> | null;
   audienceFailed: boolean;
   liveDay: string | null;
   hasRoster: boolean;
@@ -75,14 +82,30 @@ export async function loadCourseClosingReport(
   }
   const adData = ads.status === "fulfilled" ? ads.value : null;
   const viewers = audience.status === "fulfilled" ? audience.value : null;
+  const report = summarizeClosingReport(applicants, payments.value, youtube.status === "fulfilled" ? youtube.value : null, adData?.start, liveDay);
+  const performance = summarizeClosingAds(adData?.rows ?? [], viewers?.saved, viewers?.measured);
+  // Use the same paid-roster calculation as the advertising outcome card, without a second query.
+  const paid = summarizeWebinarPayments(payments.value.enrollments.filter(row => !refundDate(row.normalized_values)).map(row => ({
+    id: row.id, sourceRowNumber: row.source_row_number, normalizedPhone: row.normalized_phone ?? "",
+    isExtraParticipant: row.is_extra_participant, isManuallyAdded: row.is_manually_added,
+    values: row.normalized_values as RosterRow["values"], memo: "", groupChatJoined: false, isDuplicate: false,
+  })));
+  const adPayers = { 구글: 0, 메타: 0, 합계: 0 };
+  for (const channels of report.dailyChannels.values()) {
+    adPayers.구글 += channels.get("구글")?.payers ?? 0;
+    adPayers.메타 += channels.get("메타")?.payers ?? 0;
+  }
+  adPayers.합계 = adPayers.구글 + adPayers.메타;
   return {
-    ...summarizeClosingReport(applicants, payments.value, youtube.status === "fulfilled" ? youtube.value : null, adData?.start, liveDay),
+    ...report,
     liveDay,
     ads: adData && {
       start: adData.start,
       rows: adData.rows.map(({ metric_date, google_spend, meta_spend }) => ({ metric_date, google_spend, meta_spend })),
     },
-    performance: summarizeClosingAds(adData?.rows ?? [], viewers?.saved, viewers?.measured),
+    performance,
+    outcomes: closingOutcomes(performance, adData?.database ?? null, paid.payment_count, paid.revenue),
+    adPayers: roster ? adPayers : null,
     audienceFailed: viewers?.failed ?? true,
     adsFailed: ads.status === "rejected",
     hasRoster: roster !== null,

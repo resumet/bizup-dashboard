@@ -100,7 +100,7 @@ export function summarizeClosingReport(applicants: readonly Application[], payme
     const group = utmGroups.get(key) ?? { source, medium, applicants: 0, payers: 0, revenue: 0, details: [] as Detail[] };
     const normalizedSource = source.replace(/\s/gu, "").toLowerCase();
     const normalizedMedium = medium.replace(/\s/gu, "").toLowerCase();
-    const platform = ["그로스임팩트", "grossimpact"].includes(normalizedSource) ? normalizedMedium : normalizedSource;
+    const platform = ["그로스임팩트", "grossimpact", "퍼널"].includes(normalizedSource) ? normalizedMedium : normalizedSource;
     const dailyChannel = ["google", "구글"].includes(platform) ? "구글"
       : ["meta", "메타"].includes(platform) ? "메타" : `${source} · ${medium}`;
     const application = { day: date.slice(0, 10), channel: dailyChannel };

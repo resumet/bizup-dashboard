@@ -28,6 +28,7 @@ export const DASHBOARD_MENU_SEARCH_ITEMS: readonly DashboardMenuSearchItem[] = [
   { label: "강사 정보 받기", href: "/services/instructor-intakes", group: "강의 운영" },
   { label: "강의 일정 플래너", href: "/services/course-schedule-planner", group: "업무 관리" },
   { label: "수강생 및 메시지 관리", href: "/services/student-management", group: "명단 · 메시지", keywords: ["수강생 관리", "명단", "메시지"] },
+  { label: "유료 수강생 분석", href: "/services/paid-student-analysis", group: "명단 · 메시지", keywords: ["유료수강생", "수강생별 신청", "결제 강의", "재구매"] },
   { label: "유용한 도구들", href: "/services/tools", group: "기타", keywords: ["도구", "업무 도구", "유틸리티"] },
   { label: "보고서", href: "/services/reports", group: "기타" },
   { label: "웨비나 결과", href: "/services/reports/results", group: "데이터 분석", keywords: ["결과 보고서", "종료 보고서", "완료된 강의", "종료된 강의"] },

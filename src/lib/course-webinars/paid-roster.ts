@@ -5,6 +5,13 @@ import { summarizePaidRoster } from "@/lib/jobs/paid-roster-summary";
 
 export type WebinarPayments = { payment_count: number; revenue: number };
 
+export function summarizeWebinarPayments(rows: Awaited<ReturnType<typeof loadJobEnrollmentRows>>): WebinarPayments {
+  const summary = summarizePaidRoster(rows);
+  const paymentKeys = new Set(rows.filter(row => !row.isExtraParticipant && Number(row.values.paymentAmount) > 0)
+    .map(row => row.values.orderRecordKey || row.id));
+  return { payment_count: paymentKeys.size, revenue: summary.paymentAmount };
+}
+
 // Revenue follows the paid roster. Count separate payments by the same payer separately.
 export async function loadWebinarPayments(client: SupabaseClient, courseIds: string[]) {
   const payments = new Map<string, WebinarPayments>(courseIds.map((id) => [id, { payment_count: 0, revenue: 0 }]));
@@ -28,10 +35,7 @@ export async function loadWebinarPayments(client: SupabaseClient, courseIds: str
     for (const { courseId, rows } of loaded) rowsByCourse.set(courseId, [...(rowsByCourse.get(courseId) ?? []), ...rows]);
   }
   for (const [courseId, rows] of rowsByCourse) {
-    const summary = summarizePaidRoster(rows);
-    const paymentKeys = new Set(rows.filter(row => !row.isExtraParticipant && Number(row.values.paymentAmount) > 0)
-      .map(row => row.values.orderRecordKey || row.id));
-    payments.set(courseId, { payment_count: paymentKeys.size, revenue: summary.paymentAmount });
+    payments.set(courseId, summarizeWebinarPayments(rows));
   }
   return payments;
 }

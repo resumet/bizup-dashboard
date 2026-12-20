@@ -22,8 +22,7 @@ function indexContactAliases(groups: string[][]) {
   return new Map(Array.from(aliases, ([key, members]) => [key, members.values().next().value ?? key]));
 }
 
-export function buildClosingPayerIndex(snapshot: RosterSnapshot) {
-  const payments = coursePayerContacts(snapshot);
+export function createContactResolver(payments: { phones: string[]; emails: string[] }[]) {
   const phones = indexContactAliases(payments.map(payment => payment.phones));
   const emails = indexContactAliases(payments.filter(payment => !payment.phones.length).map(payment => payment.emails));
   const phoneOwnerByEmail = new Map<string, string | null>();
@@ -47,6 +46,12 @@ export function buildClosingPayerIndex(snapshot: RosterSnapshot) {
     return emails.get(address) ?? null;
   }
 
+  return resolve;
+}
+
+export function buildClosingPayerIndex(snapshot: RosterSnapshot) {
+  const payments = coursePayerContacts(snapshot);
+  const resolve = createContactResolver(payments);
   const centsByPayer = new Map<string, number>();
   const profiles = new Map<string, { name: string; phone: string; email: string }>();
   const transactions: { payer: string | null; name: string; day: string; revenue: number }[] = [];

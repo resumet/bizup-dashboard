@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { summarizeClosingAds, type ClosingAdRow } from "./closing-report-ads";
+import { closingOutcomes, summarizeClosingAds, type ClosingAdRow } from "./closing-report-ads";
 
 const first: ClosingAdRow = {
   metric_date: "2026-12-01", google_spend: 10_000, google_impressions: 1_000, google_ad_leads: 5,
@@ -35,4 +35,21 @@ test("광고 기록이 없어도 실측 인원을 표시하고 미집계와 0을
   assert(empty.channels.every(row => row.spend === null && row.cpl === null && row.cpm === null));
   const result = summarizeClosingAds([{ ...first, google_spend: 0, google_ad_leads: 0, google_impressions: 0 }]);
   assert.deepEqual(result.channels[0], { label: "구글", spend: 0, cpl: null, cpm: null });
+});
+
+test("위험 기준은 반올림 전 DB 30% 미만, 톡방 최대 25% 미만이며 종료도 최대 인원을 기준으로 한다", () => {
+  const ads = summarizeClosingAds([{ ...first, chat_room_members: 1_879 }], {
+    group_chat_count: 1_800, live_start_count: 121, live_peak_count: 478, live_end_count: 151,
+  });
+  const result = closingOutcomes(ads, 2_124, 42, 116_560_000);
+  assert.equal(result.lowDb, true);
+  assert.equal(result.lowChat, false);
+  assert.equal(result.liveToChat?.toFixed(1), "25.4");
+  assert.equal(result.endToChat?.toFixed(1), "8.0");
+  const exact = closingOutcomes({ ...ads, peak: 30, peakChat: 120 }, 100, 0, 0);
+  assert.equal(exact.lowDb || exact.lowChat, false);
+  const both = closingOutcomes({ ...ads, peak: 29, peakChat: 120 }, 100, 0, 0);
+  assert.equal(both.lowDb && both.lowChat, true);
+  const missing = closingOutcomes({ ...ads, peakChat: 0 }, null, 0, 0);
+  assert.equal(missing.lowDb || missing.lowChat, false);
 });

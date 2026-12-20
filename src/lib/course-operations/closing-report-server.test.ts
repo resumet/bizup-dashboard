@@ -40,10 +40,10 @@ test("한 요청에서 완료 강의별 명단 조회를 제한하고 공용 채
     const request = new URL(input.toString());
     const id = request.searchParams.get("course_id")?.slice(3) ?? "";
     switch (request.pathname.split("/").at(-1)) {
-      case "ad_performance_dashboards":
+      case "ad_performance_dashboard_summaries":
         assert.equal(request.searchParams.get("workspace_id"), "eq.workspace");
         assert.equal(request.searchParams.get("service_scope"), "eq.bizup");
-        return Response.json([{ id: "ads", start_date: "2026-12-01" }]);
+        return Response.json([{ id: "ads", start_date: "2026-12-01", metric_count: 1, paid_landing_leads: 70, organic_landing_leads: 10 }]);
       case "ad_performance_dashboard_metrics":
         assert.equal(request.searchParams.get("dashboard_id"), "eq.ads");
         return Response.json([{ metric_date: "2026-12-02", google_spend: 100, meta_spend: 200,
@@ -58,7 +58,9 @@ test("한 요청에서 완료 강의별 명단 조회를 제한하고 공용 채
         await rosterGate;
         if (id === "roster-error") return fail();
         if (id === "absent") return Response.json([]);
-        return Response.json([{ rows: id === "empty" ? [] : [applicant] }]);
+        return Response.json([{ rows: id === "empty" ? [] : id === "channel-error"
+          ? [{ ...applicant, inflowPath: "퍼널", mediaChannel: "구글" }, { ...applicant, appliedAt: "2026-12-03", inflowPath: "그로스임팩트", mediaChannel: "메타" }]
+          : [applicant] }]);
       case "paid_roster_snapshot": {
         const args = JSON.parse(String(init?.body));
         assert.equal(args.p_actor_id, "actor");
@@ -94,11 +96,14 @@ test("한 요청에서 완료 강의별 명단 조회를 제한하고 공용 채
   assert.deepEqual(a?.ads, { start: "2026-12-01", rows: [{ metric_date: "2026-12-02", google_spend: 100, meta_spend: 200 }] });
   assert.deepEqual(a?.performance.channels[2], { label: "합계", spend: 300, cpl: 100, cpm: 200 });
   assert.equal(a?.performance.chat, 80);
+  assert.equal(a?.outcomes.database, 80);
+  assert.deepEqual(a?.adPayers, { 구글: 0, 메타: 0, 합계: 0 });
   assert.equal(a?.performance.end, 0);
   assert.equal(absent?.audienceFailed, true);
   assert.equal(absent?.performance.chat, 77);
-  assert.deepEqual(failedChannel?.days, [{ day: "2026-12-01", count: 1 }]);
+  assert.deepEqual(failedChannel?.days, [{ day: "2026-12-01", count: 1 }, { day: "2026-12-03", count: 0 }]);
   assert.equal(failedChannel?.channelLoadFailed, true);
+  assert.deepEqual(failedChannel?.adPayers, { 구글: 1, 메타: 0, 합계: 1 });
   assert.equal(failedRoster, null);
   assert.equal(empty?.hasRoster, true);
   assert.equal(absent?.hasRoster, false);
