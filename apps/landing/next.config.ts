@@ -5,7 +5,7 @@ import { dashboardOrigin } from "./backend";
 const config: NextConfig = {
   turbopack: { root: path.resolve(__dirname, "../..") },
   async rewrites() {
-    return ["/api/public/ad-landings/:courseId/:variant/apply", "/api/kakao/callback"].map(source => ({
+    return ["/api/public/ad-landings/:courseId/:variant/apply", "/api/public/attendance/:bookId", "/api/kakao/callback"].map(source => ({
       source, destination: dashboardOrigin + source,
     }));
   },

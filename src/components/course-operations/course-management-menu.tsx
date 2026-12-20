@@ -20,7 +20,7 @@ const courseMenuIcons: Record<CourseMenuKind, LucideIcon> = {
   detail: BookOpenCheck, intake: BookUser, instagram: Camera, youtube: MonitorPlay, "ad-landings": Megaphone,
   information: ClipboardList, "chat-room-info": MessagesSquare, "webinar-messages": Radio,
   preparation: ClipboardList, progress: FolderOpen, "webinar-brief": ClipboardList, organic: Megaphone, learners: UsersRound,
-  webinar: Radio, "free-students": UsersRound, students: UsersRound, wbs: ClipboardList,
+  webinar: Radio, attendance: BookOpenCheck, "free-students": UsersRound, students: UsersRound, wbs: ClipboardList,
   "closing-report": FileChartColumn, ads: ChartNoAxesCombined, status: CircleDot, delete: Trash2,
 };
 type Subject = { name: string; status: CourseStatus; canDelete: boolean };

@@ -1,6 +1,6 @@
 export type CourseNavigationKind =
   | "detail" | "intake" | "information" | "chat-room-info" | "webinar-messages" | "webinar" | "closing-report"
-  | "webinar-brief" | "wbs" | "youtube" | "instagram" | "free-students" | "students" | "ads" | "ad-landings";
+  | "webinar-brief" | "attendance" | "wbs" | "youtube" | "instagram" | "free-students" | "students" | "ads" | "ad-landings";
 
 export function isSearchableCourseNavigation(kind: CourseNavigationKind) {
   return kind !== "webinar-messages" && kind !== "chat-room-info" && kind !== "ads";
@@ -42,6 +42,7 @@ export function getCourseMenuItems(courseId: string): CourseMenuItem[] {
       kind: "progress", label: "강의진행", children: [
         { kind: "webinar-brief", label: "통합 진행정보", href: `${detail}/webinar-brief` },
         { kind: "webinar", label: "웨비나 정보/결과", href: `/services/course-webinars/${id}` },
+        { kind: "attendance", label: "강의 출석부", href: `${detail}/attendance`, prefetch: false },
         { kind: "closing-report", label: "종료 보고서", href: `${detail}/closing-report`, prefetch: false },
       ],
     },

@@ -6,6 +6,7 @@ const navigationTerms: Record<CourseNavigationKind, string[]> = {
   information: ["강의 기획서", "강의 정보"], "chat-room-info": ["단톡방 안내문", "단톡방 공지"],
   "webinar-messages": ["웨비나 문자", "리마인드 메시지"], webinar: ["웨비나 결과", "라이브 시청자", "웨비나 일정"],
   "closing-report": ["종료 보고서", "마감 보고서"], "webinar-brief": ["진행 정보", "진행 브리핑"],
+  attendance: ["출석부", "출석자 명단", "출석 코드", "출석 체크"],
   wbs: ["해야 할 일", "작업 일정", "WBS"], youtube: ["유튜브 출연 채널", "유튜브 채널", "출연 채널", "유튜브 어디 나왔어", "유튜브 촬영일", "유튜브 업로드일"],
   instagram: ["인스타그램", "인스타 콘텐츠"], "free-students": ["무료 신청자", "무료 수강생 명단"],
   students: ["유료 수강생", "결제자 명단", "정산"], ads: ["메타 광고 성과", "구글 광고 성과", "소재 성과", "광고비", "광고 성과"],

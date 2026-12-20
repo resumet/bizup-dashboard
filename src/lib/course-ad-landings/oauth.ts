@@ -32,15 +32,19 @@ export function readIntent(cookie: string, state: string) {
   const parsed = intentSchema.safeParse(JSON.parse(Buffer.from(data, "base64url").toString()));
   return parsed.success && parsed.data.state === state && parsed.data.expires > Date.now() ? parsed.data : null;
 }
-export async function kakaoApplicant(code: string, origin = landingOrigin()) {
+export async function fetchKakaoAccount(code: string, origin: string, restKey: string, clientSecret?: string) {
   const token = await fetch("https://kauth.kakao.com/oauth/token", { method: "POST", cache: "no-store",
-    body: new URLSearchParams({ grant_type: "authorization_code", client_id: process.env.COURSE_AD_KAKAO_REST_KEY!,
-      client_secret: process.env.COURSE_AD_KAKAO_CLIENT_SECRET!, redirect_uri: origin + callbackPath, code }) });
+    body: new URLSearchParams({ grant_type: "authorization_code", client_id: restKey,
+      ...(clientSecret && { client_secret: clientSecret }), redirect_uri: origin + callbackPath, code }) });
   if (!token.ok) throw new Error("token");
   const { access_token } = await token.json();
   const profile = await fetch("https://kapi.kakao.com/v2/user/me", { cache: "no-store", headers: { Authorization: "Bearer " + access_token } });
   if (!profile.ok) throw new Error("profile");
   const { id, kakao_account: account } = await profile.json();
+  return { id, account };
+}
+export async function kakaoApplicant(code: string, origin = landingOrigin()) {
+  const { id, account } = await fetchKakaoAccount(code, origin, process.env.COURSE_AD_KAKAO_REST_KEY!, process.env.COURSE_AD_KAKAO_CLIENT_SECRET);
   if (!Number.isSafeInteger(id) || !account?.name?.trim() || !account?.phone_number?.trim()) return null;
   return { kakao_id: String(id), applicant_name: account.name.trim(), phone: account.phone_number.trim() };
 }

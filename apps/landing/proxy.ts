@@ -7,4 +7,4 @@ export function proxy(request: NextRequest) {
   return NextResponse.next();
 }
 
-export const config = { matcher: "/api/public/ad-landings/:courseId/:variant/apply" };
+export const config = { matcher: ["/api/public/ad-landings/:courseId/:variant/apply", "/api/public/attendance/:bookId"] };
