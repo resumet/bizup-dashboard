@@ -1,4 +1,5 @@
 export const TOOL_HUB_ITEMS = [
+  { label: "상세페이지 & 대표이미지 제작", href: "/editor" },
   { label: "수강생 명단 중복 검사", href: "/services/roster-duplicates" },
   { label: "결제자 · 수강생 비교", href: "/services/roster-comparison" },
   { label: "강의 정산 계산기", href: "/tools/settlement-calculator" },

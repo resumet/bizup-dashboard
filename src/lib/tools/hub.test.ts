@@ -7,6 +7,7 @@ test("도구 허브는 기존 도구와 영상 대본 추출을 카드 대상으
   assert.deepEqual(
     TOOL_HUB_ITEMS.map(({ href }) => href),
     [
+      "/editor",
       "/services/roster-duplicates",
       "/services/roster-comparison",
       "/tools/settlement-calculator",

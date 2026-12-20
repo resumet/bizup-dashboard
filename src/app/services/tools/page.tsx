@@ -10,6 +10,7 @@ import {
   ExternalLink,
   FilePenLine,
   FileSpreadsheet,
+  ImagePlus,
   Link2,
   MessageCircleMore,
   MonitorPlay,
@@ -153,6 +154,10 @@ const toolAppearance: Record<
   "/services/youtube-channels": {
     icon: MonitorPlay,
     iconClassName: "bg-red-500/10 text-red-700",
+  },
+  "/editor": {
+    icon: ImagePlus,
+    iconClassName: "bg-violet-500/10 text-violet-700",
   },
   "/services/contracts": {
     icon: FilePenLine,

@@ -112,6 +112,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         activeHrefs: ["/services/youtube-channels", "/services/contracts"],
         excludeHrefs: ["/services/tools/links/phrases"],
       },
+      { label: "상세페이지 & 대표이미지 제작", href: "/editor" },
       { label: "안내 페이지 만들기", href: "/services/guide-pages" },
       { label: "공통문구 제작", href: "/services/tools/links/phrases" },
       { label: "보고서", href: "/services/reports", excludeHrefs: ["/services/reports/results"] },

@@ -6,14 +6,21 @@ const nextConfig: NextConfig = {
   // Preserve Next's default crawlers and send Kakao previews metadata in <head>.
   htmlLimitedBots: new RegExp(`${HTML_LIMITED_BOT_UA_RE.source}|KakaoTalk|KakaoStory|KakaoBot`, "i"),
   async headers() {
-    return ["/auth/callback", "/auth/confirm", "/auth/invite-error", "/set-password", "/c/:code"].map((source) => ({
+    return [
+      { source: "/editor/", headers: [{ key: "Cache-Control", value: "no-cache" }, { key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+      { source: "/editor/index.html", headers: [{ key: "Cache-Control", value: "no-cache" }, { key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+      { source: "/editor/assets/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      { source: "/editor/assets/gifts/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400" }] },
+      { source: "/editor/models/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=604800" }] },
+      ...["/auth/callback", "/auth/confirm", "/auth/invite-error", "/set-password", "/c/:code"].map((source) => ({
       source,
       headers: [
         { key: "Cache-Control", value: "private, no-store, max-age=0" },
         { key: "Referrer-Policy", value: "no-referrer" },
         { key: "X-Robots-Tag", value: "noindex, nofollow" },
       ],
-    }));
+      })),
+    ];
   },
   outputFileTracingIncludes: {
     "/api/course-operations/*/orders/erp": [

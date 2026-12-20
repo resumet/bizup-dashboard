@@ -34,7 +34,7 @@ export function LoginForm() {
       return;
     }
 
-    router.replace("/");
+    router.replace(new URLSearchParams(window.location.search).get("next") === "/editor/" ? "/editor" : "/");
     router.refresh();
   }
 

@@ -6,6 +6,15 @@
     "apps/landing"
   ],
   "scripts": {
+    "build:page-maker-shim": "esbuild scripts/page-maker/shim.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=public/editor/claude-shim.js",
+    "page-maker:fetch-model": "node scripts/page-maker/fetch-modnet.mjs",
+    "page-maker:verify-migration": "node scripts/page-maker/verify-migration.mjs",
+    "page-maker:verify-assets": "node scripts/page-maker/verify-assets.mjs",
+    "page-maker:verify-json-import": "node scripts/page-maker/verify-json-import.mjs",
+    "page-maker:verify-sync": "node scripts/page-maker/verify-sync-editor.mjs",
+    "page-maker:verify-static-editor": "node scripts/page-maker/verify-static-editor.mjs",
+    "page-maker:serve-static": "node scripts/page-maker/serve-static-editor.mjs",
+    "prebuild": "npm run build:page-maker-shim",
     "dev": "next dev --webpack",
     "build": "next build",
     "start": "next start",
