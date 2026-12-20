@@ -1,6 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
 import { chatAudienceAlert } from "@/lib/ad-performance/chat-alert";
 import { ChatAudienceNotice } from "./chat-audience-notice";
+import { AdPerformanceOutcomeMetrics } from "./ad-performance-outcome-card";
+import type { AdPerformanceWebinarOutcome } from "@/lib/ad-performance/outcome-summary";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { chatRoomTarget, summarizeAdPerformance, summarizeOrganicChannels } from "@/lib/ad-performance/calculation";
 import type { AdPerformanceDailyMetric, AdPerformanceOrganicChannel } from "@/lib/ad-performance/types";
@@ -43,13 +45,49 @@ function MetricCard({ title, columns, footer }: {
   </Card>;
 }
 
-export function AdPerformanceSummaryCards({ metrics, totalBudget, organicChannels = [], className = "mt-6", showPaidMetrics = true }: {
+type SummaryProps = {
   metrics: AdPerformanceDailyMetric[];
   totalBudget: number;
   organicChannels?: AdPerformanceOrganicChannel[];
-  className?: string;
-  showPaidMetrics?: boolean;
+};
+
+export function AdPerformanceOverviewCards({ metrics, totalBudget, organicChannels = [], webinar }: SummaryProps & {
+  webinar: AdPerformanceWebinarOutcome | null;
 }) {
+  const summary = summarizeAdPerformance(metrics, totalBudget);
+  const target = chatRoomTarget(metrics, totalBudget);
+  const leadingCards = [
+    {
+      title: "광고비 집행",
+      value: formatWon(summary.spend),
+      details: [
+        totalBudget > 0 ? `설정 ${formatWon(totalBudget)}` : "예산 미설정",
+        `남은 광고비 ${totalBudget > 0 ? formatWon(summary.remainingBudget) : "—"}`,
+        `소진율 ${percentage(summary.spend, totalBudget)}`,
+      ],
+    },
+    {
+      title: "오가닉DB",
+      value: `${number.format(summary.organicLandingLeads)}건`,
+      details: summarizeOrganicChannels(metrics, organicChannels).map(({ name, count }) => `${name} ${number.format(count)}건`),
+    },
+    {
+      title: "단톡방 유입",
+      value: `${number.format(summary.latestChatRoomMembers)}명`,
+      details: [
+        `유입단가 ${formatWon(summary.chatRoomEntrantCost)}`,
+        `목표 ${target === null ? "—" : number.format(target) + "명"}`,
+        `달성률 ${target === null ? "—" : percentage(summary.latestChatRoomMembers, target)}`,
+      ],
+    },
+  ];
+  return <section aria-label="성과 요약" className="mt-6 min-w-0">
+    <AdPerformanceOutcomeMetrics metrics={metrics} webinar={webinar} leadingCards={leadingCards} />
+    <ChatAudienceNotice message={chatAudienceAlert(summary.adLeads, metrics.some(row => row.chatRoomMembers !== null) ? summary.latestChatRoomMembers : null)} />
+  </section>;
+}
+
+export function AdPerformanceSummaryCards({ metrics, totalBudget, organicChannels = [], className = "mt-6" }: SummaryProps & { className?: string }) {
   const summary = summarizeAdPerformance(metrics, totalBudget);
   const target = chatRoomTarget(metrics, totalBudget);
   const spendColumns = [
@@ -76,20 +114,10 @@ export function AdPerformanceSummaryCards({ metrics, totalBudget, organicChannel
   ].map((item) => ({ key: item.id, label: item.name, value: `${number.format(item.count)}건`,
     valueLabel: `${item.name} 오가닉DB` }));
 
-  return <section aria-label="성과 요약" className={`${className} grid items-stretch gap-3 md:grid-cols-2 ${showPaidMetrics ? "xl:grid-cols-3" : "xl:grid-cols-[3fr_4fr_3fr]"}`}>
-    {!showPaidMetrics && <MetricCard title="광고비 집행" columns={[
-      { key: "budget", label: "설정 광고비", value: formatWon(totalBudget), valueLabel: "전체 설정 광고비" },
-      { key: "spent", label: "사용 광고비", value: formatWon(summary.spend), valueLabel: "현재 사용 광고비" },
-      { key: "remaining", label: "남은 광고비", value: totalBudget > 0 ? formatWon(summary.remainingBudget) : "예산 미설정", valueLabel: "남은 광고비" },
-    ]} footer={<dl className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t pt-3 text-sm text-foreground">
-      <dt>소진율</dt>
-      <dd className="font-semibold tabular-nums" aria-label="광고비 소진율">{percentage(summary.spend, totalBudget)}</dd>
-    </dl>} />}
-    {showPaidMetrics && <>
-      <MetricCard title="집행비용" columns={spendColumns} />
-      <MetricCard title="광고접수DB" columns={adColumns} />
-      <MetricCard title="랜딩페이지접수DB" columns={landingColumns} />
-    </>}
+  return <section aria-label="성과 요약" className={`${className} grid items-stretch gap-3 md:grid-cols-2 xl:grid-cols-3`}>
+    <MetricCard title="집행비용" columns={spendColumns} />
+    <MetricCard title="광고접수DB" columns={adColumns} />
+    <MetricCard title="랜딩페이지접수DB" columns={landingColumns} />
     <MetricCard title="오가닉DB" columns={organicColumns} />
     <MetricCard title="단톡방 유입" columns={[{ key: "chat", label: "누적 단톡방 인원", value: `${number.format(summary.latestChatRoomMembers)}명`,
       detail: formatWon(summary.chatRoomEntrantCost), valueLabel: "누적 단톡방 인원", detailLabel: "단톡방 유입단가" },

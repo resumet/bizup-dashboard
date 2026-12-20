@@ -13,8 +13,8 @@ import {
   Settings2
 } from "lucide-react";
 import { AdPerformanceSheetWorkspace } from "@/components/ad-performance/ad-performance-sheet-workspace";
-import { AdPerformanceSummaryCards } from "@/components/ad-performance/ad-performance-summary-cards";
-import { AdPerformanceOutcomeCard, AdPerformanceOutcomeMetrics } from "@/components/ad-performance/ad-performance-outcome-card";
+import { AdPerformanceOverviewCards } from "@/components/ad-performance/ad-performance-summary-cards";
+import { AdPerformanceOutcomeCard } from "@/components/ad-performance/ad-performance-outcome-card";
 import { AdPerformanceVisualization } from "@/components/ad-performance/ad-performance-visualization";
 import type { AdPerformanceWebinarOutcome } from "@/lib/ad-performance/outcome-summary";
 import { BackLink } from "@/components/layout/back-link";
@@ -241,11 +241,9 @@ export function AdPerformanceDashboard({
         ) : null}
 
         {dayDetail}
-        <AdPerformanceSummaryCards metrics={initialData.metrics} totalBudget={totalBudget} organicChannels={initialData.organicChannels} showPaidMetrics={false} />
-        <div className="mt-3">
-          <AdPerformanceOutcomeMetrics metrics={initialData.metrics} webinar={courseId === initialData.course?.id ? webinarOutcome : null} />
-          {webinarError && <p role="alert" className="mt-2 text-sm text-destructive">{webinarError}</p>}
-        </div>
+        <AdPerformanceOverviewCards metrics={initialData.metrics} totalBudget={totalBudget} organicChannels={initialData.organicChannels}
+          webinar={courseId === initialData.course?.id ? webinarOutcome : null} />
+        {webinarError && <p role="alert" className="mt-2 text-sm text-destructive">{webinarError}</p>}
         <section aria-labelledby="creative-media-summary-title" className="mt-6 space-y-3">
           <h2 id="creative-media-summary-title" className="text-xl font-semibold tracking-tight">매체별 요약</h2>
           {courseId !== (initialData.course?.id ?? "") ? <p role="status">매체별 요약을 불러오는 중입니다.</p> :

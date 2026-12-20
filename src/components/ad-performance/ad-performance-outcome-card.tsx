@@ -42,13 +42,15 @@ export function AdPerformanceOutcomeCard({ metrics, webinar = null, courseId, er
   </Card>;
 }
 
-export function AdPerformanceOutcomeMetrics({ metrics, webinar }: {
+export function AdPerformanceOutcomeMetrics({ metrics, webinar, leadingCards }: {
   metrics: AdPerformanceDailyMetric[]; webinar?: AdPerformanceWebinarOutcome | null;
+  leadingCards?: { title: string; value: string; details: string[] }[];
 }) {
   const outcome = getAdPerformanceOutcome(metrics, webinar ?? null);
   const format = (value: number | null, unit: string) => value === null ? "미입력" : `${value.toLocaleString("ko-KR")}${unit}`;
   const ratio = (value: number | null, unit = "%") => value === null ? "계산 불가" : `${value.toLocaleString("ko-KR", { maximumFractionDigits: unit === "배" ? 2 : 1 })}${unit}`;
   const cards = [
+    ...(leadingCards ?? []),
     { title: "DB 접수", value: format(outcome.databaseLeads, "건"), details: [] },
     { title: "톡방 인원", value: format(outcome.chatMembers, "명"), details: [`DB 대비 ${ratio(outcome.chatToDb)}`] },
     { title: "라이브 최대 인원", value: format(outcome.livePeak, "명"), details: [`DB 대비 ${ratio(outcome.liveToDb)}`, `톡방 대비 ${ratio(outcome.liveToChat)}`] },
@@ -56,8 +58,11 @@ export function AdPerformanceOutcomeMetrics({ metrics, webinar }: {
     { title: "전체 매출", value: format(outcome.revenue, "원"), details: [`광고비 대비 ${ratio(outcome.revenueMultiple, "배")}`] },
   ];
   return (
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="성과 단계별 카드">
-        {cards.map((card) => <Card key={card.title} size="sm" className="min-w-0 bg-muted/20">
+      <div role="group" aria-label="성과 단계별 카드" tabIndex={leadingCards ? 0 : undefined}
+        className={leadingCards
+          ? "grid auto-cols-[minmax(max-content,1fr)] grid-flow-col gap-2 overflow-x-auto whitespace-nowrap p-px"
+          : "grid gap-3 sm:grid-cols-2 xl:grid-cols-5"}>
+        {cards.map((card) => <Card key={card.title} size="sm" className={leadingCards ? "min-w-28" : "min-w-0 bg-muted/20"}>
           <CardHeader><CardTitle>{card.title}</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             <p className="break-words text-xl font-semibold tabular-nums">{card.value}</p>
