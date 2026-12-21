@@ -1,6 +1,6 @@
-# 독립 팁탭 편집기 검증과 전환표
+# 팁탭 편집기 운영 경로와 전환표
 
-기준 커밋은 `ef4912c9`다. 유용한 도구들의 **팁탭 편집기 테스트** 화면만 새 편집기를 호출한다. 기존 사용처를 바꾸려면 사용자 지시가 필요하다. `src/features/document-editor-v2/adapters.ts`의 전환 설정은 전부 꺼져 있으며, 운영 호출자에 분기를 연결하지 않았다. 설정만 바꿔도 운영이 전환되지 않는다.
+사용자의 전환 요청에 따라 아래 다섯 화면에서 새 편집기를 기본으로 사용한다. `src/features/document-editor-v2/adapters.ts`의 `rollout`에 화면별 사용 여부를 둔다. 복구할 때는 해당 모드만 `false`로 변경해 배포한다. 각 화면은 최초 진입 시 편집기를 선택한다. 운영 저장 경로와 유용한 도구들의 테스트 저장소는 분리되어 있다.
 
 ## 테스트 문서
 
@@ -10,19 +10,21 @@
 
 ## 운영 전환 대상
 
-공통 호출 대상은 `src/components/course-documents/document-editor.tsx`의 `CourseDocumentEditor`다. 아래 경로는 `src/` 기준이다. 검수 역할은 제안이며 담당자 지정은 전환 시 확정한다.
+공통 진입점은 `src/components/course-documents/production-editor.tsx`의 `ProductionEditor`다. 아래 경로는 `src/` 기준이다.
+
+인스타그램 DM 자료는 관리자 목록의 `start-document`와 수정 메뉴, 이전 미연결 문서가 같은 관리자 문서 화면을 연다. 외부 자료 목록의 `start-material`과 수정하기는 동일한 외부 작성 화면을 연다. DM 자료 설명은 제목 표시용 정보로 계속 관리한다. 외부 작성자는 설명을 제목으로 보며 저장 시 자료 원제목이 유지된다.
 
 |순서와 검수 역할|호출자와 옵션|저장과 공개 확인|
 |---|---|---|
-|1. 캠페인 운영|components/warmup/reading-editor.tsx의 동적 DocumentEditor, guide, 짧은 제목, 닫기 보호|campaignWriter와 현재 일차의 최신 읽을거리 목록, 상위 캠페인 초안 저장. 이미지에 course와 x-warmup 적용. components/warmup/reading.tsx에서 게시 전후 비교|
+|1. 캠페인 운영|components/warmup/reading-editor.tsx의 ProductionEditor, campaign, 짧은 제목, 닫기 보호|campaignWriter와 현재 일차의 최신 읽을거리 목록, 상위 캠페인 초안 저장. 이미지에 course와 x-warmup 적용. components/warmup/reading.tsx에서 게시 전후 비교|
 |2. 안내 페이지 운영|components/guide-pages/guide-editor.tsx, guide, 공유 카드와 버전 보존|guideWriter로 상위 rich 모드 저장과 연결. PUT /api/guide-pages/{id}. app/public/guide-pages/[token]/page.tsx 확인. HTML 모드는 유지|
 |3. 인스타 담당|app/services/instagram-management/documents/[documentId]/page.tsx, admin, 자료 제목 고정, 초기 미리보기|adminWriter로 POST /api/instagram-management, save-document. 게이트 앞뒤, PDF와 app/article/[slug]/page.tsx 확인|
-|4. 외부 작성자|app/write/[accessToken]/[documentId]/page.tsx, external, 고정 제목, PDF|현재 서버는 POST /api/write/{accessToken}에서 start-material과 position으로 자료를 확보한다. externalWriter는 반환 ID에 PATCH로 본문을 저장한다. 신규 이동은 최신 저장 성공 후에만 수행한다. 같은 공개 아티클과 만료 권한 확인|
-|5. 계약 담당|components/contracts/instructor-contract-template-manager.tsx의 동적 CourseDocumentEditor, contract, 제목 없음, 60초 주기, 변경 없이 수동 저장|contractWriter를 상위 saveTemplate에 연결한다. /api/contracts/templates와 개별 템플릿 경로, components/contracts/instructor-contract-document.tsx의 미리보기 대조|
+|4. 외부 작성자|app/write/[accessToken]/[documentId]/page.tsx, external, 고정 제목, PDF|현재 서버는 POST /api/write/{accessToken}에서 start-material과 position으로 자료를 확보한다. externalWriter는 반환 ID에 PATCH로 본문을 저장한다. 신규 작성 시 자료 ID를 받은 뒤 편집 화면을 연다. 같은 공개 아티클과 만료 권한 확인|
+|5. 계약 담당|components/contracts/instructor-contract-template-manager.tsx의 ProductionEditor, contract, 제목 없음, 60초 주기, 변경 없이 수동 저장|contractWriter를 상위 saveTemplate에 연결한다. /api/contracts/templates와 개별 템플릿 경로, components/contracts/instructor-contract-document.tsx의 미리보기 대조|
 
 ## 연결과 복구
 
-- 전환 직전에 `rg 'CourseDocumentEditor|course-documents/document-editor' src`로 호출자를 다시 조사한다. 각 호스트에서 편집 창을 열 때 한 편집기만 선택한다. 문서 키를 바꿀 때는 이전 세션의 canExit 결과를 존중한다.
+- `rg 'ProductionEditor|CourseDocumentEditor' src`로 신규 호출자와 복구 경로를 구분한다. 각 호스트에서 편집 창을 열 때 한 편집기만 선택한다. 문서 키를 바꿀 때는 이전 세션의 canExit 결과를 존중한다.
 - 호스트는 초기값, 저장 함수, 업로드 함수, 읽기 전용 렌더러와 필요한 경우 PDF 권한을 전달한다. 별도 설정 변경은 controls.changed(), 외부 저장은 controls.save(), 성공 이후 이동은 onSaved를 사용한다. 예열과 안내 페이지의 상위 버전 검사는 유지한다.
 - 블록 손실, 권한 변경, 최신 입력 누락, 잘못된 공개가 확인되면 전환을 중단한다. 해당 호스트의 다음 진입을 구형으로 돌리고 기존 창은 유지한다. 일괄 재저장이나 자동 게시를 하지 않는다.
 
@@ -39,4 +41,5 @@
 
 - `src/lib/course-documents/editor-v2.test.ts`에서 구형 9종, 서버 유효성, 기존 변환기로 재열기, 게이트, 입력 제한, 저장 경합, 중첩 이미지 재시도, 요청 계약과 의존성 경계를 검사한다.
 - 운영 빌드를 로컬 Chrome에서 실행한다. 500문단 끝에 한글을 200번 삽입하고 다음 requestAnimationFrame까지 측정한다. 이는 실제 한글 조합 시험과 구분한다.
-- 전환 전에는 기존 편집기 대비 전송량과 메모리 비교, Windows 웨일·Chrome의 실제 조합, 모바일 Safari·Chrome 가상 키보드, 운영 권한별 PDF와 안내 사진 교체, 공개본 비교 및 구형 편집기 화면 재개방을 별도로 검수한다. 현재 단계는 펴낸 글과 저장 API를 바꾸지 않는 독립 검증 단계다.
+- 추가 검수 항목은 기존 편집기 대비 전송량과 메모리 비교, Windows 웨일·Chrome의 실제 조합, 모바일 Safari·Chrome 가상 키보드, 운영 권한별 PDF와 안내 사진 교체, 공개본 비교 및 구형 편집기 화면 재개방이다.
+- `--tiptap-only` 대신 `--editor-hosts`를 지정하면 실제 다섯 화면을 로컬 테스트 계정으로 연다. DM 자료는 로컬 DB 응답을 모의하고 대시보드의 API를 거친다. 캠페인·안내 문서·계약서의 저장 요청은 브라우저에서 모의한다. 운영 글을 갱신하지 않는다.

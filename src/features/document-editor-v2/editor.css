@@ -42,11 +42,24 @@
   padding: 14px 20px;
 }
 .tt-shell > header strong {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 16px;
   letter-spacing: -0.025em;
 }
 .tt-flush {
   flex: 1;
+}
+.tt-config {
+  font-size: 13px;
+  padding-top: 0;
+}
+.tt-config select {
+  max-width: min(100%, 320px);
+  background: var(--background);
 }
 .tt-shell > header span,
 .tt-help,

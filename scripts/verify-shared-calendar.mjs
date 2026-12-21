@@ -95,6 +95,9 @@ let leaveOutage = false;
 let personnelAllowed = true;
 let failAfterBulkCommit = false;
 let eventReads = 0;
+const editorFixture = process.argv.includes("--editor-hosts")
+  ? (await import("./fixtures/editor-hosts.mjs")).createEditorFixture(course)
+  : null;
 const fixture = createServer(async (request, response) => {
   const url = new URL(request.url, "http://127.0.0.1");
   const chunks = []; for await (const chunk of request) chunks.push(chunk);
@@ -143,6 +146,7 @@ const fixture = createServer(async (request, response) => {
     return send(400, { code: "PGRST200", message: "Invalid composite relationship hint" });
   }
   const single = String(request.headers.accept).includes("vnd.pgrst.object");
+  if (editorFixture?.respond(table, request.method, body, single, send)) return;
   if (table === "workspace_members") {
     const id = url.searchParams.get("user_id")?.replace(/^eq\./u, "");
     const member = users.find((item) => item.id === id);
@@ -303,7 +307,10 @@ try {
     await page.getByRole("button", { name: "로그인", exact: true }).click(); await page.waitForURL(appOrigin + "/");
     return { page, context };
   }
-  if (process.argv.includes("--tiptap-only")) {
+  if (editorFixture) {
+    await editorFixture.verify(await login(users[2], { viewport: { width: 1440, height: 900 } }), appOrigin);
+    passed("Tiptap production editor hosts");
+  } else if (process.argv.includes("--tiptap-only")) {
     const { verifyTiptap } = await import("./fixtures/tiptap-scenario.mjs");
     await verifyTiptap(await login(users[2], { viewport: { width: 1440, height: 900 } }), appOrigin);
     passed("Tiptap editor local browser scenarios");

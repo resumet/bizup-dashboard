@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { ArrowLeft } from "lucide-react";
-import { CourseDocumentEditor } from "@/components/course-documents/document-editor";
+import { ProductionEditor } from "@/components/course-documents/production-editor";
+import type { Controls } from "@/features/document-editor-v2/editor";
 import { PublicInputShareDialog, type ShareState } from "@/components/ui/public-input-share-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +22,8 @@ type Guide = { title: string; content: CourseDocumentBlock[]; html: string | nul
 
 export function GuideEditor({ id, mode, page }: { id: string; mode: GuideMode; page?: Guide }) {
   const [version, setVersion] = useState(page?.version ?? 0);
+  const savedVersion = useRef(version);
+  const controls = useRef<Controls>(null);
   const pending = useRef(false);
   const share = page?.share ?? { token: "", enabled: false, revision: 0 };
   const [savedCard, setSavedCard] = useState(page?.shareCard ?? emptyGuideShareCard);
@@ -35,6 +38,7 @@ export function GuideEditor({ id, mode, page }: { id: string; mode: GuideMode; p
       if (file) validateCourseDocumentImageFile(file);
       const imagePath = file ? URL.createObjectURL(file) : null;
       setImageFile(file);
+      controls.current?.changed();
       setCard(current => ({ ...current, imagePath }));
     } catch (error) { toast(error instanceof Error ? error.message : "이미지를 확인해 주세요.", { tone: "error" }); }
   }
@@ -53,10 +57,11 @@ export function GuideEditor({ id, mode, page }: { id: string; mode: GuideMode; p
         shareCard.imagePath = new URL(image.url, window.location.origin).pathname;
       }
       const response = await fetch(`/api/guide-pages/${id}`, {
-        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, ...body, version, shareCard }),
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, ...body, version: savedVersion.current, shareCard }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.message ?? "문서를 저장하지 못했습니다.");
+      savedVersion.current = result.version;
       setVersion(result.version);
       setSavedCard(shareCard);
       setImageFile(current => current === imageFile ? null : current);
@@ -85,12 +90,12 @@ export function GuideEditor({ id, mode, page }: { id: string; mode: GuideMode; p
     <div className="space-y-2">
       <Label htmlFor="guide-share-title">공유 제목</Label>
       <Input id="guide-share-title" placeholder="비워 두면 문서 제목을 사용합니다" maxLength={200} value={card.title}
-        onChange={event => setCard({ ...card, title: event.target.value })} />
+        onChange={event => { setCard({ ...card, title: event.target.value }); controls.current?.changed(); }} />
     </div>
     <div className="space-y-2">
       <Label htmlFor="guide-share-description">공유 설명</Label>
       <Textarea id="guide-share-description" maxLength={500} value={card.description}
-        onChange={event => setCard({ ...card, description: event.target.value })} />
+        onChange={event => { setCard({ ...card, description: event.target.value }); controls.current?.changed(); }} />
     </div>
   </aside>;
 
@@ -107,9 +112,10 @@ export function GuideEditor({ id, mode, page }: { id: string; mode: GuideMode; p
     {mode === "html"
       ? <HtmlGuideEditor initialTitle={page?.title ?? ""} initialHtml={page?.html ?? ""} cardDirty={dirty}
           save={(title, html) => save(title, { mode: "html", html })}>{shareCardPanel}</HtmlGuideEditor>
-      : <CourseDocumentEditor mode="guide" courseName="안내 문서" initialContent={page?.content}
-          guide={{ id, title: page?.title ?? "", shareCardDirty: dirty, save: (title, content) => save(title, { mode: "rich", content }) }}>
+      : <ProductionEditor key={id} mode="guide" content={page?.content ?? []}
+          id={id} title={page?.title ?? ""} cardDirty={dirty} controls={controls}
+          save={(title, content) => save(title, { mode: "rich", content })}>
           {shareCardPanel}
-        </CourseDocumentEditor>}
+        </ProductionEditor>}
   </main>;
 }

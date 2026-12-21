@@ -65,8 +65,12 @@ export function check(node: JSONContent, temporary = false) {
         throw Error("링크 주소를 확인해 주세요.");
       if (
         m.type === "textStyle" &&
-        ((m.attrs?.fontSize && !sizes.includes(m.attrs.fontSize)) ||
-          (m.attrs?.lineHeight && !heights.includes(m.attrs.lineHeight)))
+        ((m.attrs?.fontSize &&
+          !sizes.includes(m.attrs.fontSize) &&
+          !/^\d{1,2}(?:\.\d{1,2})?(?:pt|px)$/.test(m.attrs.fontSize)) ||
+          (m.attrs?.lineHeight &&
+            !heights.includes(m.attrs.lineHeight) &&
+            !/^\d{1,3}(?:\.\d{1,2})?(?:%|px)$/.test(m.attrs.lineHeight)))
       )
         throw Error("지원하지 않는 글자 서식입니다.");
     }

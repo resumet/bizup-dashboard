@@ -1,24 +1,19 @@
 "use client";
 
 import { FileText, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
-import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { ProductionEditor } from "@/components/course-documents/production-editor";
+import type { Controls } from "@/features/document-editor-v2/editor";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   DEFAULT_INSTRUCTOR_CONTRACT_TEMPLATE,
   type InstructorContractTemplate,
   type InstructorContractTemplateRecord,
 } from "@/lib/contracts/instructor-contract";
 import type { CourseDocumentBlock } from "@/lib/course-documents/types";
-
-const CourseDocumentEditor = dynamic(
-  () => import("@/components/course-documents/document-editor").then((module) => module.CourseDocumentEditor),
-  { ssr: false, loading: () => <p className="py-16 text-center text-sm text-muted-foreground">편집기를 불러오는 중입니다.</p> },
-);
 
 type Draft = {
   id: string | null;
@@ -52,8 +47,12 @@ export function InstructorContractTemplateManager({
   const [error, setError] = useState("");
   const [saveRequest, setSaveRequest] = useState(0);
   const [savingTemplate, setSavingTemplate] = useState(false);
+  const savedId = useRef<string | null>(null);
+  const controls = useRef<Controls>(null);
 
   function openNewTemplate() {
+    savedId.current = null;
+    setSaveRequest(0);
     setError("");
     setDraft({
       id: null,
@@ -64,6 +63,8 @@ export function InstructorContractTemplateManager({
   }
 
   function openTemplate(template: InstructorContractTemplateRecord) {
+    savedId.current = template.id;
+    setSaveRequest(0);
     setError("");
     setDraft({
       id: template.id,
@@ -73,13 +74,14 @@ export function InstructorContractTemplateManager({
     });
   }
 
-  async function saveTemplate(content: CourseDocumentBlock[], options?: { auto: boolean }) {
+  async function saveTemplate(content: CourseDocumentBlock[]) {
     if (!draft) throw new Error("저장할 템플릿을 확인해 주세요.");
     const name = draft.name.trim();
     if (!name) throw new Error("템플릿 이름을 입력해 주세요.");
-    const endpoint = draft.id ? `/api/contracts/templates/${draft.id}` : "/api/contracts/templates";
+    const id = savedId.current;
+    const endpoint = id ? `/api/contracts/templates/${id}` : "/api/contracts/templates";
     const response = await fetch(endpoint, {
-      method: draft.id ? "PUT" : "POST",
+      method: id ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, template: { version: 2, content } }),
     });
@@ -87,6 +89,7 @@ export function InstructorContractTemplateManager({
     if (!response.ok || !result.template) {
       throw new Error(result.message || "계약서 템플릿을 저장하지 못했습니다.");
     }
+    savedId.current = result.template.id;
     setTemplates((current) => {
       const withoutSaved = current.filter((template) => template.id !== result.template?.id);
       return [result.template as InstructorContractTemplateRecord, ...withoutSaved];
@@ -170,12 +173,22 @@ export function InstructorContractTemplateManager({
 
       {draft ? <div className="fixed inset-0 z-50 flex flex-col bg-background">
         <header className="flex shrink-0 items-center gap-3 border-b px-5 py-3 sm:px-8">
-          <Input id="contract-template-name" value={draft.name} maxLength={100} autoFocus aria-label="템플릿 이름" className="max-w-xl text-lg font-semibold" onChange={(event) => setDraft((current) => current ? { ...current, name: event.target.value } : current)} />
-          <Button type="button" size="sm" disabled={savingTemplate} onClick={() => setSaveRequest((current) => current + 1)}>{savingTemplate ? "저장 중" : "저장하기"}</Button>
-          <Button type="button" size="icon-sm" variant="ghost" className="ml-auto" aria-label="템플릿 편집 닫기" onClick={() => setDraft(null)}><X /></Button>
+          <Input id="contract-template-name" value={draft.name} maxLength={100} autoFocus aria-label="템플릿 이름" className="max-w-xl text-lg font-semibold" onChange={(event) => {
+            const name = event.target.value;
+            setDraft((current) => current ? { ...current, name } : current);
+            controls.current?.changed();
+          }} />
+          <Button type="button" size="sm" disabled={savingTemplate} onClick={() => {
+            if (controls.current) controls.current.save();
+            else setSaveRequest((current) => current + 1);
+          }}>{savingTemplate ? "저장 중" : "저장하기"}</Button>
+          <Button type="button" size="icon-sm" variant="ghost" className="ml-auto" aria-label="템플릿 편집 닫기" disabled={savingTemplate}
+            onClick={() => { if (!controls.current || controls.current.canExit()) setDraft(null); }}><X /></Button>
         </header>
         <main className="flex min-h-0 flex-1 flex-col overflow-hidden p-4 sm:p-6">
-          <CourseDocumentEditor key={draft.editorKey} mode="contract" courseName={draft.name.trim() || "새 계약서 템플릿"} initialContent={draft.template.content} onSaveContent={saveTemplate} allowSaveWhenClean autoSaveIntervalMs={60_000} onExitAfterSave={() => setDraft(null)} saveRequest={saveRequest} onSavingChange={setSavingTemplate} />
+          <ProductionEditor key={draft.editorKey} mode="contract" id={draft.editorKey} name={draft.name.trim() || "새 계약서 템플릿"}
+            content={draft.template.content} save={saveTemplate} controls={controls}
+            onExit={() => setDraft(null)} saveRequest={saveRequest} onBusy={setSavingTemplate} />
         </main>
       </div> : null}
     </div>

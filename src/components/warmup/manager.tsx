@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {ArrowLeft,Copy,ExternalLink,Link2,Plus,Save,Smartphone} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Dialog,DialogContent,DialogTitle} from "@/components/ui/dialog";
@@ -31,6 +31,7 @@ export function Manager(){
   const [index,setIndex]=useState<IndexData>();
   const [error,setError]=useState("");
   const [edit,setEdit]=useState<Editing>();
+  const savedCampaign=useRef<Pick<Campaign,"id"|"revision">|null>(null);
   const [tab,setTab]=useState("콘텐츠 편집");
   const [n,setN]=useState(7);
   const [previewDay,setPreviewDay]=useState(0);
@@ -63,6 +64,7 @@ export function Manager(){
     setEdit(undefined);setDirty(false);setModal("");refresh(revision+1);
   }
   function newCampaign(source?:Editing){
+    savedCampaign.current=null;
     const first=courses.find(c=>c.id===source?.course_id)||courses[0];
     if(!first){toast("무료특강 일시가 있는 강의가 필요합니다.",{tone:"info"});return;}
     setEdit({course_id:first.id,slug:"",draft:source?{...rebase(source.draft,first,true),title:source.draft.title+" 복사본"}:template(first)});
@@ -74,6 +76,7 @@ export function Manager(){
       const c=await api<Campaign>("/"+id);
       if(next==="복제")newCampaign(c);
       else{
+        savedCampaign.current={id:c.id,revision:c.revision};
         setEdit(c);setDirty(false);setN(7);setSchedule("");setTab(["참여자","분석","질문"].includes(next)?next:"콘텐츠 편집");
         if(["미리보기","게시","종료"].includes(next))setModal(next);
       }
@@ -83,10 +86,13 @@ export function Manager(){
     if(!edit||busy)throw Error("잠시 후 다시 시도해 주세요.");
     setBusy(true);
     try{
-      const path=edit.id?"/"+edit.id+(action==="save"?"":"/"+action):"";
-      const result=await api<Campaign>(path,edit.id&&action==="save"?"PATCH":"POST",{
-        course_id:edit.course_id,slug:edit.slug,draft,revision:edit.revision,
+      // A second reading save may already be queued when the first POST returns.
+      const current=savedCampaign.current??edit;
+      const path=current.id?"/"+current.id+(action==="save"?"":"/"+action):"";
+      const result=await api<Campaign>(path,current.id&&action==="save"?"PATCH":"POST",{
+        course_id:edit.course_id,slug:edit.slug,draft,revision:current.revision,
         scheduled_at:action==="publish"&&schedule?new Date(schedule+"+09:00").toISOString():undefined});
+      savedCampaign.current={id:result.id,revision:result.revision};
       setEdit(result);setDirty(false);setSchedule("");refresh(revision+1);
     }finally{setBusy(false);}
   }

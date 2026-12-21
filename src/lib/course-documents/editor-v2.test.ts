@@ -28,6 +28,59 @@ import { courseDocumentContentSchema } from "./validation";
 const id = () => crypto.randomUUID();
 const schema = getSchema(extensions());
 const url = "https://example.com/doc";
+test("DM 자료의 기존 문서에서 사용하던 pt, %, px 서식을 원형 그대로 보존한다", () => {
+  for (const attrs of [
+    { fontSize: "10.5pt", lineHeight: "115%" },
+    { fontSize: "24px", lineHeight: "26px" },
+  ]) {
+    const blocks: Block[] = [
+      {
+        id: id(),
+        type: "rich_text",
+        content: {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: "실습",
+              marks: [{ type: "textStyle", attrs }],
+            },
+          ],
+        },
+      },
+    ];
+    const { doc, originals } = decode(blocks, schema);
+    assert.deepEqual(encode(schema.nodeFromJSON(doc), originals), blocks);
+    attrs.lineHeight = "115%;color:red";
+    assert.throws(() => decode(blocks, schema), /서식/);
+  }
+});
+
+test("DM 관리자와 외부 작성자는 신규 작성과 기존 자료 수정 모두 같은 편집 경로를 사용한다", () => {
+  const read = (path: string) => readFileSync("src/" + path, "utf8");
+  const admin = read(
+    "components/course-documents/instagram-management-workspace.tsx",
+  );
+  const external = read(
+    "components/course-documents/external-document-list.tsx",
+  );
+  for (const id of ["body.id", "document.id"]) {
+    assert.ok(
+      admin.includes("/services/instagram-management/documents/${" + id + "}"),
+    );
+    assert.ok(external.includes("/write/${accessToken}/${" + id + "}"));
+  }
+  for (const route of [
+    "services/instagram-management/documents",
+    "write/[accessToken]",
+  ]) {
+    assert.match(
+      read("app/" + route + "/[documentId]/page.tsx"),
+      /<ProductionEditor\s/,
+    );
+  }
+});
+
 const fixture: Block[] = [
   { type: "heading1", id: id(), content: "제목" },
   { type: "heading2", id: id(), content: "소제목" },

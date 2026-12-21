@@ -37,6 +37,8 @@ type Props = {
   caption: string;
   initial: Block[];
   title: string;
+  displayTitle?: string;
+  publicPath?: string;
   upload: Upload;
   write: Writer;
   restore?: (p: Photos) => Block[];
@@ -136,6 +138,9 @@ function Session(
     [dirty, setDirty] = useState(false),
     [busy, setBusy] = useState(false);
   const [choices, setChoices] = useState<string[]>([]);
+  const [labels, setLabels] = useState<string[]>([]);
+  const [published, setPublished] = useState(p.status === "published");
+  const exitAt = useRef<number | null>(null);
   const titleField = useRef<HTMLInputElement>(null),
     input = useRef<HTMLInputElement>(null);
   const composing = useRef(false),
@@ -160,7 +165,9 @@ function Session(
         if (message === "저장됨") {
           toast("저장했습니다.");
           latest.current.onSaved?.();
+          if (exitAt.current === queue.persisted) latest.current.onExit?.();
         }
+        if (!queue.running) exitAt.current = null;
       }),
     [photos, queue],
   );
@@ -275,10 +282,28 @@ function Session(
         setCount(length);
         if (mode === "admin") {
           const ids: string[] = [];
+          const excerpts: string[] = [];
           doc.forEach((n) => {
             ids.push(n.attrs.blockId);
+            excerpts.push(
+              (
+                n.textContent.trim() ||
+                n.attrs.label ||
+                n.attrs.title ||
+                n.attrs.alt ||
+                (
+                  {
+                    image: "사진",
+                    horizontalRule: "구분선",
+                    table: "표",
+                  } as Record<string, string>
+                )[n.type.name] ||
+                "빈 문단"
+              ).slice(0, 32),
+            );
           });
           setChoices(ids);
+          setLabels(excerpts);
         }
       }, 180);
     }
@@ -307,9 +332,41 @@ function Session(
         if (!document.querySelector(".tt-modal[open]")) handler.current();
       }
     }
+    function navigate(ev: MouseEvent) {
+      if (!queue.dirty && !queue.running) return;
+      if (
+        ev.button ||
+        ev.ctrlKey ||
+        ev.metaKey ||
+        ev.shiftKey ||
+        ev.altKey ||
+        ev.defaultPrevented
+      )
+        return;
+      const link = ev.target instanceof Element ? ev.target.closest("a") : null;
+      if (
+        !link ||
+        link.target ||
+        link.hasAttribute("download") ||
+        link.origin !== location.origin ||
+        link.closest(".tt-prose") ||
+        (link.pathname === location.pathname && link.search === location.search)
+      )
+        return;
+      if (
+        queue.running ||
+        !window.confirm("저장하지 않은 변경 내용을 버리고 이동할까요?")
+      ) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (queue.running) toast("저장 중입니다.", { tone: "info" });
+      }
+    }
+    document.addEventListener("click", navigate, true);
     window.addEventListener("beforeunload", unload);
     window.addEventListener("keydown", key);
     return () => {
+      document.removeEventListener("click", navigate, true);
       window.removeEventListener("beforeunload", unload);
       window.removeEventListener("keydown", key);
     };
@@ -369,7 +426,9 @@ function Session(
         if (
           auto ||
           !confirm(
-            "기준 블록이 삭제되었거나 마지막으로 이동했습니다. 제한을 해제하고 전체를 공개할까요?",
+            mode === "external"
+              ? "기존 문서의 공개 범위 기준이 사라졌습니다. 제한을 해제하고 비공개 초안으로 저장할까요?"
+              : "기준 블록이 삭제되었거나 마지막으로 이동했습니다. 리드게이트를 해제하고 저장할까요?",
           )
         )
           return;
@@ -416,6 +475,8 @@ function Session(
         },
         photos.signal,
       );
+      if (mode === "admin" && !photos.signal.aborted)
+        setPublished(status === "published");
     });
   }
   function canExit() {
@@ -520,7 +581,18 @@ function Session(
           !pdf &&
           !ev.nativeEvent.isComposing
         ) {
-          if (reading) preview();
+          if (contract) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (
+              !queue.running &&
+              window.confirm("저장한 뒤 템플릿 편집을 종료할까요?")
+            ) {
+              exitAt.current = queue.revision;
+              save();
+              if (!queue.running) exitAt.current = null;
+            }
+          } else if (reading) preview();
           else if (p.onExit && canExit()) p.onExit();
         }
       }}
@@ -536,22 +608,24 @@ function Session(
           {reading ? <Pencil /> : <Eye />}
           {reading ? "편집" : "미리보기"}
         </button>
-        <button
-          className="tt-primary"
-          disabled={
-            (!dirty &&
-              !p.allowClean &&
-              (!!p.initial.length || state === "저장됨") &&
-              !busy) ||
-            !!photo ||
-            !!menu
-          }
-          onMouseDown={(ev) => ev.preventDefault()}
-          onClick={() => save()}
-        >
-          <Disk />
-          저장
-        </button>
+        {!contract && (
+          <button
+            className="tt-primary"
+            disabled={
+              (!dirty &&
+                !p.allowClean &&
+                (!!p.initial.length || state === "저장됨") &&
+                !busy) ||
+              !!photo ||
+              !!menu
+            }
+            onMouseDown={(ev) => ev.preventDefault()}
+            onClick={() => save()}
+          >
+            <Disk />
+            저장
+          </button>
+        )}
       </header>
       {mode === "test" && (
         <p className="tt-help">
@@ -561,11 +635,13 @@ function Session(
       )}
       {mode === "campaign" && (
         <p className="tt-help">
-          캠페인의 다른 변경 사항도 초안에 함께 저장됩니다.
+          캠페인의 다른 변경 사항도 초안에 함께 저장됩니다. 고객 화면에는 게시
+          후 반영됩니다.
         </p>
       )}
       {mode === "admin" && (
         <div className="tt-config">
+          <span>공개 상태</span>
           <select
             aria-label="공개 상태"
             value={status}
@@ -577,24 +653,37 @@ function Session(
             <option value="draft">비공개</option>
             <option value="published">공개</option>
           </select>
+          <span>리드게이트</span>
           <select
-            aria-label="연락처 입력 위치"
+            className="min-w-0 max-w-full"
+            aria-label="리드게이트 위치"
+            disabled={choices.length < 2 && !gate}
             value={gate || ""}
             onChange={(ev) => {
               setGate(ev.target.value || null);
               queue.change();
             }}
           >
-            <option value="">연락처 요청 없음</option>
+            <option value="">사용 안 함</option>
             {choices.slice(0, -1).map((id, i) => (
               <option key={id} value={id}>
-                {i + 1}번째 블록 뒤
+                {i + 1}번째 블록 뒤 · {labels[i]}
               </option>
             ))}
             {gate && !choices.slice(0, -1).includes(gate) && (
               <option value={gate}>제한 해제 예정</option>
             )}
           </select>
+          {published && p.publicPath && (
+            <a
+              className="ml-auto text-primary underline"
+              href={p.publicPath}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              공개 페이지
+            </a>
+          )}
         </div>
       )}
       <div className="tt-scroll" hidden={!!reading}>
@@ -637,7 +726,7 @@ function Session(
               className="tt-title"
               aria-label="문서 제목"
               placeholder="제목을 입력하세요"
-              value={title}
+              value={p.displayTitle || title}
               readOnly={p.fixedTitle}
               maxLength={200}
               onChange={(ev) => {
@@ -652,7 +741,9 @@ function Session(
       {reading && (
         <div className="tt-scroll">
           <article className="tt-paper">
-            {!contract && <h2 className="tt-title">{title}</h2>}
+            {!contract && (
+              <h2 className="tt-title">{p.displayTitle || title}</h2>
+            )}
             {p.preview(reading)}
           </article>
         </div>

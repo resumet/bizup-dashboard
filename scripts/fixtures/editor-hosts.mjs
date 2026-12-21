@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+
+export function createEditorFixture(course) {
+  const token = "a".repeat(48);
+  const doc = {
+    id: randomUUID(),
+    course_id: course.id,
+    courses: course,
+    title: "릴스 제목",
+    slug: "fixture-dm",
+    status: "draft",
+    updated_at: new Date().toISOString(),
+    content: [
+      { id: randomUUID(), type: "paragraph", content: "공개 본문" },
+      { id: randomUUID(), type: "paragraph", content: "두 번째 문단" },
+    ],
+  };
+  const material = {
+    title: doc.title,
+    position: 1,
+    dm_material_description: "외부 DM 자료",
+    document_id: doc.id,
+  };
+  const settings = {
+    course_id: course.id,
+    workspace_id: course.workspace_id,
+    external_edit_enabled: true,
+    instagram_total_count: 1,
+  };
+  return {
+    respond(table, method, body, single, send) {
+      if (table === "personnel_access") {
+        send(200, true);
+        return true;
+      }
+      if (table === "save_external_instagram_document") {
+        assert.equal(body.p_document_id, doc.id);
+        assert.equal(body.p_token, token);
+        doc.content = body.p_content;
+        doc.status = "draft";
+        send(200, null);
+        return true;
+      }
+      if (table === "course_documents" && method === "PATCH") {
+        Object.assign(doc, body, { updated_at: new Date().toISOString() });
+        send(204);
+        return true;
+      }
+      const row = {
+        course_documents: doc,
+        course_instagram_materials: material,
+        course_document_settings: settings,
+      }[table];
+      if (!row) return false;
+      send(200, single ? row : [row]);
+      return true;
+    },
+    async verify({ page }, origin) {
+      assert.equal(new URL(origin).hostname, "127.0.0.1");
+      page.setDefaultTimeout(9000);
+      page.on("pageerror", (e) =>
+        console.log("Local browser error", e.message.slice(0, 110)),
+      );
+      page.on("response", (response) => {
+        if (response.status() >= 400)
+          console.log(
+            "Local HTTP",
+            response.status(),
+            new URL(response.url()).pathname.split("/").slice(0, 3).join("/"),
+          );
+      });
+      const edit = page.locator(".tt-prose"),
+        button = (name) => page.getByRole("button", { name, exact: true }),
+        title = page.getByLabel("문서 제목");
+      const saved = async () =>
+        page.getByText("저장됨", { exact: true }).waitFor();
+      async function type(text) {
+        await edit.click();
+        await page.keyboard.press("Control+End");
+        await page.keyboard.insertText(text);
+      }
+      const admin =
+        origin + "/services/instagram-management/documents/" + doc.id;
+      await page.goto(admin + "?preview=1");
+      await page.locator("article").getByText("공개 본문").waitFor();
+      await button("편집").click();
+      assert.equal(await title.inputValue(), doc.title);
+      assert.equal(await title.isEditable(), false);
+      await type(" 관리자 수정");
+      await page
+        .getByLabel("공개 상태", { exact: true })
+        .selectOption("published");
+      const boundary = doc.content[0].id;
+      await page.getByLabel("리드게이트 위치").selectOption(boundary);
+      await button("저장").click();
+      await saved();
+      assert.equal(doc.status, "published");
+      assert.equal(doc.lead_gate_after_block_id, boundary);
+      assert.equal(doc.lead_gate_enabled, true);
+      await page.goto(admin);
+      await edit.getByText(/관리자 수정/).waitFor();
+      await page.goto(origin + "/article/" + doc.slug);
+      await page.locator("article").getByText("공개 본문").waitFor();
+      assert.equal(await edit.count(), 0);
+      console.log("Admin DM, gate ID, save, reopen and public renderer OK");
+      await page.goto(origin + "/write/" + token + "/" + doc.id);
+      await edit.waitFor();
+      assert.equal(await title.inputValue(), material.dm_material_description);
+      assert.equal(await page.getByLabel("공개 상태").count(), 0);
+      await type(" 외부 수정");
+      await button("저장").click();
+      await saved();
+      await page.goto(admin);
+      await edit.getByText(/외부 수정/).waitFor();
+      assert.equal(doc.status, "draft");
+      assert.equal(doc.title, "릴스 제목");
+      console.log("External DM, fixed titles, PATCH, admin reopen OK");
+      const guide = randomUUID(),
+        versions = [];
+      await page.route("**/api/guide-pages/" + guide, async (route) => {
+        const data = route.request().postDataJSON();
+        versions.push(data.version);
+        assert.equal(data.mode, "rich");
+        await route.fulfill({ json: { version: data.version + 1 } });
+      });
+      await page.goto(
+        origin + "/services/guide-pages/" + guide + "?new=1&mode=rich",
+      );
+      await title.fill("안내 글");
+      await type("안내 본문");
+      await button("저장").click();
+      await saved();
+      await page.getByLabel("공유 제목").fill("카드 수정");
+      await button("저장").click();
+      await saved();
+      assert.deepEqual(versions, [0, 1]);
+      console.log("Guide body + card-only revision save OK");
+      const methods = [],
+        templateId = randomUUID();
+      await page.route("**/api/contracts/templates**", async (route) => {
+        const req = route.request();
+        methods.push(req.method());
+        await route.fulfill({
+          json: {
+            template: {
+              id: templateId,
+              ...req.postDataJSON(),
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        });
+      });
+      await page.goto(origin + "/services/contracts/templates");
+      await button("첫 템플릿 만들기").click();
+      await edit.waitFor();
+      await page.getByLabel("템플릿 이름").fill("샘플 계약");
+      await button("저장하기").click();
+      await saved();
+      await type("계약 수정");
+      await button("저장하기").click();
+      await saved();
+      assert.deepEqual(methods, ["POST", "PUT"]);
+      console.log("Contract template, POST then PUT OK");
+      let campaign;
+      await page.route("**/api/admin/warmup/campaigns**", async (route) => {
+        const req = route.request();
+        if (req.method() === "GET")
+          return route.fulfill({
+            json: {
+              rows: [],
+              courses: [{ ...course, status: "ongoing" }],
+              permissions: { edit: true },
+              origin,
+              ready: true,
+            },
+          });
+        const next = req.postDataJSON();
+        campaign = {
+          ...next,
+          id: campaign?.id ?? randomUUID(),
+          revision: (next.revision ?? 0) + 1,
+          status: "draft",
+          version: 0,
+        };
+        await route.fulfill({ json: campaign });
+      });
+      await page.goto(origin + "/services/warmup");
+      await button("새 캠페인").click();
+      await page.getByPlaceholder("choco-3").fill("test-draft");
+      await button("글 작성").click();
+      await title.fill("읽을거리");
+      await type("첫 문장");
+      await button("저장").click();
+      await edit.waitFor({ state: "hidden" });
+      const reading = campaign.draft.days[0].readings[0];
+      await button("읽을거리").click();
+      await type(" 추가 문장");
+      await button("저장").click();
+      await edit.waitFor({ state: "hidden" });
+      assert.equal(campaign.draft.days[0].readings.length, 1);
+      assert.equal(campaign.draft.days[0].readings[0].id, reading.id);
+      assert.equal(campaign.revision, 2);
+      console.log("Campaign draft add/update and close OK");
+    },
+  };
+}

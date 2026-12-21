@@ -166,6 +166,13 @@ export function Toolbar({ editor: e, menu, image, photo, pdf }: Props) {
         }}
       >
         {current === "혼합" && <option disabled>혼합</option>}
+        {current &&
+          current !== "혼합" &&
+          !choices.some(([value]) => current === value) && (
+            <option disabled value={current}>
+              {current}
+            </option>
+          )}
         {choices.map(([id, name]) => (
           <option value={id} key={id}>
             {name}

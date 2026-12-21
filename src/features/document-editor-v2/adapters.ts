@@ -1,11 +1,11 @@
 import type { Block } from "./codec";
 import { web, uuid } from "./codec";
 export const rollout = {
-  campaign: false,
-  guide: false,
-  admin: false,
-  external: false,
-  contract: false,
+  campaign: true,
+  guide: true,
+  admin: true,
+  external: true,
+  contract: true,
 } as const;
 type Target =
   | { mode: "campaign" | "admin"; course: string }

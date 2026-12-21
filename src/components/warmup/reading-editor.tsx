@@ -1,18 +1,13 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import { ProductionEditor } from "@/components/course-documents/production-editor";
 import { useState } from "react";
 import { BookOpen, Copy, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { readingPath, slugSchema, type Day, type Reading } from "@/lib/warmup/model";
-import { api, message } from "./client";
-
-const DocumentEditor = dynamic(
-  () => import("@/components/course-documents/document-editor").then(m => m.CourseDocumentEditor),
-  { ssr: false, loading: () => <p className="p-5">편집기를 여는 중…</p> },
-);
+import { message } from "./client";
 
 type Props = {
   day: Day;
@@ -68,27 +63,12 @@ export function ReadingEditor({ day, course, slug, origin, save }: Props) {
     {article&&<Dialog open onOpenChange={open=>{
       if (!open && !saving && (!dirty || window.confirm("저장하지 않은 글 수정을 버리고 닫을까요?"))) setArticle(undefined);
     }}>
-      <DialogContent aria-describedby={undefined} className="flex max-h-[94dvh] flex-col gap-3 overflow-hidden sm:max-w-5xl" onInteractOutside={e=>e.preventDefault()}>
+      <DialogContent aria-describedby={undefined} className="flex h-[94dvh] min-w-0 flex-col gap-3 overflow-hidden p-3 sm:max-w-5xl sm:p-5" onInteractOutside={e=>e.preventDefault()}
+        onEscapeKeyDown={e=>{if(document.querySelector(".tt-modal[open]"))e.preventDefault()}}>
         <DialogTitle className="pr-8">D-{day.n} · 더 읽어볼 만한 콘텐츠</DialogTitle>
-        <div className="min-h-0 overflow-y-auto overscroll-contain">
-          <DocumentEditor mode="guide" courseName="캠페인 초안" initialContent={article.content}
-            onSavingChange={setSaving} onExitAfterSave={()=>{setSaving(false);setArticle(undefined);}}
-            guide={{
-              id:article.id, title:article.title, onDirtyChange:setDirty, compactTitle:true,
-              uploadImage:async file=>{
-                const form=new FormData();
-                form.set("file",file); form.set("course",course);
-                return (await api<{url:string}>("/image","POST",form)).url;
-              },
-              save:async (title,content)=>{
-                const updated={id:article.id,title,content};
-                await save(readings.some(r=>r.id===article.id)
-                  ? readings.map(r=>r.id===article.id?updated:r)
-                  : [...readings,updated]);
-              },
-            }}/>
-        </div>
-        <p className="text-xs text-muted-foreground">저장하면 캠페인의 다른 변경 사항도 초안에 저장됩니다. 고객 화면에는 게시 후 반영됩니다.</p>
+        <ProductionEditor key={article.id} mode="campaign" course={course} article={article}
+          readings={readings} save={save} onDirty={setDirty} onBusy={setSaving}
+          onSaved={()=>{setSaving(false);setArticle(undefined);}} />
       </DialogContent>
     </Dialog>}
   </section>;
