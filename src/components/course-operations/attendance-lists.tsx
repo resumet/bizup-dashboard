@@ -9,7 +9,8 @@ import { attendanceCells, attendanceHeaders, attendanceSections, attendanceShare
   type AttendancePerson, type AttendanceReport, type AttendanceSection } from "@/lib/course-attendance/model";
 
 const count = (value: number) => value.toLocaleString("ko-KR");
-const pageSize = 50;
+const pageSize = 10;
+const columnWidths = [9, 13, 20, 24, 11, 11, 6, 6];
 
 function AttendanceList({ section, title, unavailable }: {
   section: AttendanceSection; title: string; unavailable: boolean;
@@ -53,12 +54,24 @@ function AttendanceList({ section, title, unavailable }: {
     </div>
     <div id={"attendance-" + key} hidden={!open}>
       {open && (rows.length ? <>
-        <div className="max-h-[28rem] overflow-auto border-t">
-          <table className="w-full whitespace-nowrap text-left text-sm">
-            <thead className="sticky top-0 bg-muted"><tr>{headers.map(h => <th key={h} scope="col" className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
-            <tbody>{rows.slice(page * pageSize, (page + 1) * pageSize).map((row, i) =>
-              <tr key={i} className="border-t">{cells(row).map((value, j) =>
-                <td key={headers[j]} className="px-4 py-3">{value || "—"}</td>)}</tr>)}</tbody>
+        <div className="@container">
+          <table className="block w-full table-fixed text-left text-sm @min-[64rem]:table">
+            <colgroup className="hidden @min-[64rem]:table-column-group">
+              {headers.map((header, i) => <col key={header} style={{ width: columnWidths[i] + "%" }} />)}
+            </colgroup>
+            <thead className="hidden border-t bg-muted @min-[64rem]:table-header-group">
+              <tr>{headers.map(h => <th key={h} scope="col" className="px-2 py-2 font-medium break-keep">{h}</th>)}</tr>
+            </thead>
+            <tbody className="block @min-[64rem]:table-row-group">
+              {rows.slice(page * pageSize, (page + 1) * pageSize).map((row, i) =>
+                <tr key={i} className="grid gap-1 border-t p-3 @min-[36rem]:grid-cols-2 @min-[64rem]:table-row">
+                  {cells(row).map((value, j) =>
+                    <td key={headers[j]} className="grid min-w-0 grid-cols-[7rem_minmax(0,1fr)] gap-2 [overflow-wrap:anywhere] @min-[64rem]:table-cell @min-[64rem]:px-2 @min-[64rem]:py-2">
+                      <span className="text-xs text-muted-foreground @min-[64rem]:hidden">{headers[j]}</span>
+                      <span>{value || "—"}</span>
+                    </td>)}
+                </tr>)}
+            </tbody>
           </table>
         </div>
         {pages > 1 && <div className="flex items-center justify-center gap-3 border-t p-2 text-sm">
