@@ -10,19 +10,24 @@ function formatMobile(value: string) {
   return [digits.slice(0, 3), digits.slice(3, 7), digits.slice(7)].filter(Boolean).join("-");
 }
 
-export function AttendanceForm({ bookId, book }: { bookId: string; book: PublicBook }) {
-  const [complete, setComplete] = useState<AttendancePageDesign | null>(null);
+type FormProps = { book: PublicBook } & (
+  | { bookId: string; preview?: never }
+  | { bookId?: never; preview: { complete: AttendancePageDesign | null; giftUrl: string; origin: string } }
+);
+
+export function AttendanceForm({ bookId, book, preview }: FormProps) {
+  const [complete, setComplete] = useState<AttendancePageDesign | null>(preview?.complete ?? null);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [consent, setConsent] = useState(false);
-  const [giftUrl, setGiftUrl] = useState("");
+  const [giftUrl, setGiftUrl] = useState(preview?.giftUrl ?? "");
   const [busy, setBusy] = useState(false);
   const [closed, setClosed] = useState(false);
   const page = complete ?? book.entry;
   const gifts = page.gifts.split("\n").map(item => item.trim()).filter(Boolean);
   const action = "flex min-h-12 w-full items-center justify-center rounded-xl bg-blue-600 px-4 py-3 text-center font-semibold text-white hover:bg-blue-700 disabled:opacity-50";
   async function submit() {
-    if (busy) return;
+    if (busy || preview) return;
     setBusy(true);
     try {
       const response = await fetch(attendanceApi(bookId), {
@@ -42,7 +47,7 @@ export function AttendanceForm({ bookId, book }: { bookId: string; book: PublicB
     } finally { setBusy(false); }
   }
   if (closed) return <main className="p-10 text-center" role="status">출석 접수가 종료되었습니다.</main>;
-  return <main className="min-h-dvh px-4 py-8 text-slate-950 sm:py-16" style={{ backgroundColor: page.background }}>
+  return <main className={preview ? "px-4 py-8 text-slate-950" : "min-h-dvh px-4 py-8 text-slate-950 sm:py-16"} style={{ backgroundColor: page.background }}>
     <section className="mx-auto max-w-lg space-y-6 rounded-3xl bg-white p-6 shadow-sm [overflow-wrap:anywhere] sm:p-9">
       {complete && <div role="status" className="flex items-center gap-2 font-semibold text-emerald-700">
         <CheckCircle2 aria-hidden size={22} />{book.round}차 출석 완료
@@ -58,8 +63,9 @@ export function AttendanceForm({ bookId, book }: { bookId: string; book: PublicB
             {gifts.map((gift, i) => <li key={i}>{gift}</li>)}
           </ul>
         </section>}
-      {complete ? (giftUrl && <a href={giftUrl} className={action}>선물 받기</a>) : <form className="space-y-5 border-t pt-6" onSubmit={event => {
+      {complete ? (giftUrl && <a href={giftUrl} target={preview ? "_blank" : undefined} rel="noopener noreferrer" className={action}>선물 받기</a>) : <form className="space-y-5 border-t pt-6" onSubmit={event => {
           event.preventDefault();
+          if (preview) return;
           if (!name.trim()) return toast("이름을 입력해 주세요.", { tone: "error" });
           void submit();
         }}>
@@ -78,10 +84,10 @@ export function AttendanceForm({ bookId, book }: { bookId: string; book: PublicB
             <details className="text-slate-600">
               <summary className="cursor-pointer underline">개인정보 제공 동의 내역 보기</summary>
               <p className="my-2 leading-6">비즈업클래스는 출석 확인 및 신청·결제 명단 대조를 위해 이름, 전화번호, 강의명과 출석 시각을 기록합니다. 동의를 거부할 수 있으며, 거부 시 출석 등록이 어렵습니다.</p>
-              <a className="underline" target="_blank" rel="noopener noreferrer" href="/public/policies/privacy">보유 기간 및 개인정보 보호방침</a>
+              <a className="underline" target="_blank" rel="noopener noreferrer" href={(preview?.origin ?? "") + "/public/policies/privacy"}>보유 기간 및 개인정보 보호방침</a>
             </details>
           </div>
-          <button className={action} disabled={busy}>{busy ? "출석 처리 중…" : "출석체크하기"}</button>
+          <button className={action} disabled={busy || !!preview}>{busy ? "출석 처리 중…" : "출석체크하기"}</button>
         </form>}
     </section>
   </main>;

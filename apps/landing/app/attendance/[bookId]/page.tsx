@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 
 import { getPublicData } from "../../../backend";
 import type { PublicBook } from "@/lib/course-attendance/model";
-import { AttendanceForm } from "./attendance-form";
+import { AttendanceForm } from "@/components/course-operations/attendance-form";
 
 export const metadata = { title: "강의 출석부 | 비즈업클래스", robots: { index: false, follow: false } };
 

@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Copy, Download, ExternalLink, RefreshCw, Save } from "lucide-react";
+import { Copy, Download, ExternalLink, Eye, QrCode, RefreshCw, Save } from "lucide-react";
 import { QRCodeCanvas } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { attendancePath, type AttendancePageDesign, type AttendanceBook, type AttendanceData } from "@/lib/course-attendance/model";
 import { SalesImageEditor } from "@/components/post-sales/image-editor";
 import { AttendanceLists } from "./attendance-lists";
+import { AttendanceForm } from "./attendance-form";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 async function request<T>(api: string, draft?: AttendanceBook): Promise<T> {
   const response = await fetch(api, { method: draft ? "PUT" : "POST", headers: { "Content-Type": "application/json" },
@@ -17,13 +19,16 @@ async function request<T>(api: string, draft?: AttendanceBook): Promise<T> {
   return data;
 }
 
-function BookSettings({ api, book, origin, giftUrl }: { giftUrl: string; api: string; book: AttendanceBook; origin: string }) {
+function BookSettings({ api, book, origin, giftUrl, title }: {
+  giftUrl: string; api: string; book: AttendanceBook; origin: string; title: string;
+}) {
   const [saved, setSaved] = useState(book);
   const [draft, setDraft] = useState(book);
   const [busy, setBusy] = useState(false);
   const qr = useRef<HTMLCanvasElement>(null);
   const url = origin + attendancePath(book.id);
   const [stage, setStage] = useState<"entry" | "complete">("entry");
+  const [preview, setPreview] = useState<"entry" | "complete" | null>(null);
   const page = draft.design[stage];
   const dirty = saved.design !== draft.design || saved.published !== draft.published;
   function updatePage(changes: Partial<AttendancePageDesign>) {
@@ -73,9 +78,26 @@ function BookSettings({ api, book, origin, giftUrl }: { giftUrl: string; api: st
     link.download = book.round + "차-출석부-" + book.id.slice(0, 8) + ".png";
     link.click();
   }
-  return <form className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5" onSubmit={event => { event.preventDefault(); void save(); }}>
-    <div className="flex items-center justify-between gap-2">
+  return <>
+  <form className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5" onSubmit={event => { event.preventDefault(); void save(); }}>
+    <div className="flex flex-wrap items-center gap-2">
       <h2 className="text-lg font-semibold">{book.round}차 출석부</h2>
+      <Dialog>
+        <DialogTrigger asChild>
+          <Button type="button" variant="outline" size="sm"><QrCode />QR 코드 링크</Button>
+        </DialogTrigger>
+        <DialogContent aria-describedby={undefined} className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+          <DialogTitle>{book.round}차 출석부 QR 코드</DialogTitle>
+          <QRCodeCanvas value={url} level="M" size={768} marginSize={4} className="mx-auto"
+            style={{ width: "100%", maxWidth: 360, height: "auto" }} />
+          <a href={url} target="_blank" rel="noopener noreferrer" className="break-all text-center text-blue-700 underline">{url}</a>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button type="button" variant="outline" onClick={copy}><Copy />주소 복사</Button>
+            <Button type="button" onClick={downloadQr}><Download />QR 다운로드</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+      <span className="ml-auto" />
       {saved.published ? <a href={url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-sm text-blue-700">
         공개 화면 열기 <ExternalLink size={15} /></a> : <span className="text-sm text-muted-foreground">비공개</span>}
     </div>
@@ -123,16 +145,9 @@ function BookSettings({ api, book, origin, giftUrl }: { giftUrl: string; api: st
         강의 상세의 무료선물 폴더 또는 특강참여 선물받기 주소를 등록하면 선물 받기 버튼이 표시됩니다.
       </p>}
     </fieldset>
-    <div className="rounded-xl p-4" style={{ backgroundColor: page.background }}>
-      <div className="space-y-2 rounded-xl bg-white p-4 text-sm text-slate-900 [overflow-wrap:anywhere]">
-        <strong>{page.title || (stage === "entry" ? book.round + "차 출석" : "출석 완료")}</strong>
-        {page.content && <p className="whitespace-pre-wrap">{page.content}</p>}
-        {page.imageUrl && <img src={page.imageUrl} alt="출석 선물 목록" className="h-auto w-full rounded-lg" />}
-        {page.gifts && <ul className="list-disc pl-5">{page.gifts.split("\n").filter(gift => gift.trim()).map((gift, i) =>
-          <li key={i}>{gift}</li>)}</ul>}
-        {stage === "complete" && giftUrl && <a href={giftUrl} target="_blank" rel="noopener noreferrer"
-          className="block rounded-lg bg-blue-600 p-2 text-center text-white">선물 받기</a>}
-      </div>
+    <div className="flex flex-wrap gap-2">
+      <Button type="button" variant="outline" onClick={() => setPreview("entry")}><Eye />출석체크 미리보기</Button>
+      <Button type="button" variant="outline" onClick={() => setPreview("complete")}><Eye />출석완료 미리보기</Button>
     </div>
     <div className="flex items-center justify-between gap-2 border-t pt-4">
       <label className="flex items-center gap-2 text-sm font-medium">
@@ -141,7 +156,17 @@ function BookSettings({ api, book, origin, giftUrl }: { giftUrl: string; api: st
       </label>
       <Button disabled={!dirty || busy}><Save />{busy ? "저장 중…" : "저장"}</Button>
     </div>
-  </form>;
+  </form>
+  <Dialog open={preview !== null} onOpenChange={open => { if (!open) setPreview(null); }}>
+    <DialogContent aria-describedby={undefined} className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)] overflow-hidden p-0 sm:max-w-xl">
+      <DialogTitle className="px-5 pt-5">{book.round}차 {preview === "entry" ? "출석체크" : "출석완료"} 미리보기</DialogTitle>
+      <div className="overflow-y-auto">
+        {preview && <AttendanceForm key={preview} book={{ title, round: book.round, entry: draft.design.entry }}
+          preview={{ complete: preview === "complete" ? draft.design.complete : null, giftUrl, origin }} />}
+      </div>
+    </DialogContent>
+  </Dialog>
+  </>;
 }
 
 export function AttendanceManager({ courseId }: { courseId: string }) {
@@ -162,7 +187,7 @@ export function AttendanceManager({ courseId }: { courseId: string }) {
   function refresh() { setPending(true); setError(""); setRevision(n => n + 1); }
   return <>
     {data && <div className="grid gap-4 xl:grid-cols-2">
-      {data.books.map(book => <BookSettings key={book.id} book={book} api={api} origin={data.origin} giftUrl={data.giftUrl} />)}
+      {data.books.map(book => <BookSettings key={book.id} book={book} api={api} origin={data.origin} giftUrl={data.giftUrl} title={data.title} />)}
     </div>}
     <div className="flex items-center justify-between gap-2">
       <h2 className="text-lg font-semibold">출석자 명단</h2>
