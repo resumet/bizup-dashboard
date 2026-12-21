@@ -93,7 +93,7 @@ function ImportPanel({ project, initialId, startNew, close, locked, apply }) {
   const result = React.useMemo(()=> {
     const included = specs.filter(s=>fresh || !skipped.includes(s.key));
     if (!course || !included.length) return [];
-    const blocks = fresh ? [...openingBlocks(project,createBlock,theme),createBlock("title",theme,{title:course.name,small:"",image:"",desc:""})] : existing;
+    const blocks = fresh ? openingBlocks(project,createBlock,theme) : existing;
     return buildImport(blocks,course,included,createBlock,overwrite).map(b=>b.courseSource?.id===id ?
       {...b,courseSource:{...b.courseSource,settings:choice,revision:course.revision}} : b);
   },[project,course,choice,theme,fresh,overwrite,skipped]);
@@ -162,7 +162,7 @@ function ImportPanel({ project, initialId, startNew, close, locked, apply }) {
             <label className="ci-check">
               <input type="checkbox" checked={!skipped.includes(spec.key)} onChange={e=>setSkipped(e.target.checked?skipped.filter(k=>k!==spec.key):[...skipped,spec.key])}/>
               {spec.data.text || spec.data.title || [course.classes.find(c=>spec.key.startsWith(c.id+":"))?.name,
-              ({price:"가격표",benefits:"선물",calendar:"달력",curriculum:"커리큘럼"})[spec.type]].filter(Boolean).join(" · ")}
+              ({price:"가격표",benefits:"선물",calendar:"달력",curriculum:"커리큘럼",title:"강의 커리큘럼",notice:"유의사항"})[spec.type]].filter(Boolean).join(" · ")}
               <small>{!old?"추가":changed?"원본 변경":"동일"}</small>
             </label>
             {old && <details><summary>현재 내용과 적용 결과 보기</summary>

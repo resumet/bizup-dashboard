@@ -1,4 +1,5 @@
 import { newId, createBlock } from "./runtime.jsx";
+import { courseNotice, giftHeading } from "./detail-copy.mjs";
 var Ja = () => [
     {
       week: `1주`,
@@ -145,14 +146,7 @@ function createProject() {
       createBlock(`promo`, `neon`),
       createBlock(`hero`, `blush`),
       createBlock(`price`, `blush`),
-      createBlock(`title`, `crimson`, {
-        eyebrow: `ONLY FOR MEMBERS`,
-        image: `builtin:gift`,
-        badge: `SPECIAL OFFER`,
-        small: `유료 수강생만을 위한`,
-        title: `특별혜택 *12가지*`,
-        desc: `총 *000만원* 상당의 자료를 수강생에게만 드립니다`,
-      }),
+      createBlock(`title`, `crimson`, giftHeading()),
       createBlock(`label`, `crimson`, {
         text: `공통혜택`,
         style: `white`,
@@ -210,16 +204,7 @@ function createProject() {
         ],
         legend1: `온라인 라이브 강의는 저녁 8시부터 Zoom으로 진행됩니다.`,
       }),
-      createBlock(`notice`, `blush`, {
-        items: [
-          {
-            text: `강의 일정은 사정에 따라 변경될 수 있으며, 변경 시 미리 안내드립니다.`,
-          },
-          {
-            text: `라이브에 참여하지 못한 분께는 다시보기를 제공합니다.`,
-          },
-        ],
-      }),
+      createBlock(`notice`, `blush`, courseNotice()),
       createBlock(
         `title`,
         `violet`,
@@ -269,19 +254,7 @@ function createProject() {
         legend1: `온라인 라이브 강의 (저녁 8시, Zoom)`,
         legend2: `오프라인 촬영 실습 (오후 1시)`,
       }),
-      createBlock(`notice`, `violet`, {
-        items: [
-          {
-            text: `강의 일정은 사정에 따라 변경될 수 있으며, 변경 시 미리 안내드립니다.`,
-          },
-          {
-            text: `오프라인 실습은 다시보기가 제공되지 않습니다.`,
-          },
-          {
-            text: `라이브에 참여하지 못한 분께는 다시보기를 제공합니다.`,
-          },
-        ],
-      }),
+      createBlock(`notice`, `violet`, courseNotice(true)),
     ],
   };
 }

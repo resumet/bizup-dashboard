@@ -1,3 +1,4 @@
+import { courseNotice, giftHeading } from "./detail-copy.mjs";
 const modes = ["온라인", "오프라인", "VOD", "1:1컨설팅", "그룹컨설팅"];
 const keys = ["live", "offline", "vod", "consult", "group"];
 export const num = n => Number(n).toLocaleString("ko-KR");
@@ -52,7 +53,7 @@ function lesson(row) {
 
 export function courseSpecs(course, choice, theme) {
   const specs = [];
-  const add = (key,type,data,style=theme) => specs.push({key,type,data,theme:style});
+  const add = (key,type,data,style=theme,defaults,pad) => specs.push({key,type,data,theme:style,defaults,pad});
   if (choice.prices && course.options.length) {
     const items = course.options.map(o => {
       const compact = o.list % 10000 === 0 && o.sale % 10000 === 0;
@@ -63,25 +64,35 @@ export function courseSpecs(course, choice, theme) {
   }
   if (choice.gifts && course.gifts.length) {
     const total = course.gifts.reduce((sum,g) => sum + BigInt(g.valueWon || 0),0n);
-    add("gift-heading","title",{title:"수강생 특별혜택 "+num(course.gifts.length)+"가지",small:course.name,
-      desc:total ? "총 "+total.toLocaleString("ko-KR")+"원 상당" : ""}, "crimson");
+    const fraction = String(total % 10000n).padStart(4,"0").replace(/0+$/,"");
+    const amount = (total / 10000n).toLocaleString("ko-KR") + (fraction ? "."+fraction : "");
+    add("gift-heading","title",giftHeading(num(course.gifts.length),amount),"crimson");
+    add("gift-label","label",{text:"공통혜택",style:"white",desc:""},"crimson");
     add("gifts","benefits",{items:course.gifts.map(g=>({sourceId:g.id,title:g.name,
       format:({"PDF":"pdf","VOD":"vod","프로그램 이용권":"license"})[g.format] || "",
       value:[g.format==="기타" ? g.format : "", g.valueWon ? num(g.valueWon)+"원 상당" : ""].filter(Boolean).join(" · ")}))},"crimson");
   }
+  let headingAdded = false;
   course.classes.forEach((c,index)=>{
     if (!choice.selected.includes(c.id) || !c.sessions.length) return;
     const selected = choice.differences && index ? c.sessions.filter(s=>s.different) : c.sessions;
     const option = course.options.find(o=>o.id===choice.mapping[c.id]);
     const style = index%2 ? (theme==="violet"?"blush":"violet") : theme;
     if (choice.lessons) {
+      if (!headingAdded) {
+        add("curriculum-heading","title",{small:course.name},style,{},[100,20]);
+        headingAdded = true;
+      }
       add(c.id+":name","label",{text:c.name,desc:[option && option.name!==c.name ? option.name : "",
         choice.differences && index ? selected.length ? "추가·변경 회차" : "기준 클래스와 동일한 커리큘럼입니다." : ""].filter(Boolean).join(" · ")},style);
       add(c.id+":sessions","curriculum",{items:selected.map(lesson)},style);
     }
     if (choice.calendar) {
-      add(c.id+":dates","label",{text:c.name+" 강의 일정",desc:""},style);
+      add(c.id+":dates","label",{text:choice.lessons ? "강의일정" : c.name+" 강의 일정",desc:"",style:"white"},style);
       add(c.id+":calendar","calendar",schedule(c.sessions),style);
+    }
+    if (choice.lessons || choice.calendar) {
+      add(c.id+":notice","notice",{},style,courseNotice(c.sessions.some(row=>row.format==="오프라인")));
     }
   });
   return specs;
@@ -126,11 +137,18 @@ export function buildImport(blocks, course, specs, createBlock, overwrite=false)
       round: course.cohort ?? block.data.round,
     }};
   });
-  let cursor = output.length;
+  const linked = b => b.courseSource?.id===course.id;
+  const first = output.findIndex(b=>linked(b) && specs.some(s=>s.key===b.courseSource.key));
+  let cursor = first < 0 ? output.length : first;
   for (const spec of specs) {
     const idx = output.findIndex(b=>b.type===spec.type && b.courseSource?.id===course.id && b.courseSource.key===spec.key);
-    const block = idx<0 ? createBlock(spec.type,spec.theme) : output[idx];
-    const data = idx<0 ? {...block.data,...(spec.type==="title"?{image:"builtin:gift"}:{}),...spec.data} : mergeData(block.data,block.courseSource.data,spec.data,overwrite);
+    const block = idx<0 ? createBlock(spec.type,spec.theme,spec.defaults,spec.pad) : output[idx];
+    const data = idx<0 ? {...block.data,...spec.data} : mergeData(block.data,block.courseSource.data,spec.data,overwrite);
+    if (idx>=0 && spec.key==="gift-heading") {
+      for (const key of ["eyebrow","badge","image"]) {
+        if (!(key in block.courseSource.data) && !block.data[key]) data[key]=spec.data[key];
+      }
+    }
     const updated = {...block,data,courseSource:{id:course.id,key:spec.key,revision:course.revision,data:structuredClone(spec.data)}};
     if (idx<0) output.splice(cursor++,0,updated);
     else {output[idx]=updated;cursor=idx+1;}

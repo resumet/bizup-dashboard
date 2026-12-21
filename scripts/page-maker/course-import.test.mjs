@@ -19,7 +19,7 @@ const course = {id:"course",name:"수업",revision:1,classes:[
 ],options:[{id:"price",name:"기본반",list:3290000,sale:2790000}],gifts:[
   {id:"gift",name:"교재",format:"PDF",valueWon:50000},{id:"blank",name:"실습",format:"기타",valueWon:null}
 ]};
-const make = (type,theme)=>({id:crypto.randomUUID(),type,theme,data:{}});
+const make = (type,theme,defaults={})=>({id:crypto.randomUUID(),type,theme,data:structuredClone(defaults)});
 const specs = courseSpecs(course,{...initialChoices(course),differences:true},"blush");
 test("커리큘럼 줄 앞 기호만 제거하고 강조, 소수점과 본문 기호를 보존한다",()=>{
   assert.equal(cleanBullets("  - 실전\n* 도구\n·전략\n10. 과제\n(2) 실습\n1.5배 · 성장\n*중요* 안내"),
@@ -37,12 +37,28 @@ test("가격 단위와 선물 총액, 다른 회차, 연도별 달력과 미정 
   assert.equal(initialChoices(course).mapping.one,"price");
   const data = Object.fromEntries(specs.map(s=>[s.key,s.data]));
   assert.equal(data.prices.items[0].after,"279");
-  assert.equal(data["gift-heading"].desc,"총 50,000원 상당");
+  assert.deepEqual(data["gift-heading"],{eyebrow:"ONLY FOR MEMBERS",image:"builtin:gift",badge:"SPECIAL OFFER",
+    small:"유료 수강생만을 위한",title:"특별혜택 *2가지*",desc:"총 *5만원* 상당의 자료를 수강생에게만 드립니다."});
+  assert.deepEqual(data["curriculum-heading"],{small:course.name});
   assert.equal(data["two:sessions"].items.length,1);
   assert.equal(data["two:sessions"].items[0].mode,"consult");
   assert.match(data["two:sessions"].items[0].date,/시간 미정/);
   assert.equal(data["two:calendar"].months.length,2);
   assert.equal(data["two:calendar"].months[1].marks[6],4);
+});
+test("기존 문서의 누락된 제목과 유의사항을 순서대로 복원하고 편집한 문구는 유지한다",()=>{
+  const legacy = specs.filter(s=>!s.key.endsWith(":notice") && !["gift-label","curriculum-heading"].includes(s.key))
+    .map(s=>s.key==="gift-heading"?{...s,data:{small:"수업",title:"수강생 특별혜택 2가지",desc:"총 50,000원 상당"}}:s);
+  const blocks=buildImport([],course,legacy,make);
+  const restored=buildImport(blocks,course,specs,make);
+  assert.deepEqual(restored.map(b=>b.courseSource.key),specs.map(s=>s.key));
+  assert.equal(restored.find(b=>b.courseSource.key==="gift-heading").data.badge,"SPECIAL OFFER");
+  const notice=restored.find(b=>b.type==="notice");
+  assert.equal(notice.data.items.length,2);
+  notice.data.items[0].text="별도 안내";
+  const again=buildImport(restored,course,specs,make);
+  assert.equal(again.length,restored.length);
+  assert.equal(again.find(b=>b.type==="notice").data.items[0].text,"별도 안내");
 });
 test("다시 가져올 때 편집한 제목과 이미지, 테마를 유지하고 선택한 원본만 교체한다",()=>{
   const blocks = structuredClone(buildImport([],course,specs,make));
