@@ -9,7 +9,11 @@
 body { margin: 0; }
 main { max-width: 1440px; margin: 0 auto; padding: clamp(12px, 2vw, 32px); }
 .months { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(12px, 2vw, 28px); }
-main:has(.months > section:only-child) { max-width: 760px; }
+main:not(:has(.months > section:nth-child(2))) { max-width: 760px; }
+article { color: white; }
+article + article { border-top: 1px solid #ffffff60; margin-top: 32px; padding-top: 28px; }
+h2 { margin: 0 0 16px; overflow-wrap: anywhere; break-after: avoid; }
+section { color: #17234a; }
 .months:has(> section:only-child) { grid-template-columns: 1fr; }
 section { background: #fff; border-radius: 22px; padding: clamp(12px, 2.3vw, 32px); }
 table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: center; }

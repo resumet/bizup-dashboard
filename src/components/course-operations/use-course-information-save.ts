@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "@/components/ui/toast";
-import type { PaidGift, PaidSession } from "@/lib/course-operations/information";
+import type { CurriculumRow, PaidGift, PaidSession } from "@/lib/course-operations/information";
 import type { CourseOptionDraft } from "@/lib/course-operations/types";
 
 type Change =
-  | { section: "sessions"; rows: PaidSession[] }
+  | { section: "sessions"; rows: CurriculumRow[] }
   | { section: "gifts"; rows: PaidGift[] }
   | { section: "giftFolder"; url: string }
   | { section: "options"; rows: CourseOptionDraft[] };

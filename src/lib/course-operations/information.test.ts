@@ -3,8 +3,34 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { nextPaidSession, parseInformationChange, type PaidSession } from "./information";
+import { changedSession, copySessions, nextPaidSession, parseInformationChange, readClasses, writeClasses, type PaidSession } from "./information";
 import { defaultPaidOptions } from "./pricing";
+
+test("기존 회차를 첫 클래스로 읽고 복사본과 빈 클래스를 순서대로 저장한다", () => {
+  const first = nextPaidSession([], "2026-12-21");
+  const classes = readClasses([first]);
+  classes[0].name = "기본반";
+  const [copy] = copySessions([first]);
+  assert.notEqual(copy.id, first.id);
+  assert.equal(changedSession(copy, first), false);
+  for (const patch of [{ title: "변경" }, { details: "추가" }, { date: "2026-12-22" }, { time: "13:00" }, { timeUndecided: true }]) {
+    assert.equal(changedSession({ ...copy, ...patch }, first), true);
+  }
+  const added = nextPaidSession([copy], first.date);
+  assert.equal(changedSession(added, undefined), true);
+  copy.title = "심화";
+  assert.equal(first.title, "");
+  classes.push({ id: randomUUID(), name: "심화반", sessions: [added, copy] },
+    { id: randomUUID(), name: "주말반", sessions: [] });
+  const parse = () => parseInformationChange({ section: "sessions", revision: 1, rows: writeClasses(classes) });
+  const saved = parse();
+  if (saved.section !== "sessions") assert.fail("커리큘럼 저장 실패");
+  const loaded = readClasses(saved.rows);
+  assert.deepEqual(loaded.map(group => group.name), ["기본반", "심화반", "주말반"]);
+  assert.deepEqual(loaded.map(group => group.sessions), [[first], [copy, added], []]);
+  classes[1].sessions.push(...copySessions([first]));
+  assert.throws(parse, /회차/);
+});
 
 test("리셋은 선택한 섹션만 초기화하고 공개 권한과 동시 수정 버전을 확인한다", async () => {
   const db = new PGlite();

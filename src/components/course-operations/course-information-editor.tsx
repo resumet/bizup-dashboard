@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatKoreaWeekday } from "@/lib/course-operations/schedule";
-import { sessionFormats, giftFormats, defaultSessionTime, sessionTimePattern, nextPaidSession, type PaidSession, type PaidGift } from "@/lib/course-operations/information";
+import { sessionFormats, giftFormats, defaultSessionTime, sessionTimePattern, nextPaidSession, readClasses, writeClasses, changedSession, copySessions, type CurriculumClass, type CurriculumRow, type PaidSession, type PaidGift } from "@/lib/course-operations/information";
 import type { CourseOptionDraft } from "@/lib/course-operations/types";
 import { CourseOptionsEditor } from "./course-options-editor";
 import { GiftFolderField } from "./gift-folder-field";
@@ -24,7 +24,7 @@ type Props = {
   folderCheckEndpoint: string;
   startDate: string;
   initialRevision: number;
-  initialSessions: PaidSession[];
+  initialSessions: CurriculumRow[];
   initialGifts: PaidGift[];
   initialGiftFolder: string;
   initialOptions?: CourseOptionDraft[];
@@ -101,68 +101,62 @@ function GiftValueInput({ label, value, onChange }: { label: string; value: numb
     }} />;
 }
 
-export function CourseInformationEditor({ courseName, saveEndpoint, folderCheckEndpoint, startDate, initialRevision, initialSessions, initialGifts, initialGiftFolder, initialOptions }: Props) {
-  const [sessions, setSessions] = useState(initialSessions);
-  const [gifts, setGifts] = useState(initialGifts);
-  const [giftResets, setGiftResets] = useState(0);
-  const [options, setOptions] = useState(initialOptions ?? []);
-  const [optionsDirty, setOptionsDirty] = useState(false);
-  const onOptionsSaved = useCallback((rows: CourseOptionDraft[]) => {
-    setOptions(rows.map(row => ({ ...row, listPrice: String(row.listPrice), salePrice: String(row.salePrice) })));
-    setOptionsDirty(false);
-  }, []);
-  const { states, enqueue, flush, retry, reset } = useCourseInformationSave(saveEndpoint, initialRevision, onOptionsSaved);
-  const saving = Object.values(states).some(state => state.phase === "saving" || state.phase === "waiting");
-
-  function feedback(section: "sessions" | "gifts" | "giftFolder") {
-    const state = states[section];
-    if (!state || state.phase === "saved") return null;
-    if (state.phase === "error") return <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
-      {state.message}
-      {!state.conflict && <Button size="sm" variant="outline" onClick={() => retry(section)}>다시 저장</Button>}
-    </div>;
-    return <span role="status" className="text-sm text-muted-foreground">{state.phase === "waiting" ? "저장 대기 중" : "저장 중…"}</span>;
-  }
-
+function CurriculumBlock({ group, index, classes, startDate, update, remove, flush }: {
+  group: CurriculumClass; index: number; classes: CurriculumClass[]; startDate: string;
+  update: (patch: Partial<CurriculumClass>, immediate?: boolean) => void;
+  remove: () => void; flush: () => void;
+}) {
+  const [sourceId, setSourceId] = useState("");
+  const [confirm, setConfirm] = useState(false);
+  const sources = classes.filter(item => item.id !== group.id && item.sessions.length);
+  const source = sources.find(item => item.id === sourceId) ?? sources[0];
+  const name = group.name.trim() || `클래스 ${index + 1}`;
+  const { sessions } = group;
+  const baseline = index ? new Map(classes[0].sessions.map(row => [row.number, row])) : null;
   function changeSessions(rows: PaidSession[], immediate = false) {
-    setSessions(rows);
-    enqueue({ section: "sessions", rows }, immediate);
+    update({ sessions: rows }, immediate);
   }
   function editSession(id: string, patch: Partial<PaidSession>) {
     changeSessions(sessions.map(row => row.id === id ? { ...row, ...patch } : row));
   }
-  function changeGifts(rows: PaidGift[], immediate = false) {
-    setGifts(rows);
-    enqueue({ section: "gifts", rows }, immediate);
+  function importSessions() {
+    if (source) changeSessions(copySessions(source.sessions), true);
+    setConfirm(false);
   }
-  function editGift(id: string, patch: Partial<PaidGift>) {
-    changeGifts(gifts.map(row => row.id === id ? { ...row, ...patch } : row));
-  }
-
-  function openCalendar() {
-    const url = curriculumCalendarUrl(sessions, courseName);
-    if (!url) {
-      toast("회차의 진행일을 입력해 주세요.", { tone: "info" });
-      return;
-    }
-    window.open(url, "_blank", "noopener,noreferrer");
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  }
-
-  return <>
-    <Section title="유료 강의 커리큘럼" addLabel="회차 추가" feedback={feedback("sessions")}
-      action={<Button type="button" size="sm" variant="outline" onClick={openCalendar}>
-        <CalendarDays />달력으로 표시하기<span className="sr-only"> (새 창)</span>
-      </Button>}
-      resetButton={<ResetSection title="유료 강의 커리큘럼" saving={saving} onReset={() => reset("sessions", setSessions)}
-        description="입력한 회차를 모두 지우고 개강일부터 매주 온라인 20:00에 진행하는 기본 8회차로 복원합니다." />}
-      onAdd={() => changeSessions([...sessions, nextPaidSession(sessions, startDate)], true)}>
+  return <section aria-label={name} className="space-y-3 border-t pt-5 first:border-0 first:pt-0">
+    <div className="flex flex-wrap items-center gap-2">
+      <label className="mr-auto flex items-center gap-2 text-sm font-semibold">
+        {index === 0 ? "기준 클래스" : "클래스 " + (index + 1).toLocaleString("ko-KR")}
+        <Input id={"curriculum-" + group.id} className="w-44 scroll-mt-24 sm:w-56" aria-label={`${index + 1}번째 클래스 이름`} maxLength={100}
+          value={group.name} placeholder="클래스 이름" onChange={e => update({ name: e.target.value })} onBlur={flush} />
+      </label>
+      {index > 0 && source && <>
+        <select className={selectClass + " max-w-52"} aria-label={name + " 가져올 클래스"} value={source.id}
+          onChange={event => setSourceId(event.target.value)}>
+          {classes.map((item, i) => item.id !== group.id && item.sessions.length > 0 &&
+            <option key={item.id} value={item.id}>{i + 1}. {item.name || "이름 없음"}</option>)}
+        </select>
+        <Button type="button" size="sm" variant="outline" onClick={() => sessions.length ? setConfirm(true) : importSessions()}>커리큘럼 가져오기</Button>
+        <Dialog open={confirm} onOpenChange={setConfirm}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader><DialogTitle>커리큘럼을 교체할까요?</DialogTitle>
+              <DialogDescription>{name}의 기존 회차를 모두 지우고 {source.name || "선택한 클래스"}의 회차를 복사합니다.</DialogDescription>
+            </DialogHeader>
+            <DialogFooter><Button variant="outline" onClick={() => setConfirm(false)}>취소</Button>
+              <Button onClick={importSessions}>교체하기</Button></DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </>}
+      <Button size="sm" variant="outline" onClick={() => changeSessions([...sessions, nextPaidSession(sessions, startDate)], true)}><Plus />회차 추가</Button>
+      {index > 0 && <DeleteRow label={name + " 클래스"} onDelete={remove} />}
+    </div>
       {sessions.length ? <Table className="min-w-[920px]" onBlur={() => void flush()}>
         <TableHeader><TableRow>{["회차", "형태", "진행일", "요일", "시작시간 (24시간)", "제목", "상세 내용", "삭제"].map(label => <TableHead key={label}>{label}</TableHead>)}</TableRow></TableHeader>
         <TableBody>{sessions.map((row, index) => {
-          const label = `${index + 1}번째 행`;
-          return <TableRow key={row.id}>
-            <TableCell><GroupedNumberInput aria-label={label + " 회차"} className="w-16" min="1" step="1" value={row.number || ""}
+          const label = `${name} ${index + 1}번째 행`;
+          const different = baseline && changedSession(row, baseline.get(row.number));
+          return <TableRow key={row.id} className={different ? "bg-yellow-100 hover:bg-yellow-100 dark:bg-yellow-900/60" : undefined}>
+            <TableCell>{different && <span className="sr-only">{baseline.has(row.number) ? "변경 회차" : "추가 회차"}</span>}<GroupedNumberInput aria-label={label + " 회차"} className="w-16" min="1" step="1" value={row.number || ""}
               onValueChange={raw => editSession(row.id, { number: Number(raw) })} /></TableCell>
             <TableCell><select aria-label={label + " 형태"} className={selectClass} value={row.format}
               onChange={e => editSession(row.id, { format: e.target.value as PaidSession["format"] })}>
@@ -185,6 +179,81 @@ export function CourseInformationEditor({ courseName, saveEndpoint, folderCheckE
             <TableCell><DeleteRow label={label + " 회차"} onDelete={() => changeSessions(sessions.filter(item => item.id !== row.id), true)} /></TableCell>
           </TableRow>;
         })}</TableBody></Table> : <p className="text-sm text-muted-foreground">등록된 회차가 없습니다.</p>}
+  </section>;
+}
+
+export function CourseInformationEditor({ courseName, saveEndpoint, folderCheckEndpoint, startDate, initialRevision, initialSessions, initialGifts, initialGiftFolder, initialOptions }: Props) {
+  const [classes, setClasses] = useState(() => readClasses(initialSessions));
+  const [gifts, setGifts] = useState(initialGifts);
+  const [giftResets, setGiftResets] = useState(0);
+  const [options, setOptions] = useState(initialOptions ?? []);
+  const [optionsDirty, setOptionsDirty] = useState(false);
+  const onOptionsSaved = useCallback((rows: CourseOptionDraft[]) => {
+    setOptions(rows.map(row => ({ ...row, listPrice: String(row.listPrice), salePrice: String(row.salePrice) })));
+    setOptionsDirty(false);
+  }, []);
+  const { states, enqueue, flush, retry, reset } = useCourseInformationSave(saveEndpoint, initialRevision, onOptionsSaved);
+  const saving = Object.values(states).some(state => state.phase === "saving" || state.phase === "waiting");
+
+  function feedback(section: "sessions" | "gifts" | "giftFolder") {
+    const state = states[section];
+    if (!state || state.phase === "saved") return null;
+    if (state.phase === "error") return <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+      {state.message}
+      {!state.conflict && <Button size="sm" variant="outline" onClick={() => retry(section)}>다시 저장</Button>}
+    </div>;
+    return <span role="status" className="text-sm text-muted-foreground">{state.phase === "waiting" ? "저장 대기 중" : "저장 중…"}</span>;
+  }
+
+  function changeClasses(next: CurriculumClass[], immediate = false) {
+    setClasses(next);
+    enqueue({ section: "sessions", rows: writeClasses(next) }, immediate);
+  }
+  function addClass() {
+    const id = crypto.randomUUID();
+    let number = classes.length + 1;
+    while (classes.some(group => group.name === `클래스 ${number}`)) number++;
+    changeClasses([...classes, { id, name: `클래스 ${number}`, sessions: [] }], true);
+    requestAnimationFrame(() => {
+      const input = document.getElementById("curriculum-" + id);
+      if (input instanceof HTMLInputElement) {
+        input.focus();
+        input.select();
+      }
+    });
+  }
+  function changeGifts(rows: PaidGift[], immediate = false) {
+    setGifts(rows);
+    enqueue({ section: "gifts", rows }, immediate);
+  }
+  function editGift(id: string, patch: Partial<PaidGift>) {
+    changeGifts(gifts.map(row => row.id === id ? { ...row, ...patch } : row));
+  }
+
+  function openCalendar() {
+    const url = curriculumCalendarUrl(classes, courseName);
+    if (!url) {
+      toast("회차의 진행일을 입력해 주세요.", { tone: "info" });
+      return;
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
+  return <>
+    <Section title="유료 강의 커리큘럼" addLabel="클래스 추가" feedback={feedback("sessions")}
+      action={<Button type="button" size="sm" variant="outline" onClick={openCalendar}>
+        <CalendarDays />달력으로 표시하기<span className="sr-only"> (새 창)</span>
+      </Button>}
+      resetButton={<ResetSection title="유료 강의 커리큘럼" saving={saving} onReset={() => reset("sessions", rows => setClasses(readClasses(rows)))}
+        description="모든 클래스와 회차를 지우고 개강일부터 매주 온라인 20:00에 진행하는 기본 8회차로 복원합니다." />}
+      onAdd={addClass}>
+      <div className="space-y-6">
+        {classes.map((group, index) => <CurriculumBlock key={group.id} group={group} index={index} classes={classes}
+          startDate={startDate} flush={() => void flush()}
+          update={(patch, immediate) => changeClasses(classes.map(item => item.id === group.id ? { ...item, ...patch } : item), immediate)}
+          remove={() => changeClasses(classes.filter(item => item.id !== group.id), true)} />)}
+      </div>
     </Section>
     <Section title="유료 강의 선물 목록" addLabel="선물 추가" feedback={feedback("gifts")}
       resetButton={<ResetSection title="유료 강의 선물 목록" saving={saving} onReset={() => reset("gifts", rows => {

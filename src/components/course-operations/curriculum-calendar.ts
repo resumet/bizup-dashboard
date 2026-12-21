@@ -1,5 +1,5 @@
 import { contrastingColorStyle } from "@/lib/color-contrast";
-import { sessionFormats, type PaidSession } from "@/lib/course-operations/information";
+import { sessionFormats, type CurriculumClass, type PaidSession } from "@/lib/course-operations/information";
 
 type Format = PaidSession["format"];
 const colors: Record<Format, string> = {
@@ -7,7 +7,33 @@ const colors: Record<Format, string> = {
 };
 const weekdays = ["월", "화", "수", "목", "금", "토", "일"];
 
-export function curriculumCalendarUrl(sessions: PaidSession[], courseName: string) {
+export function curriculumCalendarUrl(classes: CurriculumClass[], courseName: string) {
+  if (!classes.some(group => group.sessions.some(row => row.date))) return null;
+  const doc = document.implementation.createHTMLDocument(courseName + " · 유료 강의 커리큘럼");
+  doc.documentElement.lang = "ko";
+  const viewport = doc.createElement("meta");
+  viewport.name = "viewport";
+  viewport.content = "width=device-width, initial-scale=1";
+  const stylesheet = doc.createElement("link");
+  stylesheet.rel = "stylesheet";
+  stylesheet.href = new URL("/curriculum-calendar.css", location.origin).href;
+  doc.head.append(viewport, stylesheet);
+  const main = doc.createElement("main");
+  main.setAttribute("aria-label", doc.title);
+  classes.forEach((group, index) => {
+    const block = doc.createElement("article");
+    const heading = doc.createElement("h2");
+    heading.textContent = group.name.trim() || `클래스 ${index + 1}`;
+    block.append(heading);
+    main.append(block);
+    appendCalendar(doc, block, group.sessions);
+  });
+  doc.body.append(main);
+  return URL.createObjectURL(new Blob(["<!doctype html>", doc.documentElement.outerHTML], { type: "text/html;charset=utf-8" }));
+}
+
+
+function appendCalendar(doc: Document, main: HTMLElement, sessions: PaidSession[]) {
   const months = new Map<string, Map<number, Set<Format>>>();
   const counts = new Map<Format, number>();
   for (const { date, format } of sessions) {
@@ -23,19 +49,12 @@ export function curriculumCalendarUrl(sessions: PaidSession[], courseName: strin
     months.set(key, month);
     counts.set(format, (counts.get(format) ?? 0) + 1);
   }
-  if (!months.size) return null;
-
-  const doc = document.implementation.createHTMLDocument(courseName + " · 유료 강의 커리큘럼");
-  doc.documentElement.lang = "ko";
-  const viewport = doc.createElement("meta");
-  viewport.name = "viewport";
-  viewport.content = "width=device-width, initial-scale=1";
-  const stylesheet = doc.createElement("link");
-  stylesheet.rel = "stylesheet";
-  stylesheet.href = new URL("/curriculum-calendar.css", location.origin).href;
-  doc.head.append(viewport, stylesheet);
-  const main = doc.createElement("main");
-  main.setAttribute("aria-label", doc.title);
+  if (!months.size) {
+    const empty = doc.createElement("p");
+    empty.textContent = "등록된 일정이 없습니다.";
+    main.append(empty);
+    return;
+  }
   const grid = doc.createElement("div");
   grid.className = "months";
   main.append(grid);
@@ -90,10 +109,8 @@ export function curriculumCalendarUrl(sessions: PaidSession[], courseName: strin
     const swatch = doc.createElement("span");
     swatch.className = "swatch";
     swatch.style.backgroundColor = colors[format];
-    item.append(swatch, `${format} · ${count}회`);
+    item.append(swatch, `${format} · ${count.toLocaleString("ko-KR")}회`);
     legend.append(item);
   }
   main.append(legend);
-  doc.body.append(main);
-  return URL.createObjectURL(new Blob(["<!doctype html>", doc.documentElement.outerHTML], { type: "text/html;charset=utf-8" }));
 }
