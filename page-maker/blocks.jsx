@@ -798,7 +798,7 @@ function BlockContent({ block: block, accent: accent, live, palette: r }) {
             </p>
           )}
           {fieldValue(`title`) && (
-            <h2>
+            <h2 style={{marginTop: fieldValue("small")?.trim() ? numericValue(fieldValue("titleGap"), 0) : 0}}>
               <RichText text={fieldValue(`title`)} />
             </h2>
           )}

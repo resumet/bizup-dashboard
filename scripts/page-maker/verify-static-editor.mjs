@@ -280,6 +280,14 @@ try {
   await smallInput.pressSequentially("2027");
   await smallInput.blur();
   assert.equal(await subtitle.innerText(),"강의 제목\n2027");
+  const gap = page.getByRole("slider",{name:/작은 제목과 큰 제목 간격/});
+  const titleMargin = () => subtitle.evaluate(el=>getComputedStyle(el.nextElementSibling).marginTop);
+  assert.equal(await titleMargin(),"0px");
+  await gap.press("End");
+  assert.equal(await titleMargin(),"120px");
+  await gap.press("Home");
+  assert.equal(await titleMargin(),"-20px");
+  assert.equal(await stage.locator(".p-t-title").first().locator("h2").evaluate(el=>getComputedStyle(el).marginTop),"0px");
   await stage.locator(".p-benefit h3").click();
   await page.getByRole("group",{name:"첫 줄 형광색"}).getByText("노랑").click();
   await btn("두 번째 줄").click();

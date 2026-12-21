@@ -1382,6 +1382,7 @@ var blockTypes = {
         motionField,
         textField(`badge`, `배지`),
         textField(`small`, `작은 제목`, { kind: `area` }),
+        rangeField(`titleGap`, `작은 제목과 큰 제목 간격 (px)`, -20, 120, 0),
         textField(`title`, `큰 제목`, {
           kind: `area`,
           rich: !0,
