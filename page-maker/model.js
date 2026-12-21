@@ -1381,7 +1381,7 @@ var blockTypes = {
         }),
         motionField,
         textField(`badge`, `배지`),
-        textField(`small`, `작은 제목`),
+        textField(`small`, `작은 제목`, { kind: `area` }),
         textField(`title`, `큰 제목`, {
           kind: `area`,
           rich: !0,

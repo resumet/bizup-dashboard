@@ -271,6 +271,15 @@ try {
   await btn("변경 적용").click();
   await stage.getByText("새 내용",{exact:true}).first().waitFor();
   assert.equal(await stage.locator(".p-lesson").count(),2);
+  const subtitle = stage.locator(".p-t-title").filter({hasText:"강의 커리큘럼"}).locator(".p-small");
+  await subtitle.click();
+  const smallInput = page.getByRole("textbox",{name:"작은 제목",exact:true});
+  assert.equal(await smallInput.evaluate(el=>el.tagName),"TEXTAREA");
+  await smallInput.fill("강의 제목");
+  await smallInput.press("Enter");
+  await smallInput.pressSequentially("2027");
+  await smallInput.blur();
+  assert.equal(await subtitle.innerText(),"강의 제목\n2027");
   await stage.locator(".p-benefit h3").click();
   await page.getByRole("group",{name:"첫 줄 형광색"}).getByText("노랑").click();
   await btn("두 번째 줄").click();
