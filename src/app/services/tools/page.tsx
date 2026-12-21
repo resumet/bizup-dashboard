@@ -16,6 +16,7 @@ import {
   MonitorPlay,
   RadioTower,
   StickyNote,
+  TextCursorInput,
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
@@ -169,6 +170,10 @@ const toolAppearance: Record<
   "/services/tools/notes": {
     icon: StickyNote,
     iconClassName: "bg-amber-500/10 text-amber-700",
+  },
+  "/services/tools/tiptap": {
+    icon: TextCursorInput,
+    iconClassName: "bg-sky-500/10 text-sky-700",
   },
 };
 

@@ -14,4 +14,5 @@ export const TOOL_HUB_ITEMS = [
   { label: "유튜브 채널 관리", href: "/services/youtube-channels" },
   { label: "계약서 작성", href: "/services/contracts" },
   { label: "메모", href: "/services/tools/notes" },
+  { label: "팁탭 편집기 테스트", href: "/services/tools/tiptap" },
 ] as const;

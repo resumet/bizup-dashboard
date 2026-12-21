@@ -1,0 +1,425 @@
+.tt-page {
+  max-width: 1180px;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  margin: auto;
+  padding: 0 24px 22px;
+}
+.tt-heading {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  min-height: 68px;
+  font-size: 17px;
+  font-weight: 650;
+}
+.tt-heading h1 {
+  border-inline-start: 1px solid var(--border);
+  padding-left: 20px;
+}
+.tt-shell {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: auto;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--background);
+  box-shadow: 0 4px 20px #0b234406;
+  overflow: hidden;
+}
+.tt-shell > header,
+.tt-shell > footer,
+.tt-config,
+.tt-modal footer,
+.tt-photo > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 20px;
+}
+.tt-shell > header strong {
+  font-size: 16px;
+  letter-spacing: -0.025em;
+}
+.tt-flush {
+  flex: 1;
+}
+.tt-shell > header span,
+.tt-help,
+.tt-shell > footer,
+.tt-modal p {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.tt-help {
+  margin: 0;
+  padding: 0 20px 12px;
+}
+.tt-shell > footer {
+  justify-content: space-between;
+  padding: 10px 20px;
+  border-top: 1px solid var(--border);
+}
+.tt-shell :is(button, select),
+.tt-modal button {
+  font: inherit;
+  font-weight: 500;
+  font-size: 13px;
+  white-space: nowrap;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-height: 34px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background 0.14s;
+}
+.tt-shell button:disabled,
+.tt-modal button:disabled {
+  opacity: 0.36;
+  cursor: default;
+}
+.tt-shell > header svg {
+  width: 16px;
+}
+.tt-shell button:not(:disabled):hover,
+.tt-shell select:hover,
+.tt-modal button:hover {
+  background: var(--muted);
+}
+.tt-shell .tt-primary,
+.tt-shell .tt-primary:hover:not(:disabled),
+.tt-modal .tt-primary,
+.tt-modal .tt-primary:hover {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: transparent;
+}
+.tt-scroll {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  overscroll-behavior: contain;
+  scroll-padding-top: 110px;
+  border-top: 1px solid var(--border);
+}
+.tt-tool {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: color-mix(in srgb, var(--muted) 57%, var(--background));
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.tt-tool > div {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  overflow-x: auto;
+  padding: 3px 1px;
+  scrollbar-width: thin;
+}
+.tt-tool button {
+  min-width: 32px;
+  min-height: 32px;
+  border: none;
+  padding: 0 6px;
+  flex: none;
+}
+.tt-tool select {
+  min-height: 31px;
+  background: var(--background);
+  padding: 0 6px;
+}
+.tt-tool button[aria-pressed="true"],
+.tt-modal button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--primary) 14%, var(--background));
+  color: var(--primary);
+}
+.tt-tool button[aria-pressed="mixed"] {
+  box-shadow: inset 0 -3px var(--primary);
+}
+.tt-tool button[aria-label$="삭제"]:hover {
+  color: var(--destructive);
+}
+.tt-tool i {
+  border-left: 1px solid var(--border);
+  height: 19px;
+  margin: 0 5px;
+}
+.tt-paper {
+  width: min(100%, 900px);
+  margin: 0 auto;
+  padding: 34px 28px 70px;
+  overflow-wrap: anywhere;
+}
+.tt-title {
+  width: 100%;
+  font-weight: 700;
+  font-size: 26px;
+  line-height: 1.45;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+  outline: none;
+  margin: 0 0 18px;
+}
+.tt-prose {
+  min-height: 45dvh;
+  outline: none;
+  font-size: 16px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+.tt-prose p {
+  min-height: 1em;
+  margin: 0.32em 0;
+}
+.tt-prose :is(h1, h2, h3) {
+  font-weight: 700;
+  margin: 1em 0 0.4em;
+  line-height: 1.4;
+}
+.tt-prose h1 {
+  font-size: 2em;
+}
+.tt-prose h2 {
+  font-size: 1.55em;
+}
+.tt-prose h3 {
+  font-size: 1.25em;
+}
+.tt-prose :first-child {
+  margin-top: 0;
+}
+.tt-prose :is(ul, ol) {
+  padding-left: 1.6em;
+  list-style: disc;
+}
+.tt-prose ol {
+  list-style: decimal;
+}
+.tt-prose ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+}
+.tt-prose ul[data-type="taskList"] li {
+  display: flex;
+  gap: 10px;
+}
+.tt-prose li > label {
+  padding-top: 0.32em;
+}
+.tt-prose li > div {
+  flex: 1;
+}
+.tt-prose aside,
+.tt-prose pre,
+.tt-prose code {
+  background: var(--muted);
+  border-radius: 9px;
+  padding: 12px;
+  white-space: pre-wrap;
+}
+.tt-prose code {
+  padding: 2px 4px;
+  font-size: 0.9em;
+}
+.tt-prose aside {
+  position: relative;
+  padding-left: 48px;
+}
+.tt-prose aside::before {
+  position: absolute;
+  left: 16px;
+  content: attr(data-icon);
+}
+.tt-prose blockquote {
+  border-left: 3px solid var(--primary);
+  padding: 4px 16px;
+  margin: 12px 0;
+}
+.tt-prose hr {
+  margin: 24px 0;
+}
+.tt-prose a {
+  color: var(--primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.tt-prose .is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+.tt-prose .tableWrapper {
+  overflow-x: auto;
+  margin: 16px 0;
+}
+.tt-prose table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+}
+.tt-prose td,
+.tt-prose th {
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  vertical-align: top;
+  position: relative;
+  min-width: 55px;
+}
+.tt-prose th {
+  background: var(--muted);
+}
+.tt-prose .selectedCell {
+  background: #3982e222;
+}
+.tt-prose .column-resize-handle {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--primary);
+  pointer-events: none;
+}
+.tt-prose.resize-cursor {
+  cursor: col-resize;
+}
+.tt-prose .ProseMirror-selectednode {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.tt-prose figure {
+  margin: 16px 2px;
+  width: fit-content;
+  max-width: 100%;
+  cursor: pointer;
+}
+.tt-prose figure div {
+  font-size: 13px;
+  color: var(--destructive);
+}
+.tt-prose img {
+  max-width: 100%;
+  height: auto;
+}
+.tt-prose [data-kind] {
+  cursor: pointer;
+  margin: 16px 2px;
+}
+.tt-prose [data-kind="buttonLink"] {
+  text-align: center;
+}
+.tt-prose [data-kind="buttonLink"] span {
+  display: inline-block;
+  padding: 10px 22px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-radius: 9px;
+  font-weight: 600;
+}
+.tt-prose [data-kind="linkPreview"] {
+  border: 1px solid var(--border);
+  padding: 15px;
+  border-radius: 10px;
+}
+.tt-contract .tt-tool {
+  display: flex;
+  overflow-x: auto;
+}
+.tt-contract .tt-tool > div {
+  overflow: visible;
+}
+.tt-modal {
+  margin: auto;
+  background: var(--background);
+  color: var(--foreground);
+  padding: 24px;
+  width: min(410px, 95vw);
+  border-radius: 16px;
+  border: 1px solid var(--border);
+}
+.tt-modal::backdrop {
+  background: #07193655;
+}
+.tt-modal h2 {
+  font-weight: 650;
+  margin-bottom: 15px;
+}
+.tt-modal label {
+  font-size: 14px;
+  display: block;
+  margin: 10px 0;
+}
+.tt-modal input {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 8px;
+  width: 100%;
+  margin-top: 4px;
+}
+.tt-modal [role="alert"] {
+  color: var(--destructive);
+}
+.tt-modal footer {
+  padding: 18px 0 0;
+  justify-content: flex-end;
+}
+.tt-photo {
+  width: min(900px, 96vw);
+}
+.tt-photo > div {
+  padding: 0 0 12px;
+}
+.tt-photo canvas {
+  max-height: 54dvh;
+  max-width: 100%;
+  margin: 0 auto 12px;
+  touch-action: none;
+  cursor: crosshair;
+}
+@media (max-width: 700px) {
+  .tt-page {
+    padding: 0 6px 6px;
+  }
+  .tt-heading {
+    min-height: 50px;
+    font-size: 14px;
+    gap: 5px;
+  }
+  .tt-heading h1 {
+    padding-left: 10px;
+  }
+  .tt-shell > header {
+    padding: 9px;
+    gap: 5px;
+  }
+  .tt-shell > header button {
+    padding: 0 7px;
+    font-size: 12px;
+  }
+  .tt-help,
+  .tt-shell > footer {
+    font-size: 11px;
+    padding-inline: 10px;
+  }
+  .tt-tool {
+    padding: 3px 6px;
+  }
+  .tt-paper {
+    padding: 20px 14px 48px;
+  }
+  .tt-title {
+    font-size: 21px;
+  }
+}

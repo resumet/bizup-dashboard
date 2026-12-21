@@ -303,10 +303,16 @@ try {
     await page.getByRole("button", { name: "로그인", exact: true }).click(); await page.waitForURL(appOrigin + "/");
     return { page, context };
   }
-  await verifyIncrementalCalendar(login);
-  if (!process.argv.includes("--sync-only")) await verifyExistingCalendar(login);
+  if (process.argv.includes("--tiptap-only")) {
+    const { verifyTiptap } = await import("./fixtures/tiptap-scenario.mjs");
+    await verifyTiptap(await login(users[2], { viewport: { width: 1440, height: 900 } }), appOrigin);
+    passed("Tiptap editor local browser scenarios");
+  } else {
+    await verifyIncrementalCalendar(login);
+    if (!process.argv.includes("--sync-only")) await verifyExistingCalendar(login);
+  }
   assert.deepEqual(browserErrors, []);
-  console.log(`Shared calendar browser/API/SQL checks: ${checks} passed.`);
+  console.log(`Local browser/API/SQL checks: ${checks} passed.`);
 } catch (error) { console.error(appOutput); throw error; }
 finally { await browser?.close(); app.kill(); await new Promise((resolve) => fixture.close(resolve)); await db.close(); }
 
