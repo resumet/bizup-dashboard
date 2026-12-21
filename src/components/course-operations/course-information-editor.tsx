@@ -123,13 +123,17 @@ function CurriculumBlock({ group, index, classes, startDate, update, remove, flu
     if (source) changeSessions(copySessions(source.sessions), true);
     setConfirm(false);
   }
-  return <section aria-label={name} className="space-y-3 border-t pt-5 first:border-0 first:pt-0">
-    <div className="flex flex-wrap items-center gap-2">
-      <label className="mr-auto flex items-center gap-2 text-sm font-semibold">
-        {index === 0 ? "기준 클래스" : "클래스 " + (index + 1).toLocaleString("ko-KR")}
-        <Input id={"curriculum-" + group.id} className="w-44 scroll-mt-24 sm:w-56" aria-label={`${index + 1}번째 클래스 이름`} maxLength={100}
+  return <section aria-label={name} className="min-w-0 overflow-hidden rounded-xl border bg-card shadow-sm">
+    <header className="flex flex-wrap items-center gap-2 border-b bg-muted/60 px-3 py-3 sm:px-4">
+      <div className="mr-auto flex min-w-0 items-center gap-3">
+        <h3 className="shrink-0 border-l-4 border-primary pl-2 text-sm font-semibold">
+          <label htmlFor={"curriculum-" + group.id}>
+            {index === 0 ? "기준 클래스" : "클래스 " + (index + 1).toLocaleString("ko-KR")}
+          </label>
+        </h3>
+        <Input id={"curriculum-" + group.id} className="w-44 min-w-0 scroll-mt-24 bg-background font-medium sm:w-56" aria-label={`${index + 1}번째 클래스 이름`} maxLength={100}
           value={group.name} placeholder="클래스 이름" onChange={e => update({ name: e.target.value })} onBlur={flush} />
-      </label>
+      </div>
       {index > 0 && source && <>
         <select className={selectClass + " max-w-52"} aria-label={name + " 가져올 클래스"} value={source.id}
           onChange={event => setSourceId(event.target.value)}>
@@ -149,7 +153,7 @@ function CurriculumBlock({ group, index, classes, startDate, update, remove, flu
       </>}
       <Button size="sm" variant="outline" onClick={() => changeSessions([...sessions, nextPaidSession(sessions, startDate)], true)}><Plus />회차 추가</Button>
       {index > 0 && <DeleteRow label={name + " 클래스"} onDelete={remove} />}
-    </div>
+    </header>
       {sessions.length ? <Table className="min-w-[920px]" onBlur={() => void flush()}>
         <TableHeader><TableRow>{["회차", "형태", "진행일", "요일", "시작시간 (24시간)", "제목", "상세 내용", "삭제"].map(label => <TableHead key={label}>{label}</TableHead>)}</TableRow></TableHeader>
         <TableBody>{sessions.map((row, index) => {
@@ -178,7 +182,7 @@ function CurriculumBlock({ group, index, classes, startDate, update, remove, flu
               onChange={e => editSession(row.id, { details: e.target.value })} /></TableCell>
             <TableCell><DeleteRow label={label + " 회차"} onDelete={() => changeSessions(sessions.filter(item => item.id !== row.id), true)} /></TableCell>
           </TableRow>;
-        })}</TableBody></Table> : <p className="text-sm text-muted-foreground">등록된 회차가 없습니다.</p>}
+        })}</TableBody></Table> : <p className="px-4 py-6 text-center text-sm text-muted-foreground">등록된 회차가 없습니다.</p>}
   </section>;
 }
 
