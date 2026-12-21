@@ -271,7 +271,10 @@ try {
   await btn("변경 적용").click();
   await stage.getByText("새 내용",{exact:true}).first().waitFor();
   assert.equal(await stage.locator(".p-lesson").count(),2);
-  const subtitle = stage.locator(".p-t-title").filter({hasText:"강의 커리큘럼"}).locator(".p-small");
+  const headings = stage.locator(".p-t-title").filter({hasText:"강의 커리큘럼"});
+  assert.equal(await headings.count(),2);
+  assert.equal(await headings.locator(".p-art").count(),2);
+  const subtitle = headings.first().locator(".p-small");
   await subtitle.click();
   const smallInput = page.getByRole("textbox",{name:"작은 제목",exact:true});
   assert.equal(await smallInput.evaluate(el=>el.tagName),"TEXTAREA");
@@ -287,6 +290,7 @@ try {
   assert.equal(await titleMargin(),"120px");
   await gap.press("Home");
   assert.equal(await titleMargin(),"-20px");
+  assert.equal(await headings.last().locator("h2").evaluate(el=>getComputedStyle(el).marginTop),"0px");
   assert.equal(await stage.locator(".p-t-title").first().locator("h2").evaluate(el=>getComputedStyle(el).marginTop),"0px");
   await stage.locator(".p-benefit h3").click();
   await page.getByRole("group",{name:"첫 줄 형광색"}).getByText("노랑").click();

@@ -1,6 +1,6 @@
 import { React, createBlock, blockContext } from "./runtime.jsx";
 import { Dialog, MemoBlock } from "./dialogs.jsx";
-import { buildImport, courseSpecs, initialChoices, num, openingBlocks } from "./course-import.mjs";
+import { bindClassHeadings, buildImport, courseSpecs, initialChoices, num, openingBlocks } from "./course-import.mjs";
 
 const queryId = new URLSearchParams(location.search).get("courseId");
 async function read(id, signal) {
@@ -85,7 +85,7 @@ function ImportPanel({ project, initialId, startNew, close, locked, apply }) {
   const update = patch => {setChoice({...choice,...patch});setPreview(false);};
   const specs = course ? courseSpecs(course,choice,theme) : [];
   const existing = fresh ? [] : project.blocks;
-  const matches = existing.filter(b=>b.courseSource?.id===id);
+  const matches = bindClassHeadings(existing,id).filter(b=>b.courseSource?.id===id);
   const changes = specs.map(spec=>{
     const old = matches.find(b=>b.courseSource.key===spec.key);
     return {spec,old,changed:!old || JSON.stringify(old.courseSource.data)!==JSON.stringify(spec.data)};

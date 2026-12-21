@@ -39,7 +39,8 @@ test("가격 단위와 선물 총액, 다른 회차, 연도별 달력과 미정 
   assert.equal(data.prices.items[0].after,"279");
   assert.deepEqual(data["gift-heading"],{eyebrow:"ONLY FOR MEMBERS",image:"builtin:gift",badge:"SPECIAL OFFER",
     small:"유료 수강생만을 위한",title:"특별혜택 *2가지*",desc:"총 *5만원* 상당의 자료를 수강생에게만 드립니다."});
-  assert.deepEqual(data["curriculum-heading"],{small:course.name});
+  assert.deepEqual(data["one:curriculum-heading"],{small:course.name});
+  assert.deepEqual(data["two:curriculum-heading"],{small:course.name});
   assert.equal(data["two:sessions"].items.length,1);
   assert.equal(data["two:sessions"].items[0].mode,"consult");
   assert.match(data["two:sessions"].items[0].date,/시간 미정/);
@@ -47,7 +48,7 @@ test("가격 단위와 선물 총액, 다른 회차, 연도별 달력과 미정 
   assert.equal(data["two:calendar"].months[1].marks[6],4);
 });
 test("기존 문서의 누락된 제목과 유의사항을 순서대로 복원하고 편집한 문구는 유지한다",()=>{
-  const legacy = specs.filter(s=>!s.key.endsWith(":notice") && !["gift-label","curriculum-heading"].includes(s.key))
+  const legacy = specs.filter(s=>!s.key.endsWith(":notice") && !s.key.endsWith(":curriculum-heading") && s.key!=="gift-label")
     .map(s=>s.key==="gift-heading"?{...s,data:{small:"수업",title:"수강생 특별혜택 2가지",desc:"총 50,000원 상당"}}:s);
   const blocks=buildImport([],course,legacy,make);
   const restored=buildImport(blocks,course,specs,make);
@@ -59,6 +60,17 @@ test("기존 문서의 누락된 제목과 유의사항을 순서대로 복원�
   const again=buildImport(restored,course,specs,make);
   assert.equal(again.length,restored.length);
   assert.equal(again.find(b=>b.type==="notice").data.items[0].text,"별도 안내");
+});
+test("공통 제목을 보존하고 누락된 클래스 제목만 해당 반 바로 앞에 추가한다",()=>{
+  const old = buildImport([],course,specs.filter(s=>s.key!=="two:curriculum-heading"),make);
+  const heading = old.find(b=>b.courseSource.key==="one:curriculum-heading");
+  heading.courseSource.key="curriculum-heading";
+  heading.data={small:"편집한 제목",title:"강의 커리큘럼",image:"custom",titleGap:"38"};
+  const result=buildImport(old,course,specs,make);
+  assert.deepEqual(result.map(b=>b.courseSource.key),specs.map(s=>s.key));
+  assert.deepEqual(result.find(b=>b.id===heading.id).data,heading.data);
+  const second=specs.filter(s=>s.key.startsWith("two:"));
+  assert.equal(buildImport(result,course,second,make).length,result.length);
 });
 test("다시 가져올 때 편집한 제목과 이미지, 테마를 유지하고 선택한 원본만 교체한다",()=>{
   const blocks = structuredClone(buildImport([],course,specs,make));

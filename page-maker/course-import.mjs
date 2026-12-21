@@ -72,17 +72,13 @@ export function courseSpecs(course, choice, theme) {
       format:({"PDF":"pdf","VOD":"vod","프로그램 이용권":"license"})[g.format] || "",
       value:[g.format==="기타" ? g.format : "", g.valueWon ? num(g.valueWon)+"원 상당" : ""].filter(Boolean).join(" · ")}))},"crimson");
   }
-  let headingAdded = false;
   course.classes.forEach((c,index)=>{
     if (!choice.selected.includes(c.id) || !c.sessions.length) return;
     const selected = choice.differences && index ? c.sessions.filter(s=>s.different) : c.sessions;
     const option = course.options.find(o=>o.id===choice.mapping[c.id]);
     const style = index%2 ? (theme==="violet"?"blush":"violet") : theme;
     if (choice.lessons) {
-      if (!headingAdded) {
-        add("curriculum-heading","title",{small:course.name},style,{},[100,20]);
-        headingAdded = true;
-      }
+      add(c.id+":curriculum-heading","title",{small:course.name},style,{},[100,20]);
       add(c.id+":name","label",{text:c.name,desc:[option && option.name!==c.name ? option.name : "",
         choice.differences && index ? selected.length ? "추가·변경 회차" : "기준 클래스와 동일한 커리큘럼입니다." : ""].filter(Boolean).join(" · ")},style);
       add(c.id+":sessions","curriculum",{items:selected.map(lesson)},style);
@@ -129,8 +125,21 @@ export function mergeData(current, before, next, overwrite=false) {
   return result;
 }
 
+// The original shared heading belonged to the first imported class, which
+// may differ from the first class currently selected for an update.
+export function bindClassHeadings(blocks, id) {
+  if (!id) return blocks;
+  return blocks.map((block,index)=>{
+    const source = block.courseSource;
+    if (source?.id!==id || source.key!=="curriculum-heading") return block;
+    const label = blocks.slice(index+1).find(b=>b.courseSource?.id===id && b.courseSource.key.endsWith(":name"));
+    if (!label) return block;
+    return {...block,courseSource:{...source,key:label.courseSource.key.replace(/:name$/,":curriculum-heading")}};
+  });
+}
+
 export function buildImport(blocks, course, specs, createBlock, overwrite=false) {
-  const output = blocks.map(block => {
+  const output = bindClassHeadings(blocks,course.id).map(block => {
     if (block.type !== "promo") return block;
     return {...block, data: {...block.data,
       teacher: course.instructor ?? block.data.teacher,
@@ -150,7 +159,14 @@ export function buildImport(blocks, course, specs, createBlock, overwrite=false)
       }
     }
     const updated = {...block,data,courseSource:{id:course.id,key:spec.key,revision:course.revision,data:structuredClone(spec.data)}};
-    if (idx<0) output.splice(cursor++,0,updated);
+    if (idx<0) {
+      if (spec.key.endsWith(":curriculum-heading")) {
+        const labelKey = spec.key.replace(/:curriculum-heading$/,":name");
+        const labelIndex = output.findIndex(b=>linked(b) && b.courseSource.key===labelKey);
+        if (labelIndex>=0) cursor=labelIndex;
+      }
+      output.splice(cursor++,0,updated);
+    }
     else {output[idx]=updated;cursor=idx+1;}
   }
   return output;
