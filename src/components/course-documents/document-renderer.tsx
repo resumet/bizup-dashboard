@@ -76,6 +76,34 @@ function documentImage(src: string, alt: string, articleSlug?: string) {
   return <Image src={articleSlug ? publicArticleImageSrc(src, articleSlug) : src} alt={alt} width={1200} height={675} sizes="(max-width: 768px) 100vw, 768px" className="h-auto w-full object-contain" unoptimized />;
 }
 
+function integerAttribute(value: unknown) {
+  const number = typeof value === "string" && /^-?\d+$/.test(value) ? Number(value) : value;
+  return typeof number === "number" && Number.isSafeInteger(number) ? number : undefined;
+}
+
+// Tiptap stores one width per physical column, including each part of a merged cell.
+function tableLayout(table: RichTextNode) {
+  const minColumnWidth = 25;
+  const columns: (number | undefined)[] = [];
+  for (const cell of table.content?.[0]?.content ?? []) {
+    const span = integerAttribute(cell.attrs?.colspan) ?? 1;
+    if (span < 1 || columns.length + span > 1000) return;
+    const widths = cell.attrs?.colwidth;
+    for (let index = 0; index < span; index++) {
+      const width = Array.isArray(widths) ? integerAttribute(widths[index]) : undefined;
+      columns.push(width && width > 0 ? Math.max(minColumnWidth, width) : undefined);
+    }
+  }
+  if (!columns.some(Boolean)) return;
+  const total = columns.reduce<number>((sum, width) => sum + (width ?? minColumnWidth), 0);
+  // Unspecified columns share the remaining space. Fully sized tables keep their exact width.
+  const flexible = columns.includes(undefined);
+  const style: CSSProperties = flexible
+    ? { width: "100%", minWidth: total }
+    : { width: total };
+  return { columns, style, flexible };
+}
+
 function renderRichTextNode(node: RichTextNode, key: string, variant: DocumentRendererVariant, articleSlug?: string, editorPreview = false): ReactNode {
   if (node.type === "text") return applyMarks(node.text ?? "", node.marks, key);
   if (node.type === "hardBreak") return <br key={key} />;
@@ -89,7 +117,11 @@ function renderRichTextNode(node: RichTextNode, key: string, variant: DocumentRe
     const src = editorPreview && typeof value === "string" && value.startsWith("blob:") ? value : safeExternalUrl(value);
     if (!src) return null;
     const alt = typeof node.attrs?.alt === "string" ? node.attrs.alt : "";
-    return <figure key={key} className="my-8 overflow-hidden rounded-2xl border bg-muted/20">{documentImage(src, alt, articleSlug)}</figure>;
+    const width = integerAttribute(node.attrs?.width);
+    const style: CSSProperties | undefined = width && width > 0
+      ? { width, boxSizing: "content-box", maxWidth: "calc(100% - 2px)" }
+      : undefined;
+    return <figure key={key} style={style} className="my-8 overflow-hidden rounded-2xl border bg-muted/20">{documentImage(src, alt, articleSlug)}</figure>;
   }
 
   if (node.type === "linkPreview") {
@@ -116,9 +148,22 @@ function renderRichTextNode(node: RichTextNode, key: string, variant: DocumentRe
     </div>
   );
   if (node.type === "table") {
+    const layout = tableLayout(node);
     return (
-      <div key={key} className={cn("overflow-x-auto border", variant === "contract" ? "my-4 rounded" : "my-7 rounded-xl")}>
-        <table className={cn("w-full border-collapse text-left", variant === "contract" ? "text-[16px] leading-[2]" : "min-w-[32rem] text-sm")}><tbody>{children}</tbody></table>
+      <div key={key} className={cn("max-w-full overflow-x-auto border", layout && !layout.flexible && "w-fit", variant === "contract" ? "my-4 rounded" : "my-7 rounded-xl")}>
+        <table
+          style={layout?.style}
+          className={cn("border-collapse text-left", layout ? "table-fixed [overflow-wrap:anywhere]" : "w-full",
+            variant === "contract" ? "text-[16px] leading-[2]" : "text-sm",
+            !layout && variant !== "contract" && "min-w-[32rem]")}
+        >
+          {layout && (
+            <colgroup>
+              {layout.columns.map((width, index) => <col key={index} style={{ width }} />)}
+            </colgroup>
+          )}
+          <tbody>{children}</tbody>
+        </table>
       </div>
     );
   }
@@ -152,7 +197,7 @@ function renderRichTextNode(node: RichTextNode, key: string, variant: DocumentRe
   }
   if (node.type === "paragraph") return <p key={key} style={textBlockStyle(node.attrs)} className={cn("whitespace-pre-wrap", variant === "contract" ? "min-h-[2em] break-words leading-[2]" : "min-h-4 leading-8 text-pretty")}>{children}</p>;
   if (node.type === "bulletList") return <ul key={key} className={cn("list-disc pl-6", variant === "contract" ? "space-y-0 leading-[2]" : "space-y-2 leading-7")}>{children}</ul>;
-  if (node.type === "orderedList") return <ol key={key} className={cn("list-decimal pl-6", variant === "contract" ? "space-y-0 leading-[2]" : "space-y-2 leading-7")}>{children}</ol>;
+  if (node.type === "orderedList") return <ol key={key} start={integerAttribute(node.attrs?.start)} className={cn("list-decimal pl-6", variant === "contract" ? "space-y-0 leading-[2]" : "space-y-2 leading-7")}>{children}</ol>;
   if (node.type === "listItem") return <li key={key} className="pl-1">{children}</li>;
   if (node.type === "blockquote") return <blockquote key={key} className="border-l-3 border-primary/35 pl-5 text-muted-foreground">{children}</blockquote>;
   if (node.type === "codeBlock") return <pre key={key} className="overflow-x-auto rounded-xl bg-neutral-950 p-5 font-mono text-sm leading-7 text-neutral-100"><code>{children}</code></pre>;

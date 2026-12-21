@@ -116,6 +116,7 @@ export function createEditorFixture(course) {
       assert.equal(doc.status, "draft");
       assert.equal(doc.title, "릴스 제목");
       console.log("External DM, fixed titles, PATCH, admin reopen OK");
+      await verifyPublishedLayout(page, origin, doc.slug);
       const guide = randomUUID(),
         versions = [];
       await page.route("**/api/guide-pages/" + guide, async (route) => {
@@ -204,4 +205,64 @@ export function createEditorFixture(course) {
       console.log("Campaign draft add/update and close OK");
     },
   };
+}
+
+async function verifyPublishedLayout(page, origin, slug) {
+  const editor = page.locator(".tt-prose");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await editor.click();
+  await page.keyboard.press("Control+a");
+  const png = await editor.evaluate((el) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 480;
+    canvas.height = 90;
+    const src = canvas.toDataURL();
+    const data = new DataTransfer();
+    data.setData("text/html", [
+      '<ol start="3"><li>노트북</li><li>필기구</li></ol>',
+      '<table><tbody><tr><th colwidth="160">구분</th><th colwidth="400">시간</th></tr>',
+      '<tr><td colwidth="160">실습</td><td colwidth="400">오후 7시</td></tr></tbody></table>',
+      '<img src="' + src + '" width="240" alt="준비물 사진">',
+    ].join(""));
+    el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+    return src.split(",")[1];
+  });
+  await page.route("**/api/instagram-management/images", (route) =>
+    route.fulfill({ json: { url: origin + "/layout-fixture.png" } }));
+  await page.route("**/layout-fixture.png", (route) =>
+    route.fulfill({ contentType: "image/png", body: Buffer.from(png, "base64") }));
+
+  async function check(root, mobile = false) {
+    const photo = root.locator('img[alt="준비물 사진"]');
+    await photo.evaluate((image) => image.decode());
+    assert.equal(await photo.evaluate((image) => image.clientWidth), 240);
+    assert.equal(await root.locator("ol").evaluate((list) => list.start), 3);
+    const widths = await root.locator("th").evaluateAll((cells) =>
+      cells.map((cell) => cell.getBoundingClientRect().width));
+    assert.equal(widths.length, 2);
+    assert.ok(Math.abs(widths[0] - 160) <= 1 && Math.abs(widths[1] - 400) <= 1, JSON.stringify(widths));
+    if (mobile) {
+      assert.ok(await root.locator("table").evaluate(({ parentElement }) =>
+        parentElement.scrollWidth > parentElement.clientWidth));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+    }
+  }
+
+  await check(editor);
+  await button("미리보기").click();
+  await check(page.locator("article"));
+  await button("편집").click();
+  await page.getByLabel("리드게이트 위치").selectOption("");
+  await page.getByLabel("공개 상태", { exact: true }).selectOption("published");
+  await button("저장").click();
+  await page.getByText("저장됨", { exact: true }).waitFor();
+  await page.reload();
+  await check(editor);
+  await page.goto(origin + "/article/" + slug);
+  await check(page.locator("article"));
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await check(page.locator("article"), true);
+  await page.setViewportSize(viewport);
+  console.log("List start, column widths, image size and mobile overflow OK");
 }
