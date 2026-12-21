@@ -4,7 +4,7 @@ import { salesContext } from "@/lib/post-sales/server";
 import { prepareCourseDocumentImage } from "@/lib/course-documents/image";
 import { COURSE_DOCUMENT_IMAGE_BUCKET, courseDocumentErrorResponse } from "@/lib/course-documents/server";
 
-export async function uploadCoursePageImage(request: Request, courseId: string, folder: "post-sales" | "replay-guide") {
+export async function uploadCoursePageImage(request: Request, courseId: string, folder: "post-sales" | "replay-guide" | "attendance") {
   try {
     const ctx = await salesContext(courseId);
     const form = await request.formData();

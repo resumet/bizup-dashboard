@@ -1,11 +1,11 @@
 export type AttendancePageDesign = {
-  background: string; title: string; content: string; gifts: string; button: string; url: string;
+  background: string; title: string; content: string; gifts: string; imageUrl: string;
 };
 export function defaultDesign(notice = "") {
-  const base = { background: "#eff6ff", title: "", content: notice, gifts: "", button: "", url: "" };
+  const base = { background: "#eff6ff", title: "", content: notice, gifts: "", imageUrl: "" };
   return {
     entry: base,
-    complete: { ...base, background: "#ecfdf5", title: "출석이 완료되었습니다.", content: "", button: "강의 자세히 보기" },
+    complete: { ...base, background: "#ecfdf5", title: "출석이 완료되었습니다.", content: "" },
   };
 }
 export type AttendanceBook = {
@@ -26,7 +26,7 @@ export type AttendanceReport = {
   excluded: number;
 };
 export type AttendanceData = {
-  title: string; books: AttendanceBook[]; origin: string;
+  title: string; books: AttendanceBook[]; origin: string; giftUrl: string;
   report: AttendanceReport | null; reportError?: string;
 };
 export function attendancePath(id: string) { return "/attendance/" + id; }

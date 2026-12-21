@@ -4,7 +4,9 @@ import { z } from "zod";
 import { authorizeFreeStudents, FreeStudentsError, loadFreeStudents } from "@/lib/free-students/server";
 import { loadPaidRosterSnapshot } from "@/lib/course-orders/server";
 import { coursePayerContacts } from "@/lib/free-students/unpaid";
-import { attendanceOrigin, courseTitle } from "./public";
+import { attendanceGiftUrl, attendanceOrigin, courseTitle } from "./public";
+import { scheduleEditorImageCleanup } from "@/lib/editor-images/cleanup";
+import { COURSE_DOCUMENT_IMAGE_BUCKET } from "@/lib/course-documents/server";
 import type { AttendanceBook, AttendanceData } from "./model";
 import { buildAttendanceReport, type CheckIn } from "./report";
 
@@ -47,7 +49,7 @@ export async function loadAttendance(access: Access): Promise<AttendanceData> {
   const { admin, user, course } = access;
   const books = await ensureBooks(access);
   const title = courseTitle(course);
-  const settings = { books, title, origin: attendanceOrigin() };
+  const settings = { books, title, origin: attendanceOrigin(), giftUrl: await attendanceGiftUrl(books[0].id) };
   const [one, two, free, paid] = await Promise.allSettled([
     checkIns(access, books[0].id), checkIns(access, books[1].id),
     loadFreeStudents(admin, course.id), loadPaidRosterSnapshot(admin, course.id, user.id).then(coursePayerContacts),
@@ -65,8 +67,7 @@ export async function loadAttendance(access: Access): Promise<AttendanceData> {
 const pageSchema = z.object({
   background: z.string().regex(/^#[0-9a-f]{6}$/i),
   title: z.string().trim().max(150), content: z.string().trim().max(5000),
-  gifts: z.string().trim().max(3000), button: z.string().trim().max(60),
-  url: z.union([z.literal(""), z.url({ protocol: /^https?$/ }).max(2048)]),
+  gifts: z.string().trim().max(3000), imageUrl: z.string().max(2048).default(""),
 });
 const editSchema = z.object({
   id: z.uuid(), version: z.number().int().positive(), published: z.boolean(),
@@ -74,11 +75,19 @@ const editSchema = z.object({
 });
 export async function saveAttendance({ admin, course }: Access, body: unknown) {
   const parsed = editSchema.safeParse(body);
-  if (!parsed.success) throw new FreeStudentsError("페이지 입력값과 연결 주소를 확인해 주세요.");
+  if (!parsed.success) throw new FreeStudentsError("페이지 입력값을 확인해 주세요.");
   const { id, version, ...changes } = parsed.data;
+  const prefix = admin.storage.from(COURSE_DOCUMENT_IMAGE_BUCKET)
+    .getPublicUrl(`${course.workspace_id}/${course.id}/attendance/`).data.publicUrl;
+  for (const page of Object.values(changes.design)) {
+    if (page.imageUrl && (!page.imageUrl.startsWith(prefix) || !/^[a-f0-9-]{36}\.webp$/.test(page.imageUrl.slice(prefix.length)))) {
+      throw new FreeStudentsError("이 강의 출석부에 올린 이미지를 선택해 주세요.");
+    }
+  }
   const { data, error } = await admin.from("course_attendance_books").update({ ...changes, version: version + 1 })
     .eq("course_id", course.id).eq("id", id).eq("version", version).select(fields).maybeSingle();
   if (error) throw new Error("출석부 저장 실패");
   if (!data) throw new FreeStudentsError("출석부 정보가 변경되었습니다. 페이지를 새로고침해 주세요.", 409);
+  scheduleEditorImageCleanup();
   return normalizeBook(data);
 }

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { attendanceOrigin, publicBook } from "@/lib/course-attendance/public";
+import { attendanceGiftUrl, attendanceOrigin, publicBook } from "@/lib/course-attendance/public";
+import { defaultDesign } from "@/lib/course-attendance/model";
 
 type Context = { params: Promise<{ bookId: string }> };
 function json(body: unknown, status = 200) {
@@ -26,5 +27,10 @@ export async function POST(request: NextRequest, { params }: Context) {
   });
   if (error || !data) return json({ result: "failed" }, 500);
   if (data.result === "closed") return json(data, 404);
-  return json(data, data.result === "recorded" ? 200 : 400);
+  if (data.result !== "recorded") return json(data, 400);
+  const page = data.complete ?? defaultDesign().complete;
+  const giftUrl = await attendanceGiftUrl(bookId).catch(() => "");
+  return json({ result: "recorded", giftUrl, complete: {
+    title: page.title, content: page.content, background: page.background, gifts: page.gifts, imageUrl: page.imageUrl ?? "",
+  } });
 }

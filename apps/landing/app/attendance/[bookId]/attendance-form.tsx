@@ -15,7 +15,7 @@ export function AttendanceForm({ bookId, book }: { bookId: string; book: PublicB
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [consent, setConsent] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const [giftUrl, setGiftUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [closed, setClosed] = useState(false);
   const page = complete ?? book.entry;
@@ -35,7 +35,7 @@ export function AttendanceForm({ bookId, book }: { bookId: string; book: PublicB
       setComplete(data.complete ?? defaultDesign().complete);
       setName("");
       setPhone("");
-      setConfirming(false);
+      setGiftUrl(data.giftUrl || "");
       window.scrollTo(0, 0);
     } catch {
       toast("출석을 기록하지 못했습니다. 다시 시도해 주세요.", { tone: "error" });
@@ -48,29 +48,20 @@ export function AttendanceForm({ bookId, book }: { bookId: string; book: PublicB
         <CheckCircle2 aria-hidden size={22} />{book.round}차 출석 완료
       </div>}
       <h1 className="break-keep text-2xl font-bold leading-snug">
-        {confirming ? "출석 정보 확인" : page.title || (complete ? book.title : book.title + " · " + book.round + "차 출석")}
+        {page.title || (complete ? book.title : book.title + " · " + book.round + "차 출석")}
       </h1>
-      {!confirming && <>
         {page.content && <p className="whitespace-pre-wrap leading-7 text-slate-700">{page.content}</p>}
+        {page.imageUrl && <img src={page.imageUrl} className="h-auto w-full rounded-xl" alt="출석 선물 목록" />}
         {gifts.length > 0 && <section className="rounded-xl bg-slate-50 p-5">
           <h2 className="flex items-center gap-2 font-semibold"><Gift size={19} aria-hidden />출석 선물</h2>
           <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6">
             {gifts.map((gift, i) => <li key={i}>{gift}</li>)}
           </ul>
         </section>}
-      </>}
-      {complete ? (page.url && <a href={page.url} className={action}>{page.button || "강의 자세히 보기"}</a>) :
-        confirming ? <div className="space-y-4">
-          <dl className="grid grid-cols-[5rem_1fr] gap-3 rounded-xl bg-slate-50 p-5">
-            <dt>이름</dt><dd>{name.trim()}</dd><dt>전화번호</dt><dd>{phone}</dd>
-          </dl>
-          <button type="button" disabled={busy} className={action} onClick={submit}>{busy ? "확인 중…" : "출석 확정하기"}</button>
-          <button type="button" disabled={busy} className="w-full text-sm underline" onClick={() => setConfirming(false)}>정보 수정</button>
-        </div> : <form className="space-y-5 border-t pt-6" onSubmit={event => {
+      {complete ? (giftUrl && <a href={giftUrl} className={action}>선물 받기</a>) : <form className="space-y-5 border-t pt-6" onSubmit={event => {
           event.preventDefault();
           if (!name.trim()) return toast("이름을 입력해 주세요.", { tone: "error" });
-          setConfirming(true);
-          window.scrollTo(0, 0);
+          void submit();
         }}>
           <label className="block text-sm font-semibold">이름
             <input required autoComplete="name" maxLength={80} value={name} placeholder="이름을 입력해 주세요"
@@ -90,7 +81,7 @@ export function AttendanceForm({ bookId, book }: { bookId: string; book: PublicB
               <a className="underline" target="_blank" rel="noopener noreferrer" href="/public/policies/privacy">보유 기간 및 개인정보 보호방침</a>
             </details>
           </div>
-          <button className={action}>출석체크하기</button>
+          <button className={action} disabled={busy}>{busy ? "출석 처리 중…" : "출석체크하기"}</button>
         </form>}
     </section>
   </main>;

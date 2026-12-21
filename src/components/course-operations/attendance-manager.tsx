@@ -6,6 +6,7 @@ import { QRCodeCanvas } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { attendancePath, type AttendancePageDesign, type AttendanceBook, type AttendanceData } from "@/lib/course-attendance/model";
+import { SalesImageEditor } from "@/components/post-sales/image-editor";
 import { AttendanceLists } from "./attendance-lists";
 
 async function request<T>(api: string, draft?: AttendanceBook): Promise<T> {
@@ -16,7 +17,7 @@ async function request<T>(api: string, draft?: AttendanceBook): Promise<T> {
   return data;
 }
 
-function BookSettings({ api, book, origin }: { api: string; book: AttendanceBook; origin: string }) {
+function BookSettings({ api, book, origin, giftUrl }: { giftUrl: string; api: string; book: AttendanceBook; origin: string }) {
   const [saved, setSaved] = useState(book);
   const [draft, setDraft] = useState(book);
   const [busy, setBusy] = useState(false);
@@ -31,6 +32,26 @@ function BookSettings({ api, book, origin }: { api: string; book: AttendanceBook
     } }));
   }
   const inputClass = "mt-1 block w-full rounded-lg border bg-background px-3 py-2 font-normal";
+  async function changeImage(file?: File) {
+    if (!file) {
+      updatePage({ imageUrl: "" });
+      return true;
+    }
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.set("file", file);
+      const response = await fetch(api + "/images", { method: "POST", body: form });
+      const data = await response.json();
+      if (!response.ok || !data.url) throw new Error(data.message || "이미지를 올리지 못했습니다.");
+      updatePage({ imageUrl: data.url });
+      toast("이미지를 올렸습니다. 출석부를 저장하면 반영됩니다.", { tone: "info" });
+      return true;
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "이미지를 올리지 못했습니다.", { tone: "error" });
+      return false;
+    } finally { setBusy(false); }
+  }
   async function save() {
     setBusy(true);
     try {
@@ -92,24 +113,25 @@ function BookSettings({ api, book, origin }: { api: string; book: AttendanceBook
         <textarea className={inputClass} rows={4} maxLength={5000} value={page.content}
           onChange={e => updatePage({ content: e.target.value })} />
       </label>
+      <SalesImageEditor key={stage} label="선물 이미지" url={page.imageUrl || ""} busy={busy}
+        onSave={changeImage} onDelete={() => changeImage()} />
       <label className="block">선물 목록
         <textarea className={inputClass} rows={3} maxLength={3000} value={page.gifts} placeholder="선물을 한 줄에 하나씩 입력하세요."
           onChange={e => updatePage({ gifts: e.target.value })} />
       </label>
-      {stage === "complete" && <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
-        <label>버튼 문구<input className={inputClass} value={page.button} maxLength={60}
-          onChange={e => updatePage({ button: e.target.value })} /></label>
-        <label>연결 주소<input className={inputClass} type="url" placeholder="https://" maxLength={2048} value={page.url}
-          onChange={e => updatePage({ url: e.target.value })} /></label>
-      </div>}
+      {stage === "complete" && !giftUrl && <p className="text-sm text-amber-800">
+        강의 상세의 무료선물 폴더 또는 특강참여 선물받기 주소를 등록하면 선물 받기 버튼이 표시됩니다.
+      </p>}
     </fieldset>
     <div className="rounded-xl p-4" style={{ backgroundColor: page.background }}>
       <div className="space-y-2 rounded-xl bg-white p-4 text-sm text-slate-900 [overflow-wrap:anywhere]">
         <strong>{page.title || (stage === "entry" ? book.round + "차 출석" : "출석 완료")}</strong>
         {page.content && <p className="whitespace-pre-wrap">{page.content}</p>}
+        {page.imageUrl && <img src={page.imageUrl} alt="출석 선물 목록" className="h-auto w-full rounded-lg" />}
         {page.gifts && <ul className="list-disc pl-5">{page.gifts.split("\n").filter(gift => gift.trim()).map((gift, i) =>
           <li key={i}>{gift}</li>)}</ul>}
-        {stage === "complete" && page.url && <div className="rounded-lg bg-blue-600 p-2 text-center text-white">{page.button || "강의 자세히 보기"}</div>}
+        {stage === "complete" && giftUrl && <a href={giftUrl} target="_blank" rel="noopener noreferrer"
+          className="block rounded-lg bg-blue-600 p-2 text-center text-white">선물 받기</a>}
       </div>
     </div>
     <div className="flex items-center justify-between gap-2 border-t pt-4">
@@ -140,7 +162,7 @@ export function AttendanceManager({ courseId }: { courseId: string }) {
   function refresh() { setPending(true); setError(""); setRevision(n => n + 1); }
   return <>
     {data && <div className="grid gap-4 xl:grid-cols-2">
-      {data.books.map(book => <BookSettings key={book.id} book={book} api={api} origin={data.origin} />)}
+      {data.books.map(book => <BookSettings key={book.id} book={book} api={api} origin={data.origin} giftUrl={data.giftUrl} />)}
     </div>}
     <div className="flex items-center justify-between gap-2">
       <h2 className="text-lg font-semibold">출석자 명단</h2>
