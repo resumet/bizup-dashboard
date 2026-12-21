@@ -23,6 +23,7 @@ import { BlockPreview } from "./blocks.jsx";
 import { IconButton } from "./fields.jsx";
 import { VideoEditor } from "./video.jsx";
 import { createProject } from "./templates.jsx";
+import { exampleFrom } from "./project-template.mjs";
 const lastProjectKey = `lecture-page-maker:last`,
   MemoBlock = React.memo(BlockPreview),
   no = (e) =>
@@ -420,7 +421,7 @@ function VideoDialog({ project, onClose }) {
     </Dialog>
   );
 }
-function ProjectLibrary({ shared, current, onOpen, onDeleted, onClose }) {
+function ProjectLibrary({ shared, current, onOpen, onDeleted, onClose, template }) {
   let [kf, skf] = React.useState(`all`),
     [a, o] = React.useState([]),
     [s, c] = React.useState(`mine`),
@@ -464,7 +465,7 @@ function ProjectLibrary({ shared, current, onOpen, onDeleted, onClose }) {
       )}
       {s === `team` && shared ? (
         <React.Fragment>
-          <TeamLibrary shared={shared} current={current} onOpen={onOpen} />
+          <TeamLibrary shared={shared} current={current} onOpen={onOpen} onDeleted={async id=>{await onDeleted(null,id);await m();}} />
           <div className={`dialog-actions`}>
             <button
               type={`button`}
@@ -550,7 +551,7 @@ function ProjectLibrary({ shared, current, onOpen, onDeleted, onClose }) {
                           }
                           u(``);
                         }}
-                      >{`완전히 삭제`}</button>
+                      >{i.team ? "내 작업에서만 삭제" : "완전히 삭제"}</button>
                       <button
                         type={`button`}
                         className={`btn`}
@@ -609,8 +610,10 @@ function ProjectLibrary({ shared, current, onOpen, onDeleted, onClose }) {
                   <button
                     type={`button`}
                     className={`btn`}
-                    onClick={() => onOpen(createProject())}
+                    title={template?.name}
+                    onClick={() => onOpen(template ? exampleFrom(template,newId) : createProject())}
                   >{`예시로 시작`}</button>
+                  {template && <button type="button" className="btn" onClick={()=>onOpen(createProject())}>기본 예시</button>}
                   <button
                     type={`button`}
                     className={`btn`}

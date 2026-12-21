@@ -1293,20 +1293,37 @@ button:disabled {
 }
 .app {
   grid-template:
-    "top top top" 56px "list stage side" minmax(0, 1fr)
+    "top top top" auto "list stage side" minmax(0, 1fr)
     / 248px minmax(0, 1fr) 348px;
   height: 100dvh;
   display: grid;
 }
 .top {
+  flex-wrap: wrap;
   overflow-x: auto;
   border-bottom: 1px solid var(--u-line);
   grid-area: top;
   align-items: center;
   gap: 8px;
-  padding: 0 14px;
+  padding: 8px 14px;
   display: flex;
 }
+.project-title-row {
+  order: -1;
+  display: flex;
+  align-items: center;
+  flex: 1 0 100%;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+}
+.project-title-row .name {
+  min-width: 190px;
+  flex: 1 0 0;
+  border-color: var(--u-line);
+  font-size: 16px;
+}
+.project-title-row .btn { flex-shrink: 0; white-space: nowrap; }
 .name {
   background: 0 0;
   border: 1px solid #0000;
@@ -2095,7 +2112,7 @@ dialog::backdrop {
 }
 @media (width<=1000px) {
   .app {
-    grid-template: "top" 56px "tabs" 44px "body" minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: "top" auto "tabs" 44px "body" minmax(0, 1fr) / minmax(0, 1fr);
   }
   .list,
   .stage,
@@ -2935,7 +2952,7 @@ dialog:has(.v-list, .v-view) {
 }
 .app[data-kind="thumb"] {
   grid-template:
-    "top top" 56px "stage side" minmax(0, 1fr) / minmax(0, 1fr)
+    "top top" auto "stage side" minmax(0, 1fr) / minmax(0, 1fr)
     348px;
 }
 .app[data-kind="thumb"] .list,
@@ -2944,7 +2961,7 @@ dialog:has(.v-list, .v-view) {
 }
 @media (width<=1000px) {
   .app[data-kind="thumb"] {
-    grid-template: "top" 56px "tabs" 44px "body" minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: "top" auto "tabs" 44px "body" minmax(0, 1fr) / minmax(0, 1fr);
   }
   .app[data-kind="thumb"] .tabs button:first-child {
     display: none;

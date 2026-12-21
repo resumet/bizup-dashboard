@@ -51,8 +51,14 @@ import {
 import { IconButton, BlockSettings } from "./fields.jsx";
 import { createProject } from "./templates.jsx";
 import { CourseImport } from "./course-import.jsx";
+import { getTemplate, setTemplate, clearTemplate } from "./storage.js";
+const notify = event => window.parent.postMessage("editor:"+event,location.origin);
 let paddingDrag = null;
-function Editor({ initial: initial }) {
+function Editor({ initial, unsaved }) {
+  const [template,changeTemplate] = React.useState(null);
+  const draft = React.useRef(unsaved ? initial.id : null);
+  const teamNames = React.useRef([]);
+  React.useEffect(()=>{getTemplate().then(changeTemplate).catch(()=>notify("template-failed"));},[]);
   let [project, setProject] = React.useState(initial),
     [lk, slk] = React.useState(null),
     lkn = useNames(lk?.by ? [lk.by] : []),
@@ -64,7 +70,7 @@ function Editor({ initial: initial }) {
       key: ``,
     }),
     [selectedId, selectBlock] = React.useState(initial.blocks[0]?.id ?? ``),
-    [saveStatus, setSaveStatus] = React.useState(`saved`),
+    [saveStatus, setSaveStatus] = React.useState(unsaved ? "draft" : "saved"),
     [l, u] = React.useState(``),
     [d, f] = React.useState(null),
     [p, m] = React.useState(`page`),
@@ -72,12 +78,20 @@ function Editor({ initial: initial }) {
     [_, v] = React.useState(0.6),
     y = React.useRef(null),
     saveTimer = React.useRef(void 0),
-    saveNow = React.useCallback(async () => {
+    saveNow = React.useCallback(async (force=false) => {
+      const current = projectRef.current;
+      if (!force && !saveTimer.current) return true;
       (clearTimeout(saveTimer.current), (saveTimer.current = void 0));
       try {
-        (await saveProject(projectRef.current),
-          localStorage.setItem(lastProjectKey, projectRef.current.id),
-          setSaveStatus(`saved`));
+        const name=await saveProject(current,draft.current===current.id,teamNames.current);
+        if (current.id!==projectRef.current.id) return true;
+        draft.current=null;
+        if (name!==current.name && current.name===projectRef.current.name) {
+          projectRef.current={...projectRef.current,name};
+          setProject(projectRef.current);
+        }
+        localStorage.setItem(lastProjectKey,current.id);
+        if (!saveTimer.current) setSaveStatus("saved");
         return true;
       } catch {
         setSaveStatus(`error`);
@@ -86,6 +100,7 @@ function Editor({ initial: initial }) {
     }, []),
     updateProject = React.useCallback(
       (e) => {
+        if (e.id!==projectRef.current.id) draft.current=e.id;
         ((projectRef.current = e),
           setProject(e),
           setSaveStatus(`saving`),
@@ -178,7 +193,6 @@ function Editor({ initial: initial }) {
     );
   }, []),
     React.useEffect(() => {
-      saveNow();
       let e = () => {
         document.visibilityState === `hidden` && saveTimer.current && saveNow();
       };
@@ -350,7 +364,7 @@ function Editor({ initial: initial }) {
                 : k + 1;
       (te(E.toSpliced(i >= 0 ? i + 1 : a, 0, n)), u(``), ie(n.id));
     },
-    ce = async (e, t = false) => {
+    ce = async (e, t = false, blank=false) => {
       ((t || e.id !== projectRef.current.id) &&
         (e.id !== projectRef.current.id && (await saveNow()),
         (historyRef.current = {
@@ -359,20 +373,29 @@ function Editor({ initial: initial }) {
           at: 0,
           key: ``,
         }),
+        (draft.current=e.id),
         (projectRef.current = e),
         setProject(e),
         selectBlock(e.blocks[0]?.id ?? ``),
         (y.current.scrollTop = 0),
-        await saveNow()),
+        blank ? setSaveStatus("draft") : await saveNow(true)),
         u(``));
     },
-    ue = async (e) => {
-      if (e === projectRef.current.id) {
-        let t =
-          (await listProjects()).find((t) => t.id !== e) ?? createProject();
-        (await ce(t), u(`projects`));
+    ue = async (id,sharedId) => {
+      const targets = sharedId ? (await listProjects()).filter(p=>p.team?.id===sharedId).map(p=>p.id) : [id];
+      const active=targets.includes(projectRef.current.id);
+      if (active) {
+        clearTimeout(saveTimer.current);
+        saveTimer.current=undefined;
       }
-      await deleteProject(e);
+      await Promise.all(targets.map(deleteProject));
+      if (active) {
+        localStorage.removeItem(lastProjectKey);
+        const [next]=await listProjects();
+        await ce(next ?? createProject(),true,!next);
+        u("projects");
+      }
+      notify("deleted");
     },
     de =
       A?.type === `benefits` || A?.type === `curriculum`
@@ -431,6 +454,7 @@ function Editor({ initial: initial }) {
           ),
         }));
     };
+  React.useEffect(()=>{teamNames.current=d?.list.map(page=>page.name) ?? [];},[d]);
   return (
     <div
       className={`app`}
@@ -484,7 +508,7 @@ function Editor({ initial: initial }) {
           <FolderOpen size={16} />
           <span>{`내 상세페이지`}</span>
         </button>
-        <CourseImport project={project} locked={!!lk && !lk.mine} apply={async ({blocks,name,fresh,id})=>{
+        <CourseImport project={project} template={template} locked={!!lk && !lk.mine} apply={async ({blocks,name,fresh,id})=>{
           if (fresh) {
             await ce({id:newId(),name,kind:"page",updatedAt:Date.now(),blocks:blocks.filter(b=>!b.courseSource)});
           } else if (lk && !lk.mine) {
@@ -498,9 +522,13 @@ function Editor({ initial: initial }) {
           window.parent.postMessage(saved ? "editor:course-imported" : "editor:course-failed",location.origin);
           if (!saved) throw Error("상세페이지를 저장하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.");
         }}/>
+        <div className="project-title-row">
         <input
           className={`name`}
           aria-label={`상세페이지 이름`}
+          title={project.name}
+          disabled={!!lk && !lk.mine}
+          onKeyDown={e=>{if(e.key==="Enter" && !e.nativeEvent.isComposing) e.currentTarget.nextElementSibling.click();}}
           value={project.name}
           onChange={(e) =>
             recordChange(
@@ -512,6 +540,23 @@ function Editor({ initial: initial }) {
             )
           }
         />
+        <button className="btn" disabled={!project.name.trim() || (!!lk && !lk.mine)} onClick={async()=>{
+          notify(await saveNow(true) ? "name-saved" : "save-failed");
+        }}>이름 저장</button>
+        {project.kind!=="thumb" && <button className="btn" disabled={!!lk && !lk.mine} onClick={async()=>{
+          try {
+            if (!await saveNow(true)) throw Error();
+            const {name,blocks}=projectRef.current;
+            await setTemplate({name,blocks});
+            changeTemplate({name,blocks});
+            notify("template-saved");
+          } catch {notify("template-failed");}
+        }}>이 파일을 기본 템플릿으로 설정하기</button>}
+        {template && project.kind!=="thumb" && <button className="btn" title={template.name} onClick={async()=>{
+          try {await clearTemplate();changeTemplate(null);notify("template-cleared");}
+          catch {notify("template-failed");}
+        }}>기본 템플릿 해제</button>}
+        </div>
         <span
           className={
             `kind-tag big ` +
@@ -521,7 +566,7 @@ function Editor({ initial: initial }) {
           {project.kind === `thumb` ? `대표이미지` : `상세페이지`}
         </span>
         <span className={`status ` + saveStatus} role={`status`}>
-          {saveStatus === `saved`
+          {saveStatus === "draft" ? "새 문서" : saveStatus === `saved`
             ? `저장됨`
             : saveStatus === `saving`
               ? `저장 중`
@@ -947,13 +992,14 @@ function Editor({ initial: initial }) {
                   team: e,
                 }),
                 setProject(projectRef.current),
-                saveNow());
+                saveNow(true));
             }}
           />
         </Dialog>
       )}
       {l === `projects` && (
         <ProjectLibrary
+          template={template}
           current={project}
           shared={d}
           onOpen={(e, t) => void ce(e, t)}
@@ -995,18 +1041,15 @@ function App() {
           .catch(() => [])
           .then((n) => {
             e &&
-              t(
-                n.find((e) => e.id === localStorage.getItem(lastProjectKey)) ??
-                  n[0] ??
-                  createProject(),
-              );
+              t({initial:n.find((e) => e.id === localStorage.getItem(lastProjectKey)) ??
+                  n[0] ?? createProject(),unsaved:!n.length});
           }),
         () => {
           e = false;
         }
       );
     }, []),
-    e ? <Editor initial={e} /> : null
+    e ? <Editor {...e} /> : null
   );
 }
 (await Promise.allSettled([

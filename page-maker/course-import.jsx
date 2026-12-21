@@ -1,4 +1,5 @@
-import { React, createBlock, blockContext } from "./runtime.jsx";
+import { React, createBlock, blockContext, themes, newId } from "./runtime.jsx";
+import { fillTemplate, giftGroups, styleAll } from "./project-template.mjs";
 import { Dialog, MemoBlock } from "./dialogs.jsx";
 import { bindClassHeadings, buildImport, courseSpecs, initialChoices, num, openingBlocks } from "./course-import.mjs";
 
@@ -9,7 +10,7 @@ async function read(id, signal) {
   return response.json();
 }
 
-export function CourseImport({ project, locked, apply }) {
+export function CourseImport({ project, locked, apply, template }) {
   const [open,setOpen] = React.useState(!!queryId);
   const [launch,setLaunch] = React.useState(queryId);
   const [changed,setChanged] = React.useState(false);
@@ -33,7 +34,7 @@ export function CourseImport({ project, locked, apply }) {
     {project.kind !== "thumb" && <button className={"btn course-load"+(changed?" notice":"")} disabled={locked}
       onClick={()=>setOpen(true)}>{changed ? "강의 정보 변경됨" : "강의 정보 가져오기"}</button>}
     {open && <Dialog title="강의 정보 가져오기" onClose={close}>
-      <ImportPanel project={project} initialId={launch || link?.id || ""} startNew={!!launch || project.kind==="thumb"}
+      <ImportPanel project={project} template={template} initialId={launch || link?.id || ""} startNew={!!launch || project.kind==="thumb"}
         close={close} locked={locked} apply={apply} />
     </Dialog>}
   </>;
@@ -46,12 +47,14 @@ function summary(data) {
   return [data.title || data.text,data.desc].filter(Boolean).join("\n");
 }
 
-function ImportPanel({ project, initialId, startNew, close, locked, apply }) {
+function ImportPanel({ project, template, initialId, startNew, close, locked, apply }) {
   const [list,setList] = React.useState([]);
   const [id,setId] = React.useState(initialId);
   const [course,setCourse] = React.useState(null);
   const [choice,setChoice] = React.useState(null);
-  const [theme,setTheme] = React.useState("blush");
+  const [useTemplate,setUseTemplate] = React.useState(true);
+  const [design,setDesign] = React.useState({theme:"",accent:"",top:"",bottom:""});
+  const theme = design.theme || "blush";
   const [fresh,setFresh] = React.useState(startNew || !initialId);
   const [overwrite,setOverwrite] = React.useState(false);
   const [error,setError] = React.useState("");
@@ -83,7 +86,8 @@ function ImportPanel({ project, initialId, startNew, close, locked, apply }) {
     return ()=>ctl.abort();
   },[id,attempt]);
   const update = patch => {setChoice({...choice,...patch});setPreview(false);};
-  const specs = course ? courseSpecs(course,choice,theme) : [];
+  const specs = course ? giftGroups(courseSpecs(course,choice,theme),
+    fresh ? useTemplate && template?.blocks : project.blocks.filter(b=>b.courseSource?.id===id)) : [];
   const existing = fresh ? [] : project.blocks;
   const matches = bindClassHeadings(existing,id).filter(b=>b.courseSource?.id===id);
   const changes = specs.map(spec=>{
@@ -93,10 +97,13 @@ function ImportPanel({ project, initialId, startNew, close, locked, apply }) {
   const result = React.useMemo(()=> {
     const included = specs.filter(s=>fresh || !skipped.includes(s.key));
     if (!course || !included.length) return [];
-    const blocks = fresh ? openingBlocks(project,createBlock,theme) : existing;
-    return buildImport(blocks,course,included,createBlock,overwrite).map(b=>b.courseSource?.id===id ?
+    const custom = fresh && useTemplate && template;
+    const blocks = fresh ? custom ? [] : openingBlocks(project,createBlock,theme) : existing;
+    let result = buildImport(blocks,course,included,createBlock,overwrite);
+    if (custom) result=buildImport(fillTemplate(custom,result,newId),course,[],createBlock);
+    return styleAll(result,design).map(b=>b.courseSource?.id===id ?
       {...b,courseSource:{...b.courseSource,settings:choice,revision:course.revision}} : b);
-  },[project,course,choice,theme,fresh,overwrite,skipped]);
+  },[project,course,choice,design,fresh,overwrite,skipped,template,useTemplate]);
   const check = (key,text,disabled=false) => <label className="ci-check">
     <input type="checkbox" checked={!!choice[key]} disabled={disabled} onChange={e=>update({[key]:e.target.checked})}/>{text}</label>;
   async function confirm() {
@@ -126,10 +133,27 @@ function ImportPanel({ project, initialId, startNew, close, locked, apply }) {
             <option value="new">새 상세페이지</option>
             {project.kind!=="thumb" && !locked && <option value="current">현재 문서에 {matches.length?"업데이트":"추가"}</option>}
           </select></label>
-          <label>새 블록 디자인 템플릿<select value={theme} onChange={e=>setTheme(e.target.value)}>
-            <option value="blush">블러시</option><option value="violet">바이올렛</option><option value="navy">네이비</option>
-          </select></label>
+          {fresh && template && <label>기본 템플릿<select value={useTemplate?"saved":"none"} onChange={e=>setUseTemplate(e.target.value==="saved")}>
+            <option value="saved">{template.name}</option><option value="none">사용 안 함</option>
+          </select></label>}
         </div>
+        <section>
+          <strong>모든 블록의 색과 여백</strong>
+          <div className="ci-pair">
+            <label>색상<select value={design.theme} onChange={e=>setDesign({...design,theme:e.target.value,accent:""})}>
+              <option value="">각 블록 설정 유지</option>
+              {Object.entries(themes).map(([key,palette])=><option key={key} value={key}>{palette.name}</option>)}
+            </select></label>
+            <label>강조색 <input type="color" value={design.accent || themes[theme].accent} onChange={e=>setDesign({...design,accent:e.target.value})}/>
+              <button type="button" className="mini" disabled={!design.accent} onClick={()=>setDesign({...design,accent:""})}>{design.accent?"초기화":design.theme?"기본색":"기존 유지"}</button>
+            </label>
+            {["top","bottom"].map(side=><label key={side}>{side==="top"?"위":"아래"} 여백 (px)
+              <select value={design[side]} onChange={e=>setDesign({...design,[side]:e.target.value})}>
+                <option value="">각 블록 설정 유지</option>
+                {Array.from({length:41},(_,i)=><option key={i} value={i*5}>{i*5}px</option>)}
+              </select></label>)}
+          </div>
+        </section>
         <section>
           <div className="ci-pair">{check("lessons","커리큘럼")}{check("calendar","강의 일정 달력")}</div>
           {course.classes.map((c,i)=><div className="ci-class" key={c.id}>

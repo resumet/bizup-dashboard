@@ -3,7 +3,7 @@ import { React, listProjects, newId, parseProject, Trash } from "./runtime.jsx";
 import { IconButton } from "./fields.jsx";
 var chunkSize = 18e4,
   maxChunks = 120,
-  sessionId = newId(),
+  sessionId = await tabSession(),
   teamDatabase = null,
   teamUser = null,
   readMetadata = (e, t) =>
@@ -36,6 +36,29 @@ var chunkSize = 18e4,
         : null
     );
   })();
+async function tabSession() {
+  const key = "lecture-page-maker:holder";
+  const previous = sessionStorage.getItem(key);
+  // An iframe reports "navigate" even on a dashboard reload. A duplicated
+  // tab can copy sessionStorage, but cannot claim the original tab's lock.
+  let id = previous || newId();
+  if (navigator.locks) {
+    const claim = holder => new Promise((resolve,reject)=>{
+      navigator.locks.request(key+":"+holder,{ifAvailable:true},lock=>{
+        resolve(!!lock);
+        if (lock) return new Promise(release=>window.addEventListener("pagehide",release,{once:true}));
+      }).catch(reject);
+    });
+    if (!await claim(id)) {
+      id=newId();
+      await claim(id);
+    }
+  } else if (previous && window.top.performance.getEntriesByType("navigation")[0]?.type!=="reload") {
+    id=newId();
+  }
+  sessionStorage.setItem(key,id);
+  return id;
+}
 async function resolveNames(e) {
   let t = [...new Set(e.filter(Boolean))],
     n = teamUser && t.length ? await teamUser.profiles(t) : {};
@@ -289,7 +312,7 @@ function useNames(e) {
     (e) => t[e] ?? `팀원`
   );
 }
-function TeamLibrary({ shared, current, onOpen }) {
+function TeamLibrary({ shared, current, onOpen, onDeleted }) {
   let { team: r, list: i, state: a } = shared,
     [ed, sed] = React.useState({}),
     [o, s] = React.useState(``),
@@ -407,10 +430,10 @@ function TeamLibrary({ shared, current, onOpen }) {
                   disabled={!!o}
                   onClick={() =>
                     void p(async () => {
-                      (s(`삭제 중`), await deleteSharedPage(e.id), d(null));
+                      (s(`삭제 중`), await deleteSharedPage(e.id), await onDeleted(e.id), d(null));
                     })
                   }
-                >{`모두에게서 삭제`}</button>
+                >{`공유 파일과 내 작업 삭제`}</button>
                 <button
                   type={`button`}
                   className={`btn`}

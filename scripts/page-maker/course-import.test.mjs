@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { availableName, exampleFrom, fillTemplate, giftGroups, styleAll } from "../../page-maker/project-template.mjs";
 
 test("모션 배너의 강사명과 기수만 강의 정보로 교체한다", () => {
   const promo = {type:"promo", accent:"#123456", data:{teacher:"이전",round:"2",seats:"20",line1:"O기 모집"}};
@@ -21,6 +22,36 @@ const course = {id:"course",name:"수업",revision:1,classes:[
 ]};
 const make = (type,theme,defaults={})=>({id:crypto.randomUUID(),type,theme,data:structuredClone(defaults)});
 const specs = courseSpecs(course,{...initialChoices(course),differences:true},"blush");
+test("같은 제목의 파일은 첫 빈 번호로 분리한다",()=>{
+  assert.equal(availableName("강의",["강의","강의 (1)"]),"강의 (2)");
+  assert.equal(availableName("강의",["강의","강의 (2)"]),"강의 (1)");
+});
+test("템플릿은 원본과 독립적이며 블록 순서, 디자인 및 새 강의 데이터를 반영한다",()=>{
+  const blocks=buildImport([],course,specs,make);
+  const price=blocks.shift();
+  blocks.push({...price,padTop:135,radius:12,accent:"#444444",data:{...price.data,priceSize:"188"}});
+  blocks.unshift({type:"text",data:{text:"머리말"}});
+  const template={name:"예시",blocks};
+  const next={...course,id:"next",name:"다른 강의",classes:course.classes.map(c=>({...c,id:c.id+"-new"})),
+    options:[{...course.options[0],sale:1000000}]};
+  const example=exampleFrom(template,()=>crypto.randomUUID());
+  assert.ok(!example.blocks.some(b=>b.courseSource));
+  example.blocks[0].data.text="변경";
+  assert.equal(blocks[0].data.text,"머리말");
+  const generated=buildImport([],next,courseSpecs(next,initialChoices(next),"blush"),make);
+  const filled=fillTemplate(template,generated,()=>crypto.randomUUID());
+  assert.deepEqual(filled.map(b=>b.type),blocks.map(b=>b.type));
+  assert.equal(filled.at(-1).data.priceSize,"188");
+  assert.equal(filled.at(-1).data.items[0].after,"100");
+  assert.equal(filled.at(-1).padTop,135);
+  assert.equal(filled.at(-1).radius,12);
+  assert.equal(filled.find(b=>b.courseSource?.key==="one-new:curriculum-heading").data.small,next.name);
+  const styled=styleAll(filled,{theme:"navy",accent:"#011223",top:"0",bottom:"90"});
+  assert.ok(styled.every(b=>b.theme==="navy" && b.accent==="#011223" && b.padTop===0 && b.padBottom===90));
+  assert.equal(filled.at(-1).accent,"#444444");
+  const groups=giftGroups(specs,[{type:"benefits",data:{items:[{}]}},{type:"benefits",data:{items:[{}]}}]);
+  assert.deepEqual(groups.filter(s=>s.type==="benefits").map(s=>s.data.items.length),[1,1]);
+});
 test("커리큘럼 줄 앞 기호만 제거하고 강조, 소수점과 본문 기호를 보존한다",()=>{
   assert.equal(cleanBullets("  - 실전\n* 도구\n·전략\n10. 과제\n(2) 실습\n1.5배 · 성장\n*중요* 안내"),
     "실전\n도구\n전략\n과제\n실습\n1.5배 · 성장\n*중요* 안내");
