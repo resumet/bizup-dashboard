@@ -68,46 +68,59 @@ export async function POST(request: Request) {
     }
 
     if (action === "request") {
-      const leaveDate = text(body.leaveDate, 10);
+      const input = body.leaveDates === undefined ? [body.leaveDate] : body.leaveDates;
+      if (!Array.isArray(input) || !input.length || input.length > 250 || new Set(input).size !== input.length) {
+        return Response.json({ message: "중복 없이 휴가 날짜를 선택해 주세요." }, { status: 400 });
+      }
+      const dates: string[] = input;
       const unit = text(body.unit, 10) as HrLeaveUnit;
       const reason = text(body.reason, 1000);
-      if (!DATE.test(leaveDate) || !["full", "am", "pm"].includes(unit)) {
+      if (dates.some(date => typeof date !== "string" || !DATE.test(date)) || !["full", "am", "pm"].includes(unit)) {
         return Response.json({ message: "휴가 날짜와 사용 단위를 확인해 주세요." }, { status: 400 });
       }
-      if (!validLeaveDate(leaveDate, context.today, body.retroactive === true)) {
-        return Response.json({ message: leaveDate < context.today && body.retroactive !== true
+      const invalid = dates.find(date => !validLeaveDate(date, context.today, body.retroactive === true));
+      if (invalid) {
+        return Response.json({ message: invalid < context.today && body.retroactive !== true
           ? "이전 날짜는 소급신청을 체크해 주세요." : "신청 가능한 휴가 날짜를 확인해 주세요." }, { status: 400 });
       }
-      const { data: overlaps, error: overlapError } = await admin.from("hr_leave_requests").select("unit")
-        .eq("workspace_id", workspaceId).eq("user_id", user.id).eq("leave_date", leaveDate)
+      const { data: overlaps, error: overlapError } = await admin.from("hr_leave_requests").select("unit,leave_date")
+        .eq("workspace_id", workspaceId).eq("user_id", user.id).in("leave_date", dates)
         .in("status", ["pending", "approved"]);
       if (overlapError) throw overlapError;
-      if ((overlaps ?? []).some((row) => unit === "full" || row.unit === "full" || row.unit === unit)) {
-        return Response.json({ message: "같은 날짜와 시간에 이미 신청한 휴가가 있습니다." }, { status: 409 });
+      const conflict = overlaps?.find(row => unit === "full" || row.unit === "full" || row.unit === unit);
+      if (conflict) {
+        return Response.json({ message: `${conflict.leave_date}에 이미 신청한 휴가가 있습니다.` }, { status: 409 });
       }
-      const balance = await loadLeaveBalance(context, user.id, yearOf(leaveDate));
       const days = leaveDaysForUnit(unit);
-      let available = balance.availableToRequest;
-      // Allow advance January requests only. Approval still requires an actual grant.
-      if (yearOf(leaveDate) > yearOf(context.today) && available < days) {
-        const { data: grants, error: grantError } = await admin.from("hr_annual_leave_grants")
-          .select("grant_year,employment_start_date,granted_days").eq("workspace_id", workspaceId)
-          .eq("user_id", user.id).in("grant_year", [yearOf(context.today), yearOf(leaveDate)]);
-        if (grantError) throw grantError;
-        const previous = grants?.find(row => row.grant_year === yearOf(context.today));
-        if (previous && previous.granted_days > 0 && !grants?.some(row => row.grant_year === yearOf(leaveDate))) {
-          available += annualLeaveDays(previous.employment_start_date, yearOf(leaveDate));
+      for (const year of new Set(dates.map(yearOf))) {
+        const required = days * dates.filter(date => yearOf(date) === year).length;
+        const balance = await loadLeaveBalance(context, user.id, year);
+        let available = balance.availableToRequest;
+        // Allow advance next-year requests only. Approval still requires an actual grant.
+        if (year > yearOf(context.today) && available < required) {
+          const { data: grants, error: grantError } = await admin.from("hr_annual_leave_grants")
+            .select("grant_year,employment_start_date,granted_days").eq("workspace_id", workspaceId)
+            .eq("user_id", user.id).in("grant_year", [yearOf(context.today), year]);
+          if (grantError) throw grantError;
+          const previous = grants?.find(row => row.grant_year === yearOf(context.today));
+          if (previous && previous.granted_days > 0 && !grants?.some(row => row.grant_year === year)) {
+            available += annualLeaveDays(previous.employment_start_date, year);
+          }
+        }
+        if (available < required) {
+          return Response.json({ message: `${year}년 신청 가능한 휴가가 부족합니다. 승인 대기 신청도 차감해 계산합니다.` }, { status: 409 });
         }
       }
-      if (available < days) {
-        return Response.json({ message: "신청 가능한 휴가가 부족합니다. 승인 대기 신청도 차감해 계산합니다." }, { status: 409 });
-      }
-      const { data, error } = await admin.from("hr_leave_requests").insert({
-        workspace_id: workspaceId, user_id: user.id, leave_date: leaveDate, unit, reason,
-      }).select("*").single();
+      const { data, error } = await admin.from("hr_leave_requests").insert(dates.map(leave_date => ({
+        workspace_id: workspaceId, user_id: user.id, leave_date, unit, reason,
+      }))).select("*");
       if (error) throw error;
-      await audit(workspaceId, user.id, "hr_leave.requested", data.id, { leaveDate, unit, days, retroactive: leaveDate < context.today });
-      return Response.json(data, { status: 201 });
+      await admin.from("audit_logs").insert(data.map(row => ({
+        workspace_id: workspaceId, actor_id: user.id, event_type: "hr_leave.requested",
+        entity_type: "hr_leave", entity_id: row.id,
+        metadata: { leaveDate: row.leave_date, unit, days, retroactive: row.leave_date < context.today },
+      })));
+      return Response.json(body.leaveDates === undefined ? data[0] : data, { status: 201 });
     }
 
     if (action === "support") {

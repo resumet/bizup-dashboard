@@ -1,11 +1,13 @@
 import type { HrLeaveRequest, HrLeaveStatus, HrSupportRecord, HrSupportType, HrSupportUnit } from "./types";
 
 export function leaveDateRange(today: string, retroactive: boolean) {
-  const year = Number(today.slice(0, 4));
-  return {
-    min: retroactive ? `${year - 5}-01-01` : today,
-    max: today.slice(5, 7) === "12" ? `${year + 1}-01-31` : `${year}-12-31`,
-  };
+  const [year, month, day] = today.split("-").map(Number);
+  function offset(months: number) {
+    const end = new Date(Date.UTC(year, month + months, 0));
+    end.setUTCDate(Math.min(day, end.getUTCDate()));
+    return end.toISOString().slice(0, 10);
+  }
+  return { min: retroactive ? offset(-6) : today, max: offset(2) };
 }
 
 export function validLeaveDate(date: string, today: string, retroactive: boolean) {
