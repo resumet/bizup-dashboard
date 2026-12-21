@@ -5,11 +5,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ListPlus, MoreHorizontal, Plus, RefreshCw, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CalendarEventForm, selectClass } from "./event-form";
 import { CalendarBulkForm } from "./bulk-form";
 import { filterCalendarEvents, formatCalendarTime, formatLocation, formatTime, monthDays, shiftMonth } from "@/lib/shared-calendar/calendar";
 import { koreanHolidaysForDates, type KoreanHolidayMap } from "@/lib/shared-calendar/holidays";
+import { webinarsByDate } from "@/lib/shared-calendar/sources";
 import type { CalendarCourse, CalendarEvent, CalendarSearchResult, CalendarSourceEvent, CalendarSyncResult, MeetingType } from "@/lib/shared-calendar/types";
 import { calendarChipStyle, defaultCalendarColors, meetingTypeColor } from "@/lib/shared-calendar/colors";
 import { cn } from "@/lib/utils";
@@ -271,7 +273,7 @@ export function SharedCalendar({ today, initialDate = today, initialDetail = nul
     {sourcesWarning ? <p role="alert" className="shrink-0 rounded-md border border-amber-300 p-3 text-sm text-amber-900">{sourcesWarning}</p> : null}
     {moving ? <p role="status" className="shrink-0 text-sm text-muted-foreground">일정 날짜를 변경하는 중…</p> : null}
     {searchResults !== null ? <CalendarSearchResults results={searchResults} pending={searchPending} onSelect={selectSearchResult} /> : <div className="flex min-h-0 flex-1 flex-col gap-2 lg:flex-row lg:gap-4">
-    <CalendarMiniMonths today={today} selectedDate={selectedDate} onSelect={date => {
+    <CalendarMiniMonths today={today} selectedDate={selectedDate} courses={courses} webinarColor={webinarColor} onSelect={date => {
       selectMonth(date.slice(0, 7));
       setSelectedDate(date);
     }} />
@@ -315,9 +317,14 @@ export function SharedCalendar({ today, initialDate = today, initialDetail = nul
   </div></>;
 }
 
-function CalendarMiniMonths({ today, selectedDate, onSelect }: { today: string; selectedDate: string; onSelect: (date: string) => void }) {
+function CalendarMiniMonths({ today, selectedDate, courses, webinarColor, onSelect }: {
+  today: string; selectedDate: string; courses: CalendarCourse[]; webinarColor: string; onSelect: (date: string) => void;
+}) {
   const thisMonth = today.slice(0, 7);
-  return <aside aria-label="미니 달력" className="grid max-h-[28dvh] shrink-0 grid-cols-2 content-start gap-2 overflow-y-auto rounded-lg border bg-background p-2 lg:max-h-full lg:w-48 lg:grid-cols-1 lg:gap-5">
+  // The main calendar's event feed covers only the currently displayed month.
+  const webinars = useMemo(() => webinarsByDate(courses), [courses]);
+  const markerStyle = calendarChipStyle(webinarColor);
+  return <TooltipProvider delayDuration={150}><aside aria-label="미니 달력" className="grid max-h-[28dvh] shrink-0 grid-cols-2 content-start gap-2 overflow-y-auto rounded-lg border bg-background p-2 lg:max-h-full lg:w-48 lg:grid-cols-1 lg:gap-5">
     {[0, 1, 2, 3].map(offset => {
       const month = shiftMonth(thisMonth, offset);
       const label = `${month.slice(0, 4)}년 ${Number(month.slice(5))}월`;
@@ -328,19 +335,32 @@ function CalendarMiniMonths({ today, selectedDate, onSelect }: { today: string; 
           {["일", "월", "화", "수", "목", "금", "토"].map(day => <span key={day} aria-hidden="true" className="py-1 text-muted-foreground">{day}</span>)}
           {days.map((date, index) => {
             if (!date.startsWith(month)) return date < month ? <span key={date} /> : null;
-            return <button key={date} type="button" aria-label={`${date}로 이동`} aria-pressed={date === selectedDate}
+            const scheduled = webinars.get(date);
+            const day = Number(date.slice(8));
+            const button = <button key={date} type="button" aria-label={`${date}로 이동`} aria-pressed={date === selectedDate}
               aria-current={date === today ? "date" : undefined} onClick={() => onSelect(date)}
-              className={cn("h-6 rounded-md hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring",
+              className={cn("grid h-6 place-items-center rounded-md hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring",
                 index % 7 === 0 && "text-red-600", index % 7 === 6 && "text-blue-600",
                 date === today && "font-bold ring-1 ring-inset ring-primary",
-                date === selectedDate && "bg-primary text-primary-foreground hover:bg-primary")}>
-              {Number(date.slice(8))}
+                date === selectedDate && (scheduled ? "ring-2 ring-inset ring-primary" : "bg-primary text-primary-foreground hover:bg-primary"))}>
+              {scheduled ? <span className="grid size-5 place-items-center rounded-full font-semibold" style={markerStyle}>{day}</span> : day}
             </button>;
+            if (!scheduled) return button;
+            return <Tooltip key={date}>
+              <TooltipTrigger asChild>{button}</TooltipTrigger>
+              <TooltipContent side="right" sideOffset={5} collisionPadding={8} className="max-w-[min(18rem,calc(100vw-1rem))]">
+                <span className="grid gap-1 break-keep leading-snug [overflow-wrap:anywhere]">
+                  {scheduled.map(course => <span key={course.id}>
+                    <strong>{course.instructor_name || "강사 미정"}</strong> / {course.name}
+                  </span>)}
+                </span>
+              </TooltipContent>
+            </Tooltip>;
           })}
         </div>
       </section>;
     })}
-  </aside>;
+  </aside></TooltipProvider>;
 }
 
 function CalendarSearchResults({ results, pending, onSelect }: { results: CalendarSearchResult[]; pending: boolean; onSelect: (result: CalendarSearchResult) => void }) {

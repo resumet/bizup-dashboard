@@ -1,8 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { externalMarketingCreativeCalendarSource, leaveCalendarSources, webinarCalendarSource } from "./sources";
+import { externalMarketingCreativeCalendarSource, leaveCalendarSources, webinarCalendarSource, webinarsByDate } from "./sources";
 
 const course = { id: "00000000-0000-4000-8000-000000000021", name: "강의 A", instructor_name: "강사 A", cohort: "2기", free_webinar_at: "2026-10-11T15:30:00Z" };
+
+test("미니 달력은 한국 날짜별로 같은 날의 강의를 모두 묶고 다른 달의 웨비나도 표시한다", () => {
+  const other = { ...course, id: "second", name: "강의 B", instructor_name: "강사 B", free_webinar_at: "2026-10-12T10:00:00Z" };
+  const nextYear = { ...course, id: "next", free_webinar_at: "2026-12-31T15:00:00Z" };
+  const grouped = webinarsByDate([
+    course, other, nextYear, { ...course, status: "canceled" }, { ...course, status: "on_hold" },
+    { ...course, free_webinar_at: "invalid" }, { ...course, free_webinar_at: null, wbsImportantDates: [{ date: "2026-10-15", title: "리허설" }] },
+  ]);
+  assert.deepEqual([...grouped], [["2026-10-12", [course, other]], ["2027-01-01", [nextYear]]]);
+});
 
 test("웨비나 원본 시간을 한국 날짜·시간으로 표시하고 강의 상세에 연결한다", () => {
   const event = webinarCalendarSource(course)!;

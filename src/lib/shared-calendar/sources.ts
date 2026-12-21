@@ -17,11 +17,27 @@ export type CalendarExternalMarketingProject = {
   webinar_date: string | null;
 };
 
-export function webinarCalendarSource(course: CalendarWebinar): CalendarSourceEvent | null {
-  if (course.status === "on_hold" || course.status === "canceled") return null;
-  if (!course.free_webinar_at) return null;
+function webinarDate(course: CalendarCourse) {
+  if (course.status === "on_hold" || course.status === "canceled" || !course.free_webinar_at) return null;
   const date = toKoreaDate(course.free_webinar_at);
-  if (!isDateKey(date)) return null;
+  return isDateKey(date) ? date : null;
+}
+
+export function webinarsByDate(courses: readonly CalendarCourse[]) {
+  const dates = new Map<string, CalendarCourse[]>();
+  for (const course of courses) {
+    const date = webinarDate(course);
+    if (!date) continue;
+    const group = dates.get(date);
+    if (group) group.push(course);
+    else dates.set(date, [course]);
+  }
+  return dates;
+}
+
+export function webinarCalendarSource(course: CalendarWebinar): CalendarSourceEvent | null {
+  const date = webinarDate(course);
+  if (!date || !course.free_webinar_at) return null;
   const time = toKoreaTime(course.free_webinar_at);
   const timeUnknown = isKoreaDateOnly(course.free_webinar_at);
   const [hour, minute] = time.split(":").map(Number);
