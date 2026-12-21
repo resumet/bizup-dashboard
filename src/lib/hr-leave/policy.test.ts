@@ -1,7 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { annualLeaveDays, leaveBalance, supportEarnedDays } from "./policy";
+import { annualLeaveDays, isRetroactive, leaveBalance, supportEarnedDays, validLeaveDate } from "./policy";
+
+test("소급신청은 과거 날짜만 별도 동의가 필요하고 한국 신청일을 기준으로 표시한다", () => {
+  const today = "2026-12-21";
+  assert.equal(validLeaveDate("2026-12-20", today, false), false);
+  assert.equal(validLeaveDate("2026-12-20", today, true), true);
+  assert.equal(validLeaveDate("2026-02-30", today, true), false);
+  assert.equal(validLeaveDate(today, today, false), true);
+  assert.equal(isRetroactive({ leave_date: today, created_at: "2026-12-21T14:59:59Z" }), false);
+  assert.equal(isRetroactive({ leave_date: today, created_at: "2026-12-21T15:00:00Z" }), true);
+});
+
+test("매월 다음 달 말일까지 신청할 수 있고 12월에는 다음 해 1월까지 허용한다", () => {
+  for (let month = 1; month <= 12; month++) {
+    const today = `2026-${String(month).padStart(2, "0")}-01`;
+    const nextEnd = new Date(Date.UTC(2026, month + 1, 0)).toISOString().slice(0, 10);
+    assert.equal(validLeaveDate(nextEnd, today, false), true);
+  }
+  assert.equal(validLeaveDate("2027-02-01", "2026-12-31", true), false);
+});
 
 test("입사월을 포함해 연말까지 월 1개의 기본 휴가를 부여한다", () => {
   assert.equal(annualLeaveDays("2026-01-31", 2026), 12);

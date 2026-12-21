@@ -1,5 +1,25 @@
 import type { HrLeaveRequest, HrLeaveStatus, HrSupportRecord, HrSupportType, HrSupportUnit } from "./types";
 
+export function leaveDateRange(today: string, retroactive: boolean) {
+  const year = Number(today.slice(0, 4));
+  return {
+    min: retroactive ? `${year - 5}-01-01` : today,
+    max: today.slice(5, 7) === "12" ? `${year + 1}-01-31` : `${year}-12-31`,
+  };
+}
+
+export function validLeaveDate(date: string, today: string, retroactive: boolean) {
+  const { min, max } = leaveDateRange(today, retroactive);
+  const parsed = new Date(date);
+  return date >= min && date <= max && Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+}
+
+const koreaDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
+
+export function isRetroactive(request: Pick<HrLeaveRequest, "leave_date" | "created_at">) {
+  return request.leave_date < koreaDate.format(new Date(request.created_at));
+}
+
 export function annualLeaveDays(employmentStartDate: string, year: number) {
   const [startYear, startMonth] = employmentStartDate.split("-").map(Number);
   if (!startYear || !startMonth || year < startYear) return 0;

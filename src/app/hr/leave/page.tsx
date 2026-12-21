@@ -4,14 +4,16 @@ import { loadHrLeaveDashboard, requireHrLeaveContext } from "@/lib/hr-leave/serv
 export default async function HrLeavePage({
   searchParams,
 }: {
-  searchParams: Promise<{ year?: string }>;
+  searchParams: Promise<{ year?: string; calendar?: string }>;
 }) {
   const context = await requireHrLeaveContext();
   const currentYear = Number(context.today.slice(0, 4));
-  const requestedYear = Number((await searchParams).year);
+  const params = await searchParams;
+  const requestedYear = Number(params.year);
   const year = Number.isInteger(requestedYear) && requestedYear >= currentYear - 5 && requestedYear <= currentYear + 1
     ? requestedYear
     : currentYear;
   const data = await loadHrLeaveDashboard(context, year);
-  return <HrLeaveDashboard key={year} initialData={data} />;
+  const calendar = data.isAdmin && (params.calendar === "01" || params.calendar === "12") ? params.calendar : undefined;
+  return <HrLeaveDashboard key={year} initialData={data} calendar={calendar} />;
 }
