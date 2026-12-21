@@ -1,6 +1,6 @@
 export type CourseNavigationKind =
   | "detail" | "intake" | "information" | "chat-room-info" | "webinar-messages" | "webinar" | "closing-report"
-  | "webinar-brief" | "attendance" | "wbs" | "youtube" | "instagram" | "free-students" | "students" | "ads" | "ad-landings";
+  | "webinar-brief" | "attendance" | "wbs" | "youtube" | "instagram" | "free-students" | "students" | "orders" | "costs" | "ads" | "ad-landings";
 
 export function isSearchableCourseNavigation(kind: CourseNavigationKind) {
   return kind !== "webinar-messages" && kind !== "chat-room-info" && kind !== "ads";
@@ -26,6 +26,7 @@ export function courseDetailPath(courseId: string): `/${string}` {
 export function getCourseMenuItems(courseId: string): CourseMenuItem[] {
   const id = encodeURIComponent(courseId);
   const detail = courseDetailPath(courseId);
+  const settlement = `/services/course-operations/students-settlements/${id}` as const;
   return [
     { kind: "detail", label: "강의 상세보기", href: detail },
     {
@@ -54,8 +55,10 @@ export function getCourseMenuItems(courseId: string): CourseMenuItem[] {
     },
     {
       kind: "learners", label: "수강생", children: [
-        { kind: "free-students", label: "무료수강생", href: `${detail}/free-students` },
-        { kind: "students", label: "수강생 관리 및 정산", href: `/services/course-operations/students-settlements/${id}` },
+        { kind: "free-students", label: "무료수강생 관리", href: `${detail}/free-students` },
+        { kind: "students", label: "유료수강생 관리", href: `${settlement}?tab=paid-students` },
+        { kind: "orders", label: "결제/주문내역 확인", href: settlement },
+        { kind: "costs", label: "비용/정산내역 확인", href: `${settlement}?tab=costs` },
       ],
     },
     { kind: "ads", label: "광고성과관리", href: `${detail}/ad-performance` },

@@ -17,6 +17,7 @@ import { getCourseMenuItems, isSearchableCourseNavigation, type CourseMenuKind, 
 import { COURSE_STATUSES, COURSE_STATUS_LABELS, isCourseStatus, type CourseStatus } from "@/lib/course-operations/course-status";
 
 const courseMenuIcons: Record<CourseMenuKind, LucideIcon> = {
+  orders: ClipboardList, costs: FileChartColumn,
   detail: BookOpenCheck, intake: BookUser, instagram: Camera, youtube: MonitorPlay, "ad-landings": Megaphone,
   information: ClipboardList, "chat-room-info": MessagesSquare, "webinar-messages": Radio,
   preparation: ClipboardList, progress: FolderOpen, "webinar-brief": ClipboardList, organic: Megaphone, learners: UsersRound,
