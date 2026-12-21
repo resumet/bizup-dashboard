@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
+import wordmark from "../../../public/brand/bizup-wordmark.png";
 import { CheckCircle2, Gift } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 import { attendanceApi, defaultDesign, type AttendancePageDesign, type PublicBook } from "@/lib/course-attendance/model";
@@ -49,6 +51,7 @@ export function AttendanceForm({ bookId, book, preview }: FormProps) {
   if (closed) return <main className="p-10 text-center" role="status">출석 접수가 종료되었습니다.</main>;
   return <main className={preview ? "px-4 py-8 text-slate-950" : "min-h-dvh px-4 py-8 text-slate-950 sm:py-16"} style={{ backgroundColor: page.background }}>
     <section className="mx-auto max-w-lg space-y-6 rounded-3xl bg-white p-6 shadow-sm [overflow-wrap:anywhere] sm:p-9">
+      <Image src={wordmark} alt="비즈업클래스" width={112} className="mb-4 h-auto w-28" loading="eager" />
       {complete && <div role="status" className="flex items-center gap-2 font-semibold text-emerald-700">
         <CheckCircle2 aria-hidden size={22} />{book.round}차 출석 완료
       </div>}
