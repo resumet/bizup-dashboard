@@ -1,5 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+
+test("모션 배너의 강사명과 기수만 강의 정보로 교체한다", () => {
+  const promo = {type:"promo", accent:"#123456", data:{teacher:"이전",round:"2",seats:"20",line1:"O기 모집"}};
+  const hero = {type:"hero",data:{title:"첫 화면"}};
+  const [banner, firstScreen] = buildImport([promo,hero],{instructor:"새 강사",cohort:"3"},[]);
+  assert.deepEqual(banner,{...promo,data:{...promo.data,teacher:"새 강사",round:"3"}});
+  assert.equal(promo.data.round,"2");
+  assert.equal(firstScreen,hero);
+});
 import { initialChoices, courseSpecs, buildImport, cleanBullets, openingBlocks } from "../../page-maker/course-import.mjs";
 
 const first = {id:"first",number:1,date:"2026-12-30",time:"19:30",format:"온라인",title:"기초",details:"첫 수업",different:true};

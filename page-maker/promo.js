@@ -26,6 +26,7 @@ import {
   radiusDefaults as S,
   promoBlockHeight as C,
   themes as w,
+  relativeLuminance,
   blockColors as T,
   promoText as E,
   promoLines as D,
@@ -371,7 +372,7 @@ function K(e, t, n) {
   let r = w[t.theme],
     i = C(t),
     a = t.padTop,
-    o = t.accent || r.hl,
+    o = t.accent || r.accent,
     s = (e) => t.data[e] !== `off`;
   (e.save(), e.beginPath(), e.rect(0, 0, O, i), e.clip(), W(e, t, i));
   let c = I();
@@ -474,12 +475,13 @@ function K(e, t, n) {
     e.fill();
   }
   if (d) {
-    let n = B(e, d, 46, 620, `#17090a`, `#ffffff`, !0),
+    const light = relativeLuminance(o) > 0.179;
+    let n = B(e, d, 46, 620, light ? `#000000` : `#ffffff`, light ? `#332222` : `#fff2be`, !0),
       r = n.width + 76;
     ((e.shadowColor = `#00000080`),
       (e.shadowBlur = 14),
       (e.shadowOffsetY = 4),
-      (e.fillStyle = `#ff5757`),
+      (e.fillStyle = o),
       e.beginPath(),
       e.roundRect(
         (O - r) / 2,

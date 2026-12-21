@@ -119,7 +119,13 @@ export function mergeData(current, before, next, overwrite=false) {
 }
 
 export function buildImport(blocks, course, specs, createBlock, overwrite=false) {
-  const output = [...blocks];
+  const output = blocks.map(block => {
+    if (block.type !== "promo") return block;
+    return {...block, data: {...block.data,
+      teacher: course.instructor ?? block.data.teacher,
+      round: course.cohort ?? block.data.round,
+    }};
+  });
   let cursor = output.length;
   for (const spec of specs) {
     const idx = output.findIndex(b=>b.type===spec.type && b.courseSource?.id===course.id && b.courseSource.key===spec.key);

@@ -1013,16 +1013,16 @@ function gradientStyle(e) {
     ),
   }[e.grad.dir].join();
 }
-function contrastColor(e) {
-  let t = (e) =>
+export const relativeLuminance = (e) =>
       [1, 3, 5]
         .map((t) => parseInt(e.slice(t, t + 2), 16) / 255)
         .map((e) => (e <= 0.04045 ? e / 12.92 : ((e + 0.055) / 1.055) ** 2.4))
-        .reduce((e, t, n) => e + t * [0.2126, 0.7152, 0.0722][n], 0),
-    n = t(themes[e.theme].ink);
+        .reduce((e, t, n) => e + t * [0.2126, 0.7152, 0.0722][n], 0);
+function contrastColor(e) {
+  const n = relativeLuminance(themes[e.theme].ink);
   return Math.min(
     ...blockColors(e).map((e) => {
-      let r = t(e);
+      let r = relativeLuminance(e);
       return (Math.max(r, n) + 0.05) / (Math.min(r, n) + 0.05);
     }),
   );
@@ -2072,7 +2072,7 @@ var blockTypes = {
     e === `` || e == null || Number.isNaN(+e) ? t : +e,
   promoText = (e, t) =>
     (e.data[t] ?? ``)
-      .replace(/O기/g, e.data.round + `기`)
+      .replace(/O기/g, e.data.round ? e.data.round + `기` : ``)
       .replace(/OO명/g, e.data.seats + `명`),
   promoLines = (e) =>
     promoText(e, `bottom`).trimEnd().split(`

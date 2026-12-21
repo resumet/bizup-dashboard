@@ -35,6 +35,8 @@ export async function GET(request: Request) {
     const base = new Map(classes[0].sessions.map(row => [row.number, row]));
     return Response.json({
       id, name: data.name, label: label(data), revision: data.course_info_revision,
+      instructor: data.instructor_name?.trim() ?? "",
+      cohort: data.cohort?.trim().replace(/\s*기$/, "") ?? "",
       classes: classes.map(({ id, name, sessions }, index) => ({
         id, name: name || "클래스 " + (index + 1).toLocaleString("ko-KR"),
         sessions: sessions.map(({ id, number, format, date, time, timeUndecided, title, details }) => {
