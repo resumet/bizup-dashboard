@@ -1292,6 +1292,7 @@ button:disabled {
   display: grid;
 }
 .top {
+  overflow-x: auto;
   border-bottom: 1px solid var(--u-line);
   grid-area: top;
   align-items: center;
@@ -1722,6 +1723,29 @@ button:disabled {
   font-size: 12.5px;
   line-height: 1.3;
 }
+.seg.colors { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.top .course-load { color:#204ec5; background:#edf3ff; border-color:#cedbfa; white-space:nowrap; }
+dialog:has(.ci) { width:min(640px,100vw - 24px); }
+.ci fieldset { border:0; min-width:0; padding:0; margin:0; display:grid; gap:14px; }
+.ci label { font-size:14px; font-weight:600; }
+.ci select { display:block; width:100%; min-width:0; height:38px; margin-top:6px; border:1px solid #d5dce7; background:white; color:#182238; padding:0 8px; border-radius:7px; text-overflow:ellipsis; }
+.ci section { border:1px solid #dce2ec; border-radius:10px; padding:14px; display:grid; gap:10px; min-width:0; }
+.ci .ci-pair,.ci .ci-class { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; }
+.ci .ci-class { padding-top:8px; border-top:1px solid #e8ebf0; }
+.ci .ci-class select { margin:0; }
+.ci .ci-check { display:flex; gap:8px; align-items:center; cursor:pointer; overflow-wrap:anywhere; }
+.ci input[type=checkbox] { width:16px; height:16px; flex:none; margin:0; accent-color:#2554d5; }
+.ci-line { font-size:13px; display:flex; justify-content:space-between; gap:10px; overflow-wrap:anywhere; }
+.ci-line b { color:#234aca; flex-shrink:0; }
+.ci-line s,.ci small { color:#64748b; font-weight:400; }
+.ci summary { cursor:pointer; font-size:13px; margin-bottom:6px; }
+.ci [role=alert] { color:#aa2828; }
+.ci .dialog-actions { position:sticky; bottom:0; padding:12px 0; background:white; border-top:1px solid #e1e5ef; z-index:3; }
+.ci-preview { overflow:auto; max-height:56vh; background:#eef1f6; }
+.ci-preview .page { margin:auto; pointer-events:none; }
+.ci-diff { padding:10px; background:#f3f6fa; font-size:13px; }
+.ci-diff p { white-space:pre-wrap; overflow-wrap:anywhere; }
+@media (width<480px) { .ci .ci-pair,.ci .ci-class { grid-template-columns:minmax(0,1fr); } }
 .seg.colors i {
   border-radius: 3px;
   width: 22px;

@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { EditorFrame } from "./editor-frame";
 
-export default async function PageMakerEditorPage() {
+export default async function PageMakerEditorPage({ searchParams }: { searchParams: Promise<{ courseId?: string }> }) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login?next=%2Feditor%2F");
@@ -15,5 +16,7 @@ export default async function PageMakerEditorPage() {
     return <main className="mx-auto max-w-xl p-8"><h1 className="text-xl font-semibold">접근 권한이 없습니다</h1></main>;
   }
 
-  return <main className="h-dvh w-full overflow-hidden"><iframe title="강의 상세페이지 편집기" src="/editor/index.html" className="h-full w-full border-0" /></main>;
+  const { courseId } = await searchParams;
+  const src = "/editor/index.html" + (courseId ? "?courseId=" + encodeURIComponent(courseId) : "");
+  return <main className="h-dvh w-full overflow-hidden"><EditorFrame src={src} /></main>;
 }

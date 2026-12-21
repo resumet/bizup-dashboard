@@ -50,6 +50,7 @@ import {
 } from "./dialogs.jsx";
 import { IconButton, BlockSettings } from "./fields.jsx";
 import { createProject } from "./templates.jsx";
+import { CourseImport } from "./course-import.jsx";
 let paddingDrag = null;
 function Editor({ initial: initial }) {
   let [project, setProject] = React.useState(initial),
@@ -77,8 +78,10 @@ function Editor({ initial: initial }) {
         (await saveProject(projectRef.current),
           localStorage.setItem(lastProjectKey, projectRef.current.id),
           setSaveStatus(`saved`));
+        return true;
       } catch {
         setSaveStatus(`error`);
+        return false;
       }
     }, []),
     updateProject = React.useCallback(
@@ -481,6 +484,20 @@ function Editor({ initial: initial }) {
           <FolderOpen size={16} />
           <span>{`내 상세페이지`}</span>
         </button>
+        <CourseImport project={project} locked={!!lk && !lk.mine} apply={async ({blocks,name,fresh,id})=>{
+          if (fresh) {
+            await ce({id:newId(),name,kind:"page",updatedAt:Date.now(),blocks:[blocks[0]]});
+          } else if (lk && !lk.mine) {
+            throw Error("다른 창에서 편집 중입니다.");
+          }
+          recordChange(current=>({...current,blocks}));
+          const first = blocks.find(block=>block.courseSource?.id===id);
+          if (first) ie(first.id);
+          m("page");
+          const saved = await saveNow();
+          window.parent.postMessage(saved ? "editor:course-imported" : "editor:course-failed",location.origin);
+          if (!saved) throw Error("상세페이지를 저장하지 못했습니다. 브라우저 저장 공간을 확인해 주세요.");
+        }}/>
         <input
           className={`name`}
           aria-label={`상세페이지 이름`}

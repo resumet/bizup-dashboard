@@ -881,11 +881,14 @@ var themes = {
     themes[e].alt,
     [`mint`, `forest`, `neon`].includes(e) ? `#b85c00` : `#0b8457`,
     [`sky`, `navy`, `peach`].includes(e) ? `#6a11d8` : `#1559e0`,
+    `#b32669`, `#475569`,
   ],
   classModes = [
     [`live`, `온라인 라이브`],
     [`offline`, `오프라인`],
     [`vod`, `VOD 제공`],
+    [`consult`, `1:1컨설팅`],
+    [`group`, `그룹컨설팅`],
   ],
   locationNote = `장소와 시간은 단톡방에서 별도로 안내합니다.`,
   modeKeys = classModes.map(([e]) => e),
@@ -1888,7 +1891,9 @@ var blockTypes = {
         textField(`legend1`, `온라인 라이브 설명`),
         textField(`legend2`, `오프라인 설명`),
         textField(`legend3`, `VOD 제공 설명`),
-        textField(`legend4`, `색 4 설명`),
+        textField(`legend4`, `1:1컨설팅 설명`),
+        textField(`legend5`, `그룹컨설팅 설명`),
+        textField(`legend6`, `여러 수업 설명`),
       ],
       data: {
         months: [
@@ -2277,7 +2282,7 @@ function parseProject(e) {
         let e = n[o.key];
         o.kind === `items`
           ? (i[o.key] = (Array.isArray(e) ? e : []).map((e) =>
-              a(o.fields, e ?? {}),
+              ({ ...a(o.fields, e ?? {}), ...(typeof e?.sourceId === "string" ? { sourceId:e.sourceId } : {}) }),
             ))
           : o.kind === `months`
             ? (i[o.key] = (Array.isArray(e) ? e : [])
@@ -2294,7 +2299,7 @@ function parseProject(e) {
                   month: Math.floor(e.month),
                   marks: Object.fromEntries(
                     Object.entries(e.marks ?? {}).filter(([, e]) =>
-                      [1, 2, 3, 4].includes(e),
+                      [1, 2, 3, 4, 5, 6].includes(e),
                     ),
                   ),
                 })))
@@ -2330,6 +2335,20 @@ function parseProject(e) {
           padTop: i(e.padTop, t.pad[0]),
           padBottom: i(e.padBottom, t.pad[1]),
           data: a(t.fields, e.data ?? {}),
+          ...(typeof e.courseSource?.id === "string" && typeof e.courseSource.key === "string" &&
+              e.courseSource.data && typeof e.courseSource.data === "object" ? {
+            courseSource: {
+              id: e.courseSource.id, key: e.courseSource.key, revision: Number(e.courseSource.revision),
+              data: a(t.fields.filter(f => Object.hasOwn(e.courseSource.data,f.key)), e.courseSource.data),
+              ...(Array.isArray(e.courseSource.settings?.selected) ? { settings: {
+                selected:e.courseSource.settings.selected.filter(id=>typeof id==="string"),
+                mapping:Object.fromEntries(Object.entries(e.courseSource.settings.mapping || {}).filter(([,v])=>typeof v==="string")),
+                differences:e.courseSource.settings.differences===true,
+                prices:e.courseSource.settings.prices!==false, gifts:e.courseSource.settings.gifts!==false,
+                calendar:e.courseSource.settings.calendar!==false, lessons:e.courseSource.settings.lessons!==false,
+              }} : {}),
+            },
+          } : {}),
           ...(typeof e.radius == `number` && e.radius >= 0 && e.radius <= 50
             ? {
                 radius: e.radius,

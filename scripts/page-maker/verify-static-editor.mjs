@@ -181,6 +181,8 @@ try {
   await page.waitForFunction(() => !document.body.innerText.includes("배경 제거 준비 중"), null, { timeout: 120_000 });
   assert(!(await page.locator("body").innerText()).includes("배경을 지우지 못했습니다"), "MODNet should remove a local portrait background without an error");
   const undoPortrait = page.getByRole("button", { name: "실행 취소 (Ctrl+Z)" });
+  await page.waitForFunction(() => document.querySelector('button[aria-label="실행 취소 (Ctrl+Z)"]:enabled') ||
+    document.body.innerText.includes("배경을 지우지 못했습니다"), null, { timeout: 120_000 });
   assert(await undoPortrait.isEnabled(), "background removal should be undoable");
   await undoPortrait.click();
   await page.getByRole("button", { name: "둘 다", exact: true }).click();
@@ -233,6 +235,37 @@ try {
   await reloadedLibrary.waitFor({ state: "visible", timeout: 5_000 });
   assert(/대표이미지\s*1/.test((await reloadedLibrary.innerText()).replace(/\s+/g, " ")), "representative image should remain in IndexedDB after reload");
   console.log(`Static editor rendered in Chrome; detail block ZIP (${blocksOutput.byteLength} bytes), section GIF (${gifOutput.byteLength} bytes), one-section MP4 (${videoOutput.byteLength} bytes), representative image ZIP (${allThumbnailNames.length} files incl. OG), representative OG PNG (${output.byteLength} bytes), and IndexedDB reload passed.`);
+  page.setDefaultTimeout(10000);
+  const first = {id:"a",number:1,format:"온라인",date:"2027-01-01",time:"20:00",title:"첫 수업",details:"안녕하세요",different:true};
+  const data = {id:"one",revision:1,label:"강의 테스트",name:"강의 테스트",classes:[
+    {id:"base",name:"기본반",sessions:[first]},
+    {id:"other",name:"심화반",sessions:[{...first,id:"b",different:false},{...first,id:"c",number:2,title:"그룹 상담",format:"그룹컨설팅",date:"2027-02-11"}]}
+  ],options:[{id:"p",name:"기본반",list:3290000,sale:2790000}],gifts:[{id:"g",name:"자료집",format:"PDF",valueWon:20000}]};
+  await page.route("**/api/editor/course-information*",route=>route.fulfill({json:route.request().url().includes("?")?data:[{id:data.id,label:data.label}]}));
+  await page.goto(`http://127.0.0.1:${address.port}/editor/index.html?courseId=one`);
+  const btn = name=>page.getByRole("button",{name,exact:true});
+  await page.getByLabel("두 번째 클래스부터 추가·변경 회차만 표시").check();
+  await btn("미리보기").click();
+  await page.locator(".ci-preview .p-lesson").first().waitFor();
+  assert.equal(await page.locator(".ci-preview .p-lesson").count(),2);
+  await btn("가져오기").click();
+  const stage=page.locator(".stage");
+  await stage.getByText("그룹 상담",{exact:true}).first().waitFor();
+  assert.equal(await stage.locator(".p-lesson").count(),2);
+  assert.equal(await stage.locator(".p-price").count(),1);
+  assert.equal(await stage.locator(".p-benefit").count(),1);
+  assert.equal(await stage.locator(".p-t-calendar").count(),2);
+  await page.keyboard.press("Control+z");
+  await stage.locator(".p-lesson").first().waitFor({state:"detached"});
+  await page.keyboard.press("Control+y");
+  await stage.locator(".p-lesson").first().waitFor();
+  data.revision++;first.title="새 내용";
+  await btn("강의 정보 가져오기").click();
+  await btn("변경 적용").click();
+  await stage.getByText("새 내용",{exact:true}).first().waitFor();
+  assert.equal(await stage.locator(".p-lesson").count(),2);
+  assert.deepEqual(errors,[]);
+  console.log("Course preview, import, undo/redo, and refresh passed");
 } finally {
   for (const path of downloadPaths) if (existsSync(path)) unlinkSync(path);
   await browser.close();

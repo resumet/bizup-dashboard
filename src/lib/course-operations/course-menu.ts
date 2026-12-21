@@ -1,5 +1,5 @@
 export type CourseNavigationKind =
-  | "detail" | "intake" | "information" | "chat-room-info" | "webinar-messages" | "webinar" | "closing-report"
+  | "detail" | "intake" | "information" | "paid-page" | "chat-room-info" | "webinar-messages" | "webinar" | "closing-report"
   | "webinar-brief" | "attendance" | "wbs" | "youtube" | "instagram" | "free-students" | "students" | "orders" | "costs" | "ads" | "ad-landings";
 
 export function isSearchableCourseNavigation(kind: CourseNavigationKind) {
@@ -33,6 +33,7 @@ export function getCourseMenuItems(courseId: string): CourseMenuItem[] {
       kind: "preparation", label: "강의준비", children: [
         { kind: "intake", label: "강사정보 받기", href: `/services/instructor-intakes?courseId=${id}` },
         { kind: "information", label: "강의정보 받기", href: `${detail}/information` },
+        { kind: "paid-page", label: "유료 상세페이지 만들기", href: `/editor?courseId=${id}` },
         { kind: "ad-landings", label: "구글/국내매체 전용 랜딩 제작", href: `${detail}/ad-landings` },
         { kind: "chat-room-info", label: "단톡방정보 생성", href: `${detail}/chat-room-info` },
         { kind: "webinar-messages", label: "웨비나 문자/알림 톡 준비", href: `${detail}/webinar-messages` },

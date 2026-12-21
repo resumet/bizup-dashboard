@@ -651,7 +651,7 @@ function ColorInput({ value, colors, onChange }) {
         <span>{`달력`}</span>
       </div>
       <div className={`seg colors`} role={`group`} aria-label={`표시할 색`}>
-        {[1, 2, 3, 4].map((e) => (
+        {[1, 2, 3, 4, 5, 6].map((e) => (
           <button
             type={`button`}
             aria-pressed={r === e}
@@ -663,7 +663,7 @@ function ColorInput({ value, colors, onChange }) {
                 background: colors[e - 1],
               }}
             />
-            {classModes[e - 1]?.[1] ?? `색 ` + e}
+            {classModes[e - 1]?.[1] ?? "여러 수업"}
           </button>
         ))}
       </div>
