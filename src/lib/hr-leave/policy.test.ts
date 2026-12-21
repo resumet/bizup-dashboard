@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { annualLeaveDays, isRetroactive, leaveBalance, supportEarnedDays, validLeaveDate } from "./policy";
+import { allocateSelection, currentAllowance, monthlyLeave, annualLeaveDays, isRetroactive, leaveBalance, supportEarnedDays, validLeaveDate } from "./policy";
 
 test("소급신청은 과거 날짜만 별도 동의가 필요하고 한국 신청일을 기준으로 표시한다", () => {
   const today = "2026-12-21";
@@ -62,4 +62,19 @@ test("기본·추가 휴가와 승인·대기 사용량을 분리해 잔여량�
     remaining: 11.5,
     availableToRequest: 11,
   });
+});
+
+test("기본휴가는 이월하지 않고 대기·승인 반차를 합산하며 추가휴가는 연도 내 공유한다", () => {
+  const balance = monthlyLeave(12, 0.5, [
+    { leave_date: "2026-11-01", status: "pending", days: 0.5 },
+    { leave_date: "2026-11-02", status: "approved", days: 0.5 },
+    { leave_date: "2026-12-01", status: "cancelled", days: 1 },
+    { leave_date: "2026-12-02", status: "rejected", days: 1 },
+  ]);
+  assert.equal(currentAllowance(balance, 2026, "2026-11-03"), 0.5);
+  assert.equal(currentAllowance(balance, 2026, "2026-12-03"), 1.5);
+  assert.equal(allocateSelection(balance, ["2026-11-03"], 1).allowed, false);
+  assert.deepEqual(allocateSelection(balance, ["2026-11-04","2026-12-02"], 0.5), { extraDays: 0.5, allowed: true });
+  assert.equal(allocateSelection(balance, ["2026-12-02","2026-12-03"], 1).allowed, false);
+  assert.deepEqual(monthlyLeave(2, 0, []).base, [0,0,0,0,0,0,0,0,0,0,1,1]);
 });

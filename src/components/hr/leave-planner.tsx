@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { calendarDates, monthTitle, shiftMonth } from "@/lib/hr-leave/calendar";
-import { leaveDateRange, leaveDaysForUnit } from "@/lib/hr-leave/policy";
+import { allocateSelection, leaveDateRange, leaveDaysForUnit, type MonthlyLeave } from "@/lib/hr-leave/policy";
 import type { HrLeaveUnit } from "@/lib/hr-leave/types";
 
 const weekdays = ["월", "화", "수", "목", "금", "토", "일"];
@@ -19,7 +19,7 @@ function activate(event: MouseEvent, action: () => void) {
   if (event.detail === 0 || event.detail === 2 || (event.detail === 1 && window.matchMedia("(pointer: coarse)").matches)) action();
 }
 
-export function LeavePlanner({ today }: { today: string }) {
+export function LeavePlanner({ today, allowances }: { today: string; allowances: Record<string, MonthlyLeave> }) {
   const router = useRouter();
   const current = today.slice(0, 7);
   const [center, setCenter] = useState(current);
@@ -37,8 +37,13 @@ export function LeavePlanner({ today }: { today: string }) {
     setDates(list => list.includes(date) ? list.filter(item => item !== date) : [...list, date].sort());
   }
 
+  const allocations = Object.entries(allowances).map(([year, balance]) =>
+    allocateSelection(balance, dates.filter(date => date.startsWith(year)), leaveDaysForUnit(unit)));
+  const extra = allocations.reduce((sum, row) => sum + row.extraDays, 0);
+  const exceeds = allocations.some(row => !row.allowed);
+
   async function submit() {
-    if (!dates.length || busy) return;
+    if (!dates.length || busy || exceeds) return;
     setBusy(true);
     try {
       const response = await fetch("/api/hr/leave", {
@@ -80,6 +85,9 @@ export function LeavePlanner({ today }: { today: string }) {
       <div className="grid gap-3 lg:grid-cols-3">
         {months.map(month => <section key={month} className="rounded-xl border bg-card p-3">
           <h2 className={`mb-3 text-center font-semibold ${month === current ? "text-primary" : ""}`}>{monthTitle(month)}</h2>
+          <p className="mb-3 text-center text-xs text-muted-foreground">
+            기본 잔여 {allowances[month.slice(0, 4)]?.base[Number(month.slice(5)) - 1] ?? 0}일
+          </p>
           <div className="grid select-none grid-cols-7 gap-1 text-center text-sm">
             {weekdays.map(day => <span key={day} className="pb-2 text-xs text-muted-foreground">{day}</span>)}
             {calendarDates(month).map((date, i) => {
@@ -115,9 +123,12 @@ export function LeavePlanner({ today }: { today: string }) {
           </fieldset>
           <label className="block text-sm font-semibold" htmlFor="leave-reason">메모</label>
           <Textarea id="leave-reason" maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} placeholder="선택 입력" />
-          <div className="flex items-center justify-end gap-4">
-            <span className="text-sm font-semibold">총 {total.toLocaleString("ko-KR")}일</span>
-            <Button disabled={!dates.length || busy} onClick={submit}>{busy ? "신청 중" : "휴가 신청"}</Button>
+          <p className="text-sm text-muted-foreground">기본휴가는 월 1일이며 이월되지 않습니다. 초과분은 승인된 추가휴가에서 차감합니다.</p>
+          {Object.entries(allowances).map(([year, balance]) => <p key={year} className="text-sm">{year}년 추가휴가 잔여 {balance.extra.toLocaleString("ko-KR")}일</p>)}
+          {exceeds && <p role="alert" className="text-sm text-destructive">선택한 달의 기본휴가와 추가휴가가 부족합니다. 날짜나 사용 단위를 변경하세요.</p>}
+          <div className="flex flex-wrap items-center justify-end gap-4">
+            <span className="text-sm font-semibold">기본 {total - extra}일 · 추가 {extra}일 · 총 {total.toLocaleString("ko-KR")}일</span>
+            <Button disabled={!dates.length || busy || exceeds} onClick={submit}>{busy ? "신청 중" : "휴가 신청"}</Button>
           </div>
         </div>
       </div>

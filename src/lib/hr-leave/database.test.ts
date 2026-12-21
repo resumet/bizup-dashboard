@@ -69,13 +69,27 @@ test("휴가 DB가 기본 부여·사용 신청·추가휴가를 서로 분리�
       /hr_leave_support_records_check/,
     );
 
+    await db.exec("create schema personnel_private");
+    await db.exec(await readFile("supabase/migrations/20261221030000_monthly_base_leave.sql", "utf8"));
+    const add = (values: string) => db.query(
+      "insert into public.hr_leave_requests(workspace_id,user_id,leave_date,unit) values " + values,
+      [workspaceId, employeeId],
+    );
+    // October already has a pending half day. September's unused base does not roll over.
+    await assert.rejects(add("($1,$2,'2026-10-03','full'),($1,$2,'2026-10-04','am')"), /이월되지 않습니다/);
+    assert.equal((await db.query("select * from public.hr_leave_requests")).rows.length, 1);
+    await add("($1,$2,'2026-10-03','full'),($1,$2,'2026-11-02','full')");
+    await db.exec("update public.hr_leave_requests set status='approved'");
+    await assert.rejects(add("($1,$2,'2026-11-03','pm')"), /이월되지 않습니다/);
+    await db.exec("update public.hr_leave_requests set status='cancelled' where leave_date='2026-10-02'");
+    await add("($1,$2,'2026-11-03','pm')");
     const reset = await db.query<{ result: { deletedGrants: number; deletedRequests: number; deletedSupportRecords: number } }>(
       "select public.reset_hr_leave_year($1,$2,2026,true) result",
       [workspaceId, adminId],
     );
     assert.deepEqual(reset.rows[0].result, {
       deletedGrants: 1,
-      deletedRequests: 1,
+      deletedRequests: 4,
       deletedSupportRecords: 1,
       year: 2026,
     });

@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { leaveBalance } from "./policy";
+import { currentAllowance, leaveBalance, monthlyLeave } from "./policy";
 import type {
   HrLeaveDashboardData,
   HrLeaveRequest,
@@ -46,7 +46,7 @@ export async function assertWorkspaceMember(
 }
 
 export async function loadLeaveBalance(
-  context: Pick<LeaveContext, "admin" | "workspaceId">,
+  context: Pick<LeaveContext, "admin" | "workspaceId" | "today">,
   userId: string,
   year: number,
 ) {
@@ -55,7 +55,7 @@ export async function loadLeaveBalance(
   const [grantResult, requestResult, supportResult] = await Promise.all([
     context.admin.from("hr_annual_leave_grants").select("granted_days")
       .eq("workspace_id", context.workspaceId).eq("user_id", userId).eq("grant_year", year).maybeSingle(),
-    context.admin.from("hr_leave_requests").select("days,status")
+    context.admin.from("hr_leave_requests").select("days,status,leave_date")
       .eq("workspace_id", context.workspaceId).eq("user_id", userId)
       .gte("leave_date", start).lte("leave_date", end),
     context.admin.from("hr_leave_support_records").select("earned_days,status")
@@ -64,11 +64,15 @@ export async function loadLeaveBalance(
   ]);
   const error = grantResult.error ?? requestResult.error ?? supportResult.error;
   if (error) throw migrationError(error.message);
-  return leaveBalance(
+  const balance = leaveBalance(
     numberValue(grantResult.data?.granted_days),
     (requestResult.data ?? []).map((row) => ({ ...row, days: numberValue(row.days) })) as HrLeaveRequest[],
     (supportResult.data ?? []).map((row) => ({ ...row, earned_days: numberValue(row.earned_days) })) as HrSupportRecord[],
   );
+  const monthly = monthlyLeave(balance.baseGranted, balance.extraGranted, requestResult.data ?? []);
+  return { ...balance, monthly, remaining: currentAllowance(monthly, year, context.today),
+    advance: year > Number(context.today.slice(0,4)) && !grantResult.data
+      ? monthlyLeave(12, balance.extraGranted, requestResult.data ?? []) : null };
 }
 
 export async function loadHrLeaveDashboard(
@@ -122,6 +126,7 @@ export async function loadHrLeaveDashboard(
       const joinedAt = joinedByUser.get(person.id) ?? `${year}-01-01`;
       const profileDate = profileByUser.get(person.id);
       const balance = leaveBalance(grantByUser.get(person.id) ?? 0, personRequests, personSupports);
+      const monthly = monthlyLeave(balance.baseGranted, balance.extraGranted, personRequests);
       return {
         ...person,
         joinedAt,
@@ -131,7 +136,7 @@ export async function loadHrLeaveDashboard(
         extraGranted: balance.extraGranted,
         used: balance.used,
         pending: balance.pending,
-        remaining: balance.remaining,
+        remaining: currentAllowance(monthly, year, context.today),
       };
     }),
     requests: normalizedRequests.filter(row => visiblePeople.some(person => person.id === row.user_id)),
