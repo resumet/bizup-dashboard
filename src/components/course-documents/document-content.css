@@ -1,0 +1,157 @@
+.document-title {
+  display: block;
+  width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  font-weight: 700;
+  font-size: 26px;
+  line-height: 1.45;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+  outline: none;
+  margin: 0 0 18px;
+}
+@media (max-width: 700px) {
+  .document-title {
+    font-size: 21px;
+  }
+}
+
+.document-content {
+  overflow-wrap: anywhere;
+  word-break: normal;
+  letter-spacing: normal;
+  font-weight: 400;
+  font-size: 16px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+.document-content p {
+  min-height: 1em;
+  margin: 0.32em 0;
+}
+.document-content :is(h1, h2, h3, h4) {
+  font-weight: 700;
+  margin: 1em 0 0.4em;
+  line-height: 1.4;
+}
+/* Public pages reserve h1 for the document title. Use the authored level for sizing. */
+.document-content :is(h1:not([data-heading-level]), [data-heading-level="1"]) {
+  font-size: 2em;
+}
+.document-content :is(h2:not([data-heading-level]), [data-heading-level="2"]) {
+  font-size: 1.55em;
+}
+.document-content :is(h3:not([data-heading-level]), [data-heading-level="3"]) {
+  font-size: 1.25em;
+}
+.document-content mark {
+  background: #ff0;
+  color: #000;
+}
+.document-content :first-child {
+  margin-top: 0;
+}
+.document-content :is(ul, ol) {
+  padding-left: 1.6em;
+  list-style: disc;
+}
+.document-content ol {
+  list-style: decimal;
+}
+.document-content ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+}
+.document-content ul[data-type="taskList"] > li {
+  display: flex;
+  gap: 10px;
+}
+.document-content li > label {
+  padding-top: 0.32em;
+}
+.document-content li > div {
+  flex: 1;
+}
+.document-content aside,
+.document-content pre,
+.document-content code {
+  background: var(--muted);
+  border-radius: 9px;
+  padding: 12px;
+  white-space: pre-wrap;
+}
+.document-content code {
+  padding: 2px 4px;
+  font-size: 0.9em;
+}
+.document-content aside {
+  position: relative;
+  padding-left: 48px;
+}
+.document-content aside::before {
+  position: absolute;
+  left: 16px;
+  content: attr(data-icon);
+}
+.document-content blockquote {
+  border-left: 3px solid var(--primary);
+  padding: 4px 16px;
+  margin: 12px 0;
+}
+.document-content hr {
+  margin: 24px 0;
+}
+.document-content a {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.document-content .tableWrapper {
+  overflow-x: auto;
+  margin: 16px 0;
+}
+.document-content table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+}
+.document-content td,
+.document-content th {
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  vertical-align: top;
+  position: relative;
+  min-width: 55px;
+}
+.document-content th {
+  background: var(--muted);
+}
+.document-content figure {
+  margin: 16px 2px;
+  width: fit-content;
+  max-width: calc(100% - 4px);
+}
+.document-content img {
+  max-width: 100%;
+  height: auto;
+}
+.document-content [data-kind] {
+  margin: 16px 2px;
+}
+.document-content [data-kind="buttonLink"] {
+  text-align: center;
+}
+.document-content [data-kind="buttonLink"] > :is(span, a) {
+  text-decoration: none;
+  display: inline-block;
+  padding: 10px 22px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-radius: 9px;
+  font-weight: 600;
+}
+.document-content [data-kind="linkPreview"] {
+  border: 1px solid var(--border);
+  padding: 15px;
+  border-radius: 10px;
+}

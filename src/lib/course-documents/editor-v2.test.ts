@@ -329,6 +329,7 @@ test("새 패키지는 기존 편집기 전용 모듈에 의존하지 않는다"
         assert.ok(
           [
             "@/lib/course-documents/types",
+            "@/lib/course-documents/typography",
             "@/components/course-documents/document-renderer",
           ].includes(name),
         );

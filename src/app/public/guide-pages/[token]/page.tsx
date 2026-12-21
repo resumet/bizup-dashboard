@@ -21,7 +21,7 @@ export default async function PublicGuidePage({ params }: { params: Promise<{ to
   </main>;
   return <main className="mx-auto max-w-3xl px-6 py-14 sm:px-10 sm:py-20">
     <article>
-      <h1 className="mb-10 break-words border-b pb-7 text-4xl font-bold tracking-tight sm:text-5xl">{page.title}</h1>
+      <h1 className="document-title">{page.title}</h1>
       <DocumentRenderer blocks={page.content} />
     </article>
   </main>;

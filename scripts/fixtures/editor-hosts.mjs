@@ -219,6 +219,11 @@ async function verifyPublishedLayout(page, origin, slug) {
     const src = canvas.toDataURL();
     const data = new DataTransfer();
     data.setData("text/html", [
+      '<p>평소 불편했던 물건 하나를 떠올리고, 그 물건을 먼저 써 본 사람들의 이야기를 읽어 보세요.</p>',
+      '<h2><mark>1단계 · 내 불편을 한 문장으로 적기</mark></h2>',
+      '<p>“배수관에 걸려서 문이 안 닫혀요.”</p>',
+      '<p>→ 설치할 수 있는 폭과 깊이가 표시돼 있나?</p>',
+      '<p><span style="font-size: 24px; line-height: 1.5">다음 단계</span></p>',
       '<ol start="3"><li>노트북</li><li>필기구</li></ol>',
       '<table><tbody><tr><th colwidth="160">구분</th><th colwidth="400">시간</th></tr>',
       '<tr><td colwidth="160">실습</td><td colwidth="400">오후 7시</td></tr></tbody></table>',
@@ -232,7 +237,42 @@ async function verifyPublishedLayout(page, origin, slug) {
   await page.route("**/layout-fixture.png", (route) =>
     route.fulfill({ contentType: "image/png", body: Buffer.from(png, "base64") }));
 
+  let reference, editorWidth;
   async function check(root, mobile = false) {
+    const metrics = await root.locator("mark").evaluate((mark) => {
+      const heading = mark.closest("h1,h2,h3,h4");
+      const first = heading.nextElementSibling;
+      const second = first.nextElementSibling;
+      const styles = (el) => {
+        const css = getComputedStyle(el);
+        return Object.fromEntries([
+          "fontSize", "fontWeight", "lineHeight", "letterSpacing", "wordBreak",
+          "marginTop", "marginBottom", "padding", "borderRadius", "backgroundColor",
+        ].map((name) => [name, css[name]]));
+      };
+      return {
+        heading: styles(heading), mark: styles(mark), paragraph: styles(first),
+        custom: styles(second.nextElementSibling.querySelector("span")),
+        gap: second.getBoundingClientRect().top - first.getBoundingClientRect().bottom,
+      };
+    });
+    if (!reference) {
+      assert.equal(metrics.paragraph.fontSize, "16px");
+      assert.equal(metrics.paragraph.lineHeight, "26.4px");
+      assert.ok(Math.abs(metrics.gap - 5.12) < 0.05);
+      assert.equal(metrics.heading.fontSize, "24.8px");
+      assert.equal(metrics.mark.backgroundColor, "rgb(255, 255, 0)");
+      assert.equal(metrics.mark.padding, "0px");
+      assert.equal(metrics.mark.borderRadius, "0px");
+      assert.equal(metrics.custom.fontSize, "24px");
+      assert.equal(metrics.custom.lineHeight, "36px");
+      reference = metrics;
+    } else {
+      assert.deepEqual(metrics, reference);
+    }
+    const width = await root.locator("mark").evaluate((el) => el.closest(".document-content").clientWidth);
+    if (!editorWidth) editorWidth = width;
+    if (await root.evaluate((el) => !!el.closest(".tt-paper"))) assert.equal(width, editorWidth);
     const photo = root.locator('img[alt="준비물 사진"]');
     await photo.evaluate((image) => image.decode());
     assert.equal(await photo.evaluate((image) => image.clientWidth), 240);
@@ -264,5 +304,5 @@ async function verifyPublishedLayout(page, origin, slug) {
   await page.setViewportSize({ width: 360, height: 800 });
   await check(page.locator("article"), true);
   await page.setViewportSize(viewport);
-  console.log("List start, column widths, image size and mobile overflow OK");
+  console.log("Editor, preview, reload, public and mobile typography, list, columns and image OK");
 }

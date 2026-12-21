@@ -188,7 +188,7 @@ function Session(
         role: "textbox",
         "aria-multiline": "true",
         "aria-describedby": "tt-keys",
-        class: "tt-prose",
+        class: "tt-prose document-content",
       },
       scrollMargin: { top: 125, bottom: 50, left: 8, right: 8 },
       handleKeyDown(view, event) {
@@ -723,7 +723,7 @@ function Session(
           {!contract && (
             <input
               ref={titleField}
-              className="tt-title"
+              className="document-title"
               aria-label="문서 제목"
               placeholder="제목을 입력하세요"
               value={p.displayTitle || title}
@@ -742,7 +742,7 @@ function Session(
         <div className="tt-scroll">
           <article className="tt-paper">
             {!contract && (
-              <h2 className="tt-title">{p.displayTitle || title}</h2>
+              <h2 className="document-title">{p.displayTitle || title}</h2>
             )}
             {p.preview(reading)}
           </article>

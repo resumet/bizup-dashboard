@@ -44,7 +44,7 @@ export default async function PublicCourseDocumentPage({ params }: Props) {
         </div>
       </header>
       <article className="mx-auto max-w-3xl px-5 py-12 sm:py-16">
-        <h1 className="mb-5 text-4xl font-bold tracking-tight text-balance sm:text-5xl">{document.title}</h1>
+        <h1 className="document-title">{document.title}</h1>
         <p className="mb-10 text-sm text-black/50">
           {document.publishedAt
             ? new Intl.DateTimeFormat("ko-KR", { dateStyle: "long", timeZone: "Asia/Seoul" }).format(new Date(document.publishedAt))

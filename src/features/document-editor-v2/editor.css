@@ -116,6 +116,7 @@
   border-color: transparent;
 }
 .tt-scroll {
+  scrollbar-gutter: stable;
   overflow: auto;
   min-height: 0;
   flex: 1;
@@ -173,98 +174,9 @@
   padding: 34px 28px 70px;
   overflow-wrap: anywhere;
 }
-.tt-title {
-  width: 100%;
-  font-weight: 700;
-  font-size: 26px;
-  line-height: 1.45;
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--border);
-  outline: none;
-  margin: 0 0 18px;
-}
 .tt-prose {
   min-height: 45dvh;
   outline: none;
-  font-size: 16px;
-  line-height: 1.65;
-  white-space: pre-wrap;
-}
-.tt-prose p {
-  min-height: 1em;
-  margin: 0.32em 0;
-}
-.tt-prose :is(h1, h2, h3) {
-  font-weight: 700;
-  margin: 1em 0 0.4em;
-  line-height: 1.4;
-}
-.tt-prose h1 {
-  font-size: 2em;
-}
-.tt-prose h2 {
-  font-size: 1.55em;
-}
-.tt-prose h3 {
-  font-size: 1.25em;
-}
-.tt-prose :first-child {
-  margin-top: 0;
-}
-.tt-prose :is(ul, ol) {
-  padding-left: 1.6em;
-  list-style: disc;
-}
-.tt-prose ol {
-  list-style: decimal;
-}
-.tt-prose ul[data-type="taskList"] {
-  list-style: none;
-  padding-left: 0;
-}
-.tt-prose ul[data-type="taskList"] li {
-  display: flex;
-  gap: 10px;
-}
-.tt-prose li > label {
-  padding-top: 0.32em;
-}
-.tt-prose li > div {
-  flex: 1;
-}
-.tt-prose aside,
-.tt-prose pre,
-.tt-prose code {
-  background: var(--muted);
-  border-radius: 9px;
-  padding: 12px;
-  white-space: pre-wrap;
-}
-.tt-prose code {
-  padding: 2px 4px;
-  font-size: 0.9em;
-}
-.tt-prose aside {
-  position: relative;
-  padding-left: 48px;
-}
-.tt-prose aside::before {
-  position: absolute;
-  left: 16px;
-  content: attr(data-icon);
-}
-.tt-prose blockquote {
-  border-left: 3px solid var(--primary);
-  padding: 4px 16px;
-  margin: 12px 0;
-}
-.tt-prose hr {
-  margin: 24px 0;
-}
-.tt-prose a {
-  color: var(--primary);
-  text-decoration: underline;
-  cursor: pointer;
 }
 .tt-prose .is-editor-empty:first-child::before {
   content: attr(data-placeholder);
@@ -272,26 +184,6 @@
   height: 0;
   color: var(--muted-foreground);
   pointer-events: none;
-}
-.tt-prose .tableWrapper {
-  overflow-x: auto;
-  margin: 16px 0;
-}
-.tt-prose table {
-  border-collapse: collapse;
-  table-layout: fixed;
-  width: 100%;
-}
-.tt-prose td,
-.tt-prose th {
-  border: 1px solid var(--border);
-  padding: 6px 10px;
-  vertical-align: top;
-  position: relative;
-  min-width: 55px;
-}
-.tt-prose th {
-  background: var(--muted);
 }
 .tt-prose .selectedCell {
   background: #3982e222;
@@ -312,39 +204,13 @@
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
-.tt-prose figure {
-  margin: 16px 2px;
-  width: fit-content;
-  max-width: 100%;
+.tt-prose figure,
+.tt-prose [data-kind] {
   cursor: pointer;
 }
 .tt-prose figure div {
   font-size: 13px;
   color: var(--destructive);
-}
-.tt-prose img {
-  max-width: 100%;
-  height: auto;
-}
-.tt-prose [data-kind] {
-  cursor: pointer;
-  margin: 16px 2px;
-}
-.tt-prose [data-kind="buttonLink"] {
-  text-align: center;
-}
-.tt-prose [data-kind="buttonLink"] span {
-  display: inline-block;
-  padding: 10px 22px;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  border-radius: 9px;
-  font-weight: 600;
-}
-.tt-prose [data-kind="linkPreview"] {
-  border: 1px solid var(--border);
-  padding: 15px;
-  border-radius: 10px;
 }
 .tt-contract .tt-tool {
   display: flex;
@@ -431,8 +297,5 @@
   }
   .tt-paper {
     padding: 20px 14px 48px;
-  }
-  .tt-title {
-    font-size: 21px;
   }
 }

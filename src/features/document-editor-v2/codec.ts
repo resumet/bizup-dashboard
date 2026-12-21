@@ -5,20 +5,10 @@ import type {
   RichTextNode,
 } from "@/lib/course-documents/types";
 
+import { isDocumentFontSize, isDocumentLineHeight } from "@/lib/course-documents/typography";
+
 export type { Block };
-export const sizes = [
-  "12",
-  "14",
-  "16",
-  "18",
-  "20",
-  "24",
-  "28",
-  "32",
-  "40",
-  "48",
-].map((n) => n + "px");
-export const heights = ["1.2", "1.5", "1.8", "2"];
+export { sizes, heights } from "@/lib/course-documents/typography";
 export const icons = ["💡", "⚠️", "🔍", "✅", "❌", "📌"];
 export const uuid =
   /^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
@@ -65,12 +55,8 @@ export function check(node: JSONContent, temporary = false) {
         throw Error("링크 주소를 확인해 주세요.");
       if (
         m.type === "textStyle" &&
-        ((m.attrs?.fontSize &&
-          !sizes.includes(m.attrs.fontSize) &&
-          !/^\d{1,2}(?:\.\d{1,2})?(?:pt|px)$/.test(m.attrs.fontSize)) ||
-          (m.attrs?.lineHeight &&
-            !heights.includes(m.attrs.lineHeight) &&
-            !/^\d{1,3}(?:\.\d{1,2})?(?:%|px)$/.test(m.attrs.lineHeight)))
+        ((m.attrs?.fontSize && !isDocumentFontSize(m.attrs.fontSize)) ||
+          (m.attrs?.lineHeight && !isDocumentLineHeight(m.attrs.lineHeight)))
       )
         throw Error("지원하지 않는 글자 서식입니다.");
     }
