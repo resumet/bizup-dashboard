@@ -549,3 +549,30 @@
   #trip-report-paper :is(header, h3) { break-after: avoid; }
   #trip-report-paper :is(figure, dl > div, footer) { break-inside: avoid; }
 }
+
+[data-calendar-placement] {
+  position: relative;
+  isolation: isolate;
+}
+
+[data-calendar-placement]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 3px;
+  pointer-events: none;
+  border-radius: 6px;
+  background: rgb(52 255 180 / 16%);
+  box-shadow: inset 0 0 0 2px #10d69b, inset 0 0 18px #36ffb58c, 0 0 5px #17ebaa75;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-calendar-placement]::before {
+    animation: webinar-glow 3.4s ease-in-out infinite;
+  }
+}
+
+@keyframes webinar-glow {
+  0%, 100% { opacity: .42; }
+  50% { opacity: 1; }
+}

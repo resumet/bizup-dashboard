@@ -12,11 +12,15 @@ import {Challenge} from "./challenge";
 import {api,box,input,message,table,type IndexData} from "./client";
 import {Editor,Picture,UploadState} from "./editor";
 import {Results} from "./results";
+import {ReadingEditor} from "./reading-editor";
+import {ReadingArticle} from "./reading";
+import type {Reading} from "@/lib/warmup/model";
 
 type Editing=Pick<Campaign,"course_id"|"slug"|"draft">&Partial<Campaign>;
 const label=(c:Course)=>[c.instructor_name,c.name,c.cohort&&c.cohort.replace(/기$/,"")+"기"].filter(Boolean).join(" · ");
 function rebase(draft:Draft,c:Course,clone=false):Draft{
   return {...draft,days:draft.days.map(d=>({...d,unlock:unlockAt(c.free_webinar_at!,d.n),
+    readings:clone?d.readings?.map(r=>({...r,id:crypto.randomUUID()})):d.readings,
     blocks:clone?d.blocks.map(b=>({...b,id:crypto.randomUUID()})):d.blocks}))};
 }
 async function copy(value:string){
@@ -30,6 +34,7 @@ export function Manager(){
   const [tab,setTab]=useState("콘텐츠 편집");
   const [n,setN]=useState(7);
   const [previewDay,setPreviewDay]=useState(0);
+  const [previewReading,setPreviewReading]=useState<Reading>();
   const [busy,setBusy]=useState(false);
   const [dirty,setDirty]=useState(false);
   const [modal,setModal]=useState("");
@@ -74,18 +79,25 @@ export function Manager(){
       }
     }catch(e){toast(message(e),{tone:"error"});}finally{setBusy(false);}
   }
-  async function save(action:string){
-    if(!edit||busy)return;
+  async function persist(action:string,draft:Draft){
+    if(!edit||busy)throw Error("잠시 후 다시 시도해 주세요.");
     setBusy(true);
     try{
       const path=edit.id?"/"+edit.id+(action==="save"?"":"/"+action):"";
       const result=await api<Campaign>(path,edit.id&&action==="save"?"PATCH":"POST",{
-        course_id:edit.course_id,slug:edit.slug,draft:edit.draft,revision:edit.revision,
+        course_id:edit.course_id,slug:edit.slug,draft,revision:edit.revision,
         scheduled_at:action==="publish"&&schedule?new Date(schedule+"+09:00").toISOString():undefined});
+      setEdit(result);setDirty(false);setSchedule("");refresh(revision+1);
+    }finally{setBusy(false);}
+  }
+  async function save(action:string){
+    if(!edit||busy)return;
+    try{
+      await persist(action,edit.draft);
       toast(action==="save"?"초안을 저장했습니다.":action==="publish"?(schedule?"게시를 예약했습니다.":"게시했습니다."):action==="archive"?"캠페인을 종료했습니다.":"게시를 해제했습니다.");
-      setEdit(result);setDirty(false);setSchedule("");setModal("");refresh(revision+1);
+      setModal("");
       if(action!=="save")setTab("게시 관리");
-    }catch(e){toast(message(e),{tone:"error"});}finally{setBusy(false);}
+    }catch(e){toast(message(e),{tone:"error"});}
   }
   if(!edit||!course){
     const rows=sortByNearestWebinar(data.rows.map(row=>({...row,free_webinar_at:data.courses.find(c=>c.id===row.course_id)?.free_webinar_at})));
@@ -143,7 +155,10 @@ export function Manager(){
         {!data.ready&&<p className="break-keep text-amber-800">카카오 키 설정 전에는 익명 참여와 참석 예약만 가능합니다.</p>}
         {isOpen&&<p className="text-muted-foreground">초안을 저장한 후 다시 게시하면 고객 화면에 반영됩니다.</p>}
       </section>
-      <Editor key={n} draft={d} n={n} select={setN} course={course.id} update={modify}/>
+      <Editor key={n} draft={d} n={n} select={setN} course={course.id} update={modify}>
+        <ReadingEditor day={d.days.find(day=>day.n===n)!} course={course.id} slug={edit.slug} origin={data.origin}
+          save={readings=>persist("save",{...d,days:d.days.map(day=>day.n===n?{...day,readings}:day)})}/>
+      </Editor>
     </fieldset></UploadState.Provider>:tab==="게시 관리"?<section className={box+" space-y-4"}>
       <h2 className="text-lg font-semibold">게시 관리</h2>
       <p>{states[state]} · 버전 {ko(edit.version||0)} {edit.published_at&&" · "+localTime(edit.published_at).replace("T"," ")}</p>
@@ -156,7 +171,15 @@ export function Manager(){
       <DialogContent aria-describedby={undefined} className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"><DialogTitle>{modal}</DialogTitle>
         {modal==="미리보기"?<>
           <div className="flex flex-wrap gap-1">{[0,...numbers].map(i=><Button key={i} size="xs" variant={previewDay===i?"default":"outline"} onClick={()=>setPreviewDay(i)}>{i?"D-"+i:"홈"}</Button>)}</div>
-          <div className="mx-auto w-full max-w-[390px] overflow-hidden rounded-2xl border"><Challenge key={previewDay} campaign={preview} initialDay={previewDay||undefined} preview/></div>
+          <div className="mx-auto w-full max-w-[390px] overflow-hidden rounded-2xl border"><Challenge key={previewDay} campaign={preview} initialDay={previewDay||undefined} preview
+            onPreviewReading={id=>setPreviewReading(d.days.flatMap(day=>day.readings??[]).find(r=>r.id===id))}/></div>
+          {previewReading&&<Dialog open onOpenChange={open=>{if(!open)setPreviewReading(undefined);}}>
+            <DialogContent aria-describedby={undefined} className="max-h-[90dvh] overflow-y-auto sm:max-w-[390px]">
+              <DialogTitle className="sr-only">글 미리보기</DialogTitle>
+              <ReadingArticle reading={previewReading}/>
+              <Button variant="outline" onClick={()=>setPreviewReading(undefined)}>미션으로 돌아가기</Button>
+            </DialogContent>
+          </Dialog>}
         </>:modal==="단톡방 링크"?numbers.map(i=><div key={i} className="flex items-center gap-2"><strong className="shrink-0">D-{i}</strong>
           <input readOnly className={input} aria-label={"D-"+i+" 링크"} value={url+"?src=kakao_d"+i} onFocus={e=>e.target.select()}/>
           <Button variant="outline" onClick={()=>copy(url+"?src=kakao_d"+i)}><Copy/>복사</Button></div>):modal==="나가기"?<>

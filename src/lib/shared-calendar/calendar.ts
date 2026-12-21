@@ -94,6 +94,33 @@ export function koreaToday(now = new Date()) {
   return new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
+export function shiftCalendarDate(date: string, days: number) {
+  const value = new Date(date + "T00:00:00Z");
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
+const webinarGap = 7;
+export const placementStart = (today: string) => shiftCalendarDate(today, 40);
+
+export function placementRange(days: string[]) {
+  return {
+    from: shiftCalendarDate(days[0], 1 - webinarGap),
+    to: shiftCalendarDate(days[days.length - 1], webinarGap - 1),
+  };
+}
+
+export function placementDates(days: string[], today: string, webinars: string[]) {
+  const start = placementStart(today);
+  const blocked = new Set<string>();
+  for (const webinar of new Set(webinars)) {
+    for (let offset = 1 - webinarGap; offset < webinarGap; offset++) {
+      blocked.add(shiftCalendarDate(webinar, offset));
+    }
+  }
+  return new Set(days.filter(date => date >= start && !blocked.has(date)));
+}
+
 export function shiftMonth(month: string, offset: number) {
   const date = new Date(`${month}-01T00:00:00Z`);
   date.setUTCMonth(date.getUTCMonth() + offset);

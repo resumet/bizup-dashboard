@@ -100,7 +100,13 @@ import { toast, ToastNotice } from "@/components/ui/toast";
 type Props = {
   children?: ReactNode;
   mode: "admin" | "external" | "contract" | "guide";
-  guide?: { id: string; title: string; shareCardDirty?: boolean; save: (title: string, content: CourseDocumentBlock[]) => Promise<void> };
+  guide?: {
+    id: string; title: string; shareCardDirty?: boolean;
+    save: (title: string, content: CourseDocumentBlock[]) => Promise<void>;
+    uploadImage?: (file: File) => Promise<string>;
+    compactTitle?: boolean;
+    onDirtyChange?: (dirty: boolean) => void;
+  };
   courseId?: string;
   courseName: string;
   accessToken?: string;
@@ -333,6 +339,8 @@ export function CourseDocumentEditor({
   const [dirty, setDirty] = useState(initialDocument.repaired);
   const shareCardDirty = Boolean(guide?.shareCardDirty);
   const hasChanges = dirty || shareCardDirty;
+  const onDirtyChange = guide?.onDirtyChange;
+  useEffect(() => { onDirtyChange?.(hasChanges); }, [hasChanges, onDirtyChange]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -391,6 +399,7 @@ export function CourseDocumentEditor({
   }, [stageImage]);
 
   async function uploadImage(file: File) {
+    if (guide?.uploadImage) return guide.uploadImage(file);
     const formData = new FormData();
     formData.set("file", file);
     let endpoint = `/api/write/${accessToken}/images`;
@@ -662,6 +671,7 @@ export function CourseDocumentEditor({
         await guide.save(title.trim(), normalizedBlocks);
         finishSave();
         toast("저장했습니다.");
+        if (sequence === editSequence.current) onExitAfterSave?.();
         return;
       }
       if (mode === "contract") {
@@ -961,7 +971,8 @@ export function CourseDocumentEditor({
                       editor?.commands.focus("start");
                     }
                   }}
-                  className="block field-sizing-content max-h-[55dvh] w-full min-w-0 resize-none bg-transparent py-2 text-[11.25rem] leading-[1.12] font-bold tracking-tight wrap-anywhere outline-none placeholder:text-muted-foreground/45 sm:text-[15rem] md:text-[4.375rem]"
+                  className={cn("block field-sizing-content max-h-[55dvh] w-full min-w-0 resize-none bg-transparent py-2 leading-[1.12] font-bold tracking-tight wrap-anywhere outline-none placeholder:text-muted-foreground/45",
+                    guide?.compactTitle ? "text-3xl sm:text-4xl" : "text-[11.25rem] sm:text-[15rem] md:text-[4.375rem]")}
                 />
               ) : (
                 <Input

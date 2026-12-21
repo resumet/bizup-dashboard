@@ -1,6 +1,6 @@
 "use client";
 
-import {createContext,useContext,useState} from "react";
+import {createContext,useContext,useState,type ReactNode} from "react";
 import {ArrowDown,ArrowUp,GripVertical,Plus,Trash2,Upload} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {toast} from "@/components/ui/toast";
@@ -54,7 +54,7 @@ function BlockFields({b,update,course}:{b:Block;update:(patch:Partial<Block>)=>v
   </div>;
 }
 
-export function Editor({draft,course,update,n,select}:{draft:Draft;course:string;update:(d:Draft)=>void;n:number;select:(n:number)=>void}){
+export function Editor({draft,course,update,n,select,children}:{draft:Draft;course:string;update:(d:Draft)=>void;n:number;select:(n:number)=>void;children?:ReactNode}){
   const [kind,setKind]=useState<Kind>("text");
   const [drag,setDrag]=useState(-1);
   const day=draft.days.find(d=>d.n===n)!;
@@ -70,6 +70,7 @@ export function Editor({draft,course,update,n,select}:{draft:Draft;course:string
     </div>
     <div className="grid gap-3 sm:grid-cols-2"><label>미션 제목<input className={input} value={day.title} maxLength={100} onChange={e=>edit({title:e.target.value})}/></label>
       <label>공개 시각 (한국시간)<input type="datetime-local" className={input} value={localTime(day.unlock)} onChange={e=>{if(e.target.value)edit({unlock:new Date(e.target.value+"+09:00").toISOString()});}}/></label></div>
+    {children}
     {video&&!day.blocks.some(b=>b.type==="video")&&<Button variant="outline" disabled={day.blocks.length>=40}
       onClick={()=>edit({blocks:[block("video",video+" 영상"),...day.blocks]})}><Plus/>{video} 영상 추가</Button>}
     {day.blocks.map((b,i)=><div key={b.id} className={"space-y-3 rounded-xl border bg-muted/20 p-3 "+(drag===i?"opacity-50":"")}

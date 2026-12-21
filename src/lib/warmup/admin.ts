@@ -48,8 +48,13 @@ const input=z.object({course_id:z.uuid(),slug:slugSchema,draft:draftSchema,revis
 export async function change(a:Access,body:unknown,old:Campaign|null,action:string){
   if(!a.permissions.edit)throw new AdminError("편집 권한이 필요합니다.",403);
   const parsed=input.safeParse(body);
-  if(!parsed.success)throw new AdminError("캠페인명, 영문 소문자·숫자·하이픈 주소, HTTPS 링크와 각 입력 항목을 확인해 주세요.");
+  if(!parsed.success){
+    const issue=parsed.error.issues[0];
+    if(issue.path.includes("readings"))throw new AdminError("추가 글을 확인해 주세요. "+issue.message);
+    throw new AdminError("캠페인명, 영문 소문자·숫자·하이픈 주소, HTTPS 링크와 각 입력 항목을 확인해 주세요.");
+  }
   const {course_id,slug,draft,revision,scheduled_at}=parsed.data;
+  if(Buffer.byteLength(JSON.stringify(draft))>1_800_000)throw new AdminError("추가 글을 포함한 캠페인 용량을 1.8MB 이내로 줄여 주세요.");
   if(old?.version&&(old.course_id!==course_id||old.slug!==slug))throw new AdminError("게시한 캠페인의 강의와 주소는 바꿀 수 없습니다. 복제를 이용해 주세요.");
   const c=(await courses(a)).find(item=>item.id===course_id);
   if(!c||(!isSelectableCourse(c)&&old?.course_id!==course_id))throw new AdminError("강의를 확인해 주세요.");

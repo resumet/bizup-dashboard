@@ -1,9 +1,9 @@
 "use client";
 
 import {useEffect,useRef,useState} from "react";
-import {ArrowLeft,ArrowRight,Check,LockKeyhole,MessageCircle} from "lucide-react";
+import {ArrowLeft,ArrowRight,BookOpen,Check,ExternalLink,LockKeyhole,MessageCircle} from "lucide-react";
 import {toast} from "@/components/ui/toast";
-import {canComplete,emptyProgress,localTime,numbers,safeUrl,type Block,type Progress,type PublicCampaign} from "@/lib/warmup/model";
+import {canComplete,emptyProgress,localTime,numbers,readingPath,safeUrl,type Block,type Progress,type PublicCampaign} from "@/lib/warmup/model";
 import type {Action} from "@/lib/warmup/participation";
 import {ChallengeVideo} from "./video";
 
@@ -44,7 +44,7 @@ function Prompt({block:b,values,disabled,submit}:{block:Block;values?:string[];d
   </fieldset>;
 }
 
-export function Challenge({campaign:c,initialDay,preview=false}:{campaign:PublicCampaign;initialDay?:number;preview?:boolean}){
+export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}:{campaign:PublicCampaign;initialDay?:number;preview?:boolean;onPreviewReading?:(id:string)=>void}){
   const api="/api/public/warmup/"+c.slug;
   const [p,setProgress]=useState<Progress>(emptyProgress);
   const [loaded,setLoaded]=useState(preview);
@@ -179,7 +179,19 @@ export function Challenge({campaign:c,initialDay,preview=false}:{campaign:Public
       <button className={primary} onClick={()=>move()}>참여 기록 보기</button>
     </div>:<article key={current.n} className="space-y-7">
       <h1 className="text-2xl font-bold">D-{current.n} · {current.title}</h1>
-      {current.blocks.map(b=><div key={b.id} data-block={b.id}>{render(b)}</div>)}
+      {current.blocks.map(b=><div key={b.id} data-block={b.id} className="space-y-5">
+        {b.type==="mission"&&!!current.readings?.length&&<section className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2">
+          <h2 className="flex items-center gap-2 py-2 font-bold"><BookOpen size={18}/>더 읽어볼 만한 콘텐츠</h2>
+          <ul className="divide-y divide-slate-200">{current.readings.map(reading=>{
+            const link="flex min-h-12 w-full items-center justify-between gap-3 py-3 text-left text-[15px] font-medium text-blue-700 hover:underline";
+            return <li key={reading.id}>{preview
+              ?<button className={link} onClick={()=>onPreviewReading?.(reading.id)}>{reading.title}<ArrowRight size={16} className="shrink-0"/></button>
+              :<a className={link} target="_blank" rel="noopener noreferrer" href={readingPath(c.slug,reading.id)}>{reading.title}<ExternalLink size={16} className="shrink-0"/></a>}
+            </li>;
+          })}</ul>
+        </section>}
+        {render(b)}
+      </div>)}
     </article>}
     <footer className="mt-10 border-t pt-5 text-center text-slate-600"><a href={preview?"https://bizupclass.net/public/policies/privacy":"/public/policies/privacy"} target="_blank" rel="noopener noreferrer" className="underline">개인정보 보호방침</a></footer>
   </div>;

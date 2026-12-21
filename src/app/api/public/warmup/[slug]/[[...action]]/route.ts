@@ -1,6 +1,6 @@
 import {randomUUID} from "node:crypto";
 import {NextRequest,NextResponse} from "next/server";
-import {emptyProgress,publicView} from "@/lib/warmup/model";
+import {emptyProgress,publicReading,publicView} from "@/lib/warmup/model";
 import {inputSchema,validateAction} from "@/lib/warmup/participation";
 import {live,origin,readProgress,ready,record,setVisitor,startLogin,visitor} from "@/lib/warmup/public-server";
 
@@ -12,12 +12,17 @@ function error(message:string,status=400){return json({error:message},status);}
 async function handle(req:NextRequest,{params}:Context){
   try {
     const {slug,action=[]}=await params;
-    if(action.length>1)return error("잘못된 주소입니다.",404);
+    const reading=req.method==="GET"&&action.length===2&&action[0]==="read";
+    if(action.length>1&&!reading)return error("잘못된 주소입니다.",404);
     if(req.method==="POST"&&req.headers.get("origin")!==origin())return error("접근할 수 없습니다.",403);
     const c=await live(slug);
     if(!c)return error("공개 중인 캠페인이 없습니다.",404);
     const route=action[0], prior=visitor(req,c);
     if(req.method==="GET"){
+      if(reading){
+        const article=publicReading(c.published,action[1]);
+        return article?json(article):error("공개 중인 글이 없습니다.",404);
+      }
       if(!route)return json(publicView(c.published,c.slug,c.version,ready()));
       if(route==="progress")return json(prior?await readProgress(c,prior):emptyProgress);
       return error("잘못된 주소입니다.",404);

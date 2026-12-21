@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { saveCourseDocumentSchema } from "@/lib/course-documents/validation";
 
 export const numbers = [7,6,5,4,3,2,1] as const;
 export const labels = {
@@ -25,15 +26,24 @@ const blockSchema = z.object({
   explanation:z.string().max(1000).optional(), required:z.boolean(), field:z.string().regex(/^[a-z_]{0,50}$/),
 });
 export type Block = z.infer<typeof blockSchema>;
+const readingSchema = saveCourseDocumentSchema.extend({ id:z.uuid() })
+  .refine(article=>article.content.length>0,"글 본문을 입력해 주세요.");
+export type Reading = z.infer<typeof readingSchema>;
+export type PublicReading = Reading & { day:number };
+export const readingPath = (slug:string,id:string) => "/challenge/"+slug+"/read/"+id;
 export const draftSchema = z.object({
   title:z.string().trim().min(1).max(150), cover:url, intro:z.string().max(1500), cta:z.string().max(70),
   days:z.array(z.object({ n:z.number().int(), title:z.string().max(100), unlock:z.iso.datetime(),
-    blocks:z.array(blockSchema).max(40) })).length(7),
-}).refine(d=>d.days.every((day,i)=>day.n===numbers[i]) && new Set(d.days.flatMap(day=>day.blocks.map(b=>b.id))).size===d.days.flatMap(day=>day.blocks).length);
+    readings:z.array(readingSchema).optional(), blocks:z.array(blockSchema).max(40) })).length(7),
+}).refine(d=>{
+  const ids=d.days.flatMap(day=>[...day.blocks,...(day.readings??[])].map(item=>item.id));
+  return d.days.every((day,i)=>day.n===numbers[i]) && new Set(ids).size===ids.length;
+});
 export type Draft = z.infer<typeof draftSchema>;
 export type Day = Draft["days"][number];
 export type Snapshot = Draft & { instructor:string; course:string; cohort:string; eventAt:string };
-export type PublicCampaign = Omit<Snapshot,"days"> & { slug:string; version:number; loginReady:boolean; days:(Day & { locked?:boolean })[] };
+type PublicDay = Omit<Day,"readings"> & {locked?:boolean; readings?:Pick<Reading,"id"|"title">[]};
+export type PublicCampaign = Omit<Snapshot,"days"> & { slug:string; version:number; loginReady:boolean; days:PublicDay[] };
 export type Campaign = { id:string; course_id:string; slug:string; draft:Draft; status:State; revision:number;
   version:number; published_at:string|null; updated_at:string; published:Snapshot|null; scheduled_at:string|null };
 export type Progress = { done:number[]; answers:Record<string,string[]>; videos:string[]; intent:boolean; loggedIn:boolean };
@@ -78,7 +88,9 @@ export function template(c:Course):Draft {
 export function snapshot(draft:Draft,c:Course):Snapshot {
   if(!c.instructor_name?.trim() || !c.cohort?.trim() || !c.free_webinar_at) throw Error("강사, 기수, 무료특강 일시를 강의 정보에서 확인해 주세요.");
   if(!draft.cover || !draft.intro.trim() || !draft.cta.trim()) throw Error("대표 이미지, 인트로 문구와 CTA 문구가 필요합니다.");
-  if(JSON.stringify(draft).length>150000) throw Error("캠페인 전체 내용을 150,000자 이내로 줄여 주세요.");
+  const summary={...draft,days:draft.days.map(day=>({...day,readings:day.readings?.map(({id,title})=>({id,title}))}))};
+  if(JSON.stringify(summary).length>150000)
+    throw Error("추가 글 본문을 제외한 캠페인 내용을 150,000자 이내로 줄여 주세요.");
   let previous=0;
   for(const day of draft.days){
     const invalid=(reason:string)=>Error("D-"+day.n+" · "+reason);
@@ -102,14 +114,22 @@ export function snapshot(draft:Draft,c:Course):Snapshot {
 export function publicView(s:Snapshot,slug:string,version:number,loginReady:boolean,now=Date.now()):PublicCampaign {
   return {...s,slug,version,loginReady,days:s.days.map(d=>{
     const locked=Date.parse(d.unlock)>now;
-    return {...d, locked, title:locked?"":d.title,blocks:locked?[]:d.blocks.map(b=>{
+    return {...d, locked, title:locked?"":d.title,readings:locked?[]:d.readings?.map(({id,title})=>({id,title})),blocks:locked?[]:d.blocks.map(b=>{
       const copy={...b}; delete copy.answer; delete copy.explanation;return copy;
     })};
   })};
 }
+export function publicReading(snapshot:Snapshot,id:string,now=Date.now()):PublicReading|null {
+  for(const day of snapshot.days){
+    if(Date.parse(day.unlock)>now)continue;
+    const reading=day.readings?.find(item=>item.id===id);
+    if(reading)return {...reading,day:day.n};
+  }
+  return null;
+}
 export function statusAt(c:Pick<Campaign,"status"|"scheduled_at">,now=Date.now()):State {
   return c.status==="scheduled"&&c.scheduled_at&&Date.parse(c.scheduled_at)<=now?"published":c.status;
 }
-export function canComplete(day:Day,p:Progress) {
+export function canComplete(day:Pick<Day,"blocks">,p:Progress) {
   return day.blocks.every(b=>!b.required || (b.type==="video"?p.videos.includes(b.id):b.type==="intent"?p.intent:b.type==="login"?p.loggedIn:!responses.includes(b.type)||!!p.answers[b.id]?.length));
 }

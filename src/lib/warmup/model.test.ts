@@ -1,12 +1,36 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {block,template,publicView,snapshot,statusAt,emptyProgress,draftSchema,localTime} from "./model";
+import {block,template,publicView,publicReading,snapshot,statusAt,emptyProgress,draftSchema,localTime} from "./model";
 import {validateAction,engagement,progressOf,type EventRow} from "./participation";
 import {analyze} from "./report";
 import {funnel,exportHeaders,exportLine} from "./analytics";
 
 const course={id:crypto.randomUUID(),name:"수동구매대행",cohort:"3",instructor_name:"초코라떼",free_webinar_at:"2027-01-07T10:30:00Z",status:"ongoing"};
 const draft=()=>({...template(course),cover:"https://example.org/image.webp"});
+test("추가 글은 일차 공개 전에는 숨기고 게시본의 본문만 개별 링크로 제공한다",()=>{
+  const d=draft(),day=d.days[1];
+  const article={id:crypto.randomUUID(),title:"준비 노트",content:[{
+    id:crypto.randomUUID(),type:"rich_text" as const,content:{type:"paragraph" as const,content:[{type:"text" as const,text:"게시된 문단"}]},
+  }]};
+  day.readings=[article];
+  const s=snapshot(draftSchema.parse(d),course);
+  const now=Date.parse(day.unlock);
+  article.title="변경된 초안";
+  assert.equal(publicReading(s,article.id,now-1),null);
+  assert.equal(publicReading(s,crypto.randomUUID(),now),null);
+  assert.equal(JSON.stringify(publicView(s,"test",1,false,now-1)).includes(article.id),false);
+  const view=publicView(s,"test",1,false,now);
+  assert.deepEqual(view.days[1].readings,[{id:article.id,title:"준비 노트"}]);
+  assert.equal(JSON.stringify(view).includes("게시된 문단"),false);
+  assert.deepEqual(publicReading(s,article.id,now),{...article,day:6,title:"준비 노트"});
+  d.days[0].readings=[article];
+  assert.equal(draftSchema.safeParse(d).success,false);
+  delete d.days[0].readings;
+  day.readings=[{...article,content:[]}];
+  assert.equal(draftSchema.safeParse(d).success,false);
+  day.readings=[{...article,content:[{id:crypto.randomUUID(),type:"link",label:"외부 링크",url:"javascript:alert(1)"}]}];
+  assert.equal(draftSchema.safeParse(d).success,false);
+});
 test("한국시간 자정 기준 공개, 잠긴 콘텐츠 및 퀴즈 정답 비노출",()=>{
   const s=snapshot(draft(),course);
   assert.equal(localTime(s.days[0].unlock),"2026-12-31T00:00");
