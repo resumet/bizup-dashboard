@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { PaidRosterActionsContext } from "@/components/jobs/paid-roster-actions-context";
 import { CourseCostManager } from "@/components/course-costs/course-cost-manager";
 import { CourseOrdersManager } from "@/components/course-operations/course-orders-manager";
@@ -42,8 +42,15 @@ export function StudentSettlementWorkspace({
   initialTab: StudentSettlementTab;
   paidRoster: ReactNode;
 }) {
-  const [activeTab, setActiveTab] =
-    useState<StudentSettlementTab>(initialTab);
+  const params = useSearchParams();
+  const requestedTab = params.get("tab");
+  const activeTab = requestedTab === "orders" || requestedTab === "paid-students" || requestedTab === "costs"
+    || requestedTab === "preliminary" || requestedTab === "settlement" ? requestedTab : initialTab;
+  function setActiveTab(tab: StudentSettlementTab) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", tab);
+    window.history.replaceState(null, "", url);
+  }
   const [paidActions, setPaidActions] = useState<HTMLDivElement | null>(null);
   const [courseName, setCourseName] = useState(initialCourseName);
   const router = useRouter();

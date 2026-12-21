@@ -3,11 +3,9 @@ import { attribution, consentVersion, landingPath, landingTrackingQuery, paidCha
 import { callbackPath, cookieName, kakaoApplicant, readIntent } from "@/lib/course-ad-landings/oauth";
 import { landingOrigin, publicLanding } from "@/lib/course-ad-landings/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { attendanceCallback } from "@/lib/course-attendance/oauth";
 
 export async function GET(request: NextRequest) {
   const query = request.nextUrl.searchParams;
-  if (query.get("state")?.startsWith("attendance.")) return attendanceCallback(request);
   const intent = readIntent(request.cookies.get(cookieName)?.value || "", query.get("state") || "");
   if (!intent) return new Response("신청 시간이 만료되었습니다. 광고 랜딩페이지에서 다시 신청해 주세요.", { status: 400, headers: { "Cache-Control": "no-store" } });
   const origin = intent.origin || landingOrigin();

@@ -40,5 +40,25 @@ test("강의별 두 출석부의 공개 범위, 접근 권한, 시도 제한 및
       await assert.rejects(db.query("select code from course_attendance_books"), /permission denied/);
       await assert.rejects(record(first, "000001"), /permission denied/);
     }
+    await db.exec("reset role");
+    await db.exec(await readFile("supabase/migrations/20261221010000_attendance_form.sql", "utf8"));
+    await db.exec("set role service_role");
+    const submit = async (phone: string, name = "테스트", consent = true) =>
+      (await db.query<{ status: string }>("select check_in_course($1,$2,$3,$4)->>'result' as status",
+        [first, name, phone, consent])).rows[0].status;
+    assert.equal(await submit("010-0000-1234"), "closed");
+    await db.exec("update course_attendance_books set published = true");
+    assert.equal(await submit("011-0000-1234"), "invalid");
+    assert.equal(await submit("010-0000-1234", " "), "invalid");
+    assert.equal(await submit("010-0000-1234", "테스트", false), "invalid");
+    assert.equal(await submit("010-1234-5678"), "recorded");
+    assert.equal((await db.query(read)).rows.length, 2);
+    assert.equal(await submit("010-0000-1234"), "recorded");
+    const saved = (await db.query(read)).rows;
+    assert.equal(saved.length, 3);
+    assert.equal(await submit("010-0000-1234", "재시도"), "recorded");
+    assert.deepEqual((await db.query(read)).rows, saved);
+    await db.exec("reset role; set role anon");
+    await assert.rejects(submit("010-0000-1234"), /permission denied/);
   } finally { await db.close(); }
 });

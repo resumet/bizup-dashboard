@@ -5,7 +5,7 @@ import { Copy, Download, ExternalLink, RefreshCw, Save } from "lucide-react";
 import { QRCodeCanvas } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { attendancePath, type AttendanceBook, type AttendanceData } from "@/lib/course-attendance/model";
+import { attendancePath, type AttendancePageDesign, type AttendanceBook, type AttendanceData } from "@/lib/course-attendance/model";
 import { AttendanceLists } from "./attendance-lists";
 
 async function request<T>(api: string, draft?: AttendanceBook): Promise<T> {
@@ -22,7 +22,15 @@ function BookSettings({ api, book, origin }: { api: string; book: AttendanceBook
   const [busy, setBusy] = useState(false);
   const qr = useRef<HTMLCanvasElement>(null);
   const url = origin + attendancePath(book.id);
-  const dirty = saved.code !== draft.code || saved.notice !== draft.notice || saved.published !== draft.published;
+  const [stage, setStage] = useState<"entry" | "complete">("entry");
+  const page = draft.design[stage];
+  const dirty = saved.design !== draft.design || saved.published !== draft.published;
+  function updatePage(changes: Partial<AttendancePageDesign>) {
+    setDraft(current => ({ ...current, design: {
+      ...current.design, [stage]: { ...current.design[stage], ...changes },
+    } }));
+  }
+  const inputClass = "mt-1 block w-full rounded-lg border bg-background px-3 py-2 font-normal";
   async function save() {
     setBusy(true);
     try {
@@ -61,24 +69,55 @@ function BookSettings({ api, book, origin }: { api: string; book: AttendanceBook
         <Button type="button" variant="outline" size="sm" onClick={downloadQr}><Download />QR 다운로드</Button>
       </div>
       <fieldset disabled={busy} className="min-w-0 space-y-3 text-sm font-medium">
-        <label className="block">출석코드
-          <input inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required placeholder="숫자 6자리"
-            className="mt-1.5 block h-10 w-full rounded-lg border px-3 text-lg font-semibold tracking-widest"
-            value={draft.code} onChange={e => setDraft({ ...draft, code: e.target.value.replace(/[^0-9]/g, "") })} />
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+          {(["entry", "complete"] as const).map(key =>
+            <Button key={key} type="button" variant={stage === key ? "outline" : "ghost"}
+              aria-pressed={stage === key} onClick={() => setStage(key)}>
+              {key === "entry" ? "출석체크 페이지" : "출석완료 페이지"}
+            </Button>)}
+        </div>
+        <label className="flex items-center gap-3">배경색
+          <input type="color" className="h-9 w-16 cursor-pointer rounded border" value={page.background}
+            onChange={e => updatePage({ background: e.target.value })} />
+          <span className="font-mono text-muted-foreground">{page.background}</span>
         </label>
-        <label className="block">안내 문구
-          <textarea className="mt-1.5 block min-h-24 w-full rounded-lg border p-3 font-normal" maxLength={1000}
-            placeholder="출석 화면에 표시할 문구를 입력하세요." value={draft.notice}
-            onChange={e => setDraft({ ...draft, notice: e.target.value })} />
+        <label className="block">제목
+          <input className={inputClass} maxLength={150} value={page.title} placeholder="강의명 자동 표시"
+            onChange={e => updatePage({ title: e.target.value })} />
         </label>
       </fieldset>
+    </div>
+    <fieldset disabled={busy} className="space-y-3 text-sm font-medium">
+      <label className="block">내용
+        <textarea className={inputClass} rows={4} maxLength={5000} value={page.content}
+          onChange={e => updatePage({ content: e.target.value })} />
+      </label>
+      <label className="block">선물 목록
+        <textarea className={inputClass} rows={3} maxLength={3000} value={page.gifts} placeholder="선물을 한 줄에 하나씩 입력하세요."
+          onChange={e => updatePage({ gifts: e.target.value })} />
+      </label>
+      {stage === "complete" && <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
+        <label>버튼 문구<input className={inputClass} value={page.button} maxLength={60}
+          onChange={e => updatePage({ button: e.target.value })} /></label>
+        <label>연결 주소<input className={inputClass} type="url" placeholder="https://" maxLength={2048} value={page.url}
+          onChange={e => updatePage({ url: e.target.value })} /></label>
+      </div>}
+    </fieldset>
+    <div className="rounded-xl p-4" style={{ backgroundColor: page.background }}>
+      <div className="space-y-2 rounded-xl bg-white p-4 text-sm text-slate-900 [overflow-wrap:anywhere]">
+        <strong>{page.title || (stage === "entry" ? book.round + "차 출석" : "출석 완료")}</strong>
+        {page.content && <p className="whitespace-pre-wrap">{page.content}</p>}
+        {page.gifts && <ul className="list-disc pl-5">{page.gifts.split("\n").filter(gift => gift.trim()).map((gift, i) =>
+          <li key={i}>{gift}</li>)}</ul>}
+        {stage === "complete" && page.url && <div className="rounded-lg bg-blue-600 p-2 text-center text-white">{page.button || "강의 자세히 보기"}</div>}
+      </div>
     </div>
     <div className="flex items-center justify-between gap-2 border-t pt-4">
       <label className="flex items-center gap-2 text-sm font-medium">
         <input type="checkbox" className="size-4" disabled={busy} checked={draft.published}
           onChange={e => setDraft({ ...draft, published: e.target.checked })} />출석부 공개
       </label>
-      <Button disabled={!dirty || busy || draft.code.length !== 6}><Save />{busy ? "저장 중…" : "저장"}</Button>
+      <Button disabled={!dirty || busy}><Save />{busy ? "저장 중…" : "저장"}</Button>
     </div>
   </form>;
 }
@@ -100,10 +139,6 @@ export function AttendanceManager({ courseId }: { courseId: string }) {
   }, [api, revision]);
   function refresh() { setPending(true); setError(""); setRevision(n => n + 1); }
   return <>
-    {data && !data.ready && <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-      카카오 로그인 설정이 필요합니다. 공개해도 설정 전에는 출석을 받을 수 없습니다.
-      대시보드 서버의 ATTENDANCE_KAKAO_REST_KEY와 카카오 앱의 리다이렉트 URI({data.origin}/api/kakao/callback)를 확인해 주세요.
-    </div>}
     {data && <div className="grid gap-4 xl:grid-cols-2">
       {data.books.map(book => <BookSettings key={book.id} book={book} api={api} origin={data.origin} />)}
     </div>}

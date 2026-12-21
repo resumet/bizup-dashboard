@@ -1,8 +1,18 @@
+export type AttendancePageDesign = {
+  background: string; title: string; content: string; gifts: string; button: string; url: string;
+};
+export function defaultDesign(notice = "") {
+  const base = { background: "#eff6ff", title: "", content: notice, gifts: "", button: "", url: "" };
+  return {
+    entry: base,
+    complete: { ...base, background: "#ecfdf5", title: "출석이 완료되었습니다.", content: "", button: "강의 자세히 보기" },
+  };
+}
 export type AttendanceBook = {
-  id: string; round: 1 | 2; code: string; notice: string; published: boolean; version: number;
+  id: string; round: 1 | 2; design: ReturnType<typeof defaultDesign>; published: boolean; version: number;
 };
 export type PublicBook = {
-  title: string; round: 1 | 2; notice: string; ready: boolean;
+  title: string; round: 1 | 2; entry: AttendancePageDesign;
 };
 export type AttendancePerson = {
   name: string; phone: string; email: string; course: string;
@@ -16,7 +26,7 @@ export type AttendanceReport = {
   excluded: number;
 };
 export type AttendanceData = {
-  title: string; books: AttendanceBook[]; origin: string; ready: boolean;
+  title: string; books: AttendanceBook[]; origin: string;
   report: AttendanceReport | null; reportError?: string;
 };
 export function attendancePath(id: string) { return "/attendance/" + id; }
