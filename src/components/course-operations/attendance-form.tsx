@@ -58,7 +58,7 @@ export function AttendanceForm({ bookId, book, preview }: FormProps) {
       <h1 className="break-keep text-2xl font-bold leading-snug">
         {page.title || (complete ? book.title : book.title + " · " + book.round + "차 출석")}
       </h1>
-        {page.content && <p className="whitespace-pre-wrap leading-7 text-slate-700">{page.content}</p>}
+        {page.content && <p className="whitespace-pre-wrap leading-7 text-black">{page.content}</p>}
         {page.imageUrl && <img src={page.imageUrl} className="h-auto w-full rounded-xl" alt="출석 선물 목록" />}
         {gifts.length > 0 && <section className="rounded-xl bg-slate-50 p-5">
           <h2 className="flex items-center gap-2 font-semibold"><Gift size={19} aria-hidden />출석 선물</h2>
@@ -76,11 +76,13 @@ export function AttendanceForm({ bookId, book, preview }: FormProps) {
             <input required autoComplete="name" maxLength={80} value={name} placeholder="이름을 입력해 주세요"
               className="mt-2 h-12 w-full rounded-xl border px-4 text-base font-normal" onChange={e => setName(e.target.value)} />
           </label>
-          <label className="block text-sm font-semibold">전화번호
-            <input required type="tel" autoComplete="tel" inputMode="numeric" pattern="010-[0-9]{4}-[0-9]{4}" title="010-0000-0000 형식으로 입력해 주세요."
+          <div>
+            <label htmlFor="attendance-phone" className="block text-sm font-semibold">전화번호</label>
+            <input id="attendance-phone" aria-describedby="attendance-phone-help" required type="tel" autoComplete="tel" inputMode="numeric" pattern="010-[0-9]{4}-[0-9]{4}" title="010-0000-0000 형식으로 입력해 주세요."
               value={phone} placeholder="010-0000-0000" className="mt-2 h-12 w-full rounded-xl border px-4 text-base font-normal"
               onChange={e => setPhone(formatMobile(e.target.value))} />
-          </label>
+            <p id="attendance-phone-help" className="mt-1.5 break-keep text-xs leading-5 text-gray-500">※ 전화번호를 잘못 입력하시면 선물을 받으실 수 없어요. 한 번 더 확인해 주세요.</p>
+          </div>
           <div className="space-y-2 text-sm">
             <label className="flex items-center gap-2"><input type="checkbox" required className="size-4" checked={consent}
               onChange={e => setConsent(e.target.checked)} />개인정보 수집·이용 동의 (필수)</label>
