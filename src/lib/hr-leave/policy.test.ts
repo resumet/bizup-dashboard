@@ -13,7 +13,7 @@ test("소급신청은 과거 날짜만 별도 동의가 필요하고 한국 신�
   assert.equal(isRetroactive({ leave_date: today, created_at: "2026-12-21T15:00:00Z" }), true);
 });
 
-test("다음 달 전체와 두 달 뒤 같은 날까지 허용하고 소급은 6개월로 제한한다", () => {
+test("다음 달 전체와 두 달 뒤 같은 날까지 허용하고 소급은 8개월로 제한한다", () => {
   for (let month = 1; month <= 12; month++) {
     const today = `2026-${String(month).padStart(2, "0")}-01`;
     const nextEnd = new Date(Date.UTC(2026, month + 1, 0)).toISOString().slice(0, 10);
@@ -22,9 +22,10 @@ test("다음 달 전체와 두 달 뒤 같은 날까지 허용하고 소급은 6
   assert.equal(validLeaveDate("2027-02-28", "2026-12-31", false), true);
   assert.equal(validLeaveDate("2027-03-01", "2026-12-31", true), false);
   assert.equal(validLeaveDate("2027-02-22", "2026-12-21", true), false);
-  assert.equal(validLeaveDate("2026-06-21", "2026-12-21", true), true);
-  assert.equal(validLeaveDate("2026-06-20", "2026-12-21", true), false);
-  assert.equal(validLeaveDate("2024-02-29", "2024-08-31", true), true);
+  assert.equal(validLeaveDate("2026-04-21", "2026-12-21", true), true);
+  assert.equal(validLeaveDate("2026-04-20", "2026-12-21", true), false);
+  assert.equal(validLeaveDate("2024-02-29", "2024-10-31", true), true);
+  assert.equal(validLeaveDate("2025-05-01", "2026-01-01", true), true);
 });
 
 test("입사월을 포함해 연말까지 월 1개의 기본 휴가를 부여한다", () => {

@@ -7,7 +7,7 @@ export function leaveDateRange(today: string, retroactive: boolean) {
     end.setUTCDate(Math.min(day, end.getUTCDate()));
     return end.toISOString().slice(0, 10);
   }
-  return { min: retroactive ? offset(-6) : today, max: offset(2) };
+  return { min: retroactive ? offset(-8) : today, max: offset(2) };
 }
 
 export function validLeaveDate(date: string, today: string, retroactive: boolean) {
