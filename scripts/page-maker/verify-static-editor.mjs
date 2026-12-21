@@ -236,11 +236,11 @@ try {
   assert(/대표이미지\s*1/.test((await reloadedLibrary.innerText()).replace(/\s+/g, " ")), "representative image should remain in IndexedDB after reload");
   console.log(`Static editor rendered in Chrome; detail block ZIP (${blocksOutput.byteLength} bytes), section GIF (${gifOutput.byteLength} bytes), one-section MP4 (${videoOutput.byteLength} bytes), representative image ZIP (${allThumbnailNames.length} files incl. OG), representative OG PNG (${output.byteLength} bytes), and IndexedDB reload passed.`);
   page.setDefaultTimeout(10000);
-  const first = {id:"a",number:1,format:"온라인",date:"2027-01-01",time:"20:00",title:"첫 수업",details:"안녕하세요",different:true};
+  const first = {id:"a",number:1,format:"온라인",date:"2027-01-01",time:"20:00",title:"첫 수업",details:"- 안녕하세요\n* 내용\n1. 강의\n· 마지막",different:true};
   const data = {id:"one",revision:1,label:"강의 테스트",name:"강의 테스트",classes:[
     {id:"base",name:"기본반",sessions:[first]},
     {id:"other",name:"심화반",sessions:[{...first,id:"b",different:false},{...first,id:"c",number:2,title:"그룹 상담",format:"그룹컨설팅",date:"2027-02-11"}]}
-  ],options:[{id:"p",name:"기본반",list:3290000,sale:2790000}],gifts:[{id:"g",name:"자료집",format:"PDF",valueWon:20000}]};
+  ],options:[{id:"p",name:"기본반",list:3290000,sale:2790000}],gifts:[{id:"g",name:"누구나 쉽게 시작하는 영상 편집 자동화 프로그램 이용권",format:"프로그램 이용권",valueWon:20000}]};
   await page.route("**/api/editor/course-information*",route=>route.fulfill({json:route.request().url().includes("?")?data:[{id:data.id,label:data.label}]}));
   await page.goto(`http://127.0.0.1:${address.port}/editor/index.html?courseId=one`);
   const btn = name=>page.getByRole("button",{name,exact:true});
@@ -255,6 +255,13 @@ try {
   assert.equal(await stage.locator(".p-price").count(),1);
   assert.equal(await stage.locator(".p-benefit").count(),1);
   assert.equal(await stage.locator(".p-t-calendar").count(),2);
+  assert.equal(await stage.locator(".p-t-promo").count(),1);
+  assert.equal(await stage.locator(".p-t-hero").count(),1);
+  assert.equal(await stage.locator(".p-price strong").first().evaluate(el=>el.style.fontSize),"142px");
+  assert.equal(await stage.locator(".p-price .p-row").first().evaluate(el=>el.style.display),"grid");
+  assert.deepEqual(await stage.locator(".p-lesson").first().locator("li").allTextContents(),["안녕하세요","내용","강의","마지막"]);
+  assert.equal(await stage.locator(".p-chip.license svg").count(),1);
+  assert.equal(await stage.locator(".p-benefit h3 br").count(),1);
   await page.keyboard.press("Control+z");
   await stage.locator(".p-lesson").first().waitFor({state:"detached"});
   await page.keyboard.press("Control+y");
@@ -264,6 +271,15 @@ try {
   await btn("변경 적용").click();
   await stage.getByText("새 내용",{exact:true}).first().waitFor();
   assert.equal(await stage.locator(".p-lesson").count(),2);
+  await stage.locator(".p-benefit h3").click();
+  await page.getByRole("group",{name:"첫 줄 형광색"}).getByText("노랑").click();
+  await btn("두 번째 줄").click();
+  await page.getByRole("group",{name:"두 번째 줄 형광색"}).getByText("녹색").click();
+  await stage.locator(".p-benefit h3 mark").nth(1).waitFor();
+  const shades=await stage.locator(".p-benefit h3 mark").evaluateAll(els=>els.map(el=>el.style.backgroundImage));
+  assert.notEqual(shades[0],shades[1]);
+  await page.getByRole("slider",{name:/자료형식 칩 둥글기/}).press("Home");
+  assert.equal(await stage.locator(".p-chip.license").evaluate(el=>el.style.borderRadius),"0px");
   assert.deepEqual(errors,[]);
   console.log("Course preview, import, undo/redo, and refresh passed");
 } finally {

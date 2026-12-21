@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { initialChoices, courseSpecs, buildImport } from "../../page-maker/course-import.mjs";
+import { initialChoices, courseSpecs, buildImport, cleanBullets, openingBlocks } from "../../page-maker/course-import.mjs";
 
 const first = {id:"first",number:1,date:"2026-12-30",time:"19:30",format:"온라인",title:"기초",details:"첫 수업",different:true};
 const course = {id:"course",name:"수업",revision:1,classes:[
@@ -12,6 +12,18 @@ const course = {id:"course",name:"수업",revision:1,classes:[
 ]};
 const make = (type,theme)=>({id:crypto.randomUUID(),type,theme,data:{}});
 const specs = courseSpecs(course,{...initialChoices(course),differences:true},"blush");
+test("커리큘럼 줄 앞 기호만 제거하고 강조, 소수점과 본문 기호를 보존한다",()=>{
+  assert.equal(cleanBullets("  - 실전\n* 도구\n·전략\n10. 과제\n(2) 실습\n1.5배 · 성장\n*중요* 안내"),
+    "실전\n도구\n전략\n과제\n실습\n1.5배 · 성장\n*중요* 안내");
+});
+test("프로그램 이용권과 편집된 모션 배너·첫 화면을 유지한다",()=>{
+  const data = {...course,gifts:[{id:"g",name:"구독권",format:"프로그램 이용권"}]};
+  assert.equal(courseSpecs(data,initialChoices(data),"blush").find(s=>s.key==="gifts").data.items[0].format,"license");
+  const opening = [{type:"promo",data:{line1:"행사"}},{type:"hero",data:{lines:"제목"}}];
+  const result = openingBlocks({blocks:[...opening,...specs]},make,"navy");
+  assert.deepEqual(result,opening);
+  assert.notEqual(result[0].data,opening[0].data);
+});
 test("가격 단위와 선물 총액, 다른 회차, 연도별 달력과 미정 시간",()=>{
   assert.equal(initialChoices(course).mapping.one,"price");
   const data = Object.fromEntries(specs.map(s=>[s.key,s.data]));

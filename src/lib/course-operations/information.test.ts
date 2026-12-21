@@ -180,6 +180,8 @@ test("기본 8회차는 한국 개강일부터 매주 생성되며 기존 회차
 });
 
 test("회차를 정렬하고 중복 회차, 잘못된 일정, 지원하지 않는 선물 형태를 거부한다", () => {
+  const license = { id: randomUUID(), name: "3개월 사용권", format: "프로그램 이용권", valueWon: 99000 };
+  assert.deepEqual(parseInformationChange({ section: "gifts", revision: 0, rows: [license] }).rows, [license]);
   const session = { id: randomUUID(), title: "기본", details: "", number: 2, format: "VOD", date: "2026-12-07", time: "19:30" };
   const parse = (rows: unknown[]) => parseInformationChange({ section: "sessions", revision: 0, rows });
   assert.equal(parse([session, { ...session, number: 1, id: randomUUID() }]).rows[1].id, session.id);

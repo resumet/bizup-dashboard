@@ -3,6 +3,18 @@ const keys = ["live", "offline", "vod", "consult", "group"];
 export const num = n => Number(n).toLocaleString("ko-KR");
 const same = (a,b) => JSON.stringify(a) === JSON.stringify(b);
 
+export function cleanBullets(text = "") {
+  return text.split(/\r?\n/).map(line => line.replace(
+    /^\s*(?:(?:[-–—•·ㆍ▪◦●‣○◆▶※]|\*(?![^*\s][^*]*\*)|\d+[.)．](?!\d)|\(\d+\))\s*)+/u, ""
+  )).join("\n");
+}
+
+export function openingBlocks(project, createBlock, theme) {
+  const opening = project.blocks.filter(b => b.type === "promo" || b.type === "hero");
+  if (opening.length) return structuredClone(opening);
+  return [createBlock("promo","neon"),createBlock("hero",theme)];
+}
+
 export function initialChoices(course) {
   return {
     prices: !!course.options.length, gifts: !!course.gifts.length,
@@ -35,7 +47,7 @@ function lesson(row) {
   const day = "일월화수목금토"[date.getUTCDay()];
   return { sourceId: row.id, week: num(row.number)+"회차",
     date: (date.getUTCMonth()+1)+"월 "+date.getUTCDate()+"일("+day+") "+(row.timeUndecided ? "시간 미정" : row.time),
-    title:row.title, bullets:row.details, mode:keys[modes.indexOf(row.format)] };
+    title:row.title, bullets:cleanBullets(row.details), mode:keys[modes.indexOf(row.format)] };
 }
 
 export function courseSpecs(course, choice, theme) {
@@ -54,7 +66,7 @@ export function courseSpecs(course, choice, theme) {
     add("gift-heading","title",{title:"수강생 특별혜택 "+num(course.gifts.length)+"가지",small:course.name,
       desc:total ? "총 "+total.toLocaleString("ko-KR")+"원 상당" : ""}, "crimson");
     add("gifts","benefits",{items:course.gifts.map(g=>({sourceId:g.id,title:g.name,
-      format:g.format==="PDF"?"pdf":g.format==="VOD"?"vod":"",
+      format:({"PDF":"pdf","VOD":"vod","프로그램 이용권":"license"})[g.format] || "",
       value:[g.format==="기타" ? g.format : "", g.valueWon ? num(g.valueWon)+"원 상당" : ""].filter(Boolean).join(" · ")}))},"crimson");
   }
   course.classes.forEach((c,index)=>{

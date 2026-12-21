@@ -25,6 +25,7 @@ import {
   coverVariants,
 } from "./runtime.jsx";
 import { Book } from "./books.jsx";
+import { cleanBullets } from "./course-import.mjs";
 function PriceRow({ item, size, accent, position }) {
   const { before, after, unit } = item;
   const stacked = Boolean(before) && position === "above";
@@ -470,23 +471,58 @@ function CoverPreview({ block }) {
     </section>
   );
 }
-function Heading({ text, color, font }) {
-  let [, r, i, a] = /^(\s*)([^\n]*)([\s\S]*)$/.exec(text);
-  return color && i ? (
-    <React.Fragment>
-      {r}
-      <mark
-        style={{
-          backgroundImage: `linear-gradient(${color}, ${color})`,
-        }}
-      >
-        <RichText font={font} text={i.trimEnd()} />
-      </mark>
-      <RichText font={font} text={a} />
-    </React.Fragment>
-  ) : (
-    <RichText font={font} text={text} />
-  );
+function Heading({ text, color, secondColor, font, size, spacing }) {
+  const ref = React.useRef(null);
+  const [split, setSplit] = React.useState(-1);
+  const runs = renderText(text || "", true);
+  const plain = runs.map(run => run.text).join("");
+  React.useLayoutEffect(() => {
+    const heading = ref.current.parentElement;
+    const ctx = document.createElement("canvas").getContext("2d");
+    function measure() {
+      if (!ctx || plain.includes("\n") || !heading.clientWidth) return setSplit(-1);
+      const style = getComputedStyle(heading);
+      ctx.font = style.fontWeight + " " + style.fontSize + " " + style.fontFamily;
+      const width = str => ctx.measureText(str).width + (parseFloat(style.letterSpacing) || 0)*str.length;
+      if (width(plain) < heading.clientWidth * 0.94) return setSplit(-1);
+      let best = Infinity, at = -1;
+      for (const match of plain.matchAll(/\s+/gu)) {
+        const left = plain.slice(0, match.index).trim(), right = plain.slice(match.index).trim();
+        if (!left || !right) continue;
+        const delta = Math.abs(width(left)-width(right));
+        if (delta < best) { best = delta; at = match.index; }
+      }
+      setSplit(at);
+    }
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(heading);
+    document.fonts.addEventListener("loadingdone", measure);
+    return () => { observer.disconnect(); document.fonts.removeEventListener("loadingdone", measure); };
+  }, [plain, font, size, spacing]);
+  // Split the visible characters, keeping inline font and emphasis runs intact.
+  const lines = [[]];
+  let offset = 0;
+  for (const run of runs) {
+    let value = run.text;
+    const index = split - offset;
+    if (!plain.includes("\n") && index >= 0 && /\s/.test(value[index] || "")) {
+      value = value.slice(0,index) + "\n" + value.slice(index+1).trimStart();
+    }
+    offset += run.text.length;
+    value.split("\n").forEach((part,i)=>{
+      if (i) lines.push([]);
+      const line = lines.at(-1);
+      const face = font === "basic" ? "" : font || run.font;
+      line.push(run.hl || face ? <u key={line.length} className={(run.hl ? "hl " : "") + face}>{part}</u> : part);
+    });
+  }
+  return <span ref={ref}>{lines.map((line,i)=>{
+    const ink = [color,secondColor][i];
+    return <React.Fragment key={i}>{i>0 && <br/>}
+      {ink ? <mark style={{backgroundImage:"linear-gradient("+ink+", "+ink+")"}}>{line}</mark> : line}
+    </React.Fragment>;
+  })}</span>;
 }
 var sn = (e) =>
     e
@@ -497,6 +533,7 @@ var sn = (e) =>
       .map((e) => e.trim())
       .filter(Boolean),
   cn = {
+    license: "M3 4h18v5a3 3 0 0 0 0 6v5H3v-5a3 3 0 0 0 0-6zM15 4v3m0 3v4m0 3v3M7 12l2 2 3-4",
     pdf: `M6 2.5h8l5 5v14H6zM14 2.5v5h5M9.5 13h6M9.5 17h6`,
     vod: `M2.5 4.5h19v15h-19zM10 8.8v6.4l5-3.2z`,
   },
@@ -630,7 +667,7 @@ function BlockContent({ block: block, accent: accent, live, palette: r }) {
         </div>
       );
     case `price`: {
-      let P = numericValue(fieldValue(`priceSize`), 150),
+      let P = numericValue(fieldValue(`priceSize`), 142),
         W = Math.max(1, parseInt(fieldValue(`months`)) || 12),
         F = (e) => {
           let t = parseFloat(String(e ?? ``).replace(/[^\d.]/g, ``));
@@ -880,6 +917,9 @@ function BlockContent({ block: block, accent: accent, live, palette: r }) {
                       font={fieldValue(`titleFont`)}
                       text={e.title}
                       color={highlights[e.mark]}
+                      secondColor={highlights[e.mark2]}
+                      size={fieldValue("titleSize")}
+                      spacing={fieldValue("titleSpacing")}
                     />
                   </h3>
                   {(e.value || cn[e.format]) && (
@@ -890,7 +930,7 @@ function BlockContent({ block: block, accent: accent, live, palette: r }) {
                       )}
                     >
                       {cn[e.format] && (
-                        <span className={`p-chip ` + e.format}>
+                        <span className={`p-chip ` + e.format} style={{borderRadius:numericValue(fieldValue("chipRadius"),50)}}>
                           <svg
                             width={`24`}
                             height={`24`}
@@ -903,7 +943,7 @@ function BlockContent({ block: block, accent: accent, live, palette: r }) {
                           >
                             <path d={cn[e.format]} />
                           </svg>
-                          {e.format.toUpperCase()}
+                          {e.format === "license" ? "프로그램 이용권" : e.format.toUpperCase()}
                         </span>
                       )}
                       {e.value && (
@@ -989,7 +1029,7 @@ function BlockContent({ block: block, accent: accent, live, palette: r }) {
                   )}
                 >
                   <ul>
-                    {sn(e.bullets).map((e, t) => (
+                    {sn(cleanBullets(e.bullets)).map((e, t) => (
                       <li key={t}>
                         <RichText font={fieldValue(`bodyFont`)} text={e} />
                       </li>

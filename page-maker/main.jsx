@@ -397,7 +397,7 @@ function Editor({ initial: initial }) {
                 data: {
                   ...r.data,
                   items: r.data.items.map((r) =>
-                    t === `mark` || r.format === `pdf`
+                    t === `mark` || t === "mark2" || r.format === `pdf`
                       ? {
                           ...r,
                           [t]: e,
@@ -486,7 +486,7 @@ function Editor({ initial: initial }) {
         </button>
         <CourseImport project={project} locked={!!lk && !lk.mine} apply={async ({blocks,name,fresh,id})=>{
           if (fresh) {
-            await ce({id:newId(),name,kind:"page",updatedAt:Date.now(),blocks:[blocks[0]]});
+            await ce({id:newId(),name,kind:"page",updatedAt:Date.now(),blocks:blocks.filter(b=>!b.courseSource)});
           } else if (lk && !lk.mine) {
             throw Error("다른 창에서 편집 중입니다.");
           }

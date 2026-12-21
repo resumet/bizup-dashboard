@@ -1,6 +1,6 @@
 import { React, createBlock, blockContext } from "./runtime.jsx";
 import { Dialog, MemoBlock } from "./dialogs.jsx";
-import { buildImport, courseSpecs, initialChoices, num } from "./course-import.mjs";
+import { buildImport, courseSpecs, initialChoices, num, openingBlocks } from "./course-import.mjs";
 
 const queryId = new URLSearchParams(location.search).get("courseId");
 async function read(id, signal) {
@@ -93,7 +93,7 @@ function ImportPanel({ project, initialId, startNew, close, locked, apply }) {
   const result = React.useMemo(()=> {
     const included = specs.filter(s=>fresh || !skipped.includes(s.key));
     if (!course || !included.length) return [];
-    const blocks = fresh ? [createBlock("title",theme,{title:course.name,small:"",image:"",desc:""})] : existing;
+    const blocks = fresh ? [...openingBlocks(project,createBlock,theme),createBlock("title",theme,{title:course.name,small:"",image:"",desc:""})] : existing;
     return buildImport(blocks,course,included,createBlock,overwrite).map(b=>b.courseSource?.id===id ?
       {...b,courseSource:{...b.courseSource,settings:choice,revision:course.revision}} : b);
   },[project,course,choice,theme,fresh,overwrite,skipped]);

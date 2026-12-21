@@ -11,7 +11,7 @@ export const folderChange = z.object({
 export const sessionFormats = ["온라인", "오프라인", "VOD", "1:1컨설팅", "그룹컨설팅"] as const;
 export const sessionTimePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/u;
 export const defaultSessionTime = "20:00";
-export const giftFormats = ["PDF", "VOD", "기타"] as const;
+export const giftFormats = ["PDF", "VOD", "프로그램 이용권", "기타"] as const;
 
 const sessionSchema = z.object({
   id: z.uuid(),

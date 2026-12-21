@@ -1,3 +1,4 @@
+import { cleanBullets } from "./course-import.mjs";
 import {
   React,
   preload,
@@ -91,7 +92,11 @@ function TextInput({ f: field, value, onChange }) {
       ref: (e) => {
         i.current = e;
       },
-      onChange: (e) => onChange(e.target.value),
+      onChange: (e) => onChange(field.key === "bullets" && e.nativeEvent.inputType === "insertFromPaste"
+        ? cleanBullets(e.target.value) : e.target.value),
+      onBlur: () => {
+        if (field.key === "bullets" && cleanBullets(value) !== value) onChange(cleanBullets(value));
+      },
     };
   return (
     <div className={`field`}>
@@ -460,6 +465,21 @@ function Field({ f: field, value, font, title, accent, onChange }) {
     </div>
   );
 }
+function BenefitHighlight({ field, item, set, onMarkAll }) {
+  const [key, select] = React.useState("mark");
+  const label = key === "mark" ? "첫 줄" : "두 번째 줄";
+  return <div className="field">
+    <div className="field-head"><span>형광색</span></div>
+    <div className="seg" role="group" aria-label="형광색 적용 줄">
+      <button type="button" aria-pressed={key === "mark"} onClick={()=>select("mark")}>첫 줄</button>
+      <button type="button" aria-pressed={key === "mark2"} onClick={()=>select("mark2")}>두 번째 줄</button>
+    </div>
+    <ChoiceInput f={{...field,label:label+" 형광색"}} value={item[key] ?? ""} onChange={color=>set(key,color)} />
+    <button type="button" className="btn wide after" onClick={()=>onMarkAll(item[key] ?? "",key)}>
+      {label} 형광색을 모든 혜택에 적용
+    </button>
+  </div>;
+}
 function ItemList({ f: field, value, onChange, onMarkAll, colors, accent }) {
   let [o, s] = React.useState(0),
     c = field.fields.length === 1;
@@ -557,6 +577,9 @@ function ItemList({ f: field, value, onChange, onMarkAll, colors, accent }) {
                     (e.kind === `image` && l.format === `pdf` && l.mockup)
                   )
                     return null;
+                  if (e.key === "mark2") return null;
+                  if (e.key === "mark") return <BenefitHighlight key={e.key} field={e} item={l}
+                    set={(key,color)=>onChange(value.with(u,{...l,[key]:color}))} onMarkAll={onMarkAll} />;
                   if (e.key === `mockup`)
                     return (
                       <Field
@@ -599,13 +622,6 @@ function ItemList({ f: field, value, onChange, onMarkAll, colors, accent }) {
                   return (
                     <React.Fragment key={e.key}>
                       <ItemField f={c} value={l[e.key] ?? ``} onChange={o} />
-                      {e.key === `mark` && (
-                        <button
-                          type={`button`}
-                          className={`btn wide after`}
-                          onClick={() => onMarkAll(l.mark ?? ``)}
-                        >{`이 형광색을 모든 혜택에 적용`}</button>
-                      )}
                       {e.key === `mockupFont` && (
                         <button
                           type={`button`}

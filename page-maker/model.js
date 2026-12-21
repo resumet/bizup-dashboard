@@ -1322,7 +1322,7 @@ var blockTypes = {
           ],
         }),
         {
-          ...rangeField(`priceSize`, `가격 글자 크기`, 60, 180, 150),
+          ...rangeField(`priceSize`, `가격 글자 크기`, 60, 180, 142),
           hint: `할인가 숫자 크기입니다. 정가, 화살표, 단위도 같은 비율로 함께 바뀝니다.`,
         },
         textField(`months`, `무이자 할부 개월 수`, {
@@ -1350,6 +1350,8 @@ var blockTypes = {
       ],
       data: {
         labelSize: `26`,
+        priceSize: "142",
+        pricePosition: "above",
         months: `12`,
         offWord: `할인`,
         items: [
@@ -1450,13 +1452,14 @@ var blockTypes = {
             format: ``,
             value: ``,
             mark: ``,
+            mark2: "",
           },
           fields: [
             textField(`title`, `혜택`, {
               kind: `area`,
               rich: !0,
             }),
-            textField(`mark`, `첫 줄 형광색`, {
+            textField(`mark`, `형광색`, {
               kind: `select`,
               options: [
                 [``, `없음`, `transparent`],
@@ -1466,12 +1469,14 @@ var blockTypes = {
                 [`orange`, `주황`, highlights.orange],
               ],
             }),
+            textField("mark2", "두 번째 줄 형광색", { kind:"select", options:[] }),
             textField(`format`, `자료 형식`, {
               kind: `select`,
               options: [
                 [``, `없음`],
                 [`pdf`, `PDF`],
                 [`vod`, `VOD`],
+                ["license", "프로그램 이용권"],
               ],
             }),
             textField(`value`, `가치 / 부연`),
@@ -1499,6 +1504,7 @@ var blockTypes = {
           ...selectField(`titleFont`, `혜택 문장 글꼴`),
           hint: `글자별은 글자마다 고른 글꼴을 그대로 쓰고, 나머지는 이 블록의 모든 혜택을 한 글꼴로 바꿉니다.`,
         },
+        rangeField("chipRadius", "자료형식 칩 둥글기", 0, 50, 50),
         rangeField(`titleSize`, `혜택 문장 크기`, 20, 70, 37),
         spacingField(`titleSpacing`, `혜택 문장 자간`),
         selectField(`valueFont`, `가치 / 부연 글꼴`),

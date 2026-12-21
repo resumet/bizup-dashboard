@@ -257,12 +257,15 @@
   left: 0;
 }
 .p-benefit h3 {
+  text-wrap: balance;
+  word-break: keep-all;
   white-space: pre-line;
   font-size: 37px;
   font-weight: 750;
   line-height: 1.38;
 }
 .p-block .p-benefit p {
+  flex-wrap: wrap;
   color: #756c6e;
   justify-content: center;
   align-items: center;
@@ -583,6 +586,10 @@
 }
 .p-chip.vod {
   background: #1d1718;
+}
+.p-chip.license {
+  background: #254cc4;
+  max-width: 100%;
 }
 .p-lesson {
   overflow: hidden;
