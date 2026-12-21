@@ -1,0 +1,115 @@
+import { z } from "zod";
+
+export const numbers = [7,6,5,4,3,2,1] as const;
+export const labels = {
+  heading: "제목", text: "텍스트", image: "이미지", video: "영상", divider: "구분선", button: "버튼",
+  single: "단일 선택", multi: "복수 선택", quiz: "O/X 퀴즈", vote: "A/B 투표", question: "자유 질문",
+  mission: "미션 완료", login: "카카오 로그인", intent: "참석 예약",
+};
+export type Kind = keyof typeof labels;
+export const choices: Kind[] = ["single","multi","quiz","vote"];
+export const responses: Kind[] = [...choices,"question"];
+export const statuses = ["미확인","확인","라이브 답변 예정","답변 완료"] as const;
+export const states = { draft:"초안", scheduled:"예약", published:"게시 중", archived:"종료" };
+export type State = keyof typeof states;
+export type Course = { id:string; name:string; cohort:string|null; instructor_name:string|null; free_webinar_at:string|null; status:string };
+export const slugSchema = z.string().min(2).max(64).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+export function safeUrl(value: string) {
+  try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password; }
+  catch { return false; }
+}
+const url = z.string().max(2048).refine(s => !s || safeUrl(s));
+const blockSchema = z.object({
+  id:z.uuid(), type:z.enum(Object.keys(labels) as [Kind,...Kind[]]), text:z.string().max(4000),
+  url, options:z.array(z.string().max(160)).max(20), answer:z.enum(["O","X"]).optional(),
+  explanation:z.string().max(1000).optional(), required:z.boolean(), field:z.string().regex(/^[a-z_]{0,50}$/),
+});
+export type Block = z.infer<typeof blockSchema>;
+export const draftSchema = z.object({
+  title:z.string().trim().min(1).max(150), cover:url, intro:z.string().max(1500), cta:z.string().max(70),
+  days:z.array(z.object({ n:z.number().int(), title:z.string().max(100), unlock:z.iso.datetime(),
+    blocks:z.array(blockSchema).max(40) })).length(7),
+}).refine(d=>d.days.every((day,i)=>day.n===numbers[i]) && new Set(d.days.flatMap(day=>day.blocks.map(b=>b.id))).size===d.days.flatMap(day=>day.blocks).length);
+export type Draft = z.infer<typeof draftSchema>;
+export type Day = Draft["days"][number];
+export type Snapshot = Draft & { instructor:string; course:string; cohort:string; eventAt:string };
+export type PublicCampaign = Omit<Snapshot,"days"> & { slug:string; version:number; loginReady:boolean; days:(Day & { locked?:boolean })[] };
+export type Campaign = { id:string; course_id:string; slug:string; draft:Draft; status:State; revision:number;
+  version:number; published_at:string|null; updated_at:string; published:Snapshot|null; scheduled_at:string|null };
+export type Progress = { done:number[]; answers:Record<string,string[]>; videos:string[]; intent:boolean; loggedIn:boolean };
+export const emptyProgress:Progress = {done:[],answers:{},videos:[],intent:false,loggedIn:false};
+export const ko = (value:number) => value.toLocaleString("ko-KR");
+export const percent = (n:number,d:number) => d ? (n/d).toLocaleString("ko-KR",{style:"percent",maximumFractionDigits:1}) : "—";
+export function localTime(iso:string) {
+  return new Date(Date.parse(iso)+32400000).toISOString().slice(0,16);
+}
+export function unlockAt(iso:string,n:number) {
+  return new Date(Date.parse(localTime(iso).slice(0,10)+"T00:00:00+09:00")-n*86400000).toISOString();
+}
+export function block(type:Kind, text="", options:string[]=[],field=""):Block {
+  return { id:crypto.randomUUID(),type,text,field,url:"",required:["single","multi","quiz","vote"].includes(type),
+    options: type==="quiz"?["O","X"]:options.length?options:choices.includes(type)?["선택지 A","선택지 B"]:[],
+    ...(type==="quiz"?{answer:"O",explanation:""}:{}) };
+}
+export function defaultTitle(c:Course){
+  return (/초코라떼/.test(c.instructor_name+" "+c.name)?"초코라떼 수동구매대행":c.instructor_name||c.name)+" 7일 스타트 챌린지";
+}
+export function template(c:Course):Draft {
+  const content:[string,Block[]][]=[
+    ["나의 출발점",[
+      block("text","지금까지의 경험과 가장 궁금한 점을 알려주세요."),
+      block("single","어디까지 해보셨나요?",["처음이에요","알아보는 중이에요","직접 판매해 봤어요"],"experience_level"),
+      block("single","가장 큰 고민은 무엇인가요?",["상품 찾기","시간 부족","판매 가능성","상품 등록","초기 비용","기타"],"primary_pain_point")]],
+    ["오해 깨기",[{...block("quiz","구매대행은 판매 전에 모든 상품의 재고를 미리 확보해야 한다.",[],"quiz_answer"),
+      answer:"X",explanation:"구매대행은 고객의 주문을 받은 뒤 상품 구매를 대행할 수 있습니다."}]],
+    ["내가 고른 상품",[block("vote","처음 판매한다면 어떤 상품을 고르시겠어요?",["A · 가볍고 배송이 쉬운 상품","B · 단가가 높은 대형 상품"],"selected_product")]],
+    ["나와 비슷한 사례",[block("text","퇴근 후 한 시간씩 판매 준비를 하는 직장인과 아이를 재운 뒤 상품을 찾는 부모님은 하루 일과에 맞춰 시작 방법을 정합니다."),
+      block("single","나와 가까운 유형은?",["직장인","육아와 병행","전업 도전","기존 판매자","기타"],"customer_type")]],
+    ["판매의 전체 흐름",[block("text","상품 찾기 → 판매 가능성 판단 → 상품 등록 → 주문 → 반복"),
+      block("single","가장 어려워 보이는 단계는?",["상품 찾기","판매 가능성 판단","상품 등록","주문 처리","꾸준히 반복하기"],"difficult_stage")]],
+    ["시작을 망설이는 이유",[block("multi","무엇이 걸리나요?",["시간 부족","초기 비용","상품 찾기","판매에 대한 걱정","기타"],"objection"),
+      block("question","강사에게 질문을 남겨주세요.",[],"question")]],
+    ["내일 라이브에서 만나요",[block("text","무료특강에서 상품을 고르는 기준과 주문까지의 과정을 함께 살펴봅니다."),
+      block("login","카카오로 참여 기록 연결하기"),block("intent","무료특강 참석 예약하기",[],"attendance_intent")]],
+  ];
+  return {title:defaultTitle(c),cover:"",intro:"하루 한 가지 미션으로 무료특강을 준비해 보세요.",cta:"오늘의 미션 시작하기",
+    days:numbers.map((n,i)=>({n,title:content[i][0],unlock:unlockAt(c.free_webinar_at!,n),blocks:[...content[i][1],block("mission","미션 완료하기")]}))};
+}
+export function snapshot(draft:Draft,c:Course):Snapshot {
+  if(!c.instructor_name?.trim() || !c.cohort?.trim() || !c.free_webinar_at) throw Error("강사, 기수, 무료특강 일시를 강의 정보에서 확인해 주세요.");
+  if(!draft.cover || !draft.intro.trim() || !draft.cta.trim()) throw Error("대표 이미지, 인트로 문구와 CTA 문구가 필요합니다.");
+  if(JSON.stringify(draft).length>150000) throw Error("캠페인 전체 내용을 150,000자 이내로 줄여 주세요.");
+  let previous=0;
+  for(const day of draft.days){
+    const invalid=(reason:string)=>Error("D-"+day.n+" · "+reason);
+    const time=Date.parse(day.unlock);
+    if(time<=previous||time>=Date.parse(c.free_webinar_at)) throw invalid("공개 시각은 순서대로 특강 시작 전에 설정해 주세요.");
+    previous=time;
+    if(!day.title.trim()||day.blocks.filter(b=>b.type==="mission").length!==1||!day.blocks.some(b=>!["divider","mission","login"].includes(b.type))) throw invalid("제목과 콘텐츠, 미션 완료 버튼 1개가 필요합니다.");
+    if(day.n===1&&!day.blocks.some(b=>b.type==="intent")) throw invalid("참석 예약 블록을 넣어 주세요.");
+    for(const b of day.blocks) {
+      if(!["divider","image","video"].includes(b.type)&&!b.text.trim()) throw invalid(labels[b.type]+" 문구를 입력해 주세요.");
+      if(["image","video","button"].includes(b.type)&&!safeUrl(b.url)) throw invalid("HTTPS 주소가 필요합니다.");
+      if(choices.includes(b.type)&&(b.options.length<2||b.options.some(o=>!o.trim())||new Set(b.options.map(o=>o.trim())).size!==b.options.length)) throw invalid("서로 다른 선택지를 2개 이상 입력해 주세요.");
+      if(b.type==="quiz"&&(!b.answer||b.options.join(",")!=="O,X")) throw invalid("O/X 정답을 선택해 주세요.");
+      if(b.type==="vote"&&b.options.length!==2) throw invalid("A/B 투표는 두 가지 선택지가 필요합니다.");
+      if(b.type==="intent"&&day.n!==1) throw invalid("참석 예약은 D-1에만 가능합니다.");
+    }
+  }
+  const days=draft.days.map(day=>({...day,blocks:day.blocks.map(b=>({...b,options:b.options.map(v=>v.trim())}))}));
+  return {...draft,days,instructor:c.instructor_name,course:c.name,cohort:c.cohort,eventAt:c.free_webinar_at};
+}
+export function publicView(s:Snapshot,slug:string,version:number,loginReady:boolean,now=Date.now()):PublicCampaign {
+  return {...s,slug,version,loginReady,days:s.days.map(d=>{
+    const locked=Date.parse(d.unlock)>now;
+    return {...d, locked, title:locked?"":d.title,blocks:locked?[]:d.blocks.map(b=>{
+      const copy={...b}; delete copy.answer; delete copy.explanation;return copy;
+    })};
+  })};
+}
+export function statusAt(c:Pick<Campaign,"status"|"scheduled_at">,now=Date.now()):State {
+  return c.status==="scheduled"&&c.scheduled_at&&Date.parse(c.scheduled_at)<=now?"published":c.status;
+}
+export function canComplete(day:Day,p:Progress) {
+  return day.blocks.every(b=>!b.required || (b.type==="video"?p.videos.includes(b.id):b.type==="intent"?p.intent:b.type==="login"?p.loggedIn:!responses.includes(b.type)||!!p.answers[b.id]?.length));
+}

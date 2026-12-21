@@ -1,0 +1,170 @@
+"use client";
+
+import {useEffect,useState} from "react";
+import {ArrowLeft,Copy,ExternalLink,Link2,Plus,Save,Smartphone} from "lucide-react";
+import {Button} from "@/components/ui/button";
+import {Dialog,DialogContent,DialogTitle} from "@/components/ui/dialog";
+import {toast} from "@/components/ui/toast";
+import {isSelectableCourse} from "@/lib/course-operations/course-status";
+import {sortByNearestWebinar} from "@/lib/course-operations/webinar-proximity";
+import {ko,localTime,numbers,states,statusAt,defaultTitle,template,unlockAt,type Campaign,type Course,type Draft} from "@/lib/warmup/model";
+import {Challenge} from "./challenge";
+import {api,box,input,message,table,type IndexData} from "./client";
+import {Editor,Picture,UploadState} from "./editor";
+import {Results} from "./results";
+
+type Editing=Pick<Campaign,"course_id"|"slug"|"draft">&Partial<Campaign>;
+const label=(c:Course)=>[c.instructor_name,c.name,c.cohort&&c.cohort.replace(/기$/,"")+"기"].filter(Boolean).join(" · ");
+function rebase(draft:Draft,c:Course,clone=false):Draft{
+  return {...draft,days:draft.days.map(d=>({...d,unlock:unlockAt(c.free_webinar_at!,d.n),
+    blocks:clone?d.blocks.map(b=>({...b,id:crypto.randomUUID()})):d.blocks}))};
+}
+async function copy(value:string){
+  try{await navigator.clipboard.writeText(value);toast("주소를 복사했습니다.");}
+  catch{toast("주소를 선택해 직접 복사해 주세요.",{tone:"error"});}
+}
+export function Manager(){
+  const [index,setIndex]=useState<IndexData>();
+  const [error,setError]=useState("");
+  const [edit,setEdit]=useState<Editing>();
+  const [tab,setTab]=useState("콘텐츠 편집");
+  const [n,setN]=useState(7);
+  const [previewDay,setPreviewDay]=useState(0);
+  const [busy,setBusy]=useState(false);
+  const [dirty,setDirty]=useState(false);
+  const [modal,setModal]=useState("");
+  const [schedule,setSchedule]=useState("");
+  const [revision,refresh]=useState(0);
+  useEffect(()=>{
+    let stale=false;
+    api<IndexData>().then(r=>{if(!stale)setIndex(r);}).catch(e=>{if(!stale)setError(message(e));});
+    return ()=>{stale=true;};
+  },[revision]);
+  useEffect(()=>{
+    if(!dirty)return;
+    const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true;};
+    window.addEventListener("beforeunload",warn);
+    return ()=>window.removeEventListener("beforeunload",warn);
+  },[dirty]);
+  if(error)return <div role="alert">{error} <Button onClick={()=>{setError("");refresh(revision+1);}}>다시 시도</Button></div>;
+  if(!index)return <p>캠페인을 불러오는 중…</p>;
+  const data=index;
+  const canEdit=data.permissions.edit;
+  const courses=data.courses.filter(c=>isSelectableCourse(c)&&!!c.free_webinar_at);
+  const course=data.courses.find(c=>c.id===edit?.course_id);
+  function patch(part:Partial<Editing>){setEdit(old=>old&&({...old,...part}));setDirty(true);}
+  function modify(part:Partial<Draft>){setEdit(old=>old&&({...old,draft:{...old.draft,...part}}));setDirty(true);}
+  function list(){
+    setEdit(undefined);setDirty(false);setModal("");refresh(revision+1);
+  }
+  function newCampaign(source?:Editing){
+    const first=courses.find(c=>c.id===source?.course_id)||courses[0];
+    if(!first){toast("무료특강 일시가 있는 강의가 필요합니다.",{tone:"info"});return;}
+    setEdit({course_id:first.id,slug:"",draft:source?{...rebase(source.draft,first,true),title:source.draft.title+" 복사본"}:template(first)});
+    setTab("콘텐츠 편집");setN(7);setSchedule("");setDirty(true);
+  }
+  async function open(id:string,next:string){
+    setBusy(true);
+    try{
+      const c=await api<Campaign>("/"+id);
+      if(next==="복제")newCampaign(c);
+      else{
+        setEdit(c);setDirty(false);setN(7);setSchedule("");setTab(["참여자","분석","질문"].includes(next)?next:"콘텐츠 편집");
+        if(["미리보기","게시","종료"].includes(next))setModal(next);
+      }
+    }catch(e){toast(message(e),{tone:"error"});}finally{setBusy(false);}
+  }
+  async function save(action:string){
+    if(!edit||busy)return;
+    setBusy(true);
+    try{
+      const path=edit.id?"/"+edit.id+(action==="save"?"":"/"+action):"";
+      const result=await api<Campaign>(path,edit.id&&action==="save"?"PATCH":"POST",{
+        course_id:edit.course_id,slug:edit.slug,draft:edit.draft,revision:edit.revision,
+        scheduled_at:action==="publish"&&schedule?new Date(schedule+"+09:00").toISOString():undefined});
+      toast(action==="save"?"초안을 저장했습니다.":action==="publish"?(schedule?"게시를 예약했습니다.":"게시했습니다."):action==="archive"?"캠페인을 종료했습니다.":"게시를 해제했습니다.");
+      setEdit(result);setDirty(false);setSchedule("");setModal("");refresh(revision+1);
+      if(action!=="save")setTab("게시 관리");
+    }catch(e){toast(message(e),{tone:"error"});}finally{setBusy(false);}
+  }
+  if(!edit||!course){
+    const rows=sortByNearestWebinar(data.rows.map(row=>({...row,free_webinar_at:data.courses.find(c=>c.id===row.course_id)?.free_webinar_at})));
+    return <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3"><h1 className="text-2xl font-bold">예열 캠페인</h1>
+        {canEdit&&<Button onClick={()=>newCampaign()} disabled={busy}><Plus/>새 캠페인</Button>}</div>
+      <div className="overflow-auto rounded-xl border bg-card"><table className={table}><thead><tr>
+        {["캠페인명","강사 / 강의","무료특강","상태","방문","로그인","HOT","참석 의향","출석","구매","수정일","운영"].map(h=><th key={h}>{h}</th>)}
+      </tr></thead><tbody>{rows.map(row=>{
+        const c=data.courses.find(x=>x.id===row.course_id),s=statusAt(row);
+        return <tr key={row.id}><td><button className="font-semibold text-blue-700 hover:underline" disabled={busy} onClick={()=>open(row.id,"편집")}>{row.title}</button></td>
+          <td className="max-w-56 truncate" title={c?label(c):""}>{c?label(c):"—"}</td><td>{c?.free_webinar_at?localTime(c.free_webinar_at).replace("T"," "):"—"}</td>
+          <td className={s==="published"?"font-semibold text-emerald-700":""}>{states[s]}</td>
+          {([row.metrics.visitors,row.metrics.identified,row.metrics.hot,row.metrics.intent,row.metrics.attended,row.metrics.paid]).map((v,i)=><td key={i} className="tabular-nums">{ko(v)}</td>)}
+          <td>{localTime(row.updated_at).slice(0,10)}</td>
+          <td>{["미리보기","참여자","질문","분석",...(canEdit?["복제",s==="published"||s==="scheduled"?"종료":"게시"]:[])].map(t=>
+            <Button key={t} size="xs" variant="ghost" disabled={busy} onClick={()=>open(row.id,t)}>{t}</Button>)}</td></tr>;
+      })}</tbody></table>
+      {!rows.length&&<p className="p-12 text-center text-muted-foreground">등록된 캠페인이 없습니다.</p>}</div>
+    </div>;
+  }
+  const d=edit.draft;
+  const url=data.origin+"/challenge/"+edit.slug;
+  const state=edit.status?statusAt({status:edit.status,scheduled_at:edit.scheduled_at||null}):"draft";
+  const isOpen=state==="published"||state==="scheduled";
+  const locked=!!edit.version||!canEdit;
+  const preview={...d,instructor:course.instructor_name||"",course:course.name,cohort:course.cohort||"",eventAt:course.free_webinar_at||d.days[0].unlock,slug:edit.slug,loginReady:true,version:0};
+  return <div className="space-y-5 text-sm">
+    <div className="flex flex-wrap items-center gap-2">
+      <Button size="icon" variant="outline" aria-label="캠페인 목록" disabled={busy} onClick={()=>dirty?setModal("나가기"):list()}><ArrowLeft/></Button>
+      <h1 className="mr-auto text-xl font-bold">{edit.id?d.title||"캠페인 편집":"새 캠페인"}</h1>
+      <Button variant="outline" onClick={()=>setModal("미리보기")}><Smartphone/>모바일 미리보기</Button>
+      {edit.id&&<Button variant="outline" onClick={()=>setModal("단톡방 링크")}><Link2/>단톡방 링크</Button>}
+      {canEdit&&<><Button disabled={busy||!dirty} variant="outline" onClick={()=>save("save")}><Save/>초안 저장</Button>
+        {edit.id&&<Button disabled={busy||dirty} onClick={()=>setModal("게시")}>{isOpen?"다시 게시":"게시"}</Button>}</>}
+    </div>
+    {edit.id&&<nav className="flex flex-wrap gap-2 border-b pb-3">{["콘텐츠 편집","참여자","질문","분석","게시 관리"].map(item=>
+      <Button key={item} disabled={busy} variant={tab===item?"secondary":"ghost"} onClick={()=>setTab(item)}>{item}</Button>)}</nav>}
+    {tab==="콘텐츠 편집"?<UploadState.Provider value={setBusy}><fieldset disabled={!canEdit||busy} className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(300px,0.8fr)_minmax(420px,1.3fr)]">
+      <section className={box+" min-w-0 space-y-4"}>
+        <h2 className="text-lg font-semibold">캠페인 정보</h2>
+        <label className="block">강의 / 기수<select className={input} disabled={locked} value={course.id} onChange={e=>{
+          const c=courses.find(x=>x.id===e.target.value)!;
+          const next=rebase(d,c);
+          if(d.title===defaultTitle(course))next.title=defaultTitle(c);
+          patch({course_id:c.id,draft:next});
+        }}>{data.courses.filter(c=>courses.includes(c)||c.id===course.id).map(c=><option key={c.id} value={c.id}>{label(c)}</option>)}</select></label>
+        <p className="text-muted-foreground">무료특강 {course.free_webinar_at?localTime(course.free_webinar_at).replace("T"," "):"일정 미정"}</p>
+        <label className="block">캠페인명<input className={input} maxLength={150} value={d.title} onChange={e=>modify({title:e.target.value})}/></label>
+        <label className="block">공개 주소<input className={input} disabled={locked} placeholder="choco-3" value={edit.slug} maxLength={64} onChange={e=>patch({slug:e.target.value.trim().toLowerCase()})}/></label>
+        <p className="break-all text-xs text-muted-foreground">{url}</p>
+        <div>대표 이미지<Picture course={course.id} url={d.cover} update={cover=>modify({cover})}/></div>
+        <label className="block">인트로 문구<textarea className={input} rows={3} maxLength={1500} value={d.intro} onChange={e=>modify({intro:e.target.value})}/></label>
+        <label className="block">CTA 문구<input className={input} maxLength={70} value={d.cta} onChange={e=>modify({cta:e.target.value})}/></label>
+        {!data.ready&&<p className="break-keep text-amber-800">카카오 키 설정 전에는 익명 참여와 참석 예약만 가능합니다.</p>}
+        {isOpen&&<p className="text-muted-foreground">초안을 저장한 후 다시 게시하면 고객 화면에 반영됩니다.</p>}
+      </section>
+      <Editor key={n} draft={d} n={n} select={setN} course={course.id} update={modify}/>
+    </fieldset></UploadState.Provider>:tab==="게시 관리"?<section className={box+" space-y-4"}>
+      <h2 className="text-lg font-semibold">게시 관리</h2>
+      <p>{states[state]} · 버전 {ko(edit.version||0)} {edit.published_at&&" · "+localTime(edit.published_at).replace("T"," ")}</p>
+      <div className="flex flex-wrap items-center gap-2"><span className="break-all">{url}</span>
+        <Button variant="outline" onClick={()=>copy(url)}><Copy/>링크 복사</Button>
+        {state==="published"&&<Button asChild variant="outline"><a href={url} target="_blank" rel="noopener noreferrer"><ExternalLink/>페이지 열기</a></Button>}</div>
+      {canEdit&&isOpen&&<div className="flex gap-2"><Button variant="outline" disabled={dirty} onClick={()=>setModal("게시 해제")}>게시 해제</Button><Button disabled={dirty} variant="destructive" onClick={()=>setModal("종료")}>캠페인 종료</Button></div>}
+    </section>:edit.id&&<Results published={edit.published} id={edit.id} title={d.title} tab={tab} permissions={data.permissions}/>}
+    <Dialog open={!!modal} onOpenChange={value=>{if(!value&&!busy)setModal("");}}>
+      <DialogContent aria-describedby={undefined} className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"><DialogTitle>{modal}</DialogTitle>
+        {modal==="미리보기"?<>
+          <div className="flex flex-wrap gap-1">{[0,...numbers].map(i=><Button key={i} size="xs" variant={previewDay===i?"default":"outline"} onClick={()=>setPreviewDay(i)}>{i?"D-"+i:"홈"}</Button>)}</div>
+          <div className="mx-auto w-full max-w-[390px] overflow-hidden rounded-2xl border"><Challenge key={previewDay} campaign={preview} initialDay={previewDay||undefined} preview/></div>
+        </>:modal==="단톡방 링크"?numbers.map(i=><div key={i} className="flex items-center gap-2"><strong className="shrink-0">D-{i}</strong>
+          <input readOnly className={input} aria-label={"D-"+i+" 링크"} value={url+"?src=kakao_d"+i} onFocus={e=>e.target.select()}/>
+          <Button variant="outline" onClick={()=>copy(url+"?src=kakao_d"+i)}><Copy/>복사</Button></div>):modal==="나가기"?<>
+          <p>저장하지 않은 변경 사항을 버리고 목록으로 이동할까요?</p><Button onClick={list}>목록으로 이동</Button></>:modal==="게시"?<>
+          <p className="break-all">{url}</p>{state!=="published"&&<label>예약 게시 시각 (한국시간, 비워두면 즉시 게시)<input className={input} type="datetime-local" value={schedule} onChange={e=>setSchedule(e.target.value)}/></label>}
+          <Button disabled={busy} onClick={()=>save("publish")}>{schedule?"예약 게시":"지금 게시"}</Button>
+        </>:<><p>고객 페이지를 비공개로 전환합니다. 참여 기록은 유지됩니다.</p><Button disabled={busy} onClick={()=>save(modal==="종료"?"archive":"unpublish")}>{modal}</Button></>}
+      </DialogContent>
+    </Dialog>
+  </div>;
+}

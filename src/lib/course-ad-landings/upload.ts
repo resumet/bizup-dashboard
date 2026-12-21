@@ -37,7 +37,7 @@ async function prepareLandingImage(input: Buffer, isGif: boolean) {
 }
 
 export async function uploadLandingImage(file: File, bucket: ReturnType<SupabaseClient["storage"]["from"]>,
-  workspaceId: string, courseId: string, variant: Variant) {
+  workspaceId: string, courseId: string, variant: Variant | "warmup") {
   if (file.size > 4_000_000) throw new Error("이미지 한 장당 4MB 이하로 선택해 주세요.");
   const input = Buffer.from(await file.arrayBuffer());
   const signature = input.toString("latin1", 0, 6);
@@ -46,7 +46,8 @@ export async function uploadLandingImage(file: File, bucket: ReturnType<Supabase
     throw new Error("JPG, PNG, WebP, GIF 이미지를 선택해 주세요.");
   }
   const { data, extension } = await prepareLandingImage(input, isGif);
-  const path = `${workspaceId}/${courseId}/ad-landings/${variant}/${randomUUID()}.${extension}`;
+  const folder = variant === "warmup" ? "warmup" : "ad-landings/" + variant;
+  const path = `${workspaceId}/${courseId}/${folder}/${randomUUID()}.${extension}`;
   const { error } = await bucket.upload(path, data, { contentType: `image/${extension}` });
   if (error) throw new Error("상세 이미지를 업로드하지 못했습니다.");
   return bucket.getPublicUrl(path).data.publicUrl;
