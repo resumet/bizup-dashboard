@@ -64,38 +64,3 @@ export function leaveBalance(
     availableToRequest: baseGranted + extraGranted - used - pending,
   };
 }
-
-export type MonthlyLeave = { base: number[]; extra: number };
-
-export function monthlyLeave(
-  granted: number, earned: number,
-  requests: Pick<HrLeaveRequest, "days" | "status" | "leave_date">[],
-): MonthlyLeave {
-  const base = Array.from<number>({ length: 12 }).map((_, i) => i >= 12 - granted ? 1 : 0);
-  let extra = earned;
-  for (const row of requests) {
-    if (!isActiveStatus(row.status)) continue;
-    const month = Number(row.leave_date.slice(5, 7)) - 1;
-    const basic = Math.min(base[month], Number(row.days));
-    base[month] -= basic;
-    extra -= Number(row.days) - basic;
-  }
-  return { base, extra: Math.max(0, extra) };
-}
-
-export function allocateSelection(balance: MonthlyLeave, dates: string[], days: number) {
-  const base = [...balance.base];
-  let extraDays = 0;
-  for (const date of dates) {
-    const month = Number(date.slice(5, 7)) - 1;
-    const basic = Math.min(base[month], days);
-    base[month] -= basic;
-    extraDays += days - basic;
-  }
-  return { extraDays, allowed: extraDays <= balance.extra };
-}
-
-export function currentAllowance(balance: MonthlyLeave, year: number, today: string) {
-  if (year !== Number(today.slice(0, 4))) return 0;
-  return balance.base[Number(today.slice(5, 7)) - 1] + balance.extra;
-}

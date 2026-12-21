@@ -1,4 +1,4 @@
-import { allocateSelection, annualLeaveDays, leaveDaysForUnit, supportEarnedDays, validLeaveDate } from "@/lib/hr-leave/policy";
+import { annualLeaveDays, leaveDaysForUnit, supportEarnedDays, validLeaveDate } from "@/lib/hr-leave/policy";
 import { assertWorkspaceMember, loadLeaveBalance, requireHrLeaveContext } from "@/lib/hr-leave/server";
 import type { HrLeaveUnit, HrSupportType, HrSupportUnit } from "@/lib/hr-leave/types";
 
@@ -96,7 +96,6 @@ export async function POST(request: Request) {
         const required = days * dates.filter(date => yearOf(date) === year).length;
         const balance = await loadLeaveBalance(context, user.id, year);
         let available = balance.availableToRequest;
-        let monthly = balance.monthly;
         // Allow advance next-year requests only. Approval still requires an actual grant.
         if (balance.advance) {
           const { data: grants, error: grantError } = await admin.from("hr_annual_leave_grants")
@@ -105,12 +104,8 @@ export async function POST(request: Request) {
           if (grantError) throw grantError;
           const previous = grants?.find(row => row.grant_year === yearOf(context.today));
           if (previous && previous.granted_days > 0 && !grants?.some(row => row.grant_year === year)) {
-            monthly = balance.advance;
             available += annualLeaveDays(previous.employment_start_date, year);
           }
-        }
-        if (!allocateSelection(monthly, dates.filter(date => yearOf(date) === year), days).allowed) {
-          return Response.json({ message: `${year}년 선택한 달의 기본휴가와 추가휴가가 부족합니다. 기본휴가는 월 1일이며 이월되지 않습니다.` }, { status: 409 });
         }
         if (available < required) {
           return Response.json({ message: `${year}년 신청 가능한 휴가가 부족합니다. 승인 대기 신청도 차감해 계산합니다.` }, { status: 409 });
@@ -235,7 +230,7 @@ export async function PATCH(request: Request) {
           .select("support_date,earned_days").eq("id", id).single();
         if (supportError) throw supportError;
         const balance = await loadLeaveBalance(context, target.user_id, yearOf(support.support_date));
-        if (balance.monthly.extra < Number(support.earned_days)) {
+        if (balance.availableToRequest < Number(support.earned_days)) {
           return Response.json({ message: "이미 사용한 휴가 때문에 이 추가휴가를 취소할 수 없습니다." }, { status: 409 });
         }
       }

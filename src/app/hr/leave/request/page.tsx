@@ -11,7 +11,7 @@ export default async function LeaveRequestPage() {
   const current = balances[years.indexOf(Number(today.slice(0, 4)))];
   const allowances = Object.fromEntries(years.map((year, index) => {
     const balance = balances[index];
-    return [year, balance.advance && current.baseGranted > 0 ? balance.advance : balance.monthly];
+    return [year, Math.max(0, balance.availableToRequest + (balance.advance && current.baseGranted > 0 ? 12 : 0))];
   }));
   return <LeavePlanner today={today} allowances={allowances} />;
 }
