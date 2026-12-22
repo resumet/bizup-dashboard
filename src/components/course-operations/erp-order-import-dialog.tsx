@@ -141,14 +141,7 @@ export function ErpOrderImportDialog(props: ImportProps) {
 
   function selectCourse(id: string) {
     if (props.courses && id !== selectedId) {
-      const day = props.courses.find(course => course.id === id)?.webinarDay;
-      const recent = initialRange();
-      if (day && day < recent.startDate) {
-        const end = new Date(day + "T00:00:00Z");
-        end.setUTCDate(end.getUTCDate() + 30);
-        const endDate = end.toISOString().slice(0, 10);
-        setRange({ startDate: day, endDate: endDate < recent.endDate ? endDate : recent.endDate });
-      } else setRange(recent);
+      setRange(props.courses.find(course => course.id === id)?.range ?? initialRange());
     }
     setSelectedId(id);
     setInfo(null);
