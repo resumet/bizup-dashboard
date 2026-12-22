@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { Survey } from "@/lib/course-operations/chat-survey";
+import { surveyQuestions, type Survey } from "@/lib/course-operations/chat-survey";
 import { useState, type FormEvent } from "react";
 import { Copy, ExternalLink, RotateCcw, Save, Sheet } from "lucide-react";
 import { LinkActions } from "./link-actions";
@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
-import { buildDefaultChatRoomFormIntroduction, getChatRoomFormQuestions } from "@/lib/course-operations/chat-room-form-script";
+import { buildDefaultChatRoomFormIntroduction } from "@/lib/course-operations/chat-room-form-script";
 import { getChatRoomInfoError, getChatRoomNoticeError, getQuestionFormUrlError, MAX_CHAT_ROOM_NOTICE_LENGTH, MAX_FORM_INTRODUCTION_LENGTH, type ChatRoomInfoDraft } from "@/lib/course-operations/chat-room-info";
 import { buildChatRoomNoticeTemplate, HIGHLIGHTS_VARIABLE, renderChatRoomNotice, toChatRoomNoticeTemplate } from "@/lib/course-operations/chat-room-notice";
 
@@ -32,10 +32,10 @@ function FormQuestions({ courseName }: { courseName: string }) {
   return <details className="rounded-lg border px-3 py-2 text-sm">
     <summary className="cursor-pointer font-medium">설문 문항 미리보기</summary>
     <ol className="mt-3 list-decimal space-y-3 pl-5">
-      {getChatRoomFormQuestions(courseName).map(question => <li key={question.title}>
+      {surveyQuestions(courseName).map(question => <li key={question.key}>
         <span>{question.title}</span>
         <span className="ml-2 text-xs text-muted-foreground">
-          {question.type === "checkbox" ? "체크박스" : "단답형"} · {question.required ? "필수" : "선택"}
+          {question.type === "radio" ? "단일 선택" : question.type === "checkbox" ? "체크박스" : `최대 ${question.maxLength}자`} · {question.required ? "필수" : "선택"}
         </span>
         {question.helpText && <p className="mt-1 whitespace-pre-line text-muted-foreground">{question.helpText}</p>}
         {question.choices && <p className="mt-1 text-muted-foreground">{question.choices.join(" · ")}</p>}

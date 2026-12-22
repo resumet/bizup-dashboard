@@ -5,11 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
-import { getChatRoomFormQuestions } from "@/lib/course-operations/chat-room-form-script";
-import { submissionSchema } from "@/lib/course-operations/chat-survey";
+import { submissionSchema, surveyQuestions } from "@/lib/course-operations/chat-survey";
 
 export function SurveyForm({ token, courseName, introduction }: { token: string; courseName: string; introduction: string | null }) {
-  const questions = getChatRoomFormQuestions(courseName);
+  const questions = surveyQuestions(courseName);
   const id = useRef("");
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(false);
@@ -42,20 +41,20 @@ export function SurveyForm({ token, courseName, introduction }: { token: string;
   return <form onSubmit={submit} className="space-y-5">
     {introduction && <p className="whitespace-pre-wrap wrap-anywhere text-sm leading-6">{introduction}</p>}
     <fieldset disabled={sending} className="space-y-6 rounded-xl border bg-white p-5 sm:p-7">
-      {questions.map((q, i) => {
-        const key = ["name","job","ages","sideJob","question","consent"][i];
+      {questions.map(q => {
+        const { key } = q;
         const label = <>{q.title} {q.required ? <span className="text-red-600" aria-label="필수">*</span> : "(선택)"}</>;
         const help = q.helpText && <p className="whitespace-pre-line text-sm leading-6 text-muted-foreground">{q.helpText}</p>;
         if (q.choices) return <fieldset key={key} className="space-y-3">
           <legend className="mb-2 font-medium">{label}</legend>{help}
           <div className="flex flex-wrap gap-3">{q.choices.map(choice => <label key={choice} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm has-checked:border-blue-500 has-checked:bg-blue-50">
-            <input type="checkbox" name={key} value={choice} required={key === "consent"} />{choice}
+            <input type={q.type} name={key} value={choice} required={q.required} />{choice}
           </label>)}</div>
         </fieldset>;
         return <div key={key} className="space-y-2">
-          <label className="font-medium" htmlFor={key}>{label}</label>{help}
-          {key === "question" ? <Textarea id={key} name={key} required maxLength={3000} className="min-h-32" /> :
-            <Input id={key} name={key} required={q.required} maxLength={key === "name" ? 80 : key === "job" ? 200 : 500} />}
+          <label className="font-medium" htmlFor={key}>{label} <span className="whitespace-nowrap text-xs text-muted-foreground">최대 {q.maxLength}자</span></label>{help}
+          {key === "question" ? <Textarea id={key} name={key} required maxLength={q.maxLength} className="min-h-32" /> :
+            <Input id={key} name={key} required={q.required} maxLength={q.maxLength} />}
         </div>;
       })}
     </fieldset>

@@ -2,15 +2,24 @@ import { z } from "zod";
 import { getChatRoomFormQuestions } from "./chat-room-form-script";
 
 export const ages = getChatRoomFormQuestions("")[2].choices!;
-const text = (limit: number) => z.string().trim().min(1).max(limit).refine(value => !value.includes("\0"));
+const limits = { name: 50, job: 50, sideJob: 50, question: 500 };
+const keys = ["name", "job", "ages", "sideJob", "question", "consent"] as const;
+export function surveyQuestions(courseName: string) {
+  return getChatRoomFormQuestions(courseName).map((question, i) => {
+    const key = keys[i];
+    return { ...question, key, type: key === "ages" ? "radio" as const : question.type,
+      maxLength: key === "ages" || key === "consent" ? undefined : limits[key] };
+  });
+}
+const text = (limit: number) => z.string().max(limit).trim().min(1).refine(value => !value.includes("\0"));
 export const submissionSchema = z.strictObject({
   submissionId: z.uuid(),
   answers: z.strictObject({
-    name: text(80),
-    job: text(200),
-    ages: z.array(z.enum(ages)).min(1).max(ages.length).refine(a => new Set(a).size === a.length),
-    sideJob: text(500),
-    question: text(3000),
+    name: text(limits.name),
+    job: text(limits.job),
+    ages: z.array(z.enum(ages)).length(1),
+    sideJob: text(limits.sideJob),
+    question: text(limits.question),
     consent: z.literal(true),
   }),
 });

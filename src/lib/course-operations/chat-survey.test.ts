@@ -10,6 +10,11 @@ const answers = { name: "홍길동", job: "직장인", ages: ["30대"], sideJob:
 test("이름을 포함한 필수 응답, 동의 및 연령대 값을 검증한다", () => {
   const valid = (changes: object) => submissionSchema.safeParse({ submissionId: randomUUID(), answers: { ...answers, ...changes } }).success;
   assert.equal(valid({}), true);
+  assert.equal(valid({ ages: ["20대", "30대"] }), false);
+  for (const [key, limit] of Object.entries({ name: 50, job: 50, sideJob: 50, question: 500 })) {
+    assert.equal(valid({ [key]: "가".repeat(limit) }), true);
+    assert.equal(valid({ [key]: "가".repeat(limit + 1) }), false);
+  }
   for (const change of [{ name: undefined }, { name: "" }, { name: "   " }, { job: " " }, { question: "" }, { ages: [] }, { ages: ["기타"] }, { ages: ["20대","20대"] },
     { consent: false }, { sideJob: "" }, { question: "가".repeat(3001) }, { phone: "개인정보" }]) assert.equal(valid(change), false);
 });
