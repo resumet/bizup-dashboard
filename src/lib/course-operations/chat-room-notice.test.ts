@@ -89,7 +89,7 @@ test("프롬프트는 참가자용 원본·단축 주소와 운영자용 응답 
   const formTitle = "웨비나에서 꼭 묻고 싶은 질문";
   const prompt = buildChatRoomFormPrompt({ ...course, formIntroduction: intro, formTitle });
   assert.ok(prompt.includes(formTitle));
-  for (const text of [course.courseName, intro, "선택·단답형", "필수·단답형", "필수·체크박스", "전화번호 문항은 제외", "form.setDestination(FormApp.DestinationType.SPREADSHEET, sheet.getId())", "form.getPublishedUrl()", "sheet.getUrl()", "재사용", "시험 응답"]) {
+  for (const text of [course.courseName, intro, "이름 (필수·단답형)", "필수·단답형", "필수·체크박스", "전화번호 문항은 제외", "form.setDestination(FormApp.DestinationType.SPREADSHEET, sheet.getId())", "form.getPublishedUrl()", "sheet.getUrl()", "재사용", "시험 응답"]) {
     assert.ok(prompt.includes(text), text);
   }
   assert.ok(prompt.includes("form.shortenFormUrl(respondentUrl)"));

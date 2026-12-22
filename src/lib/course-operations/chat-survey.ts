@@ -6,7 +6,7 @@ const text = (limit: number) => z.string().trim().min(1).max(limit).refine(value
 export const submissionSchema = z.strictObject({
   submissionId: z.uuid(),
   answers: z.strictObject({
-    name: z.string().trim().max(80).refine(value => !value.includes("\0")),
+    name: text(80),
     job: text(200),
     ages: z.array(z.enum(ages)).min(1).max(ages.length).refine(a => new Set(a).size === a.length),
     sideJob: text(500),

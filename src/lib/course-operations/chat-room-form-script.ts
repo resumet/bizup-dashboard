@@ -32,14 +32,14 @@ type FormQuestion = {
 
 export function getChatRoomFormQuestions(courseName: string): FormQuestion[] {
   return [
-    { title: "이름", type: "text", required: false },
+    { title: "이름", type: "text", required: true },
     { title: "현재 직업은 무엇인가요?", helpText: "예를 들어 직장인, 주부, 자영업자, 프리랜서 등으로 적어 주세요.", type: "text", required: true },
     { title: "연령대를 선택해 주세요.", type: "checkbox", required: true,
       choices: ["10대", "20대", "30대", "40대", "50대", "60대", "70대 이상"] },
     { title: "현재 하고 있는 부업이 있나요?", type: "text", required: true },
     { title: `‘${courseName.trim() || "이번 무료특강"}’에 대해 무엇이 궁금하신가요?`, type: "text", required: true },
     { title: "개인정보 수집 및 이용에 동의하시나요?", type: "checkbox", required: true, choices: ["네"],
-      helpText: "비즈업클래스는 이름(선택), 직업, 연령대, 부업 현황, 사전질문을 수집해 특강을 준비하고 질문에 답변하는 데 사용합니다.\n\n수집한 정보는 수집일로부터 1년간 보관하며, 동의를 철회하면 지체 없이 파기합니다. 동의를 거부할 수 있으며, 이 경우 사전질문을 제출할 수 없습니다." },
+      helpText: "비즈업클래스는 이름(필수), 직업, 연령대, 부업 현황, 사전질문을 수집해 특강을 준비하고 질문에 답변하는 데 사용합니다.\n\n수집한 정보는 수집일로부터 1년간 보관하며, 동의를 철회하면 지체 없이 파기합니다. 동의를 거부할 수 있으며, 이 경우 사전질문을 제출할 수 없습니다." },
   ];
 }
 

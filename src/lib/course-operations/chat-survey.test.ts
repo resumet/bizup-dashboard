@@ -5,12 +5,12 @@ import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { submissionSchema, surveyDraft } from "./chat-survey";
 
-const answers = { name: "", job: "직장인", ages: ["30대"], sideJob: "없음", question: "어떻게 시작하나요?", consent: true };
+const answers = { name: "홍길동", job: "직장인", ages: ["30대"], sideJob: "없음", question: "어떻게 시작하나요?", consent: true };
 
-test("이름만 선택이며 필수 응답, 동의 및 연령대 값을 검증한다", () => {
+test("이름을 포함한 필수 응답, 동의 및 연령대 값을 검증한다", () => {
   const valid = (changes: object) => submissionSchema.safeParse({ submissionId: randomUUID(), answers: { ...answers, ...changes } }).success;
   assert.equal(valid({}), true);
-  for (const change of [{ job: " " }, { question: "" }, { ages: [] }, { ages: ["기타"] }, { ages: ["20대","20대"] },
+  for (const change of [{ name: undefined }, { name: "" }, { name: "   " }, { job: " " }, { question: "" }, { ages: [] }, { ages: ["기타"] }, { ages: ["20대","20대"] },
     { consent: false }, { sideJob: "" }, { question: "가".repeat(3001) }, { phone: "개인정보" }]) assert.equal(valid(change), false);
 });
 

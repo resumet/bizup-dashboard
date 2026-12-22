@@ -6,7 +6,7 @@ import { buildChatRoomFormScript, buildDefaultChatRoomFormIntroduction, getChatR
 test("참고 설문의 순서·필수 여부·연령대 선택지를 따르고 연락처 수집을 제외한다", () => {
   const questions = getChatRoomFormQuestions("수익화");
   assert.deepEqual(questions.map(({ title, type, required }) => [title, type, required]), [
-    ["이름", "text", false], ["현재 직업은 무엇인가요?", "text", true],
+    ["이름", "text", true], ["현재 직업은 무엇인가요?", "text", true],
     ["연령대를 선택해 주세요.", "checkbox", true], ["현재 하고 있는 부업이 있나요?", "text", true],
     ["‘수익화’에 대해 무엇이 궁금하신가요?", "text", true], ["개인정보 수집 및 이용에 동의하시나요?", "checkbox", true],
   ]);
