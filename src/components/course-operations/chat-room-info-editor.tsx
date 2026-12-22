@@ -5,6 +5,7 @@ import type { Survey } from "@/lib/course-operations/chat-survey";
 import { useState, type FormEvent } from "react";
 import { Copy, ExternalLink, RotateCcw, Save, Sheet } from "lucide-react";
 import { LinkActions } from "./link-actions";
+import { SurveyLinkRow } from "./survey-link-row";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -59,16 +60,17 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
   const [conflict, setConflict] = useState<{ draft: ChatRoomInfoDraft; formTitle?: string } | null>(null);
   const formIntroduction = draft.formIntroduction ?? buildDefaultChatRoomFormIntroduction({ courseName, webinarAt, instructorName });
   const questionUrl = draft.questionFormUrl.trim();
+  const connected = survey && questionUrl.endsWith("/survey/" + survey.token);
+  const formUrl = (connected && survey?.form_short_url) || questionUrl;
   const questionError = getQuestionFormUrlError(questionUrl, draft.responseSheetUrl);
   const automaticTemplate = buildChatRoomNoticeTemplate({ courseName, webinarAt, registrationUrl,
-    questionFormUrl: questionError ? "" : questionUrl });
+    questionFormUrl: questionError ? "" : formUrl });
   const customNotice = draft.noticeOverride != null;
   const template = draft.noticeOverride ?? automaticTemplate;
-  const notice = renderChatRoomNotice(template, draft.highlights);
+  const notice = renderChatRoomNotice(formUrl !== questionUrl ? template.replaceAll(questionUrl, formUrl) : template, draft.highlights);
   const noticeError = getChatRoomNoticeError(notice) || (template.split(HIGHLIGHTS_VARIABLE).length !== 2
     ? `본문에 ${HIGHLIGHTS_VARIABLE} 변수를 한 번 넣어 주세요.` : null);
   const noticeChanged = (draft.noticeOverride ?? null) !== (editableDraft(saved).noticeOverride ?? null);
-  const connected = survey && questionUrl.endsWith("/survey/" + survey.token);
   const canCopyNotice = !(connected && !survey?.accepting) && (customNotice ? !noticeError : Boolean(webinarAt && registrationUrl && questionUrl && !questionError));
   const changed = (survey && formTitle.trim() !== survey.title) || draft.formIntroduction !== saved.formIntroduction || draft.highlights !== saved.highlights ||
     draft.questionFormUrl !== saved.questionFormUrl || draft.responseSheetUrl !== saved.responseSheetUrl || noticeChanged;
@@ -98,9 +100,10 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
       }
       setDraft(editableDraft(body.draft)); setSaved(body.draft); setConflict(null);
       if (native) {
-        setSurvey({ token: body.token, title: body.title, revision: body.revision, accepting: body.accepting,
+        setSurvey(current => ({ token: body.token, title: body.title, revision: body.revision, accepting: body.accepting,
+          form_short_url: current?.form_short_url ?? null, answers_short_url: current?.answers_short_url ?? null,
           previous_form: survey ? survey.previous_form : saved.questionFormUrl,
-          previous_sheet: survey ? survey.previous_sheet : saved.responseSheetUrl });
+          previous_sheet: survey ? survey.previous_sheet : saved.responseSheetUrl }));
         setFormTitle(body.title);
       }
       toast(action === "create" ? "설문을 열고 단톡방 안내문에 연결했습니다." :
@@ -153,10 +156,18 @@ export function ChatRoomInfoEditor({ courseId, courseName, webinarAt, instructor
                 {survey?.accepting ? "접수 마감" : "접수 재개"}
               </Button>
             </>}
-            {survey && <Button asChild><Link href={`/services/course-operations/${courseId}/chat-room-info/responses`} prefetch={false}><Sheet />답안지 확인</Link></Button>}
+            {survey && <Button asChild><a href={survey.answers_short_url || `/services/course-operations/${courseId}/chat-room-info/responses`}><Sheet />답안지 확인</a></Button>}
           </div>
-          {questionUrl && <div className="space-y-2">
-            <Label htmlFor="questionFormUrl">{connected ? "참가자용 설문 링크" : "기존 설문 링크"}</Label>
+          {survey && connected ? <>
+            <SurveyLinkRow key={questionUrl} courseId={courseId} field="surveyFormShortLink" url={questionUrl}
+              shortUrl={survey.form_short_url} disabled={!!pending || !!conflict}
+              onIssued={url => setSurvey(current => current && { ...current, form_short_url: url })} />
+            {draft.responseSheetUrl.endsWith(`/${courseId}/chat-room-info/responses`) &&
+              <SurveyLinkRow key={draft.responseSheetUrl} courseId={courseId} field="surveyAnswersShortLink" url={draft.responseSheetUrl}
+                shortUrl={survey.answers_short_url} disabled={!!pending || !!conflict}
+                onIssued={url => setSurvey(current => current && { ...current, answers_short_url: url })} />}
+          </> : questionUrl && <div className="space-y-2">
+            <Label htmlFor="questionFormUrl">기존 설문 링크</Label>
             <div className="flex items-center gap-2">
               <Input id="questionFormUrl" readOnly value={questionUrl} />
               <LinkActions value={questionUrl} label="참가자용 설문 링크" />

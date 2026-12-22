@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ISSUABLE_COURSE_LINKS, type IssuableCourseLinkField } from "./types";
+import { ALL_COURSE_LINKS, type CourseLinkField } from "./types";
 
 export const typeKeySchema = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/);
 const validUrl = z.string().trim().url().max(2000);
@@ -8,7 +8,7 @@ export const reviewTokenSchema = z.string().min(1).max(8192).refine(
 );
 export const courseFieldLinkRequest = z.object({
   course_id: z.string().uuid(),
-  field: z.enum(Object.keys(ISSUABLE_COURSE_LINKS) as IssuableCourseLinkField[]),
+  field: z.enum(Object.keys(ALL_COURSE_LINKS) as CourseLinkField[]),
   destination_url: validUrl.pipe(z.string().refine(value => {
     const url = new URL(value);
     return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password;

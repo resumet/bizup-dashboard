@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { issueCourseShortLink, ShortLinkIssueError } from "./browser";
-import { ISSUABLE_COURSE_LINKS, type IssuableCourseLinkField } from "./types";
+import { ALL_COURSE_LINKS, type CourseLinkField } from "./types";
 
 const input = {
   course_id: "e226ccce-8d6c-47bf-92b8-0a8fe9c40cf3", field: "communicationRoomShortLink" as const,
@@ -10,7 +10,7 @@ const input = {
 const success = { short_url: "https://bizup.im/result", existing: false };
 
 test("all course link fields use the authenticated dashboard endpoint with the supplied retry key", async () => {
-  for (const field of Object.keys(ISSUABLE_COURSE_LINKS) as IssuableCourseLinkField[]) {
+  for (const field of Object.keys(ALL_COURSE_LINKS) as CourseLinkField[]) {
     const request: typeof fetch = async (url, options) => {
       assert.equal(url, `/api/course-operations/${input.course_id}/short-links`);
       assert.equal(new Headers(options?.headers).has("Authorization"), false);

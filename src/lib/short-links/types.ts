@@ -46,6 +46,17 @@ export const ISSUABLE_COURSE_LINKS = {
 
 export type IssuableCourseLinkField = keyof typeof ISSUABLE_COURSE_LINKS;
 
+export const SURVEY_SHORT_LINKS = {
+  surveyFormShortLink: { label: "참가자용 설문 링크", sourceLabel: "참가자용 설문", column: "form_short_url", source: "pre_question_form_link" },
+  surveyAnswersShortLink: { label: "운영자용 답안지 링크", sourceLabel: "운영자용 답안지", column: "answers_short_url", source: "pre_question_responses_link" },
+} as const;
+export type SurveyLinkField = keyof typeof SURVEY_SHORT_LINKS;
+export function isSurveyLinkField(field: string): field is SurveyLinkField {
+  return Object.hasOwn(SURVEY_SHORT_LINKS, field);
+}
+export const ALL_COURSE_LINKS = { ...ISSUABLE_COURSE_LINKS, ...SURVEY_SHORT_LINKS };
+export type CourseLinkField = keyof typeof ALL_COURSE_LINKS;
+
 export function isIssuableCourseLinkField(field: string): field is IssuableCourseLinkField {
   return Object.hasOwn(ISSUABLE_COURSE_LINKS, field);
 }

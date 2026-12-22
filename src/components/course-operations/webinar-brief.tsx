@@ -56,7 +56,7 @@ export async function WebinarBrief({ access, controls }: { access: Access; contr
   if (!course) notFound();
   const courseId = course.id;
   const viewerDay = toKoreaDate(course.free_webinar_at);
-  const [paymentGuide, appearancesResult, liveVideosResult, viewerResult] = await Promise.all([
+  const [paymentGuide, appearancesResult, liveVideosResult, viewerResult, survey] = await Promise.all([
     loadPaymentGuideLink(courseId, course.workspace_id),
     dataClient.from("course_youtube_appearances").select("channel_name,video_url,upload_date")
       .eq("course_id", courseId).neq("video_url", "").order("sort_order").order("created_at"),
@@ -67,6 +67,10 @@ export async function WebinarBrief({ access, controls }: { access: Access; contr
         .select("webinar_viewer_samples(scheduled_at,measured_at,viewers,status)")
         .eq("course_id", courseId).eq("webinar_day", viewerDay).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
+    course.pre_question_form_link?.includes("/survey/")
+      ? createAdminClient().from("course_chat_surveys").select("token,form_short_url,answers_short_url")
+        .eq("course_id", courseId).maybeSingle()
+      : null,
   ]);
   if (appearancesResult.error) throw new Error(`유튜브 출연 영상 조회 실패: ${appearancesResult.error.code}`);
   if (liveVideosResult.error) throw new Error(`기존 라이브 영상 조회 실패: ${liveVideosResult.error.code}`);
@@ -101,9 +105,10 @@ export async function WebinarBrief({ access, controls }: { access: Access; contr
     { label: "무료선물 폴더", value: course.free_gift_folder_link },
     { label: "배너 저장소", value: course.webinar_banner_storage_url },
   ];
+  const connectedSurvey = survey?.data && course.pre_question_form_link?.endsWith("/survey/" + survey.data.token) ? survey.data : null;
   const additionalLinks = [
-    { label: "사전질문지", value: course.pre_question_form_link },
-    { label: "응답지 주소", value: course.pre_question_responses_link },
+    { label: "사전질문지", value: connectedSurvey?.form_short_url || course.pre_question_form_link },
+    { label: "응답지 주소", value: (course.pre_question_responses_link?.endsWith(`/${courseId}/chat-room-info/responses`) && connectedSurvey?.answers_short_url) || course.pre_question_responses_link },
   ];
   const pages = getCourseNavigationItems(courseId).filter(item =>
     item.kind === "webinar-messages" || item.kind === "webinar" || item.kind === "ads");

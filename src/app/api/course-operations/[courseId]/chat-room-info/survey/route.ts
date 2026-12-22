@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { chatRoomFormCreateSchema, getChatRoomInfoError } from "@/lib/course-operations/chat-room-info";
-import { surveyDraft } from "@/lib/course-operations/chat-survey";
+import { surveyDraft, surveyOrigin } from "@/lib/course-operations/chat-survey";
 import { courseOperationsApiError, requireCourseOperationsMembership, requireCourseOperationsUser } from "@/lib/course-operations/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -23,8 +23,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
       .eq("course_id", courseId).maybeSingle();
     if (error) throw new Error("설문 설정을 확인하지 못했습니다.");
     const token = current?.token ?? crypto.randomUUID();
-    const origin = process.env.NODE_ENV === "development" ? new URL(request.url).origin
-      : "https://" + (process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || "bizup-dashboard.vercel.app");
+    const origin = surveyOrigin(request);
     const draft = surveyDraft(change.draft, origin, courseId, token);
     const invalid = getChatRoomInfoError(draft);
     if (invalid) return Response.json({ message: invalid }, { status: 400 });

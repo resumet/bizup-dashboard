@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { TEMPORARY_FREE_CHAT_URL } from "@/lib/course-operations/course-page-links";
 import { createShortLink, DuplicateDestinationError, getFreeChatState, isActiveBizupCourse, listShortLinkTypes, setFreeChatSlot, setFreeChatYoutubeSlot, ShortLinkError, switchFreeChatSlot } from "./client";
-import { ISSUABLE_COURSE_LINKS, type IssuableCourseLinkField } from "./types";
+import { ALL_COURSE_LINKS, type CourseLinkField } from "./types";
 
 const input = {
   field: "landingPageQrLink" as const,
@@ -26,7 +26,7 @@ const providerState = {
 const loadKey = async () => "fixture-private-key";
 
 test("all ordinary course links use the course UUID and the untyped links endpoint", async () => {
-  const fields = (Object.keys(ISSUABLE_COURSE_LINKS) as IssuableCourseLinkField[]).filter(field => field !== chat.field);
+  const fields = (Object.keys(ALL_COURSE_LINKS) as CourseLinkField[]).filter(field => field !== chat.field);
   for (const field of fields) {
     const request: typeof fetch = async (url, options) => {
       if (field === "replayGuideShortLink" && options?.method === "GET") {

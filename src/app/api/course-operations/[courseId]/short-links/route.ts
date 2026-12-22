@@ -4,7 +4,8 @@ import { createShortLink, DuplicateDestinationError, isActiveBizupCourse, ShortL
 import { syncCourseYoutubeSlot } from "@/lib/short-links/course-youtube-sync";
 import { courseFreeChat } from "@/lib/short-links/course-free-chat";
 import { courseFieldLinkRequest } from "@/lib/short-links/model";
-import { AD_SHORT_LINKS, isAdShortLinkField, CHAT_SHORT_LINKS, ISSUABLE_COURSE_LINKS, isChatShortLinkField } from "@/lib/short-links/types";
+import { AD_SHORT_LINKS, isAdShortLinkField, CHAT_SHORT_LINKS, ALL_COURSE_LINKS, isChatShortLinkField, isSurveyLinkField, SURVEY_SHORT_LINKS } from "@/lib/short-links/types";
+import { surveyOrigin, surveyUrls } from "@/lib/course-operations/chat-survey";
 import { isTemporaryFreeChatUrl } from "@/lib/course-operations/course-page-links";
 import { invalidateCourseOperationsList } from "@/lib/course-operations/list-cache";
 import { requireCourseOperationsMembership } from "@/lib/course-operations/server";
@@ -37,7 +38,7 @@ async function requireShortLinkCourse(courseId: string) {
   if (!z.uuid().safeParse(courseId).success) throw new ShortLinkError("강의 UUID가 올바르지 않습니다.", 400);
   const membership = await requireCourseOperationsMembership(user.id);
   const admin = createAdminClient();
-  const { data: course, error } = await admin.from("courses").select("id,name,free_kakao_room_1_link,free_kakao_room_2_link,course_viewing_link,encore_zoom_url")
+  const { data: course, error } = await admin.from("courses").select("id,name,free_kakao_room_1_link,free_kakao_room_2_link,course_viewing_link,encore_zoom_url,pre_question_form_link,pre_question_responses_link")
     .eq("id", courseId).eq("workspace_id", membership.workspace_id).maybeSingle();
   if (error) throw new ShortLinkError("강의를 조회하지 못했습니다. 다시 시도해 주세요.", 503);
   if (!course) throw new ShortLinkError("강의를 찾을 수 없습니다.", 404);
@@ -64,9 +65,20 @@ export async function POST(request: Request, { params }: Context) {
     const parsed = issueRequest.safeParse(body);
     if (!parsed.success) return Response.json({ message: "발급할 링크와 연결 주소를 확인해 주세요." }, { status: 400, headers });
     const { field, destination_url: requestedUrl, idempotencyKey, reviewToken } = parsed.data;
-    const config = ISSUABLE_COURSE_LINKS[field];
+    const config = ALL_COURSE_LINKS[field];
     let destination = requestedUrl;
-    if (isChatShortLinkField(field)) {
+    let surveyToken: string | undefined;
+    if (isSurveyLinkField(field)) {
+      const { source, column } = SURVEY_SHORT_LINKS[field];
+      const { data, error } = await admin.from("course_chat_surveys").select("token,form_short_url,answers_short_url")
+        .eq("course_id", course.id).maybeSingle();
+      if (error) throw new ShortLinkError("설문 설정을 조회하지 못했습니다.", 503);
+      if (!data || requestedUrl !== course[source] || requestedUrl !== surveyUrls(surveyOrigin(request), course.id, data.token)[source]) {
+        throw new ShortLinkError("강의에 연결된 설문 주소를 확인하고 새로고침해 주세요.", 409);
+      }
+      if (data[column]) return Response.json({ short_url: data[column], existing: true }, { headers });
+      surveyToken = data.token;
+    } else if (isChatShortLinkField(field)) {
       if (isTemporaryFreeChatUrl(course.free_kakao_room_1_link)) throw new ShortLinkError("무료단톡방1에 정식 주소를 저장한 뒤 발급해 주세요.", 409);
       const savedUrl = course[CHAT_SHORT_LINKS[field].column];
       if (!savedUrl || new URL(savedUrl).href !== new URL(requestedUrl).href) throw new ShortLinkError(`${config.sourceLabel} 주소를 먼저 저장해 주세요.`, 409);
@@ -96,6 +108,13 @@ export async function POST(request: Request, { params }: Context) {
       idempotencyKey: idempotencyKey ?? crypto.randomUUID(), reviewToken,
       ...(field === "freeKakaoRoom1ShortLink" ? { youtubeUrl: course.course_viewing_link || null, zoomUrl: course.encore_zoom_url || null } : {}),
     });
+    if (isSurveyLinkField(field)) {
+      const { column } = SURVEY_SHORT_LINKS[field];
+      const { data, error } = await admin.from("course_chat_surveys").update({ [column]: result.short_url })
+        .eq("course_id", course.id).eq("token", surveyToken).is(column, null).select("token").maybeSingle();
+      if (error) throw new ShortLinkError("발급된 단축 주소를 저장하지 못했습니다. 다시 시도해 주세요.", 500);
+      if (!data) throw new ShortLinkError("설문 링크가 변경되었습니다. 새로고침해 주세요.", 409);
+    }
     let youtubeSyncWarning: string | undefined;
     let zoomSyncWarning: string | undefined;
     if (field === "freeKakaoRoom1ShortLink") {

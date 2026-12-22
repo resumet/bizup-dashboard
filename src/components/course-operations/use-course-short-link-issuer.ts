@@ -7,9 +7,10 @@ import { isTemporaryFreeChatUrl } from "@/lib/course-operations/course-page-link
 import { openableQuickLink } from "@/lib/course-operations/quick-links";
 import type { CourseOperationsDraft } from "@/lib/course-operations/types";
 import { issueCourseShortLink, ShortLinkIssueError } from "@/lib/short-links/browser";
-import type { CourseFieldLinkRequest, ExistingShortLink } from "@/lib/short-links/model";
+import type { CourseFieldLinkRequest as LinkRequest, ExistingShortLink } from "@/lib/short-links/model";
 import { ISSUABLE_COURSE_LINKS, isChatShortLinkField, type IssuableCourseLinkField } from "@/lib/short-links/types";
 
+type CourseFieldLinkRequest = LinkRequest & { field: IssuableCourseLinkField };
 type EditorLinks = { courseId?: string; draft: CourseOperationsDraft; paymentGuideLink?: PaymentGuideLink; replayGuidePublicUrl?: string };
 type DuplicateReview = {
   request: CourseFieldLinkRequest;

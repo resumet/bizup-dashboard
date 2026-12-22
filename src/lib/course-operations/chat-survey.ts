@@ -18,12 +18,26 @@ export type Answer = z.infer<typeof submissionSchema>["answers"];
 export type Survey = {
   token: string; title: string; accepting: boolean; revision: number;
   previous_form: string | null; previous_sheet: string | null;
+  form_short_url: string | null; answers_short_url: string | null;
 };
+
+export function surveyOrigin(request: Request) {
+  return process.env.NODE_ENV === "development" ? new URL(request.url).origin
+    : "https://" + (process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || "bizup-dashboard.vercel.app");
+}
+
+export function surveyUrls(origin: string, courseId: string, token: string) {
+  return {
+    pre_question_form_link: origin + "/survey/" + token,
+    pre_question_responses_link: origin + "/services/course-operations/" + courseId + "/chat-room-info/responses",
+  };
+}
 
 export function surveyDraft<T extends {questionFormUrl: string; responseSheetUrl: string; noticeOverride?: string | null}>(
   draft: T, origin: string, courseId: string, token: string,
 ) {
-  const questionFormUrl = origin + "/survey/" + token;
+  const urls = surveyUrls(origin, courseId, token);
+  const questionFormUrl = urls.pre_question_form_link;
   const old = draft.questionFormUrl.trim() || "[사전질문 설문 링크]";
   let noticeOverride = draft.noticeOverride;
   if (noticeOverride && old !== questionFormUrl) {
@@ -31,7 +45,7 @@ export function surveyDraft<T extends {questionFormUrl: string; responseSheetUrl
     if (!noticeOverride.includes(questionFormUrl)) noticeOverride += "\n\n❓사전 질문 접수\n" + questionFormUrl;
   }
   return { ...draft, questionFormUrl,
-    responseSheetUrl: origin + "/services/course-operations/" + courseId + "/chat-room-info/responses",
+    responseSheetUrl: urls.pre_question_responses_link,
     noticeOverride,
   };
 }

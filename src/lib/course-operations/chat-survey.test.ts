@@ -21,7 +21,8 @@ test("강의별 설문 전환, 동시 수정, 접수 마감, 재제출 및 응�
       create table courses(id uuid primary key, workspace_id uuid, name text, pre_question_form_link text,
         pre_question_responses_link text, updated_at timestamptz);`);
     for (const name of ["20261212110925_course_chat_room_highlights","20261212125601_course_pre_question_form_introduction",
-      "20261212164224_course_chat_room_notice_override","20261222065350_course_chat_surveys"]) {
+      "20261212164224_course_chat_room_notice_override","20261222065350_course_chat_surveys",
+      "20261222071000_course_chat_survey_short_links"]) {
       await db.exec(await readFile("supabase/migrations/" + name + ".sql", "utf8"));
     }
     const course = randomUUID(), workspace = randomUUID(), token = randomUUID(), submission = randomUUID();
@@ -39,6 +40,9 @@ test("강의별 설문 전환, 동시 수정, 접수 마감, 재제출 및 응�
       "select submit_course_chat_answer($1,$2,$3) ok",[id,submission,JSON.stringify(answers)])).rows[0].ok;
     assert.equal(await save(0,true,randomUUID()),false);
     assert.equal(await save(0,true),true);
+    await db.exec("update course_chat_surveys set form_short_url='https://bizup.im/form123',answers_short_url='https://bizup.im/ans1234'");
+    await assert.rejects(db.exec("update course_chat_surveys set answers_short_url=form_short_url"), /check constraint/);
+    await assert.rejects(db.exec("update course_chat_surveys set form_short_url='https://example.com/form123'"), /check constraint/);
     assert.equal(await submit(randomUUID()),false);
     assert.equal(await submit(),true);
     assert.equal(await submit(),true);
@@ -47,6 +51,8 @@ test("강의별 설문 전환, 동시 수정, 접수 마감, 재제출 및 응�
     assert.equal(await save(1,true),false);
     assert.equal(await submit(),false);
     assert.equal(await save(2,true),true);
+    assert.deepEqual((await db.query("select form_short_url,answers_short_url from course_chat_surveys")).rows,
+      [{ form_short_url: "https://bizup.im/form123", answers_short_url: "https://bizup.im/ans1234" }]);
     assert.equal((await db.query<{ previous_sheet: string }>("select previous_sheet from course_chat_surveys")).rows[0].previous_sheet,original.responseSheetUrl);
     await db.exec("update courses set pre_question_form_link=''");
     assert.equal(await submit(),false);

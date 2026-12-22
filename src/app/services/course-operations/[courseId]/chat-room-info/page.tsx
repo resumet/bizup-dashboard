@@ -22,7 +22,7 @@ export default async function ChatRoomInfoPage({ params }: { params: Promise<{ c
   if (error) throw new Error("단톡방 정보를 불러오지 못했습니다.");
   if (!course) notFound();
   const { data: survey, error: surveyError } = await createAdminClient().from("course_chat_surveys")
-    .select("token,title,accepting,revision,previous_form,previous_sheet").eq("course_id", course.id).maybeSingle();
+    .select("token,title,accepting,revision,previous_form,previous_sheet,form_short_url,answers_short_url").eq("course_id", course.id).maybeSingle();
   if (surveyError) throw new Error("사전질문 설정을 불러오지 못했습니다.");
 
   return <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:py-8">
