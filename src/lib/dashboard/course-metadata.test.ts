@@ -1,7 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { dashboardSearchCourses, formatDashboardCohort, formatDashboardWebinarDate } from "./course-metadata";
+import { dashboardSearchCourses, formatDashboardCohort, formatDashboardWebinarDate, pastErpCourses } from "./course-metadata";
+
+test("ERP는 한국 날짜 기준 어제까지 진행한 강의와 완료 강의를 최근순으로만 표시한다", () => {
+  const row = (id: string, status: string, free_webinar_at: string | null) =>
+    ({ id, status, free_webinar_at, instructor_name: "강사", cohort: "2", name: "강의" });
+  const courses = pastErpCourses([
+    row("old", "ongoing", "2026-11-01"), row("next", "ongoing", "2026-12-23"),
+    row("today", "ongoing", "2026-12-21T15:00:00Z"), row("unknown", "completed", null),
+    row("last", "completed", "2026-12-21T14:59:59Z"), row("encore", "encore", "2026-12-15"),
+    row("cancel", "canceled", "2026-12-18"), row("hold", "on_hold", "2026-12-19"),
+    row("prep", "preparing", "2026-12-14"),
+  ], "2026-12-22");
+  assert.deepEqual(courses.map(c => c.id), ["last", "encore", "old"]);
+  assert.equal(courses[0].webinarDay, "2026-12-21");
+});
 
 test("통합 검색은 진행·완료 그룹 안에서 웨비나 정렬 순서를 유지하고 강의 정보를 표시한다", () => {
   const course = { name: "강의", instructor_name: "강사", cohort: "2", free_webinar_at: "2026-11-29" };

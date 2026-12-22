@@ -1,6 +1,5 @@
 import { EncoreCourseChip } from "@/components/course-operations/encore-course-chip";
 import { ErpOrderImportDialog } from "@/components/course-operations/erp-order-import-dialog";
-import { isSelectableCourse } from "@/lib/course-operations/course-status";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import type { loadHomeDashboard } from "@/lib/dashboard/home-data";
@@ -138,8 +137,8 @@ export function CourseDashboard({ data, userName, todayLabel }: {
                 </Button>
               ))}
               <Suspense fallback={<Button variant="outline" size="sm" disabled>ERP 결제내역 가져오기</Button>}>
-                <SectionContent data={data.search} label="ERP 강의">
-                  {({ courses }) => <ErpOrderImportDialog courses={courses.filter(isSelectableCourse)} />}
+                <SectionContent data={data.erpCourses} label="ERP 강의">
+                  {courses => <ErpOrderImportDialog courses={courses} />}
                 </SectionContent>
               </Suspense>
             </nav>

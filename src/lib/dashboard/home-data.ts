@@ -11,7 +11,7 @@ import { formatCalendarTime, formatLocation } from "@/lib/shared-calendar/calend
 import { type calendarContext, loadCalendarEvents } from "@/lib/shared-calendar/server";
 import { loadCalendarWebinars } from "@/lib/shared-calendar/sources-server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { dashboardSearchCourses, formatDashboardCohort, formatDashboardWebinarDate, type DashboardSearchCourseRow } from "./course-metadata";
+import { dashboardSearchCourses, formatDashboardCohort, formatDashboardWebinarDate, pastErpCourses, type DashboardSearchCourseRow } from "./course-metadata";
 import { activeExternalMarketingCourses } from "./external-marketing";
 import { loadDashboardLeaves } from "./leaves-server";
 import { dashboardPreparationStatuses } from "./preparation-status";
@@ -103,6 +103,7 @@ export function loadHomeDashboard(context: HomeContext, today: string) {
   const courseRows = loadDashboardCourseRows(context.supabase, workspaceId);
   const keywords = loadDashboardMenuSearchKeywordSettings(workspaceId).then((settings) => settings.keywords).catch(() => ({}));
   return {
+    erpCourses: courseRows.then(rows => pastErpCourses(rows, today)).catch(() => null),
     webinarBriefs: courseRows.then(rows => rows.flatMap(course => {
       const day = getWebinarDayDifference(course.free_webinar_at ?? "", today);
       if (day !== 0 && day !== -1) return [];

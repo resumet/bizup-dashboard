@@ -1,4 +1,6 @@
 import { isActiveCourseStatus } from "@/lib/course-operations/course-status";
+import { getWebinarDayDifference, sortByNearestWebinar } from "@/lib/course-operations/webinar-proximity";
+import { toKoreaDate } from "@/lib/course-operations/schedule";
 import type { DashboardCourseSearchItem } from "./menu-search";
 
 const webinarDateFormatter = new Intl.DateTimeFormat("ko-KR", {
@@ -18,6 +20,20 @@ export type DashboardSearchCourseRow = {
   free_webinar_at: string | null;
   status: string;
 };
+
+export function pastErpCourses(rows: DashboardSearchCourseRow[], today: string) {
+  return sortByNearestWebinar(rows.filter(row =>
+    (isActiveCourseStatus(row.status) || row.status === "completed") &&
+    (getWebinarDayDifference(row.free_webinar_at ?? "", today) ?? 0) < 0
+  ), today).map(row => ({
+    id: row.id,
+    name: row.name,
+    instructor: row.instructor_name,
+    cohort: formatDashboardCohort(row.cohort),
+    webinarDate: formatDashboardWebinarDate(row.free_webinar_at),
+    webinarDay: toKoreaDate(row.free_webinar_at ?? ""),
+  }));
+}
 
 export function dashboardSearchCourses(orderedCourses: DashboardSearchCourseRow[]): DashboardCourseSearchItem[] {
   const active: DashboardCourseSearchItem[] = [];

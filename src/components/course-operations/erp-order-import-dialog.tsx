@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { DashboardCourseSearchItem } from "@/lib/dashboard/menu-search";
+import type { pastErpCourses } from "@/lib/dashboard/course-metadata";
 import { Download, History, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -66,7 +66,7 @@ function ReviewDetails({ review, busy, onMore }: { review: OrderReview; busy: bo
 }
 
 type ImportProps =
-  | { courses: DashboardCourseSearchItem[]; courseId?: never; instructorName?: never; onUpdated?: never }
+  | { courses: ReturnType<typeof pastErpCourses>; courseId?: never; instructorName?: never; onUpdated?: never }
   | { courses?: never; courseId: string; instructorName: string; onUpdated: (result: ImportResult) => void };
 
 export function ErpOrderImportDialog(props: ImportProps) {
@@ -140,6 +140,16 @@ export function ErpOrderImportDialog(props: ImportProps) {
   }
 
   function selectCourse(id: string) {
+    if (props.courses && id !== selectedId) {
+      const day = props.courses.find(course => course.id === id)?.webinarDay;
+      const recent = initialRange();
+      if (day && day < recent.startDate) {
+        const end = new Date(day + "T00:00:00Z");
+        end.setUTCDate(end.getUTCDate() + 30);
+        const endDate = end.toISOString().slice(0, 10);
+        setRange({ startDate: day, endDate: endDate < recent.endDate ? endDate : recent.endDate });
+      } else setRange(recent);
+    }
     setSelectedId(id);
     setInfo(null);
     setInfoError("");
@@ -196,10 +206,10 @@ export function ErpOrderImportDialog(props: ImportProps) {
     <DialogTrigger asChild><Button type="button" variant="outline" size={props.courses ? "sm" : "default"} className={props.courses ? "bg-white shadow-sm" : undefined}><Download />{title}</Button></DialogTrigger>
     <DialogContent aria-describedby={undefined} showCloseButton={!mutating} className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
       <DialogHeader><DialogTitle>{confirmRestore ? "최근 ERP 반영 복원" : title}</DialogTitle></DialogHeader>
-      {props.courses && <label className="grid min-w-0 gap-1.5 text-sm font-medium">강의 선택
+      {props.courses && <label className="grid min-w-0 gap-1.5 text-sm font-medium">이전 강의 선택
         <select className="h-10 w-full min-w-0 truncate rounded-md border bg-background px-3" value={courseId}
           disabled={!!busy || !!source || confirmRestore} onChange={event => selectCourse(event.target.value)}>
-          <option value="">{props.courses.length ? "강의를 선택하세요" : "조회 가능한 강의가 없습니다"}</option>
+          <option value="">{props.courses.length ? "이전 강의를 선택하세요" : "조회 가능한 이전 강의가 없습니다"}</option>
           {props.courses.map(course => <option key={course.id} value={course.id}>
             {[`(${course.cohort})`, course.instructor, course.name, course.webinarDate].filter(Boolean).join(" · ")}
           </option>)}
