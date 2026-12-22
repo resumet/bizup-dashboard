@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -42,29 +42,23 @@ export function AdPerformanceOutcomeCard({ metrics, webinar = null, courseId, er
   </Card>;
 }
 
-export function AdPerformanceOutcomeMetrics({ metrics, webinar, leadingCards }: {
+export function AdPerformanceOutcomeMetrics({ metrics, webinar }: {
   metrics: AdPerformanceDailyMetric[]; webinar?: AdPerformanceWebinarOutcome | null;
-  leadingCards?: ReactNode;
 }) {
   const outcome = getAdPerformanceOutcome(metrics, webinar ?? null);
   const format = (value: number | null, unit: string) => value === null ? "미입력" : `${value.toLocaleString("ko-KR")}${unit}`;
   const ratio = (value: number | null, unit = "%") => value === null ? "계산 불가" : `${value.toLocaleString("ko-KR", { maximumFractionDigits: unit === "배" ? 2 : 1 })}${unit}`;
   const cards = [
-    ...(leadingCards ? [] : [
     { title: "DB 접수", value: format(outcome.databaseLeads, "건"), details: [] },
     { title: "톡방 인원", value: format(outcome.chatMembers, "명"), details: [`DB 대비 ${ratio(outcome.chatToDb)}`] },
     { title: "라이브 최대 인원", value: format(outcome.livePeak, "명"), details: [`DB 대비 ${ratio(outcome.liveToDb)}`, `톡방 대비 ${ratio(outcome.liveToChat)}`] },
-    ]),
     { title: "결제 인원", value: format(outcome.payments, "명"), details: [`DB 대비 ${ratio(outcome.paymentToDb)}`, `톡방 대비 ${ratio(outcome.paymentToChat)}`, `라이브 대비 ${ratio(outcome.paymentToLive)}`] },
     { title: "전체 매출", value: format(outcome.revenue, "원"), details: [`광고비 대비 ${ratio(outcome.revenueMultiple, "배")}`] },
   ];
   return (
       <div role="group" aria-label="성과 단계별 카드"
-        className={leadingCards
-          ? "grid grid-cols-2 gap-3 lg:grid-cols-6 2xl:grid-cols-[3.4fr_2.8fr_2.6fr_1.5fr_1.5fr]"
-          : "grid gap-3 sm:grid-cols-2 xl:grid-cols-5"}>
-        {leadingCards}
-        {cards.map((card) => <Card key={card.title} size="sm" className={leadingCards ? "min-w-0 lg:col-span-3 2xl:col-span-1" : "min-w-0 bg-muted/20"}>
+        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        {cards.map((card) => <Card key={card.title} size="sm" className="min-w-0 bg-muted/20">
           <CardHeader><CardTitle>{card.title}</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             <p className="break-words text-xl font-semibold tabular-nums">{card.value}</p>

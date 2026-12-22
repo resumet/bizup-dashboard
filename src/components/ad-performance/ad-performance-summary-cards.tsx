@@ -1,7 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { chatAudienceAlert } from "@/lib/ad-performance/chat-alert";
 import { ChatAudienceNotice } from "./chat-audience-notice";
-import { AdPerformanceOutcomeMetrics } from "./ad-performance-outcome-card";
 import { getAdPerformanceOutcome, type AdPerformanceWebinarOutcome } from "@/lib/ad-performance/outcome-summary";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { chatRoomTarget, summarizeAdPerformance, summarizeOrganicChannels } from "@/lib/ad-performance/calculation";
@@ -54,7 +53,7 @@ type SummaryProps = {
 type OverviewItem = { label: string; value: string; details?: string[]; hint?: string };
 
 function OverviewGroup({ title, items }: { title: string; items: OverviewItem[] }) {
-  return <Card size="sm" role="group" aria-label={title} className="@container col-span-2 min-w-0 2xl:col-span-1">
+  return <Card size="sm" role="group" aria-label={title} className="@container min-w-0">
     <CardHeader><CardTitle>{title}</CardTitle></CardHeader>
     <CardContent className="flex flex-1">
       <dl className={items.length === 2 ? "grid w-full grid-cols-2 gap-2" : "grid w-full gap-2 @min-[420px]:grid-cols-3"}>
@@ -79,7 +78,9 @@ export function AdPerformanceOverviewCards({ metrics, totalBudget, organicChanne
   const target = chatRoomTarget(metrics, totalBudget);
   const people = (count: number | null) => count === null ? "미입력" : `${number.format(count)}명`;
   const rate = (value: number | null) => value === null ? "—" : value.toLocaleString("ko-KR", { maximumFractionDigits: 1 }) + "%";
-  const leadingCards = <>
+  const multiple = outcome.revenueMultiple === null ? "계산 불가" : outcome.revenueMultiple.toLocaleString("ko-KR", { maximumFractionDigits: 2 }) + "배";
+  return <section aria-label="성과 요약" className="mt-6 min-w-0">
+    <div role="group" aria-label="성과 단계별 카드" className="grid gap-3 md:grid-cols-2 2xl:grid-cols-4">
     <OverviewGroup title="퍼포먼스" items={[
       { label: "전체 광고비", value: totalBudget > 0 ? formatWon(totalBudget) : "예산 미설정" },
       { label: "집행 광고비", value: formatWon(summary.spend) },
@@ -99,9 +100,13 @@ export function AdPerformanceOverviewCards({ metrics, totalBudget, organicChanne
       { label: "마지막 인원", value: people(outcome.liveEnd),
         details: [`DB 대비 ${rate(outcome.liveEndToDb)}`, `톡방 대비 ${rate(outcome.liveEndToChat)}`] },
     ]} />
-  </>;
-  return <section aria-label="성과 요약" className="mt-6 min-w-0">
-    <AdPerformanceOutcomeMetrics metrics={metrics} webinar={webinar} leadingCards={leadingCards} />
+    <OverviewGroup title="유료 결제자" items={[
+      { label: "결제 인원", value: people(outcome.payments),
+        details: [`DB 대비 ${rate(outcome.paymentToDb)}`, `톡방 대비 ${rate(outcome.paymentToChat)}`, `라이브 대비 ${rate(outcome.paymentToLive)}`] },
+      { label: "전체 매출", value: outcome.revenue === null ? "미입력" : formatWon(outcome.revenue),
+        details: [`광고비 대비 ${multiple}`] },
+    ]} />
+    </div>
     <ChatAudienceNotice message={chatAudienceAlert(summary.adLeads, metrics.some(row => row.chatRoomMembers !== null) ? summary.latestChatRoomMembers : null)} />
   </section>;
 }
