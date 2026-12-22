@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { chatAudienceAlert } from "@/lib/ad-performance/chat-alert";
 import { ChatAudienceNotice } from "./chat-audience-notice";
 import { AdPerformanceOutcomeMetrics } from "./ad-performance-outcome-card";
-import type { AdPerformanceWebinarOutcome } from "@/lib/ad-performance/outcome-summary";
+import { getAdPerformanceOutcome, type AdPerformanceWebinarOutcome } from "@/lib/ad-performance/outcome-summary";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { chatRoomTarget, summarizeAdPerformance, summarizeOrganicChannels } from "@/lib/ad-performance/calculation";
 import type { AdPerformanceDailyMetric, AdPerformanceOrganicChannel } from "@/lib/ad-performance/types";
@@ -51,36 +51,55 @@ type SummaryProps = {
   organicChannels?: AdPerformanceOrganicChannel[];
 };
 
+type OverviewItem = { label: string; value: string; details?: string[]; hint?: string };
+
+function OverviewGroup({ title, items }: { title: string; items: OverviewItem[] }) {
+  return <Card size="sm" role="group" aria-label={title} className="@container col-span-2 min-w-0 2xl:col-span-1">
+    <CardHeader><CardTitle>{title}</CardTitle></CardHeader>
+    <CardContent className="flex flex-1">
+      <dl className={items.length === 2 ? "grid w-full grid-cols-2 gap-2" : "grid w-full gap-2 @min-[420px]:grid-cols-3"}>
+        {items.map(item => <div key={item.label} title={item.hint}
+          className={`flex min-w-0 gap-1.5 rounded-lg bg-muted/60 px-2.5 ${items.length === 2
+            ? "flex-col py-3"
+            : "flex-wrap items-center justify-between py-1.5 @min-[420px]:flex-col @min-[420px]:items-start @min-[420px]:justify-start @min-[420px]:py-3"}`}>
+          <dt className="text-xs font-medium text-muted-foreground">{item.label}</dt>
+          <dd className="break-words text-base font-semibold tabular-nums">{item.value}</dd>
+          {item.details?.map(detail => <dd key={detail} className="text-xs tabular-nums text-muted-foreground">{detail}</dd>)}
+        </div>)}
+      </dl>
+    </CardContent>
+  </Card>;
+}
+
 export function AdPerformanceOverviewCards({ metrics, totalBudget, organicChannels = [], webinar }: SummaryProps & {
   webinar: AdPerformanceWebinarOutcome | null;
 }) {
   const summary = summarizeAdPerformance(metrics, totalBudget);
+  const outcome = getAdPerformanceOutcome(metrics, webinar);
   const target = chatRoomTarget(metrics, totalBudget);
-  const leadingCards = [
-    {
-      title: "광고비 집행",
-      value: formatWon(summary.spend),
-      details: [
-        totalBudget > 0 ? `설정 ${formatWon(totalBudget)}` : "예산 미설정",
-        `남은 광고비 ${totalBudget > 0 ? formatWon(summary.remainingBudget) : "—"}`,
-        `소진율 ${percentage(summary.spend, totalBudget)}`,
-      ],
-    },
-    {
-      title: "오가닉DB",
-      value: `${number.format(summary.organicLandingLeads)}건`,
-      details: summarizeOrganicChannels(metrics, organicChannels).map(({ name, count }) => `${name} ${number.format(count)}건`),
-    },
-    {
-      title: "단톡방 유입",
-      value: `${number.format(summary.latestChatRoomMembers)}명`,
-      details: [
-        `유입단가 ${formatWon(summary.chatRoomEntrantCost)}`,
-        `목표 ${target === null ? "—" : number.format(target) + "명"}`,
-        `달성률 ${target === null ? "—" : percentage(summary.latestChatRoomMembers, target)}`,
-      ],
-    },
-  ];
+  const people = (count: number | null) => count === null ? "미입력" : `${number.format(count)}명`;
+  const rate = (value: number | null) => value === null ? "—" : value.toLocaleString("ko-KR", { maximumFractionDigits: 1 }) + "%";
+  const leadingCards = <>
+    <OverviewGroup title="퍼포먼스" items={[
+      { label: "전체 광고비", value: totalBudget > 0 ? formatWon(totalBudget) : "예산 미설정" },
+      { label: "집행 광고비", value: formatWon(summary.spend) },
+      { label: "남은 광고비", value: totalBudget > 0 ? formatWon(summary.remainingBudget) : "—",
+        details: [`소진율 ${percentage(summary.spend, totalBudget)}`] },
+    ]} />
+    <OverviewGroup title="유입" items={[
+      { label: "광고DB", value: `${number.format(summary.paidLandingLeads)}건`, hint: "구글·메타 광고를 통한 랜딩페이지 접수 합계" },
+      { label: "오가닉DB", value: `${number.format(summary.organicLandingLeads)}건`,
+        hint: summarizeOrganicChannels(metrics, organicChannels).map(({ name, count }) => `${name} ${number.format(count)}건`).join(" · ") },
+      { label: "단톡방 인원", value: people(outcome.chatMembers), details: [`DB 대비 ${rate(outcome.chatToDb)}`],
+        hint: `유입단가 ${formatWon(summary.chatRoomEntrantCost)} · 목표 ${people(target)} · 달성률 ${percentage(outcome.chatMembers ?? 0, target ?? 0)}` },
+    ]} />
+    <OverviewGroup title="라이브 웨비나" items={[
+      { label: "최대 인원", value: people(outcome.livePeak),
+        details: [`DB 대비 ${rate(outcome.liveToDb)}`, `톡방 대비 ${rate(outcome.liveToChat)}`] },
+      { label: "마지막 인원", value: people(outcome.liveEnd),
+        details: [`DB 대비 ${rate(outcome.liveEndToDb)}`, `톡방 대비 ${rate(outcome.liveEndToChat)}`] },
+    ]} />
+  </>;
   return <section aria-label="성과 요약" className="mt-6 min-w-0">
     <AdPerformanceOutcomeMetrics metrics={metrics} webinar={webinar} leadingCards={leadingCards} />
     <ChatAudienceNotice message={chatAudienceAlert(summary.adLeads, metrics.some(row => row.chatRoomMembers !== null) ? summary.latestChatRoomMembers : null)} />

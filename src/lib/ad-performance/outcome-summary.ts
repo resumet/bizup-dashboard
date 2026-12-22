@@ -2,7 +2,8 @@ import { summarizeAdPerformance } from "./calculation";
 import type { AdPerformanceDailyMetric } from "./types";
 import type { WebinarMetrics } from "@/lib/course-webinars/metrics";
 
-export type AdPerformanceWebinarOutcome = Pick<WebinarMetrics, "ad_spend" | "group_chat_count" | "live_peak_count" | "payment_count" | "revenue">;
+export type AdPerformanceWebinarOutcome = Pick<WebinarMetrics, "ad_spend" | "group_chat_count" | "live_peak_count" | "payment_count" | "revenue">
+  & Partial<Pick<WebinarMetrics, "live_end_count">>;
 
 export function outcomeRatio(value: number | null | undefined, base: number | null | undefined, multiple = false) {
   return value == null || base == null || base <= 0 ? null : value / base * (multiple ? 1 : 100);
@@ -22,9 +23,11 @@ export function getAdPerformanceOutcome(metrics: AdPerformanceDailyMetric[], web
   const spend = metrics.length ? summary.spend : webinar?.ad_spend ?? null;
   const databaseLeads = metrics.length ? summary.totalDatabaseLeads : null;
   const livePeak = webinar?.live_peak_count ?? null;
+  const liveEnd = webinar?.live_end_count ?? null;
   const payments = webinar?.payment_count ?? null;
   const revenue = webinar?.revenue ?? null;
-  return { spend, databaseLeads, chatMembers, livePeak, payments, revenue,
+  return { spend, databaseLeads, chatMembers, livePeak, liveEnd, payments, revenue,
+    liveEndToDb: outcomeRatio(liveEnd, databaseLeads), liveEndToChat: outcomeRatio(liveEnd, chatMembers),
     chatToDb: outcomeRatio(chatMembers, databaseLeads), liveToDb: outcomeRatio(livePeak, databaseLeads),
     liveToChat: outcomeRatio(livePeak, chatMembers), paymentToDb: outcomeRatio(payments, databaseLeads),
     paymentToChat: outcomeRatio(payments, chatMembers), paymentToLive: outcomeRatio(payments, livePeak),

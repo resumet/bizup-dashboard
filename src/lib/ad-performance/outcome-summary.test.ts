@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adPerformanceOutcomeSummary } from "./outcome-summary";
+import { adPerformanceOutcomeSummary, getAdPerformanceOutcome } from "./outcome-summary";
 import type { AdPerformanceDailyMetric } from "./types";
 
 const metric: AdPerformanceDailyMetric = {
@@ -9,6 +9,20 @@ const metric: AdPerformanceDailyMetric = {
   googleSpend: 60000, metaSpend: 40000, googleLandingLeads: 15, metaLandingLeads: 5,
   adminCumulativeLeads: 0, chatRoomMembers: 18, organicLeads: { blog: 3 },
 };
+
+test("최대·마지막 인원은 광고와 오가닉을 합친 DB 및 웨비나 단톡방 인원과 비교한다", () => {
+  const webinar = { ad_spend: 100000, group_chat_count: 20, live_peak_count: 15, live_end_count: 10, payment_count: 3, revenue: 300000 };
+  const result = getAdPerformanceOutcome([metric], webinar);
+  assert.equal(result.databaseLeads, 23);
+  assert.equal(result.liveToDb, 15 / 23 * 100);
+  assert.equal(result.liveToChat, 75);
+  assert.equal(result.liveEnd, 10);
+  assert.equal(result.liveEndToDb, 10 / 23 * 100);
+  assert.equal(result.liveEndToChat, 50);
+  assert.equal(getAdPerformanceOutcome([metric], null).liveEndToDb, null);
+  assert.equal(getAdPerformanceOutcome([metric], { ...webinar, live_end_count: 0 }).liveEndToDb, 0);
+  assert.equal(getAdPerformanceOutcome([metric], { ...webinar, group_chat_count: 0 }).liveEndToChat, null);
+});
 
 test("광고 접수와 오가닉 DB를 합치고 연결된 라이브 웨비나 성과로 요약한다", () => {
   const text = adPerformanceOutcomeSummary([metric], { ad_spend: 90000, group_chat_count: 21, live_peak_count: 17, payment_count: 5, revenue: 1500000 });
