@@ -6,12 +6,17 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { submissionSchema, surveyQuestions } from "@/lib/course-operations/chat-survey";
+import type { SurveyLecture } from "@/lib/course-operations/survey-kakao";
+import { CompletionActions } from "./completion-actions";
 
-export function SurveyForm({ token, courseName, introduction }: { token: string; courseName: string; introduction: string | null }) {
-  const questions = surveyQuestions(courseName);
+export function SurveyForm({ token, lecture, introduction, calendarEnabled, calendarResult }: {
+  token: string; lecture: SurveyLecture; introduction: string | null; calendarEnabled: boolean;
+  calendarResult: { submissionId: string; status: string } | null;
+}) {
+  const questions = surveyQuestions(lecture.name);
   const id = useRef("");
   const [sending, setSending] = useState(false);
-  const [done, setDone] = useState(false);
+  const [submittedId, setSubmittedId] = useState(calendarResult?.submissionId ?? "");
   const [error, setError] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -31,13 +36,16 @@ export function SurveyForm({ token, courseName, introduction }: { token: string;
       const res = await fetch("/api/survey/" + token, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parsed.data) });
       const body = await res.json();
       if (!res.ok || !body.submitted) throw new Error(body.message || "제출하지 못했습니다.");
-      toast("사전질문을 제출했습니다."); setDone(true);
+      toast("사전질문을 제출했습니다."); setSubmittedId(id.current);
     } catch (err) {
       const message = err instanceof Error && !(err instanceof TypeError) ? err.message : "연결 상태를 확인하고 다시 시도해 주세요.";
       setError(message); toast(message, { tone: "error" });
     } finally { setSending(false); }
   }
-  if (done) return <section role="status" className="rounded-xl border bg-white p-6"><h2 className="font-semibold">응답이 접수되었습니다.</h2><p className="mt-2">참여해 주셔서 감사합니다. 특강에서 뵙겠습니다.</p></section>;
+  if (submittedId) return <section className="space-y-5 rounded-xl border bg-white p-5 sm:p-7">
+    <div role="status"><h2 className="font-semibold">응답이 접수되었습니다.</h2><p className="mt-2">참여해 주셔서 감사합니다. 특강에서 뵙겠습니다.</p></div>
+    <CompletionActions lecture={lecture} token={token} submissionId={submittedId} calendarEnabled={calendarEnabled} result={calendarResult?.status} />
+  </section>;
   return <form onSubmit={submit} className="space-y-5">
     {introduction && <p className="whitespace-pre-wrap wrap-anywhere text-sm leading-6">{introduction}</p>}
     <fieldset disabled={sending} className="space-y-6 rounded-xl border bg-white p-5 sm:p-7">
