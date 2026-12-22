@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { DashboardCourseSearchItem } from "@/lib/dashboard/menu-search";
 import { Download, History, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -63,9 +65,17 @@ function ReviewDetails({ review, busy, onMore }: { review: OrderReview; busy: bo
   </section>;
 }
 
-export function ErpOrderImportDialog({ courseId, instructorName, onUpdated }: {
-  courseId: string; instructorName: string; onUpdated: (result: ImportResult) => void;
-}) {
+type ImportProps =
+  | { courses: DashboardCourseSearchItem[]; courseId?: never; instructorName?: never; onUpdated?: never }
+  | { courses?: never; courseId: string; instructorName: string; onUpdated: (result: ImportResult) => void };
+
+export function ErpOrderImportDialog(props: ImportProps) {
+  const router = useRouter();
+  const [selectedId, setSelectedId] = useState("");
+  const courseId = props.courseId ?? selectedId;
+  const selected = props.courses?.find(course => course.id === courseId);
+  const instructorName = props.instructorName ?? selected?.instructor;
+  const title = props.courses ? "ERP 결제내역 가져오기" : "ERP에서 가져오기";
   const [open, setOpen] = useState(false);
   const [info, setInfo] = useState<ImportInfo | null>(null);
   const [infoError, setInfoError] = useState("");
@@ -76,7 +86,6 @@ export function ErpOrderImportDialog({ courseId, instructorName, onUpdated }: {
   const [confirmRestore, setConfirmRestore] = useState(false);
   const [busy, setBusy] = useState<Operation | null>(null);
   const pending = useRef<{ action: Operation; controller: AbortController } | null>(null);
-  const endpoint = `/api/course-operations/${encodeURIComponent(courseId)}/orders/erp`;
   const teacher = source?.instructorName ?? info?.instructorName ?? instructorName;
   const latest = info?.latest;
   const latestTime = latest && new Date(latest.createdAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
@@ -86,8 +95,9 @@ export function ErpOrderImportDialog({ courseId, instructorName, onUpdated }: {
 
   useEffect(() => () => pending.current?.controller.abort(), []);
 
-  async function run<T>(action: Operation, params: object, receive: (result: T) => void) {
-    if (pending.current) return;
+  async function run<T>(action: Operation, params: object, receive: (result: T) => void, target = courseId) {
+    if (pending.current || !target) return;
+    const endpoint = `/api/course-operations/${encodeURIComponent(target)}/orders/erp`;
     const controller = new AbortController();
     pending.current = { action, controller };
     setBusy(action);
@@ -129,7 +139,16 @@ export function ErpOrderImportDialog({ courseId, instructorName, onUpdated }: {
     }
   }
 
-  function loadInfo() { void run<ImportInfo>("info", {}, setInfo); }
+  function selectCourse(id: string) {
+    setSelectedId(id);
+    setInfo(null);
+    setInfoError("");
+    setSource(null);
+    setProducts([]);
+    setReview(null);
+    setConfirmRestore(false);
+    if (id) void run<ImportInfo>("info", {}, setInfo, id);
+  }
 
   function changeOpen(next: boolean) {
     if (pending.current?.action === "apply" || pending.current?.action === "restore") return;
@@ -138,13 +157,8 @@ export function ErpOrderImportDialog({ courseId, instructorName, onUpdated }: {
     setBusy(null);
     setOpen(next);
     if (!next) return;
-    setInfo(null);
     setRange(initialRange());
-    setSource(null);
-    setProducts([]);
-    setReview(null);
-    setConfirmRestore(false);
-    loadInfo();
+    selectCourse(props.courseId ?? "");
   }
 
   function fetchOrders() {
@@ -173,16 +187,26 @@ export function ErpOrderImportDialog({ courseId, instructorName, onUpdated }: {
   function finish(result: ImportResult, message: string) {
     toast(message);
     if (result.paidRosterSync?.inviteWarning) toast(result.paidRosterSync.inviteWarning, { tone: "info" });
-    onUpdated(result);
+    if (props.onUpdated) props.onUpdated(result);
+    else router.refresh();
     setOpen(false);
   }
 
   return <Dialog open={open} onOpenChange={changeOpen}>
-    <DialogTrigger asChild><Button type="button" variant="outline"><Download />ERP에서 가져오기</Button></DialogTrigger>
+    <DialogTrigger asChild><Button type="button" variant="outline" size={props.courses ? "sm" : "default"} className={props.courses ? "bg-white shadow-sm" : undefined}><Download />{title}</Button></DialogTrigger>
     <DialogContent aria-describedby={undefined} showCloseButton={!mutating} className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
-      <DialogHeader><DialogTitle>{confirmRestore ? "최근 ERP 반영 복원" : "ERP에서 가져오기"}</DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle>{confirmRestore ? "최근 ERP 반영 복원" : title}</DialogTitle></DialogHeader>
+      {props.courses && <label className="grid min-w-0 gap-1.5 text-sm font-medium">강의 선택
+        <select className="h-10 w-full min-w-0 truncate rounded-md border bg-background px-3" value={courseId}
+          disabled={!!busy || !!source || confirmRestore} onChange={event => selectCourse(event.target.value)}>
+          <option value="">{props.courses.length ? "강의를 선택하세요" : "조회 가능한 강의가 없습니다"}</option>
+          {props.courses.map(course => <option key={course.id} value={course.id}>
+            {[`(${course.cohort})`, course.instructor, course.name, course.webinarDate].filter(Boolean).join(" · ")}
+          </option>)}
+        </select>
+      </label>}
       {busy && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 aria-hidden className="size-4 animate-spin" />{progress[busy]}</p>}
-      {confirmRestore && latest ? <>
+      {(!props.courses || selected) && (confirmRestore && latest ? <>
         <p>{latestTime}에 ERP에서 반영한 주문내역과 수강생 명단을 반영 직전 상태로 복원할까요?</p>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={mutating} onClick={() => setConfirmRestore(false)}>취소</Button>
@@ -203,7 +227,7 @@ export function ErpOrderImportDialog({ courseId, instructorName, onUpdated }: {
             {!teacher && <p className="text-sm text-muted-foreground">강의 기본정보에 강사명을 입력해 주세요.</p>}
             <Button type="submit" disabled={!!busy || !teacher}>주문 조회</Button>
           </form>
-          {infoError && <div role="alert" className="space-y-2"><p className="text-destructive">{infoError}</p><Button type="button" size="sm" variant="outline" disabled={!!busy} onClick={loadInfo}>최근 반영 내역 다시 조회</Button></div>}
+          {infoError && <div role="alert" className="space-y-2"><p className="text-destructive">{infoError}</p><Button type="button" size="sm" variant="outline" disabled={!!busy} onClick={() => selectCourse(courseId)}>최근 반영 내역 다시 조회</Button></div>}
           {latest && <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
             <span className="text-muted-foreground">최근 ERP 반영 · {latestTime}</span>
             <Button type="button" size="sm" variant="outline" disabled={!!busy} onClick={() => setConfirmRestore(true)}><History />반영 전으로 복원</Button>
@@ -233,7 +257,7 @@ export function ErpOrderImportDialog({ courseId, instructorName, onUpdated }: {
               finish(result, result.unchanged ? "이미 최신 주문내역입니다." : `ERP 주문 ${count(result.savedCount ?? selectedCount)}건을 반영했습니다.`))}>ERP 주문 반영</Button>
           </DialogFooter>
         </>}
-      </>}
+      </>)}
     </DialogContent>
   </Dialog>;
 }

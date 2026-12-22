@@ -1,4 +1,6 @@
 import { EncoreCourseChip } from "@/components/course-operations/encore-course-chip";
+import { ErpOrderImportDialog } from "@/components/course-operations/erp-order-import-dialog";
+import { isSelectableCourse } from "@/lib/course-operations/course-status";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import type { loadHomeDashboard } from "@/lib/dashboard/home-data";
@@ -119,8 +121,8 @@ export function CourseDashboard({ data, userName, todayLabel }: {
     <main className="min-h-dvh bg-slate-50/70">
       <div className="mx-auto max-w-[1600px] px-4 py-7 sm:px-6 lg:px-8 lg:py-10">
         <div className="mb-7 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <h1 className="text-3xl font-semibold tracking-[-0.035em] text-slate-950">
+          <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
+            <h1 className="shrink-0 text-3xl font-semibold tracking-[-0.035em] text-slate-950">
               <Link href="/my-dashboard" className="rounded-sm text-blue-700 underline decoration-blue-300 underline-offset-4 transition-colors hover:text-blue-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2">
                 {userName}
               </Link>
@@ -135,9 +137,14 @@ export function CourseDashboard({ data, userName, todayLabel }: {
                   </Link>
                 </Button>
               ))}
+              <Suspense fallback={<Button variant="outline" size="sm" disabled>ERP 결제내역 가져오기</Button>}>
+                <SectionContent data={data.search} label="ERP 강의">
+                  {({ courses }) => <ErpOrderImportDialog courses={courses.filter(isSelectableCourse)} />}
+                </SectionContent>
+              </Suspense>
             </nav>
           </div>
-          <div className="inline-flex w-fit items-center gap-2 rounded-full border bg-white px-3.5 py-2 text-sm font-medium text-slate-600 shadow-sm">
+          <div className="inline-flex w-fit shrink-0 items-center gap-2 rounded-full border bg-white px-3.5 py-2 text-sm font-medium text-slate-600 shadow-sm">
             <CalendarDays className="size-4 text-blue-600" aria-hidden="true" />
             {todayLabel}
           </div>
