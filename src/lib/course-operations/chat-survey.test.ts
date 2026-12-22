@@ -22,7 +22,7 @@ test("강의별 설문 전환, 동시 수정, 접수 마감, 재제출 및 응�
         pre_question_responses_link text, updated_at timestamptz);`);
     for (const name of ["20261212110925_course_chat_room_highlights","20261212125601_course_pre_question_form_introduction",
       "20261212164224_course_chat_room_notice_override","20261222065350_course_chat_surveys",
-      "20261222071000_course_chat_survey_short_links"]) {
+      "20261222071147_course_chat_survey_short_links"]) {
       await db.exec(await readFile("supabase/migrations/" + name + ".sql", "utf8"));
     }
     const course = randomUUID(), workspace = randomUUID(), token = randomUUID(), submission = randomUUID();
