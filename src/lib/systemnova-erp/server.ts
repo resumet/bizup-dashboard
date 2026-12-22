@@ -112,14 +112,27 @@ function instructorButton(page: Page) {
     .locator("xpath=../following-sibling::*[1]//button");
 }
 
+async function waitForErpControls(page: Page) {
+  // The ERP renders buttons before their client-side event handlers attach.
+  // Bound the wait in case background requests keep the page busy.
+  await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(() => {});
+}
+
 async function selectInstructor(page: Page, query: ErpOrderQuery) {
   await page.goto(orderUrl(query).href, { waitUntil: "domcontentloaded" });
   if (new URL(page.url()).pathname === "/login") {
     throw new ErpOrderError("ERP 로그인에 실패했습니다. ERP 계정이나 추가 인증 설정을 확인해 주세요.");
   }
   const button = instructorButton(page);
+  await waitForErpControls(page);
   await button.click();
-  const options = page.getByRole("dialog").locator("div.cursor-pointer span.truncate");
+  const dialog = page.getByRole("dialog");
+  try {
+    await dialog.waitFor({ timeout: 3_000 });
+  } catch {
+    if (!await dialog.isVisible()) await button.click();
+  }
+  const options = dialog.locator("div.cursor-pointer span.truncate");
   await options.first().waitFor();
   const labels = await options.allTextContents();
   const index = matchErpInstructor(labels, query);
@@ -133,6 +146,7 @@ async function selectInstructor(page: Page, query: ErpOrderQuery) {
 
   // Start from a fresh, server-rendered filtered list, even when its total equals the previous one.
   await page.goto(orderUrl(query, teacherId).href, { waitUntil: "domcontentloaded" });
+  await waitForErpControls(page);
   await button.waitFor();
   if (selectedTeacherId(new URL(page.url()), query) !== teacherId || teacherKey(await button.innerText()) !== teacherKey(name)) {
     throw new ErpOrderError("ERP 강사 필터를 확인하지 못했습니다. 다시 조회해 주세요.");
@@ -207,6 +221,7 @@ export async function fetchErpOrderWorkbook(query: ErpOrderQuery) {
     page.setDefaultTimeout(15_000);
     await page.goto(ERP + "/login", { waitUntil: "domcontentloaded" });
     if (new URL(page.url()).origin !== ERP) throw new ErpOrderError("ERP 로그인 주소를 확인하지 못했습니다.");
+    await waitForErpControls(page);
     await page.locator("form input[type=email]").fill(email);
     await page.locator("form input[type=password]").fill(password);
     try {
