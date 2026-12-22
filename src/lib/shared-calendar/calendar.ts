@@ -110,7 +110,7 @@ export function placementRange(days: string[]) {
   };
 }
 
-export function placementDates(days: string[], today: string, webinars: string[]) {
+export function placementDates(days: string[], today: string, webinars: string[], holidays: Readonly<Record<string, string[]>>) {
   const start = placementStart(today);
   const blocked = new Set<string>();
   for (const webinar of new Set(webinars)) {
@@ -118,7 +118,10 @@ export function placementDates(days: string[], today: string, webinars: string[]
       blocked.add(shiftCalendarDate(webinar, offset));
     }
   }
-  return new Set(days.filter(date => date >= start && !blocked.has(date)));
+  return new Set(days.filter(date => {
+    const weekday = new Date(date + "T00:00:00Z").getUTCDay();
+    return weekday >= 1 && weekday <= 5 && !holidays[date]?.length && date >= start && !blocked.has(date);
+  }));
 }
 
 export function shiftMonth(month: string, offset: number) {

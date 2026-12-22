@@ -66,7 +66,8 @@ export function SharedCalendar({ today, initialDate = today, initialDetail = nul
   const movePending = useRef(false);
   const [moving, setMoving] = useState(false);
   const [dropDate, setDropDate] = useState<string | null>(null);
-  const [holidays, setHolidays] = useState<KoreanHolidayMap>({});
+  const [holidayData, setHolidayData] = useState<{ days: string[]; dates: KoreanHolidayMap | null } | null>(null);
+  const holidays = holidayData?.dates ?? {};
   const days = useMemo(() => monthDays(month), [month]);
 
   function showNotice(message: string) {
@@ -76,8 +77,8 @@ export function SharedCalendar({ today, initialDate = today, initialDetail = nul
   useEffect(() => {
     let active = true;
     void koreanHolidaysForDates([...days, ...[0,1,2,3].flatMap(i => monthDays(shiftMonth(today.slice(0,7),i)))])
-      .then((nextHolidays) => { if (active) setHolidays(nextHolidays); })
-      .catch(() => { if (active) setHolidays({}); });
+      .then((nextHolidays) => { if (active) setHolidayData({ days, dates: nextHolidays }); })
+      .catch(() => { if (active) setHolidayData({ days, dates: null }); });
     return () => { active = false; };
   }, [days, today]);
 
@@ -250,8 +251,8 @@ export function SharedCalendar({ today, initialDate = today, initialDetail = nul
   const byDay = new Map<string, (CalendarEvent | CalendarSourceEvent)[]>();
   for (const event of [...visible, ...visibleSources]) { const list = byDay.get(event.event_date) ?? []; list.push(event); byDay.set(event.event_date, list); }
   for (const list of byDay.values()) list.sort((a, b) => a.start_minutes - b.start_minutes || a.id.localeCompare(b.id));
-  const available = placement && !loading && !error && !sourcesWarning
-    ? placementDates(days, today, [...byDay.keys()]) : null;
+  const available = placement && holidayData?.days === days && holidayData.dates && !loading && !error && !sourcesWarning
+    ? placementDates(days, today, [...byDay.keys()], holidays) : null;
   const dayOffset = (date: string) => {
     if (!selectedCourse?.free_webinar_at) return null;
     const webinar = new Date(`${toKoreaDate(selectedCourse.free_webinar_at)}T00:00:00Z`);
@@ -275,7 +276,7 @@ export function SharedCalendar({ today, initialDate = today, initialDetail = nul
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 sm:flex-1 sm:justify-end">
         {placement ? <span className="text-xs font-medium text-emerald-800 dark:text-emerald-300">
-          {loading ? "일정 확인 중…" : available ? "배치 가능 · 오늘부터 40일 이상, 앞뒤 웨비나와 7일 이상" : "일정을 다시 확인해 주세요."}
+          {loading || holidayData?.days !== days ? "일정 확인 중…" : available ? "배치 가능 · 주말·공휴일 제외, 오늘부터 40일 이상, 앞뒤 웨비나와 7일 이상" : "일정을 다시 확인해 주세요."}
         </span> : <>
         <label className="sr-only" htmlFor="calendar-course-filter">강의 선택</label>
         <select id="calendar-course-filter" aria-label="강의 선택" className={cn(selectClass, "min-w-48 max-w-full sm:max-w-72")} value={selectedCourseId} onChange={(event) => setSelectedCourseId(event.target.value)}>

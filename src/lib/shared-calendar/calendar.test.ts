@@ -4,16 +4,22 @@ import { DURATIONS, START_TIMES, calendarShareText, eventSchema, filterCalendarE
 import { validateRange, parseVersion, readCalendarBody } from "./server";
 import { placementDates, placementRange, placementStart } from "./calendar";
 
-test("강의 배치는 40일째와 앞뒤 웨비나에서 정확히 7일 떨어진 날을 포함한다", () => {
-  const today = "2026-12-21";
+test("강의 배치는 40일째와 앞뒤 웨비나에서 정확히 7일 떨어진 평일을 포함한다", () => {
+  const today = "2026-12-20";
   const days = monthDays("2027-01");
-  assert.equal(placementStart(today), "2027-01-30");
-  assert.equal(placementDates(days, today, []).has("2027-01-29"), false);
-  assert.equal(placementDates(days, today, []).has("2027-01-30"), true);
-  assert.deepEqual([...placementDates(days, today, ["2027-01-23", "2027-02-06"])], ["2027-01-30"]);
-  assert.equal(placementDates(days, today, ["2027-01-24", "2027-02-06"]).size, 0);
-  assert.equal(placementDates(days, today, ["2027-02-05"]).has("2027-01-30"), false);
-  assert.equal(placementDates(days, today, ["2027-01-30"]).has("2027-01-30"), false);
+  assert.equal(placementStart(today), "2027-01-29");
+  assert.equal(placementDates(days, today, [], {}).has("2027-01-28"), false);
+  assert.equal(placementDates(days, today, [], {}).has("2027-01-29"), true);
+  assert.deepEqual([...placementDates(days, today, ["2027-01-22", "2027-02-05"], {})], ["2027-01-29"]);
+  assert.equal(placementDates(days, today, ["2027-01-23", "2027-02-05"], {}).size, 0);
+  assert.equal(placementDates(days, today, ["2027-02-04"], {}).has("2027-01-29"), false);
+  assert.equal(placementDates(days, today, ["2027-01-29"], {}).has("2027-01-29"), false);
+});
+
+test("강의 배치는 주말과 공휴일, 대체공휴일을 건너뛴다", () => {
+  const days = ["2026-02-28", "2026-03-01", "2026-03-02", "2026-03-03", "2026-05-05"];
+  const holidays = { "2026-03-02": ["대체공휴일"], "2026-05-05": ["어린이날"] };
+  assert.deepEqual([...placementDates(days, "2026-01-01", [], holidays)], ["2026-03-03"]);
 });
 
 test("강의 배치는 달력 양끝 바깥 6일까지 조회해 경계의 웨비나를 반영한다", () => {
@@ -21,10 +27,10 @@ test("강의 배치는 달력 양끝 바깥 6일까지 조회해 경계의 웨�
   const range = placementRange(days);
   assert.deepEqual(range, { from:"2027-01-25", to:"2027-03-19" });
   assert.deepEqual(validateRange(range.from, range.to), range);
-  const dates = placementDates(days, "2026-12-01", [range.from,range.to]);
-  assert.equal(dates.has(days[0]), false);
-  assert.equal(dates.has(days[41]), false);
-  assert.equal(dates.size, 40);
+  const dates = placementDates(days, "2026-12-01", ["2027-01-26","2027-03-18"], {});
+  assert.equal(dates.has("2027-02-01"), false);
+  assert.equal(dates.has("2027-03-12"), false);
+  assert.equal(dates.size, 28);
 });
 
 const valid = { title: "강사 미팅", eventDate: "2026-10-08", startMinutes: 480, durationMinutes: 30, meetingTypeId: "00000000-0000-4000-8000-000000000001", courseId: null, notes: "", locationKind: "tbd" as const, locationText: "", timeTbd: false };
