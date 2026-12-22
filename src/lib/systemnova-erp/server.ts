@@ -114,6 +114,9 @@ function instructorButton(page: Page) {
 
 async function selectInstructor(page: Page, query: ErpOrderQuery) {
   await page.goto(orderUrl(query).href, { waitUntil: "domcontentloaded" });
+  if (new URL(page.url()).pathname === "/login") {
+    throw new ErpOrderError("ERP 로그인에 실패했습니다. ERP 계정이나 추가 인증 설정을 확인해 주세요.");
+  }
   const button = instructorButton(page);
   await button.click();
   const options = page.getByRole("dialog").locator("div.cursor-pointer span.truncate");
@@ -208,27 +211,25 @@ export async function fetchErpOrderWorkbook(query: ErpOrderQuery) {
     await page.locator("form input[type=password]").fill(password);
     try {
       const loginButton = page.getByRole("button", { name: "로그인", exact: true });
-      await loginButton.click();
-      // The ERP now uses a server action. A successful action can set the
-      // session cookie without navigating away from /login, so URL change
-      // alone is not a reliable success signal.
-      await page.waitForFunction(() => {
-        const button = document.querySelector('button[type="submit"]');
-        return button instanceof HTMLButtonElement && !button.disabled;
-      }, undefined, { timeout: 15_000 });
-      if (new URL(page.url()).pathname === "/login") {
-        await page.goto(orderUrl(query).href, { waitUntil: "domcontentloaded" });
-      }
-      if (new URL(page.url()).pathname === "/login") {
-        throw new Error("login-not-established");
-      }
+      // The submit button can still be enabled before the server action starts.
+      // Wait for its response, then check the session in a fresh tab so the
+      // login page's own client-side redirect cannot cancel the order query.
+      const [response] = await Promise.all([
+        page.waitForResponse(res => res.request().method() === "POST" &&
+          new URL(res.url()).origin === ERP && new URL(res.url()).pathname === "/login"),
+        loginButton.click(),
+      ]);
+      if (response.status() >= 400) throw new Error("login-response");
+      await response.finished();
     } catch {
       throw new ErpOrderError("ERP 로그인에 실패했습니다. ERP 계정이나 추가 인증 설정을 확인해 주세요.");
     }
     stageError = "ERP에서 강사 필터를 적용하지 못했습니다. 잠시 후 다시 조회해 주세요.";
-    const instructorName = await selectInstructor(page, query);
+    const orders = await context.newPage();
+    orders.setDefaultTimeout(15_000);
+    const instructorName = await selectInstructor(orders, query);
     stageError = "ERP 주문 건수 또는 엑셀 다운로드를 확인하지 못했습니다. 다시 조회해 주세요.";
-    return await downloadWorkbook(page, query, instructorName);
+    return await downloadWorkbook(orders, query, instructorName);
   } catch (error) {
     if (error instanceof ErpOrderError) throw error;
     // Playwright diagnostics may contain filled values and page contents.

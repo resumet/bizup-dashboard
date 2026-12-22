@@ -14,20 +14,17 @@ test("ERP는 한국 날짜 기준 어제까지 진행한 강의와 완료 강의
     row("prep", "preparing", "2026-12-14"),
   ], "2026-12-22");
   assert.deepEqual(courses.map(c => c.id), ["last", "encore", "old"]);
-  assert.deepEqual(courses[0].range, { startDate: "2026-12-14", endDate: "2026-12-28" });
-  assert.deepEqual(courses[2].range, { startDate: "2026-10-25", endDate: "2026-11-08" });
+  assert.equal(courses[0].startDate, "2026-12-14");
+  assert.equal(courses[2].startDate, "2026-10-25");
 });
 
-test("동일 강사의 기수별 ERP 기간은 한국 웨비나 날짜 전후 7일로 정한다", () => {
+test("동일 강사의 기수별 ERP 시작일은 한국 웨비나 날짜 7일 전으로 정한다", () => {
   const course = { name: "강의", instructor_name: "강사", status: "completed" };
   const courses = pastErpCourses([
     { ...course, id: "1", cohort: "1", free_webinar_at: "2024-02-29T15:00:00Z" },
     { ...course, id: "2", cohort: "2", free_webinar_at: "2025-12-31T15:00:00Z" },
   ], "2026-01-02");
-  assert.deepEqual(courses.map(c => c.range), [
-    { startDate: "2025-12-25", endDate: "2026-01-08" },
-    { startDate: "2024-02-23", endDate: "2024-03-08" },
-  ]);
+  assert.deepEqual(courses.map(c => c.startDate), ["2025-12-25", "2024-02-23"]);
 });
 
 test("통합 검색은 진행·완료 그룹 안에서 웨비나 정렬 순서를 유지하고 강의 정보를 표시한다", () => {

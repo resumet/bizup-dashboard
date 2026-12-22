@@ -21,13 +21,10 @@ export type DashboardSearchCourseRow = {
   status: string;
 };
 
-function erpRange(webinarDay: string) {
-  const offset = (days: number) => {
-    const date = new Date(webinarDay + "T00:00:00Z");
-    date.setUTCDate(date.getUTCDate() + days);
-    return date.toISOString().slice(0, 10);
-  };
-  return { startDate: offset(-7), endDate: offset(7) };
+function erpStartDate(webinarDay: string) {
+  const date = new Date(webinarDay + "T00:00:00Z");
+  date.setUTCDate(date.getUTCDate() - 7);
+  return date.toISOString().slice(0, 10);
 }
 
 export function pastErpCourses(rows: DashboardSearchCourseRow[], today: string) {
@@ -40,7 +37,7 @@ export function pastErpCourses(rows: DashboardSearchCourseRow[], today: string) 
     instructor: row.instructor_name,
     cohort: formatDashboardCohort(row.cohort),
     webinarDate: formatDashboardWebinarDate(row.free_webinar_at),
-    range: erpRange(toKoreaDate(row.free_webinar_at ?? "")),
+    startDate: erpStartDate(toKoreaDate(row.free_webinar_at ?? "")),
   }));
 }
 

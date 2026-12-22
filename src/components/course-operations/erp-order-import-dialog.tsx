@@ -141,7 +141,8 @@ export function ErpOrderImportDialog(props: ImportProps) {
 
   function selectCourse(id: string) {
     if (props.courses && id !== selectedId) {
-      setRange(props.courses.find(course => course.id === id)?.range ?? initialRange());
+      const startDate = props.courses.find(course => course.id === id)?.startDate;
+      setRange(startDate ? { startDate, endDate: toKoreaDate(new Date().toISOString()) } : initialRange());
     }
     setSelectedId(id);
     setInfo(null);
