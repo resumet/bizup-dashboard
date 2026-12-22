@@ -2,6 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { courseQuestion, courseQuestions, calendarQuestion, matchesSubject } from "./information-search";
 
+test("웨비나 준비정보와 실적은 같은 강의의 서로 다른 화면으로 연결한다", () => {
+  assert.equal(courseQuestion("초코라떼 웨비나 준비정보")?.topic.href("abc"), "/services/course-webinars/abc");
+  for (const term of ["웨비나 실적", "웨비나 결과"]) {
+    assert.equal(courseQuestion(`초코라떼 ${term}`)?.topic.href("abc"), "/services/course-webinars/abc/results");
+  }
+});
+
 test("강사 호칭, 기수, 닉네임과 검색 목적을 구분한다", () => {
   const profile = courseQuestion("조은정 대표 강사 정보");
   assert.equal(profile?.subject, "조은정");

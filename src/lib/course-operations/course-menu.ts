@@ -1,5 +1,5 @@
 export type CourseNavigationKind =
-  | "detail" | "intake" | "information" | "paid-page" | "chat-room-info" | "webinar-messages" | "webinar" | "closing-report"
+  | "detail" | "intake" | "information" | "paid-page" | "chat-room-info" | "webinar-messages" | "webinar" | "webinar-results" | "closing-report"
   | "webinar-brief" | "attendance" | "wbs" | "youtube" | "instagram" | "free-students" | "students" | "orders" | "costs" | "ads" | "ad-landings";
 
 export function isSearchableCourseNavigation(kind: CourseNavigationKind) {
@@ -14,7 +14,7 @@ export type CourseNavigationItem = {
 };
 
 type CourseMenuItem = CourseNavigationItem
-  | { kind: "preparation" | "progress" | "organic" | "learners"; label: string; children: CourseNavigationItem[] }
+  | { kind: "preparation" | "content" | "progress" | "closing" | "organic" | "learners"; label: string; children: CourseNavigationItem[] }
   | { kind: "status" | "delete"; label: string; href: null };
 
 export type CourseMenuKind = CourseMenuItem["kind"];
@@ -33,19 +33,28 @@ export function getCourseMenuItems(courseId: string): CourseMenuItem[] {
       kind: "preparation", label: "강의준비", children: [
         { kind: "intake", label: "강사정보 받기", href: `/services/instructor-intakes?courseId=${id}` },
         { kind: "information", label: "강의정보 받기", href: `${detail}/information` },
-        { kind: "paid-page", label: "유료 상세페이지 만들기", href: `/editor?courseId=${id}` },
         { kind: "ad-landings", label: "구글/국내매체 전용 랜딩 제작", href: `${detail}/ad-landings` },
-        { kind: "chat-room-info", label: "단톡방정보 생성", href: `${detail}/chat-room-info` },
-        { kind: "webinar-messages", label: "웨비나 문자/알림 톡 준비", href: `${detail}/webinar-messages` },
         { kind: "wbs", label: "강의별 해야 할 일", href: `/services/course-wbs?courseId=${id}` },
+      ],
+    },
+    {
+      kind: "content", label: "컨텐츠 제작", children: [
+        { kind: "paid-page", label: "유료 상세페이지 만들기", href: `/editor?courseId=${id}` },
+        { kind: "chat-room-info", label: "단톡방 정보 생성", href: `${detail}/chat-room-info` },
+        { kind: "webinar-messages", label: "웨비나 문자/알림톡 준비", href: `${detail}/webinar-messages` },
       ],
     },
     {
       kind: "progress", label: "강의진행", children: [
         { kind: "webinar-brief", label: "통합 진행정보", href: `${detail}/webinar-brief` },
-        { kind: "webinar", label: "웨비나 정보/결과", href: `/services/course-webinars/${id}` },
+        { kind: "webinar", label: "웨비나 준비정보", href: `/services/course-webinars/${id}` },
         { kind: "attendance", label: "강의 출석부", href: `${detail}/attendance`, prefetch: false },
-        { kind: "closing-report", label: "종료 보고서", href: `${detail}/closing-report`, prefetch: false },
+      ],
+    },
+    {
+      kind: "closing", label: "강의종료", children: [
+        { kind: "webinar-results", label: "웨비나 실적", href: `/services/course-webinars/${id}/results` },
+        { kind: "closing-report", label: "종료보고서", href: `${detail}/closing-report`, prefetch: false },
       ],
     },
     {

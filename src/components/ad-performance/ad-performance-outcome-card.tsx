@@ -36,7 +36,7 @@ export function AdPerformanceOutcomeCard({ metrics, webinar = null, courseId, er
         : part)}</p>
       {!collapsible && <AdPerformanceOutcomeMetrics metrics={metrics} webinar={webinar} />}
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-      {courseId === undefined ? null : courseId ? <Link href={`/services/course-webinars/${courseId}`} className="text-sm font-medium text-primary hover:underline">라이브 웨비나 실적 확인</Link>
+      {courseId === undefined ? null : courseId ? <Link href={`/services/course-webinars/${courseId}/results`} className="text-sm font-medium text-primary hover:underline">라이브 웨비나 실적 확인</Link>
         : <p className="text-sm text-muted-foreground">사전설정에서 강의를 연결하면 라이브 웨비나 실적이 표시됩니다.</p>}
     </CardContent>
   </Card>;
