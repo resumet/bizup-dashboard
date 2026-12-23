@@ -71,6 +71,7 @@ export function YoutubeWorkspace({initial,openApplication=false,embedded=false,t
     </header>
     <AppearanceEditor openApplication={openApplication} initial={initial.appearances} suggestions={initial.suggestions} landingUtms={initial.landingUtms} addDisabled={appearanceActionsDisabled}
       onBatchSave={channels => mediaRequest(endpoint, { action: "batchAppearances", channels }) as Promise<Appearance[]>}
+      onSaveVideo={(row,videoUrl)=>mediaRequest(endpoint,{action:"videoUrl",id:row.id,revision:row.revision,videoUrl})}
       onSave={async(row)=>mediaRequest(endpoint,{action:"appearance",id:row.id||undefined,revision:row.revision,appearance:row}) as Promise<Appearance>} onDelete={async(row)=>{await mediaRequest(endpoint,{action:"delete",id:row.id,revision:row.revision});}} />
     <LiveVideoLinks key={course.id} courseId={course.id} initial={initial.liveVideos} />
   </div>;
