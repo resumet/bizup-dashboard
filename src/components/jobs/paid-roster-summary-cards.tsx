@@ -1,13 +1,14 @@
 import { Card, CardContent } from "@/components/ui/card";
+import { CourseSummaryCard } from "@/components/course-operations/course-summary-card";
 import type { PaidRosterSummary } from "@/lib/jobs/paid-roster-summary";
 
 const money = (value: number) =>
   `${value.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}원`;
 
-export function PaidRosterSummaryCards({ summary, detailed = false }: { summary: PaidRosterSummary; detailed?: boolean }) {
+export function PaidRosterSummaryCards({ summary, detailed = false, courseId }: { summary: PaidRosterSummary; detailed?: boolean; courseId?: string }) {
   return (
     <section aria-label="유료수강생 결제 요약" className={detailed ? "grid gap-3 sm:grid-cols-2 xl:grid-cols-4" : "grid gap-3 @sm:grid-cols-2"}>
-      <Card role="group" aria-label="전체 결제자 수">
+      <CourseSummaryCard title="전체 결제자 수" courseId={courseId} target="orders">
         <CardContent>
           <p className="text-sm text-muted-foreground">전체 결제자 수</p>
           <p className="mt-2 text-2xl font-semibold tabular-nums">
@@ -20,15 +21,15 @@ export function PaidRosterSummaryCards({ summary, detailed = false }: { summary:
             ) : null}
           </p>
         </CardContent>
-      </Card>
-      <Card role="group" aria-label="전체 결제금액">
+      </CourseSummaryCard>
+      <CourseSummaryCard title="전체 결제금액" courseId={courseId} target="orders">
         <CardContent>
           <p className="text-sm text-muted-foreground">전체 결제금액</p>
           <p className="mt-2 break-all text-2xl font-semibold tabular-nums">
             {money(summary.paymentAmount)}
           </p>
         </CardContent>
-      </Card>
+      </CourseSummaryCard>
       {detailed && <>
         <Card role="group" aria-label="환불자" className="border-blue-200 bg-blue-50/50 dark:border-blue-900 dark:bg-blue-950/20">
           <CardContent>

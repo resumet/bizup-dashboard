@@ -5,7 +5,8 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import Link from "next/link";
 
 import { PaidRosterSummaryCards } from "@/components/jobs/paid-roster-summary-cards";
-import { Card, CardContent } from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
+import { CourseSummaryCard } from "@/components/course-operations/course-summary-card";
 import { loadFreeStudents } from "@/lib/free-students/server";
 import { courseApplicantCounts } from "@/lib/free-students/summary";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -49,7 +50,7 @@ async function FreeApplicantSummary({ courseId }: { courseId: string }) {
   return (
     <section aria-label="무료강의 신청자 요약" className="grid gap-3 @sm:grid-cols-2">
       {cards.map(({ title, total, channels }) => (
-        <Card key={title} role="group" aria-label={title} className="min-w-0">
+        <CourseSummaryCard key={title} title={title} courseId={courseId} target="ads">
           <CardContent>
             <p className="text-sm text-muted-foreground">{title}</p>
             <p className="mt-2 text-2xl font-semibold tabular-nums">
@@ -65,7 +66,7 @@ async function FreeApplicantSummary({ courseId }: { courseId: string }) {
               ))}
             </dl>
           </CardContent>
-        </Card>
+        </CourseSummaryCard>
       ))}
     </section>
   );
@@ -78,7 +79,7 @@ async function CoursePaymentSummary({ supabase, courseId }: { supabase: ServerSu
   if (error || !rows) {
     return <p role="alert" className="text-sm text-destructive">유료수강생 결제 요약을 불러오지 못했습니다. 새로고침해 주세요.</p>;
   }
-  return <PaidRosterSummaryCards summary={summarizePaidRoster(rows)} />;
+  return <PaidRosterSummaryCards summary={summarizePaidRoster(rows)} courseId={courseId} />;
 }
 
 const COURSE_DETAIL_COLUMNS =
