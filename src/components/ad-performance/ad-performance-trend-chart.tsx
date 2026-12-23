@@ -8,20 +8,19 @@ const series = [
   { key: "adLeads", label: "누적 광고 DB", color: "#2563eb", unit: "건", axis: "count" },
   { key: "adLeadCost", label: "광고접수 DB단가", color: "#d97706", unit: "원", axis: "cost" },
   { key: "landingLeadCost", label: "랜딩접수 DB단가", color: "#9333ea", unit: "원", axis: "cost" },
+  { key: "chatRoomEntrantCost", label: "톡방 접수 DB단가", color: "#0284c7", unit: "원", axis: "cost" },
   { key: "chatMembers", label: "누적 톡방인원", color: "#059669", unit: "명", axis: "count" },
 ] as const;
 const format = (value: number | null) => value === null ? "—" : Math.round(value).toLocaleString("ko-KR");
 
-export function AdPerformanceTrendChart({ metrics, group }: { metrics: AdPerformanceDailyMetric[]; group: "count" | "cost" }) {
+export function AdPerformanceTrendChart({ metrics, group, startDate }: { metrics: AdPerformanceDailyMetric[]; group: "count" | "cost"; startDate?: string }) {
   const visibleSeries = series.filter(item => item.axis === group);
-  const title = group === "count" ? "누적 광고 DB / 누적 톡방인원" : "광고접수 DB단가 / 랜딩접수 DB단가";
-  const rows = adPerformanceTrend(metrics);
+  const title = visibleSeries.map(item => item.label).join(" / ");
+  const rows = adPerformanceTrend(metrics, group === "cost" ? startDate : undefined);
   const [selected, setSelected] = useState<number | null>(null);
   const titleId = useId();
   if (!rows.length) return <p className="rounded-lg border p-6 text-center text-sm text-muted-foreground">날짜별 광고성과 데이터가 없습니다.</p>;
-  const countMax = Math.max(1, ...rows.flatMap(row => [row.adLeads, row.chatMembers ?? 0]));
-  const costMax = Math.max(1, ...rows.flatMap(row => [row.adLeadCost ?? 0, row.landingLeadCost ?? 0]));
-  const maximum = group === "count" ? countMax : costMax;
+  const maximum = Math.max(1, ...rows.flatMap(row => visibleSeries.map(item => row[item.key] ?? 0)));
   const x = (index: number) => rows.length === 1 ? 480 : 80 + index / (rows.length - 1) * 800;
   const y = (value: number, max: number) => 280 - value / max * 240;
   const activeIndex = Math.min(selected ?? rows.length - 1, rows.length - 1);

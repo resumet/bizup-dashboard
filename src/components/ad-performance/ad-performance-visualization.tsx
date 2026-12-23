@@ -22,7 +22,7 @@ export function AdPerformanceVisualization({ metrics, startDate }: { metrics: Ad
     <CardContent id={contentId} hidden={!expanded} className="space-y-4">
       {expanded ? <>
         <AdPerformanceTrendChart metrics={metrics} group="count" />
-        <AdPerformanceTrendChart metrics={metrics.filter(row => row.metricDate !== startDate)} group="cost" />
+        <AdPerformanceTrendChart metrics={metrics} group="cost" startDate={startDate} />
       </> : null}
     </CardContent>
   </Card>;
