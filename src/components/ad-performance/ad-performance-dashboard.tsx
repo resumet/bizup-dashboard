@@ -264,7 +264,7 @@ export function AdPerformanceDashboard({
           freeChatRoomLinks={[course?.freeKakaoRoom1Link ?? "", course?.freeKakaoRoom2Link ?? ""]}
         />
         <AdPerformanceOutcomeCard collapsible metrics={initialData.metrics} webinar={courseId === initialData.course?.id ? webinarOutcome : null} courseId={courseId} />
-        <AdPerformanceVisualization metrics={initialData.metrics} />
+        <AdPerformanceVisualization metrics={initialData.metrics} startDate={startDate} />
       </div>
 
       <Dialog open={settingsOpen} onOpenChange={open => { if (!saving) setSettingsOpen(open); }}>
