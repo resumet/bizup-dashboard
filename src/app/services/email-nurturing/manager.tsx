@@ -49,10 +49,14 @@ async function api(url: string, body?: object) {
 }
 export function Manager({
   courses,
+  initialCourseId,
 }: {
+  initialCourseId?: string;
   courses: { id: string; label: string }[];
 }) {
-  const [id, choose] = useState(courses[0]?.id ?? "");
+  const [id, choose] = useState(initialCourseId
+    ? courses.find(c => c.id === initialCourseId)?.id ?? ""
+    : courses[0]?.id ?? "");
   return (
     <main className={styles.panel}>
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -63,6 +67,7 @@ export function Manager({
           value={id}
           onChange={(e) => choose(e.target.value)}
         >
+          {!id && <option value="">강의 선택</option>}
           {courses.map((c) => (
             <option key={c.id} value={c.id}>
               {c.label}
@@ -70,7 +75,7 @@ export function Manager({
           ))}
         </select>
       </header>
-      {id ? <Detail key={id} id={id} /> : <p>선택 가능한 강의가 없습니다.</p>}
+      {id ? <Detail key={id} id={id} /> : <p>{initialCourseId ? "해당 강의는 이메일 육성을 시작할 수 없습니다." : "선택 가능한 강의가 없습니다."}</p>}
     </main>
   );
 }

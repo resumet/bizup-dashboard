@@ -11,6 +11,7 @@ test("공통 메뉴는 강의준비·컨텐츠 제작·강의진행·강의종�
     "강의 상세보기",
     ["강의준비", ["강사정보 받기", "강의정보 받기", "구글/국내매체 전용 랜딩 제작", "강의별 해야 할 일"]],
     ["컨텐츠 제작", ["유료 상세페이지 만들기", "단톡방 정보 생성", "웨비나 문자/알림톡 준비"]],
+    ["고객 육성", ["예열 캠페인 만들기", "이메일 육성 시작"]],
     ["강의진행", ["통합 진행정보", "웨비나 준비정보", "강의 출석부"]],
     ["강의종료", ["웨비나 실적", "종료보고서"]],
     ["오가닉", ["유튜브", "인스타"]],
@@ -28,6 +29,7 @@ test("모든 바로가기는 메뉴 순서대로 해당 강의에 연결하고 �
     ["information", `${detail}/information`], ["ad-landings", `${detail}/ad-landings`],
     ["wbs", "/services/course-wbs?courseId=course%2F1"],
     ["paid-page", "/editor?courseId=course%2F1"], ["chat-room-info", `${detail}/chat-room-info`], ["webinar-messages", `${detail}/webinar-messages`],
+    ["warmup", "/services/warmup?courseId=course%2F1"], ["email-nurturing", "/services/email-nurturing?courseId=course%2F1"],
     ["webinar-brief", `${detail}/webinar-brief`], ["webinar", "/services/course-webinars/course%2F1"], ["attendance", `${detail}/attendance`], ["webinar-results", "/services/course-webinars/course%2F1/results"], ["closing-report", `${detail}/closing-report`],
     ["youtube", "/services/youtube-management/course%2F1"],
     ["instagram", "/services/instagram-management/course%2F1"], ["free-students", `${detail}/free-students`],
@@ -35,7 +37,7 @@ test("모든 바로가기는 메뉴 순서대로 해당 강의에 연결하고 �
     ["orders", "/services/course-operations/students-settlements/course%2F1"],
     ["costs", "/services/course-operations/students-settlements/course%2F1?tab=costs"], ["ads", `${detail}/ad-performance`],
   ]);
-  assert.deepEqual(links.filter(item => item.prefetch === false).map(item => item.kind), ["attendance", "closing-report"]);
+  assert.deepEqual(links.filter(item => item.prefetch === false).map(item => item.kind), ["warmup", "email-nurturing", "attendance", "closing-report"]);
 });
 
 test("검색·목록·상세는 화면별 메뉴 배열 없이 공통 렌더러를 사용한다", async () => {

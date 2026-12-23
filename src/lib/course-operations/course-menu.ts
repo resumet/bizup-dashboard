@@ -1,4 +1,5 @@
 export type CourseNavigationKind =
+  | "warmup" | "email-nurturing"
   | "detail" | "intake" | "information" | "paid-page" | "chat-room-info" | "webinar-messages" | "webinar" | "webinar-results" | "closing-report"
   | "webinar-brief" | "attendance" | "wbs" | "youtube" | "instagram" | "free-students" | "students" | "orders" | "costs" | "ads" | "ad-landings";
 
@@ -14,7 +15,7 @@ export type CourseNavigationItem = {
 };
 
 type CourseMenuItem = CourseNavigationItem
-  | { kind: "preparation" | "content" | "progress" | "closing" | "organic" | "learners"; label: string; children: CourseNavigationItem[] }
+  | { kind: "preparation" | "content" | "nurturing" | "progress" | "closing" | "organic" | "learners"; label: string; children: CourseNavigationItem[] }
   | { kind: "status" | "delete"; label: string; href: null };
 
 export type CourseMenuKind = CourseMenuItem["kind"];
@@ -42,6 +43,12 @@ export function getCourseMenuItems(courseId: string): CourseMenuItem[] {
         { kind: "paid-page", label: "유료 상세페이지 만들기", href: `/editor?courseId=${id}` },
         { kind: "chat-room-info", label: "단톡방 정보 생성", href: `${detail}/chat-room-info` },
         { kind: "webinar-messages", label: "웨비나 문자/알림톡 준비", href: `${detail}/webinar-messages` },
+      ],
+    },
+    {
+      kind: "nurturing", label: "고객 육성", children: [
+        { kind: "warmup", label: "예열 캠페인 만들기", href: `/services/warmup?courseId=${id}`, prefetch: false },
+        { kind: "email-nurturing", label: "이메일 육성 시작", href: `/services/email-nurturing?courseId=${id}`, prefetch: false },
       ],
     },
     {

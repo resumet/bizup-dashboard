@@ -2,6 +2,7 @@ import { courseDetailPath, getCourseNavigationItems, isSearchableCourseNavigatio
 import { normalizeDashboardSearchText as compact } from "./menu-search";
 
 const navigationTerms: Record<CourseNavigationKind, string[]> = {
+  warmup: ["예열 캠페인", "7일 챌린지"], "email-nurturing": ["이메일 육성", "이메일 발송"],
   "paid-page": ["유료 상세페이지", "유료 강의 상세페이지 제작"],
   detail: ["강의 기본 정보", "강의 상세"], intake: ["강사 정보 수집", "강사 자료 제출"],
   information: ["강의 기획서", "강의 정보"], "chat-room-info": ["단톡방 안내문", "단톡방 공지"],

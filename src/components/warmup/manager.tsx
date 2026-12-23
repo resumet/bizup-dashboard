@@ -27,7 +27,7 @@ async function copy(value:string){
   try{await navigator.clipboard.writeText(value);toast("주소를 복사했습니다.");}
   catch{toast("주소를 선택해 직접 복사해 주세요.",{tone:"error"});}
 }
-export function Manager(){
+export function Manager({initialCourseId}:{initialCourseId?:string}){
   const [index,setIndex]=useState<IndexData>();
   const [error,setError]=useState("");
   const [edit,setEdit]=useState<Editing>();
@@ -43,9 +43,20 @@ export function Manager(){
   const [revision,refresh]=useState(0);
   useEffect(()=>{
     let stale=false;
-    api<IndexData>().then(r=>{if(!stale)setIndex(r);}).catch(e=>{if(!stale)setError(message(e));});
+    api<IndexData>().then(r=>{
+      if(stale)return;
+      setIndex(r);
+      if(!initialCourseId||revision!==0||!r.permissions.edit)return;
+      const target=r.courses.find(c=>c.id===initialCourseId);
+      if(!target||!isSelectableCourse(target)||!target.free_webinar_at){
+        toast("이 강의의 진행 상태와 무료특강 일시를 확인해 주세요.",{tone:"info"});
+      }else if(!r.rows.some(row=>row.course_id===initialCourseId)){
+        setEdit({course_id:target.id,slug:"",draft:template(target)});
+        setDirty(true);
+      }
+    }).catch(e=>{if(!stale)setError(message(e));});
     return ()=>{stale=true;};
-  },[revision]);
+  },[revision,initialCourseId]);
   useEffect(()=>{
     if(!dirty)return;
     const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true;};
@@ -65,7 +76,8 @@ export function Manager(){
   }
   function newCampaign(source?:Editing){
     savedCampaign.current=null;
-    const first=courses.find(c=>c.id===source?.course_id)||courses[0];
+    const targetId=source?.course_id??initialCourseId;
+    const first=targetId?courses.find(c=>c.id===targetId):courses[0];
     if(!first){toast("무료특강 일시가 있는 강의가 필요합니다.",{tone:"info"});return;}
     setEdit({course_id:first.id,slug:"",draft:source?{...rebase(source.draft,first,true),title:source.draft.title+" 복사본"}:template(first)});
     setTab("콘텐츠 편집");setN(7);setSchedule("");setDirty(true);
@@ -106,7 +118,7 @@ export function Manager(){
     }catch(e){toast(message(e),{tone:"error"});}
   }
   if(!edit||!course){
-    const rows=sortByNearestWebinar(data.rows.map(row=>({...row,free_webinar_at:data.courses.find(c=>c.id===row.course_id)?.free_webinar_at})));
+    const rows=sortByNearestWebinar(data.rows.filter(row=>!initialCourseId||row.course_id===initialCourseId).map(row=>({...row,free_webinar_at:data.courses.find(c=>c.id===row.course_id)?.free_webinar_at})));
     return <div className="space-y-5">
       <div className="flex items-center justify-between gap-3"><h1 className="text-2xl font-bold">예열 캠페인</h1>
         {canEdit&&<Button onClick={()=>newCampaign()} disabled={busy}><Plus/>새 캠페인</Button>}</div>

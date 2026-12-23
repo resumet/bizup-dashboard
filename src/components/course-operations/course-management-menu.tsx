@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Mail, Sprout } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useId, useRef, useState } from "react";
 import { BookOpenCheck, BookUser, Camera, ChartNoAxesCombined, CircleDot, ClipboardList, FileChartColumn, FolderOpen, Loader2, Megaphone, MessagesSquare, MonitorPlay, Radio, Trash2, UsersRound, type LucideIcon } from "lucide-react";
@@ -17,6 +18,7 @@ import { getCourseMenuItems, isSearchableCourseNavigation, type CourseMenuKind, 
 import { COURSE_STATUSES, COURSE_STATUS_LABELS, isCourseStatus, type CourseStatus } from "@/lib/course-operations/course-status";
 
 const courseMenuIcons: Record<CourseMenuKind, LucideIcon> = {
+  nurturing: Sprout, warmup: Megaphone, "email-nurturing": Mail,
   orders: ClipboardList, costs: FileChartColumn,
   detail: BookOpenCheck, intake: BookUser, instagram: Camera, youtube: MonitorPlay, "ad-landings": Megaphone,
   information: ClipboardList, "paid-page": MonitorPlay, "chat-room-info": MessagesSquare, "webinar-messages": Radio,
