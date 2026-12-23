@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { AdPerformanceDailyMetric } from "@/lib/ad-performance/types";
 import { AdPerformanceTrendChart } from "./ad-performance-trend-chart";
 
-export function AdPerformanceVisualization({ metrics }: { metrics: AdPerformanceDailyMetric[] }) {
+export function AdPerformanceVisualization({ metrics, startDate }: { metrics: AdPerformanceDailyMetric[]; startDate: string }) {
   const [expanded, setExpanded] = useState(false);
   const contentId = useId();
   return <Card className="mt-3">
@@ -22,7 +22,7 @@ export function AdPerformanceVisualization({ metrics }: { metrics: AdPerformance
     <CardContent id={contentId} hidden={!expanded} className="space-y-4">
       {expanded ? <>
         <AdPerformanceTrendChart metrics={metrics} group="count" />
-        <AdPerformanceTrendChart metrics={metrics} group="cost" />
+        <AdPerformanceTrendChart metrics={metrics.filter(row => row.metricDate !== startDate)} group="cost" />
       </> : null}
     </CardContent>
   </Card>;
