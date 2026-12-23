@@ -12,7 +12,8 @@ require("tsx/cjs");
 const { renderMail } = require("../src/lib/email-nurturing/render.tsx");
 const { welcome, dueAt } = require("../src/lib/email-nurturing/model.ts");
 const { conversions } = require("../src/lib/email-nurturing/analytics.ts");
-const base = "http://127.0.0.1:3310";
+const port = Number(process.env.EMAIL_PREVIEW_PORT || 3310);
+const base = "http://127.0.0.1:" + port;
 process.env.NEXT_PUBLIC_SUPABASE_URL = base;
 process.env.EMAIL_SENDER_CONTACT = "로컬 미리보기";
 const route = "/services/email-nurturing";
@@ -114,34 +115,63 @@ function sample(c) {
       sent_at: i < 4 ? time(-3) : null,
       error: i === 4 ? "모의 발송 실패" : null,
     }));
-  const events = jobs
-    .slice(0, 3)
-    .flatMap((j, i) =>
-      ["delivered", "open", "click"]
-        .slice(0, 3 - Math.floor(i / 2))
-        .map((kind, k) => ({
-          id: randomUUID(),
-          kind,
-          occurred_at: time(-3 + (k + 1) / 24),
-          job_id: j.id,
-          link: kind === "click" ? settings.chat : null,
-        })),
-    );
-  const orders = people
-    .slice(0, c === courses[0] ? 2 : 1)
-    .map((p, i) => ({
+  const events = jobs.slice(0, 3).flatMap((j, i) =>
+    ["delivered", "open", "click"]
+      .slice(0, 3 - Math.floor(i / 2))
+      .map((kind, k) => ({
+        id: randomUUID(),
+        kind,
+        occurred_at: time(-3 + (k + 1) / 24),
+        job_id: j.id,
+        link: kind === "click" ? settings.chat : null,
+      })),
+  );
+  const auto = {
+    ...campaigns[0],
+    id: "automatic",
+    step: "welcome",
+    template_id: "welcome",
+    content: welcome,
+    due: null,
+    activated: time(-13),
+  };
+  campaigns.push(auto);
+  for (const [i, p] of people.slice(0, 4).entries()) {
+    const job = {
+      ...jobs[0],
+      id: randomUUID(),
       email: p.email,
-      phone: "",
-      record_key: String(i),
-      status: "결제완료",
-      payment_amount: 390000,
-      refund_amount: 0,
-      current_amount: 390000,
-      payment_completed_at: time(-1),
-      click_id: events.find(
-        (e) => e.job_id === jobs[i].id && e.kind === "click",
-      ).id,
-    }));
+      campaign_id: auto.id,
+      template_id: "welcome",
+      content_title: welcome.subject,
+      sent_subject: welcome.subject.replace("{{name}}", p.username),
+      due: time(-4),
+      sent_at: time(-4),
+    };
+    jobs.push(job);
+    for (const [k, kind] of ["delivered", "open", "open", "click", "click"]
+      .slice(0, [5, 3, 5, 1][i])
+      .entries())
+      events.push({
+        id: randomUUID(),
+        kind,
+        occurred_at: time(-4 + (k + 1) / 24),
+        job_id: job.id,
+        link: kind === "click" ? settings.chat : null,
+      });
+  }
+  const orders = people.slice(0, c === courses[0] ? 2 : 1).map((p, i) => ({
+    email: p.email,
+    phone: "",
+    record_key: String(i),
+    status: "결제완료",
+    payment_amount: 390000,
+    refund_amount: 0,
+    current_amount: 390000,
+    payment_completed_at: time(-1),
+    click_id: events.find((e) => e.job_id === jobs[i].id && e.kind === "click")
+      .id,
+  }));
   return {
     course,
     people,
@@ -325,7 +355,10 @@ createServer(async (req, res) => {
         ...d.campaigns.filter((a) => a.step !== campaign.step),
       ];
       if (manual)
-        for (const p of d.people.filter((p) => p.eligible)) {
+        for (const p of d.people.filter(
+          (p) =>
+            p.eligible && (!b.recipients || b.recipients.includes(p.email)),
+        )) {
           const mail = await render(t.content, p);
           d.jobs.unshift({
             id: randomUUID(),
@@ -345,4 +378,4 @@ createServer(async (req, res) => {
   } catch (e) {
     json({ error: e.message }, 400);
   }
-}).listen(3310, "127.0.0.1", () => console.log(base + route));
+}).listen(port, "127.0.0.1", () => console.log(base + route));

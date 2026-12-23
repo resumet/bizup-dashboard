@@ -36,6 +36,21 @@ for (const size of process.env.EMAIL_LOAD ? [3000, 10000, 30000] : [12])
         ).rows[0].n;
       }
       assert.equal(await count(), size - 1);
+      const selected = randomUUID();
+      await db.exec(`insert into email_campaigns(id,course_id,template_id,content,step,due,approved_by,recipient_filter)
+        values('${selected}','${course}','${template}','{}','manual:subset',now(),gen_random_uuid(),
+        '{"1@example.org":true,"2@example.org":true,"${size}@example.org":true}');
+        select email_enqueue(); select email_enqueue();`);
+      assert.deepEqual(
+        (
+          await db.query(
+            "select email from email_jobs where campaign_id=$1 order by email",
+            [selected],
+          )
+        ).rows,
+        [{ email: "1@example.org" }, { email: "2@example.org" }],
+      );
+      await db.query("delete from email_campaigns where id=$1", [selected]);
       const jobs = (
         await db.query<{ id: string; lease: string }>(
           "select * from email_claim(5)",

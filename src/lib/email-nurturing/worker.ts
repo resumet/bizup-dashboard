@@ -45,7 +45,7 @@ export async function dispatch(limit: number) {
       db.from("email_settings").select("*").eq("course_id", courseId).single(),
       db
         .from("email_campaigns")
-        .select("*")
+        .select("id,step,content,template_id,days,at_time,due,enabled,activated")
         .eq("course_id", courseId)
         .in("id", [...new Set(jobs.map((j) => j.campaign_id))]),
     ]);

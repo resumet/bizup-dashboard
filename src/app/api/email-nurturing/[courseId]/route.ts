@@ -224,7 +224,7 @@ export async function GET(request: Request, ctx: Context) {
         all<Campaign>((a, b) =>
           admin
             .from("email_campaigns")
-            .select("*")
+            .select("id,step,content,template_id,days,at_time,due,enabled,activated")
             .eq("course_id", courseId)
             .order("id")
             .range(a, b),
@@ -322,6 +322,7 @@ const schema = z.discriminatedUnion("action", [
     action: z.literal("approve"),
     id: z.uuid(),
     requestId: z.uuid(),
+    recipients: z.array(z.string().trim().toLowerCase().max(320)).min(1).max(30000).optional(),
     step: z.enum([...stages, "manual"]),
     days: z.number().int().min(0).max(365),
     time: z.iso.time(),
@@ -524,11 +525,15 @@ export async function POST(request: Request, ctx: Context) {
       Date.parse(due) >= Date.parse(course.free_webinar_at)
     )
       throw new Error("현재부터 웨비나 시작 전까지의 시간을 선택하세요.");
-    if (manual && !aud.people.some((p) => p.eligible))
+    const selected = input.recipients && new Set(input.recipients);
+    const targets = aud.people.filter(p => p.eligible && (!selected || selected.has(p.email)));
+    if (selected && (!manual || selected.size !== targets.length))
+      throw new Error("선택한 수신자의 발송 가능 상태가 변경되었습니다. 새로고침 후 확인하세요.");
+    if (manual && !targets.length)
       throw new Error("발송 가능한 신청자가 없습니다.");
     if (
       template.content.body.includes("{{name}}") &&
-      aud.people.some((p) => p.eligible && !p.username?.trim())
+      targets.some((p) => !p.username?.trim())
     )
       throw new Error("이름이 없는 신청자가 있습니다.");
     checked(
@@ -541,6 +546,7 @@ export async function POST(request: Request, ctx: Context) {
       template_id: template.id,
       content: template.content,
       step: manual ? "manual:" + input.requestId : input.step,
+      recipient_filter: selected ? Object.fromEntries(targets.map(p => [p.email, true])) : null,
       days: manual || info ? null : input.days,
       at_time: manual || info ? null : input.time,
       due: manual ? due : null,

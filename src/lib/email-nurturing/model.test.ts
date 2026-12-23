@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { conversions, engagement } from "./analytics";
+import { conversions, engagement, deliveryRates, sendKey } from "./analytics";
 import { fill, dueAt, welcome, type Job } from "./model";
 const course = {
   id: "1",
@@ -95,6 +95,23 @@ test("ERP 미매칭, 클릭 ID, 중복 결제, 부분환불, 취소와 시간순
     events,
   );
   assert.equal(result.net, 16000);
+  assert.deepEqual(result.bySend[sendKey(jobs[0])], {
+    open: 8000,
+    click: 8000,
+    readers: 1,
+    clickers: 1,
+  });
+  const second = { ...jobs[0], id: "another", campaign_id: "other" };
+  assert.deepEqual(deliveryRates([jobs[0], second], events), {
+    sent: 2,
+    open: 50,
+    click: 50,
+  });
+  assert.deepEqual(deliveryRates([], events), {
+    sent: 0,
+    open: null,
+    click: null,
+  });
   assert.equal(result.refund, 4000);
   assert.equal(result.cancel, 10000);
   assert.equal(result.tracked, 8000);

@@ -99,8 +99,17 @@ try {
     if (file.path.endsWith(".js"))
       await page.addScriptTag({ content: file.text });
   const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("원래 제목").click();
+  await button("미열람 1명").click();
+  await button("발송 가능 1명에게 다시 쓰기").click();
+  assert.ok(await page.getByLabel("테스트 수신").isChecked());
+  await button("신청자").click();
+  await page.getByLabel("테스트 선택").check();
+  await button("선택한 1명에게 메일 작성").click();
+  assert.ok(await page.getByLabel("테스트 수신").isChecked());
   await button("신청자").click();
   await button("테스트").click();
+  await page.getByText("테스트 · 발송 1건 · 열람 0건 · 클릭 0건").waitFor();
   await page.getByPlaceholder("이메일", { exact: true }).waitFor();
   await page.getByText("실제 발송 제목").click();
   await page.getByText("보관된 본문").waitFor();

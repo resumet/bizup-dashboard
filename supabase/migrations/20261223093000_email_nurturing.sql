@@ -13,6 +13,8 @@ create table public.email_campaigns (
  days integer check(days between 0 and 365), at_time time, due timestamptz,
  enabled boolean not null default true, activated timestamptz not null default now(),
  processed timestamptz, revision uuid, approved_by uuid not null,
+ recipient_filter jsonb check (recipient_filter is null or
+   (step like 'manual:%' and jsonb_typeof(recipient_filter)='object' and recipient_filter <> '{}'::jsonb)),
  foreign key(course_id,template_id) references public.email_templates(course_id,id),
  unique(course_id,step), unique(course_id,id)
 );
@@ -117,6 +119,7 @@ begin
  ), eligible as materialized (
  select address,coalesce('id:'||person,'email:'||address) as identity_key,applied,recipient_name
  from candidates x where copies=1 and address ~ '^[^[:space:]@,;<>]+@[^[:space:]@,;<>]+\.[^[:space:]@,;<>]+$'
+ and (c.recipient_filter is null or c.recipient_filter ? address)
  and not exists(select from email_suppressions where email=address)
  and ((c.step='welcome' and applied between c.activated and now())
  or (c.step<>'welcome' and applied<=c.target and exists(select from email_consents where course_id=c.course_id and email=address and granted_at<=c.target)))

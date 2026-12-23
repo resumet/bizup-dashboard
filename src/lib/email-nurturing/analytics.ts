@@ -2,6 +2,7 @@ import { applicantTimestamp } from "@/lib/free-students/model";
 import { normalizeOrderStudentPhone } from "@/lib/course-orders/student-roster";
 import { isExcludedVirtualAccountOrder } from "@/lib/course-orders/filter";
 import {
+  kst,
   normalize,
   validEmail,
   type Person,
@@ -51,6 +52,29 @@ export function engagement(jobs: Job[], events: Reaction[]) {
   }
   return { sent: sent.size, open: count("open"), click: count("click") };
 }
+export function sendKey(job: Job) {
+  return JSON.stringify([
+    job.campaign_id,
+    kst(job.due || job.sent_at).slice(0, 10),
+    job.content_title,
+  ]);
+}
+
+export function deliveryRates(jobs: Job[], events: Reaction[]) {
+  const sent = new Set(jobs.filter((j) => j.sent_at).map((j) => j.id));
+  const rate = (kind: string) => {
+    const reacted = new Set(
+      events
+        .filter((e) => e.kind === kind && sent.has(e.job_id))
+        .map((e) => e.job_id),
+    );
+    return sent.size
+      ? Math.round((reacted.size / sent.size) * 10000) / 100
+      : null;
+  };
+  return { open: rate("open"), click: rate("click"), sent: sent.size };
+}
+
 export function conversions(
   people: Person[],
   orders: Order[],
@@ -70,6 +94,11 @@ export function conversions(
     (j) => j.email,
   );
   const byJob = group(events, (e) => e.job_id);
+  const byId = new Map(jobs.map((j) => [j.id, j]));
+  const performance = new Map<
+    string,
+    { open: number; click: number; readers: Set<string>; clickers: Set<string> }
+  >();
   const seen = new Set<string>();
   const rows = [];
   let hasTrackingData = false;
@@ -145,6 +174,27 @@ export function conversions(
     const gross = Number(order.payment_amount),
       net = Number(order.current_amount);
     const deduction = Math.max(0, Number(order.refund_amount), gross - net);
+    if (net > 0) {
+      // Count each order once per send and reaction type, even for repeated clicks.
+      for (const kind of ["open", "click"] as const) {
+        const keys = new Set(
+          reactions
+            .filter((e) => e.kind === kind)
+            .map((e) => sendKey(byId.get(e.job_id)!)),
+        );
+        for (const key of keys) {
+          const item = performance.get(key) ?? {
+            open: 0,
+            click: 0,
+            readers: new Set<string>(),
+            clickers: new Set<string>(),
+          };
+          item[kind] += net;
+          (kind === "open" ? item.readers : item.clickers).add(address);
+          performance.set(key, item);
+        }
+      }
+    }
     const cancel = /취소/.test(order.status);
     rows.push({
       person,
@@ -194,6 +244,20 @@ export function conversions(
     ...totals,
     counts,
     buyers: buyers.size,
+    buyerEmails: [
+      ...new Set([...buyers].map((p) => normalize(p.email)).filter(Boolean)),
+    ],
+    bySend: Object.fromEntries(
+      [...performance].map(([key, value]) => [
+        key,
+        {
+          open: value.open,
+          click: value.click,
+          readers: value.readers.size,
+          clickers: value.clickers.size,
+        },
+      ]),
+    ),
     hasTrackingData,
     hasOrders: orders.length > 0,
   };

@@ -1,9 +1,20 @@
 "use client";
-import { useEffect, useState, useMemo, type ReactNode } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { toast } from "@/components/ui/toast";
 import type { Dashboard } from "@/lib/email-nurturing/dashboard";
-import { engagement, group } from "@/lib/email-nurturing/analytics";
-import { kst, statusNames, dueAt } from "@/lib/email-nurturing/model";
+import { Rows } from "./rows";
+import { SendPerformance, type ComposeFor } from "./send-performance";
+import {
+  deliveryRates,
+  engagement,
+  group,
+} from "@/lib/email-nurturing/analytics";
+import {
+  type Content,
+  kst,
+  statusNames,
+  dueAt,
+} from "@/lib/email-nurturing/model";
 import { Composer } from "./composer";
 import styles from "./panel.module.css";
 const tabs = [
@@ -70,6 +81,14 @@ function Detail({ id }: { id: string }) {
     [busy, wait] = useState(false),
     [tab, open] = useState(0),
     [email, select] = useState("");
+  const [recipients, setRecipients] = useState<string[]>();
+  const [draft, setDraft] = useState<Content>();
+  const compose: ComposeFor = (addresses, content) => {
+    setDraft(content);
+    setRecipients(addresses);
+    open(2);
+    window.scrollTo(0, 0);
+  };
   const [refresh, reload] = useState(0);
   useEffect(() => {
     let ignore = false;
@@ -121,6 +140,10 @@ function Detail({ id }: { id: string }) {
             aria-pressed={tab === i}
             onClick={() => {
               select("");
+              if (i !== tab) {
+                setRecipients(undefined);
+                setDraft(undefined);
+              }
               open(i);
             }}
           >
@@ -138,9 +161,10 @@ function Detail({ id }: { id: string }) {
             : "SES 설정 전입니다. 실제 이메일은 발송되지 않습니다."}
         </p>
       )}
-      {tab === 0 && <Overview d={data} />}
+      {tab === 0 && <Overview d={data} compose={compose} />}
       {tab === 1 && (
         <People
+          compose={compose}
           d={data}
           act={act}
           history={(address) => {
@@ -150,7 +174,15 @@ function Detail({ id }: { id: string }) {
         />
       )}
       {(tab === 2 || tab === 3) && (
-        <Composer key={tab} d={data} act={act} automatic={tab === 3} />
+        <Composer
+          key={tab}
+          draft={draft}
+          recipients={tab === 2 ? recipients : undefined}
+          changeRecipients={setRecipients}
+          d={data}
+          act={act}
+          automatic={tab === 3}
+        />
       )}
       {tab === 4 && <History d={data} initial={email} act={act} />}
     </fieldset>
@@ -170,7 +202,7 @@ function Cards({ items }: { items: Record<string, string | number> }) {
     </div>
   );
 }
-function Overview({ d }: { d: Dashboard }) {
+function Overview({ d, compose }: { d: Dashboard; compose: ComposeFor }) {
   const { people, jobs, events, sales: s } = d;
   const count = (status: string) =>
     jobs.filter((j) => j.status === status).length;
@@ -183,7 +215,7 @@ function Overview({ d }: { d: Dashboard }) {
   const complained = new Set(
     events.filter((e) => e.kind === "complained").map((e) => e.job_id),
   );
-  const { open, click, sent } = engagement(jobs, events);
+  const { open, click, sent } = deliveryRates(jobs, events);
   const links = group(
     events.filter((e) => e.kind === "click"),
     (e) => e.link || "",
@@ -199,27 +231,22 @@ function Overview({ d }: { d: Dashboard }) {
           "수신 동의": people.filter((p) => p.consent).length,
           "광고 발송 가능": people.filter((p) => p.eligible).length,
           "발송 대기": count("queued"),
-          "SES 수락 누적": sent,
+          "누적 발송": n(sent) + "건",
           "전달 성공": delivered.size,
           "실패 / 반송": n(count("failed")) + " / " + n(bounced.size),
           "스팸 신고": complained.size,
-          "열람 추정 · 총 / 고유":
-            n(open.total) + " / " + n(open.unique) + "명 (" + open.rate + "%)",
-          "클릭 · 총 / 고유":
-            n(click.total) +
-            " / " +
-            n(click.unique) +
-            "명 (" +
-            click.rate +
-            "%)",
+          "평균 열람률 (추정)": open === null ? "—" : open + "%",
+          "평균 클릭률": click === null ? "—" : click + "%",
           "결제 고객": s.hasOrders ? s.buyers : "주문 미확인",
           순결제: money(s.net),
         }}
       />
       <p>
         열람 추정과 클릭은 이미지 차단·보안 프록시·자동 링크 검사에 영향을
-        받습니다. 비율은 발송 고객 중 고유 고객 기준입니다.
+        받습니다. 평균은 전체 발송 건 중 한 번 이상 열람하거나 클릭한 메일의
+        비율입니다.
       </p>
+      <SendPerformance d={d} compose={compose} />
       <section>
         <h2>ERP 결제 성과</h2>
         <Cards
@@ -256,42 +283,8 @@ function Overview({ d }: { d: Dashboard }) {
     </>
   );
 }
-function Rows({
-  heads,
-  rows,
-  render,
-}: {
-  heads: string[];
-  rows: number;
-  render: (i: number) => ReactNode;
-}) {
-  const [limit, more] = useState(50);
-  return (
-    <div className="overflow-auto">
-      <table>
-        <thead>
-          <tr>
-            {heads.map((h) => (
-              <th key={h}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {Array.from({ length: Math.min(limit, rows) }, (_, i) => (
-            <tr key={i}>{render(i)}</tr>
-          ))}
-        </tbody>
-      </table>
-      {!rows && <p>표시할 내역이 없습니다.</p>}
-      {rows > limit && (
-        <button onClick={() => more(limit + 50)}>
-          더보기 ({n(rows - limit)})
-        </button>
-      )}
-    </div>
-  );
-}
 function People({
+  compose,
   d,
   act,
   history,
@@ -299,7 +292,12 @@ function People({
   d: Dashboard;
   act: Act;
   history: (s: string) => void;
+  compose: ComposeFor;
 }) {
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const targets = d.people
+    .filter((p) => p.eligible && checked.has(p.email))
+    .map((p) => p.email);
   const [q, query] = useState(""),
     [source, setSource] = useState(""),
     [version, setVersion] = useState(""),
@@ -376,9 +374,29 @@ function People({
         value={q}
         onChange={(e) => query(e.target.value)}
       />
+      <div className="flex flex-wrap gap-2">
+        <button
+          onClick={() =>
+            setChecked(
+              new Set(rows.filter((p) => p.eligible).map((p) => p.email)),
+            )
+          }
+        >
+          검색 결과 중 발송 가능자 선택
+        </button>
+        <button onClick={() => setChecked(new Set())}>선택 해제</button>
+        <button
+          aria-pressed
+          disabled={!targets.length}
+          onClick={() => compose(targets)}
+        >
+          선택한 {n(targets.length)}명에게 메일 작성
+        </button>
+      </div>
       <Rows
         rows={rows.length}
         heads={[
+          "선택",
           "이름",
           "이메일",
           "신청 강의",
@@ -392,6 +410,20 @@ function People({
             jobs = auto.get(p.email) || [];
           return (
             <>
+              <td>
+                <input
+                  type="checkbox"
+                  aria-label={(p.username || p.email) + " 선택"}
+                  disabled={!p.eligible}
+                  checked={p.eligible && checked.has(p.email)}
+                  onChange={() => {
+                    const next = new Set(checked);
+                    if (next.has(p.email)) next.delete(p.email);
+                    else next.add(p.email);
+                    setChecked(next);
+                  }}
+                />
+              </td>
               <td>
                 <button disabled={!p.email} onClick={() => history(p.email)}>
                   {p.username || "이력"}
@@ -484,8 +516,19 @@ function History({
     .sort(
       (a, b) => Date.parse(b.sent_at || b.due) - Date.parse(a.sent_at || a.due),
     );
+  const reacted = (kind: string) =>
+    rows.filter(
+      (j) => j.sent_at && reactions.get(j.id)?.some((e) => e.kind === kind),
+    ).length;
   return (
     <section>
+      {initial && initial === q && (
+        <h2>
+          {d.people.find((p) => p.email === initial)?.username || initial} ·
+          발송 {n(rows.filter((j) => j.sent_at).length)}건 · 열람{" "}
+          {n(reacted("open"))}건 · 클릭 {n(reacted("click"))}건
+        </h2>
+      )}
       <div className="flex flex-wrap gap-2">
         <input
           aria-label="날짜"
@@ -541,7 +584,16 @@ function History({
       </details>
       <Rows
         rows={rows.length}
-        heads={["이메일", "방식", "제목", "예약 / 실제 발송", "상태", "이벤트"]}
+        heads={[
+          "이메일",
+          "방식",
+          "제목",
+          "예약 / 실제 발송",
+          "상태",
+          "열람 추정",
+          "클릭",
+          "이벤트",
+        ]}
         render={(i) => {
           const j = rows[i],
             c = campaigns.get(j.campaign_id);
@@ -569,6 +621,16 @@ function History({
               <td>
                 {statusNames[j.status]} {j.error}
               </td>
+              {["open", "click"].map((kind) => (
+                <td key={kind}>
+                  {j.sent_at
+                    ? n(
+                        reactions.get(j.id)?.filter((e) => e.kind === kind)
+                          .length ?? 0,
+                      ) + "회"
+                    : "—"}
+                </td>
+              ))}
               <td>
                 <details>
                   <summary>{n(reactions.get(j.id)?.length || 0)}건</summary>

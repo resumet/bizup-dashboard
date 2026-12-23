@@ -14,8 +14,23 @@ import {
 } from "@/lib/email-nurturing/model";
 import type { Act } from "./manager";
 const empty = { subject: "", preview: "", body: "" };
-type Props = { d: Dashboard; act: Act; automatic: boolean };
-export function Composer({ d, act, automatic }: Props) {
+import { Rows } from "./rows";
+type Props = {
+  draft?: Content;
+  recipients?: string[];
+  changeRecipients: (emails?: string[]) => void;
+  d: Dashboard;
+  act: Act;
+  automatic: boolean;
+};
+export function Composer({
+  d,
+  act,
+  automatic,
+  draft,
+  recipients,
+  changeRecipients,
+}: Props) {
   const [chat, setChat] = useState(d.settings.chat),
     [application, setApp] = useState(d.settings.application);
   const [stage, setStage] = useState(automatic ? "welcome" : "manual");
@@ -34,7 +49,7 @@ export function Composer({ d, act, automatic }: Props) {
         : "",
     ),
     [content, setContent] = useState<Content>(
-      initial?.content ?? (automatic ? welcome : empty),
+      initial?.content ?? (automatic ? welcome : (draft ?? empty)),
     );
   const [preview, show] = useState<Record<string, string> | null>(null),
     [mode, setMode] = useState("PC");
@@ -44,7 +59,23 @@ export function Composer({ d, act, automatic }: Props) {
   const assumed = d.people.filter(
     (p) => p.eligible || p.reason === "동의 미확인",
   ).length;
-  const eligible = d.people.filter((p) => p.eligible).length;
+  const [query, search] = useState("");
+  const [onlySelected, showSelected] = useState(!!recipients);
+  const selection = recipients ? new Set(recipients) : null;
+  const possible = d.people.filter((p) => p.eligible);
+  const targets = possible.filter((p) => !selection || selection.has(p.email));
+  const eligible = targets.length;
+  const visible = possible.filter(
+    (p) =>
+      (!onlySelected || !selection || selection.has(p.email)) &&
+      ((p.username || "") + " " + p.email)
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+  );
+  function updateSelection(next?: string[]) {
+    request.current = "";
+    changeRecipients(next);
+  }
   const linksChanged =
     chat !== d.settings.chat || application !== d.settings.application;
   const saved = d.templates.find((t) => t.id === id);
@@ -118,7 +149,10 @@ export function Composer({ d, act, automatic }: Props) {
       !confirm(
         (automatic
           ? labels[stages.findIndex((s) => s === stage)] + " 자동 발송을 설정"
-          : "광고 이메일을 " + (due ? "예약" : "즉시 발송")) + "하시겠습니까?",
+          : "발송 가능 " +
+            eligible.toLocaleString("ko-KR") +
+            "명에게 광고 이메일을 " +
+            (due ? "예약" : "즉시 발송")) + "하시겠습니까?",
       )
     )
       return;
@@ -132,6 +166,7 @@ export function Composer({ d, act, automatic }: Props) {
         time: time + ":00",
         due: due ? new Date(due + ":00+09:00").toISOString() : undefined,
         requestId: request.current,
+        recipients: automatic ? undefined : targets.map((p) => p.email),
         revision: d.revision,
         confirmed: true,
       },
@@ -290,6 +325,100 @@ export function Composer({ d, act, automatic }: Props) {
           </>
         )}
       </section>
+      {!automatic && (
+        <section>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2>발송 대상</h2>
+            <button
+              aria-pressed={!selection}
+              onClick={() => {
+                updateSelection();
+                showSelected(false);
+              }}
+            >
+              전체 {possible.length.toLocaleString("ko-KR")}명
+            </button>
+            <button
+              aria-pressed={!!selection}
+              onClick={() => {
+                if (!selection) updateSelection([]);
+                showSelected(false);
+              }}
+            >
+              직접 선택{" "}
+              {selection ? eligible.toLocaleString("ko-KR") + "명" : ""}
+            </button>
+          </div>
+          {selection && (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  aria-label="수신자 검색"
+                  placeholder="이름 또는 이메일"
+                  value={query}
+                  onChange={(e) => search(e.target.value)}
+                />
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={onlySelected}
+                    onChange={(e) => showSelected(e.target.checked)}
+                  />{" "}
+                  선택한 사람만 보기
+                </label>
+                <button
+                  onClick={() =>
+                    updateSelection([
+                      ...new Set([
+                        ...selection,
+                        ...visible.map((p) => p.email),
+                      ]),
+                    ])
+                  }
+                >
+                  검색 결과 추가
+                </button>
+                <button
+                  onClick={() => {
+                    updateSelection([]);
+                    showSelected(false);
+                  }}
+                >
+                  선택 해제
+                </button>
+              </div>
+              <div className="max-h-64 overflow-auto">
+                <Rows
+                  heads={["선택", "이름", "이메일"]}
+                  rows={visible.length}
+                  render={(i) => {
+                    const p = visible[i];
+                    return (
+                      <>
+                        <td>
+                          <input
+                            type="checkbox"
+                            aria-label={(p.username || p.email) + " 수신"}
+                            checked={selection.has(p.email)}
+                            onChange={() => {
+                              const next = new Set(selection);
+                              if (next.has(p.email)) next.delete(p.email);
+                              else next.add(p.email);
+                              updateSelection([...next]);
+                            }}
+                          />
+                        </td>
+                        <td>{p.username}</td>
+                        <td>{p.email}</td>
+                      </>
+                    );
+                  }}
+                />
+              </div>
+            </>
+          )}
+        </section>
+      )}
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <section>
           <h2>이메일 콘텐츠</h2>
@@ -452,7 +581,8 @@ export function Composer({ d, act, automatic }: Props) {
             <p>저장할 내용을 작성한 뒤 미리보기를 누르세요.</p>
           )}
           <p>
-            광고 발송 가능 {eligible.toLocaleString("ko-KR")}명 · 제외{" "}
+            {automatic ? "광고 발송 가능" : "선택한 발송 대상"}{" "}
+            {eligible.toLocaleString("ko-KR")}명 · 제외{" "}
             {(d.people.length - eligible).toLocaleString("ko-KR")}명
           </p>
           {!d.live && (
@@ -483,7 +613,10 @@ export function Composer({ d, act, automatic }: Props) {
               <input
                 type="datetime-local"
                 value={due}
-                onChange={(e) => schedule(e.target.value)}
+                onChange={(e) => {
+                  request.current = "";
+                  schedule(e.target.value);
+                }}
               />
             </label>
           )}
