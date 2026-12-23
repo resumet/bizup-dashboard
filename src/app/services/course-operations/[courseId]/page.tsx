@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, ArrowRight } from "lucide-react";
@@ -85,14 +85,31 @@ async function CoursePaymentSummary({ supabase, courseId }: { supabase: ServerSu
 const COURSE_DETAIL_COLUMNS =
   "id,name,instructor_name,instructor_nickname,cohort,banner_image_path,free_webinar_at,starts_at,landing_page_link,landing_page_qr_link,google_landing_page_link,google_landing_page_qr_link,google_ad_short_link,kakao_ad_short_link,naver_ad_short_link,basic_payment_page_link,free_kakao_room_1_link,free_kakao_room_1_short_link,free_kakao_room_2_link,free_kakao_room_2_short_link,paid_kakao_room_link,paid_kakao_room_entry_code,paid_kakao_room_2_link,paid_kakao_room_2_entry_code,paid_chat_question_form_link,paid_chat_question_responses_link,communication_room_link,communication_room_short_link,payment_link,inquiry_link,curriculum_link,pre_blog_link_1,pre_blog_link_2,free_gift_link,free_gift_short_link,payment_guide_short_link,replay_guide_link,replay_guide_short_link,course_viewing_link,encore_zoom_url,course_materials_link,free_gift_folder_link,course_canva_link,pre_question_form_link,pre_question_responses_link,custom_links,free_address_book_id,required_tasks,updated_at";
 
-async function loadCourseData(supabase: ServerSupabaseClient, courseId: string) {
+async function ChatNotice({ workspaceId, courseId }: { workspaceId: string; courseId: string }) {
+  const audience = await loadCourseChatAudience(workspaceId, courseId).catch(() => null);
+  if (!audience) return <p role="alert" className="text-sm text-destructive">톡방 유입 현황을 불러오지 못했습니다.</p>;
+  return <ChatAudienceNotice message={audience[courseId]?.alert} />;
+}
+
+function requestTimer(timings: Record<string, number>) {
+  return async function timed<T>(name: string, task: Promise<T>) {
+    const start = performance.now();
+    try { return await task; }
+    finally { timings[name] = Math.round(performance.now() - start); }
+  };
+}
+
+// Share the RLS-scoped read with metadata only within this render request.
+async function queryCourse(courseId: string) {
+  const db = await createClient();
+  return db.from("courses").select(COURSE_DETAIL_COLUMNS).eq("id", courseId).maybeSingle();
+}
+const readCourse = cache(queryCourse);
+
+async function loadCourseData(supabase: ServerSupabaseClient, courseId: string, retry = false) {
   const [courseResult, linkedJobsResult, linkedProjectsResult] =
     await Promise.all([
-      supabase
-        .from("courses")
-        .select(COURSE_DETAIL_COLUMNS)
-        .eq("id", courseId)
-        .maybeSingle(),
+      retry ? queryCourse(courseId) : readCourse(courseId),
       supabase
         .from("course_jobs")
         .select("id")
@@ -115,9 +132,7 @@ type Props = {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { courseId } = await params;
   const supabase = await createClient();
-  const { data: course } = await supabase.from("courses")
-    .select("name,instructor_name,cohort,free_webinar_at,banner_image_path")
-    .eq("id", courseId).maybeSingle();
+  const { data: course } = await readCourse(courseId);
   if (!course) return {};
 
   const description = [
@@ -153,8 +168,14 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
     );
   }
   // getCurrentUser is shared with the services layout (one Auth round trip).
-  const [supabase, user] = await Promise.all([createClient(), getCurrentUser()]);
-  if (!user) redirect("/login");
+  const timings: Record<string, number> = {};
+  const timed = requestTimer(timings);
+  const auth = timed("auth", getCurrentUser()).then(user => {
+    if (!user) redirect("/login");
+    return user;
+  });
+  const supabase = await createClient();
+  const courseData = timed("course", loadCourseData(supabase, courseId));
 
   // Run every initial query in one round: RLS-scoped course data does not
   // need the membership row, and workspace-scoped admin reads start right
@@ -162,17 +183,16 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
   // after membership succeeds; the Promise.all below rejects otherwise.
   const loadWorkspaceData = (workspaceId: string) =>
     Promise.all([
-      loadCourseChatAudience(workspaceId, courseId),
-      loadPaymentGuideLink(courseId, workspaceId),
-      publishedAdUrls(courseId, workspaceId),
-      loadCourseReplayGuide(courseId, workspaceId),
+      timed("paymentGuide", loadPaymentGuideLink(courseId, workspaceId)),
+      timed("ads", publishedAdUrls(courseId, workspaceId)),
+      timed("replay", loadCourseReplayGuide(courseId, workspaceId)),
     ]);
   const configuredWorkspaceId = configuredCourseOperationsWorkspaceId();
-  const membershipPromise = requireCourseOperationsMembership(user.id);
+  const membershipPromise = auth.then(user => timed("membership", requireCourseOperationsMembership(user.id)));
   const workspaceDataPromise = configuredWorkspaceId
     ? Promise.all([
         membershipPromise,
-        loadWorkspaceData(configuredWorkspaceId),
+        auth.then(() => loadWorkspaceData(configuredWorkspaceId)),
       ]).then(([membership, data]) =>
         membership.workspace_id === configuredWorkspaceId
           ? data
@@ -181,18 +201,19 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
     : membershipPromise.then((membership) =>
         loadWorkspaceData(membership.workspace_id),
       );
-  const [, workspaceData, initialCourseData] = await Promise.all([
+  const [user, membership, workspaceData, initialCourseData] = await Promise.all([
+    auth,
     membershipPromise,
     workspaceDataPromise,
-    loadCourseData(supabase, courseId),
+    courseData,
   ]);
-  const [chatAudience, paymentGuideLink, adUrls, replayGuide] = workspaceData;
+  const [paymentGuideLink, adUrls, replayGuide] = workspaceData;
   // A first visit can auto-create the membership concurrently, so RLS may
   // not have matched yet; retry once now that membership exists.
   const { courseResult, linkedJobsResult, linkedProjectsResult } =
     initialCourseData.courseResult.data || initialCourseData.courseResult.error
       ? initialCourseData
-      : await loadCourseData(supabase, courseId);
+      : await timed("retry", loadCourseData(supabase, courseId, true));
 
   const { data: course, error: courseError } = courseResult;
   if (courseError) {
@@ -297,8 +318,7 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
       courseId,
       // eslint-disable-next-line react-hooks/purity -- Server request timing only; does not affect rendered content.
       durationMs: Math.round(performance.now() - renderStartedAt),
-      initialQueries: 7,
-      initialRounds: 2,
+      timings,
     }),
   );
 
@@ -341,7 +361,9 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
                 <CoursePaymentSummary supabase={supabase} courseId={courseId} />
               </Suspense>
             </>),
-            notice: <>{todayWebinarNotice}<ChatAudienceNotice message={chatAudience[courseId]?.alert} /></>,
+            notice: <>{todayWebinarNotice}<Suspense fallback={null}>
+              <ChatNotice workspaceId={membership.workspace_id} courseId={courseId} />
+            </Suspense></>,
           }}
           initialDraft={draft}
           paymentGuideLink={paymentGuideLink}
