@@ -20,6 +20,36 @@ function ranked(counts: Map<string, number>) {
   return Array.from(counts).sort(([a, aCount], [b, bCount]) => bCount - aCount || a.localeCompare(b, "ko"));
 }
 
+function paidApplicantChannel(source: string, medium: string) {
+  const path = source.replace(/\s/gu, "").toLowerCase();
+  const platform = ["그로스임팩트", "grossimpact", "퍼널", "자체광고", "광고"].includes(path)
+    ? medium.replace(/\s/gu, "").toLowerCase() : path;
+  if (["google", "구글", "구글광고"].includes(platform)) return "구글";
+  if (["meta", "메타", "메타광고"].includes(platform)) return "메타";
+  return null;
+}
+
+export function courseApplicantCounts(rows: readonly Pick<Applicant, "inflowPath" | "mediaChannel">[]) {
+  const paid = { 메타: 0, 구글: 0 };
+  const channels = new Map<string, number>();
+  let organic = 0;
+  for (const row of rows) {
+    const source = typeof row.inflowPath === "string" ? row.inflowPath.trim() : "";
+    const medium = typeof row.mediaChannel === "string" ? row.mediaChannel.trim() : "";
+    const platform = paidApplicantChannel(source, medium);
+    if (platform) {
+      paid[platform]++;
+      continue;
+    }
+    const explicit = /^(오가닉|organic)$/iu.test(source);
+    if (!explicit && !/^(유튜브|youtube|인스타그램|인스타|instagram)$/iu.test(medium)) continue;
+    organic++;
+    const channel = explicit ? medium : source;
+    if (channel && channel !== "-") addCount(channels, channel);
+  }
+  return { paid, organic, topChannels: ranked(channels).slice(0, 2) };
+}
+
 export function summarizeApplicants(rows: readonly SummaryApplicant[], liveDay: string | null) {
   const paths = new Map<string, number>();
   const days = new Map<string, number>();
