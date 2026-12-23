@@ -1,6 +1,7 @@
 create table public.email_settings (
  course_id uuid primary key references public.courses on delete cascade,
- chat text not null default '', application text not null default '', paused boolean not null default true
+ chat text not null default '', application text not null default '', paused boolean not null default true,
+ sync_by uuid, sync_started timestamptz, synced_at timestamptz, sync_error text
 );
 create table public.email_templates (
  id uuid primary key default gen_random_uuid(), course_id uuid not null references public.courses on delete cascade,
@@ -62,6 +63,21 @@ create function public.email_due(webinar timestamptz, days int, at_time time) re
  select (((webinar at time zone 'Asia/Seoul')::date - days) + at_time) at time zone 'Asia/Seoul'
 $$;
 
+-- Reserve only enabled courses. Concurrent cron runs must not refresh the
+-- same external roster twice. A failed attempt is retried on the next tick.
+create function public.email_sync_claim() returns table(course_id uuid, sync_by uuid, sync_started timestamptz)
+ language sql set search_path=public as $$
+ with candidates as (
+   select s.course_id from email_settings s join courses c on c.id=s.course_id
+   where s.sync_by is not null and not s.paused and c.free_webinar_at>now()
+   and coalesce(s.sync_started,'-infinity')<now()-interval '50 seconds'
+   and exists(select from email_campaigns a where a.course_id=s.course_id and a.enabled and a.step not like 'manual:%')
+   order by s.sync_started nulls first,s.course_id limit 12 for update of s skip locked
+ )
+ update email_settings s set sync_started=now() from candidates r where s.course_id=r.course_id
+ returning s.course_id,s.sync_by,s.sync_started
+$$;
+
 -- One due step per transaction. The source revision invalidates any unsent snapshot.
 create function public.email_enqueue() returns uuid language plpgsql set search_path=public as $$
 declare c record;
@@ -79,14 +95,14 @@ begin
  (a.step like 'manual:%' or not s.paused) and
  ((a.step='welcome' and (a.processed is null or a.revision is distinct from f.search_revision))
  or (a.days is not null and email_due(b.free_webinar_at,a.days,a.at_time) between greatest(a.activated,now()-interval '30 minutes') and now()
- and (a.processed is distinct from email_due(b.free_webinar_at,a.days,a.at_time) or a.revision is distinct from f.search_revision))
- or (a.step like 'manual:%' and a.due<=now() and (a.processed is null or a.revision is distinct from f.search_revision)))
+ and a.processed is distinct from email_due(b.free_webinar_at,a.days,a.at_time))
+ or (a.step like 'manual:%' and a.due<=now() and a.processed is null)
+ or (a.processed is not null and a.revision is distinct from f.search_revision
+ and exists(select from email_jobs j where j.campaign_id=a.id and j.status='queued')))
  order by a.processed nulls first,a.id limit 1 for update of a skip locked;
  if not found then return null; end if;
- -- Re-enrol only unsent rows on roster edits. Never reopen an attempted delivery.
- delete from email_jobs where campaign_id=c.id and status='queued' and attempts=0 and (revision is distinct from c.rev or (c.days is not null and due<>c.target));
- update email_jobs set status='failed',error='재시도 전 명단 또는 일정 변경'
- where campaign_id=c.id and status='queued' and attempts>0 and revision is distinct from c.rev;
+ -- A roster edit must not reset throttling, invalidate a long-running batch,
+ -- or add late applicants to a previously approved audience.
  with roster as materialized (
  select lower(trim(r->>'email')) as address,r->>'username' as recipient_name,
  case when r->>'appliedAt' ~ '^\d{4}-\d\d-\d\d[T ]\d\d:\d\d' and pg_input_is_valid(r->>'appliedAt','timestamptz')
@@ -94,16 +110,25 @@ begin
  else (r->>'appliedAt')::timestamp at time zone 'Asia/Seoul' end end applied,
  nullif(trim(coalesce(r->>'applicantId',r->>'customerId')),'') as person
  from course_free_students f cross join lateral jsonb_array_elements(f.rows) r where f.course_id=c.course_id
- ), candidates as (
+ ), candidates as materialized (
  select *,count(*) over(partition by address) copies from roster
- )
- insert into email_jobs(course_id,campaign_id,email,applicant,due,revision,recipient_name)
- select c.course_id,c.id,address,coalesce('id:'||person,'email:'||address),coalesce(c.target,applied),c.rev,recipient_name
+ ), eligible as materialized (
+ select address,coalesce('id:'||person,'email:'||address) as identity_key,applied,recipient_name
  from candidates x where copies=1 and address ~ '^[^[:space:]@,;<>]+@[^[:space:]@,;<>]+\.[^[:space:]@,;<>]+$'
  and not exists(select from email_suppressions where email=address)
- and ((c.step='welcome' and applied between greatest(c.activated,now()-interval '30 minutes') and now())
+ and ((c.step='welcome' and applied between c.activated and now())
  or (c.step<>'welcome' and applied<=c.target and exists(select from email_consents where course_id=c.course_id and email=address and granted_at<=c.target)))
+ ), refreshed as (
+ update email_jobs j set revision=c.rev,recipient_name=e.recipient_name
+ from eligible e where j.campaign_id=c.id and j.status='queued'
+ and j.revision is distinct from c.rev and j.email=e.address and j.applicant=e.identity_key
+ )
+ insert into email_jobs(course_id,campaign_id,email,applicant,due,revision,recipient_name)
+ select c.course_id,c.id,address,identity_key,coalesce(c.target,applied),c.rev,recipient_name
+ from eligible where c.step='welcome' or c.processed is distinct from c.target
  on conflict do nothing;
+ update email_jobs set status='failed',error='명단 변경으로 발송 대상에서 제외'
+ where campaign_id=c.id and status='queued' and revision is distinct from c.rev;
  update email_campaigns set processed=coalesce(c.target,now()),revision=c.rev where id=c.id;
  return c.id;
 end $$;
@@ -120,7 +145,7 @@ begin
  where j.status='queued' and j.due<=now() and coalesce(j.leased_until,'-infinity')<=now()
  and a.enabled and b.free_webinar_at>now() and (a.step like 'manual:%' or not s.paused)
  and j.revision=f.search_revision and (a.days is null or j.due=email_due(b.free_webinar_at,a.days,a.at_time))
- order by j.due,j.id limit least(50,greatest(1,batch_size)) for update of j skip locked
+ order by (a.step='welcome') desc,j.due,j.id limit least(50,greatest(1,batch_size)) for update of j skip locked
  ) update email_jobs j set lease=gen_random_uuid(),leased_until=now()+interval '2 minutes'
  from picked where j.id=picked.id returning j.*;
  if found then update email_dispatch set available_at=clock_timestamp()+interval '1 second'; end if;
@@ -161,7 +186,7 @@ end $$;
 do $$
 declare f regprocedure;
 begin
- for f in select oid::regprocedure from pg_proc where pronamespace='public'::regnamespace and proname in ('email_due','email_enqueue','email_claim','email_begin','email_event') loop
+ for f in select oid::regprocedure from pg_proc where pronamespace='public'::regnamespace and proname in ('email_due','email_enqueue','email_claim','email_begin','email_event','email_sync_claim') loop
  execute format('revoke all on function %s from public,anon,authenticated',f);
  execute format('grant execute on function %s to service_role',f);
  end loop;

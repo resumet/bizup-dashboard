@@ -8,6 +8,6 @@ export async function GET(request: Request) {
   )
     return new Response(null, { status: 401 });
   if (!live()) return Response.json({ enabled: false });
-  const run = await start(emailNurturing, []);
+  const run = await start(emailNurturing, [true]);
   return Response.json({ run: run.runId });
 }

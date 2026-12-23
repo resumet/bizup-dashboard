@@ -33,22 +33,27 @@ export function live() {
   );
 }
 export async function capacity() {
-  if (!live()) return 0;
+  if (!live()) return { batch: 0, remaining: 0 };
   const account = await client.send(new GetAccountCommand({}));
   const quota = account.SendQuota;
   if (!account.ProductionAccessEnabled || !account.SendingEnabled || !quota)
-    return 0;
-  return Math.max(
+    return { batch: 0, remaining: 0 };
+  const remaining = Math.max(
+    0,
+    Math.floor((quota.Max24HourSend || 0) - (quota.SentLast24Hours || 0)),
+  );
+  const batch = Math.max(
     0,
     Math.floor(
       Math.min(
         50,
         Number(process.env.EMAIL_PER_SECOND || 1),
         quota.MaxSendRate || 0,
-        (quota.Max24HourSend || 0) - (quota.SentLast24Hours || 0),
+        remaining,
       ),
     ),
   );
+  return { batch: Number.isFinite(batch) ? batch : 0, remaining };
 }
 export async function sendMail(
   to: string,

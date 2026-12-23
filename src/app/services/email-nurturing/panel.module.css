@@ -19,7 +19,8 @@
   font-size: 16px;
   font-weight: 650;
 }
-.panel :is(input:not([type="file"]), select, textarea, button) {
+.panel
+  :is(input:not([type="file"], [type="checkbox"]), select, textarea, button) {
   max-width: 100%;
   min-width: 0;
   border: 1px solid var(--border);
@@ -28,7 +29,7 @@
   background: var(--background);
   color: inherit;
 }
-.panel label input:not([type="file"]) {
+.panel label input:not([type="file"], [type="checkbox"]) {
   display: block;
   width: 100%;
   margin-top: 5px;

@@ -56,7 +56,14 @@ export type Course = {
   free_kakao_room_1_short_link?: string | null;
   landing_page_link?: string | null;
 };
-export type Settings = { chat: string; application: string; paused: boolean };
+export type Settings = {
+  chat: string;
+  application: string;
+  paused: boolean;
+  sync_by?: string | null;
+  synced_at?: string | null;
+  sync_error?: string | null;
+};
 export type Person = {
   username?: string;
   email?: string;

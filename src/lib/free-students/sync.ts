@@ -4,7 +4,12 @@ import { mergeLandingApplicants, type Applicant } from "./model";
 import { loadAdLandingApplicants } from "@/lib/ad-performance/landing-applicants";
 import { invalidateCourseOperationsList } from "@/lib/course-operations/list-cache";
 
-type Context = Awaited<ReturnType<typeof authorizeFreeStudents>>;
+type Authorized = Awaited<ReturnType<typeof authorizeFreeStudents>>;
+type Context = {
+  admin: Authorized["admin"];
+  user: Pick<Authorized["user"], "id">;
+  course: Pick<Authorized["course"], "id" | "landing_page_link" | "google_landing_page_link">;
+};
 
 export async function readApplicantVersion(context: Context): Promise<string | null> {
   const result = await context.admin.from("course_free_students").select("updated_at").eq("course_id", context.course.id).maybeSingle();

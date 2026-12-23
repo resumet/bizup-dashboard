@@ -175,6 +175,45 @@ export function Composer({ d, act, automatic }: Props) {
         </div>
         {automatic && (
           <>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={!!d.settings.sync_by}
+                  onChange={(e) => {
+                    const sync = e.target.checked;
+                    if (
+                      sync &&
+                      !confirm(
+                        "자동 발송 중 시스템노바에서 무료 신청자를 주기적으로 가져와 이 강의의 무료수강생 명단을 갱신할까요?",
+                      )
+                    )
+                      return;
+                    void act(
+                      {
+                        action: "settings",
+                        chat: d.settings.chat,
+                        application: d.settings.application,
+                        paused: d.settings.paused,
+                        sync,
+                      },
+                      "명단 갱신 설정을 저장했습니다.",
+                    );
+                  }}
+                />
+                무료 신청자 명단 자동 갱신
+              </label>
+              {d.settings.sync_by && (
+                <span>
+                  {d.settings.synced_at
+                    ? "최근 확인 " + kst(d.settings.synced_at)
+                    : "첫 갱신 대기"}
+                </span>
+              )}
+              {d.settings.sync_error && (
+                <span className="text-red-600">{d.settings.sync_error}</span>
+              )}
+            </div>
             <button onClick={() => void settings(!d.settings.paused)}>
               {d.settings.paused ? "자동 발송 재개" : "자동 발송 일시정지"}
             </button>

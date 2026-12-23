@@ -71,7 +71,7 @@ async function settings({
     checked(
       await admin
         .from("email_settings")
-        .select("chat,application,paused")
+        .select("chat,application,paused,sync_by,synced_at,sync_error")
         .eq("course_id", courseId)
         .maybeSingle(),
     ) ?? {
@@ -278,6 +278,7 @@ const schema = z.discriminatedUnion("action", [
     chat: z.string().max(2000),
     application: z.string().max(2000),
     paused: z.boolean(),
+    sync: z.boolean().optional(),
   }),
   z.object({
     action: z.literal("save"),
@@ -344,12 +345,26 @@ export async function POST(request: Request, ctx: Context) {
     const input = schema.parse(await request.json());
     const ok = () => Response.json({ ok: true });
     if (input.action === "settings") {
+      if (
+        input.sync &&
+        !course.landing_page_link?.trim() &&
+        !course.google_landing_page_link?.trim()
+      )
+        throw new Error("강의에 무료 랜딩페이지를 먼저 등록하세요.");
       checked(
         await admin.from("email_settings").upsert({
           course_id: courseId,
           chat: input.chat ? link(input.chat) : "",
           application: input.application ? link(input.application) : "",
           paused: input.paused,
+          ...(input.sync === undefined
+            ? {}
+            : {
+                sync_by: input.sync ? user.id : null,
+                sync_error: null,
+                sync_started: null,
+                synced_at: null,
+              }),
         }),
       );
       return ok();

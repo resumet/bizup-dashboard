@@ -88,6 +88,46 @@ for (const size of process.env.EMAIL_LOAD ? [3000, 10000, 30000] : [12])
         assert.equal(await stageCount("welcome"), 0);
         assert.equal(await stageCount("15"), 0);
         assert.equal(await stageCount("7"), size - 3);
+        const claim = async () =>
+          (await db.query("select * from email_sync_claim()")).rows.length;
+        assert.equal(await claim(), 0);
+        await db.exec("update email_settings set sync_by=gen_random_uuid()");
+        assert.equal(await claim(), 1);
+        assert.equal(await claim(), 0);
+        await db.exec(
+          "update email_settings set paused=true,sync_started=null",
+        );
+        assert.equal(await claim(), 0);
+        await db.exec("update email_settings set paused=false");
+        const pending = await db.query<{ id: string; email: string }>(
+          "select id,email from email_jobs where status='queued' and campaign_id='" +
+            campaign +
+            "' order by id limit 2",
+        );
+        const [kept, removed] = pending.rows;
+        await db.exec(`
+          update email_jobs set attempts=1, leased_until=now()+interval '1 minute' where id='${kept.id}';
+          update email_campaigns set activated=now()-interval '2 hours' where step='welcome';
+          update course_free_students set rows=(select jsonb_agg(r) from jsonb_array_elements(rows) r where r->>'email'<>'${removed.email}')
+           ||jsonb_build_array(jsonb_build_object('email','delayed@example.org','appliedAt',now()-interval '45 minutes')),search_revision=gen_random_uuid();
+          select email_enqueue();select email_enqueue();select email_enqueue();
+        `);
+        assert.equal(
+          await count(
+            "id='" +
+              kept.id +
+              "' and status='queued' and attempts=1 and leased_until>now() and revision=(select search_revision from course_free_students)",
+          ),
+          1,
+        );
+        assert.equal(
+          await count("id='" + removed.id + "' and status='failed'"),
+          1,
+        );
+        assert.equal(await count("email='delayed@example.org'"), 1);
+        await db.exec(
+          "update email_campaigns set activated=now()-interval '1 minute' where step='welcome';delete from email_jobs where campaign_id in (select id from email_campaigns where step='welcome');",
+        );
         await db.exec(`
           update course_free_students set rows=rows||jsonb_build_array(jsonb_build_object('email','new@example.org','appliedAt',now())),search_revision=gen_random_uuid();
           update email_settings set paused=true;
@@ -102,7 +142,12 @@ for (const size of process.env.EMAIL_LOAD ? [3000, 10000, 30000] : [12])
         await db.exec(
           "update courses set free_webinar_at=free_webinar_at+interval '1 day';select email_enqueue();",
         );
-        assert.equal(await stageCount("7"), 0);
+        assert.equal(
+          await count(
+            "status='queued' and campaign_id in (select id from email_campaigns where step='7')",
+          ),
+          0,
+        );
         assert.equal(await count("status='delivered'"), 1);
       }
       if (process.env.EMAIL_LOAD) {
