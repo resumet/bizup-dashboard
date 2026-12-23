@@ -5,6 +5,10 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import Link from "next/link";
 
 import { PaidRosterSummaryCards } from "@/components/jobs/paid-roster-summary-cards";
+import { Card, CardContent } from "@/components/ui/card";
+import { loadFreeStudents } from "@/lib/free-students/server";
+import { courseApplicantCounts } from "@/lib/free-students/summary";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { loadJobEnrollmentRows } from "@/lib/jobs/server";
 import { summarizePaidRoster } from "@/lib/jobs/paid-roster-summary";
 import { BackLink } from "@/components/layout/back-link";
@@ -31,6 +35,41 @@ import { getCurrentUser } from "@/lib/supabase/current-user";
 import { createClient } from "@/lib/supabase/server";
 
 type ServerSupabaseClient = Awaited<ReturnType<typeof createClient>>;
+
+async function FreeApplicantSummary({ courseId }: { courseId: string }) {
+  const snapshot = await loadFreeStudents(createAdminClient(), courseId).catch(() => undefined);
+  if (snapshot === undefined) {
+    return <p role="alert" className="text-sm text-destructive">무료강의 신청자 수를 불러오지 못했습니다.</p>;
+  }
+  const { paid, organic, topChannels } = courseApplicantCounts(snapshot?.rows ?? []);
+  const cards = [
+    { title: "메타/구글 신청자", total: paid.메타 + paid.구글, channels: Object.entries(paid) },
+    { title: "오가닉 신청자", total: organic, channels: topChannels },
+  ];
+  return (
+    <section aria-label="무료강의 신청자 요약" className="grid gap-3 @sm:grid-cols-2">
+      {cards.map(({ title, total, channels }) => (
+        <Card key={title} role="group" aria-label={title} className="min-w-0">
+          <CardContent>
+            <p className="text-sm text-muted-foreground">{title}</p>
+            <p className="mt-2 text-2xl font-semibold tabular-nums">
+              {total.toLocaleString("ko-KR")}
+              <span className="ml-1 text-sm font-normal text-muted-foreground">명</span>
+            </p>
+            <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+              {channels.map(([name, count]) => (
+                <div key={name} className="flex min-w-0 items-baseline gap-1">
+                  <dt className="truncate text-muted-foreground" title={name}>{name}</dt>
+                  <dd className="shrink-0 font-medium tabular-nums">{count.toLocaleString("ko-KR")}명</dd>
+                </div>
+              ))}
+            </dl>
+          </CardContent>
+        </Card>
+      ))}
+    </section>
+  );
+}
 
 async function CoursePaymentSummary({ supabase, courseId }: { supabase: ServerSupabaseClient; courseId: string }) {
   const { data: job, error } = await supabase.from("course_jobs").select("id,latest_version")
@@ -293,11 +332,14 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
                 </p>
               </div>
             </>,
-            paidRosterSummary: (
+            paidRosterSummary: (<>
+              <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">무료강의 신청자 수를 불러오는 중입니다.</p>}>
+                <FreeApplicantSummary courseId={course.id} />
+              </Suspense>
               <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">유료수강생 결제 요약을 불러오는 중입니다.</p>}>
                 <CoursePaymentSummary supabase={supabase} courseId={courseId} />
               </Suspense>
-            ),
+            </>),
             notice: <>{todayWebinarNotice}<ChatAudienceNotice message={chatAudience[courseId]?.alert} /></>,
           }}
           initialDraft={draft}

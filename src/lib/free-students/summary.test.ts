@@ -1,12 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Applicant } from "./model";
-import { summarizeApplicants } from "./summary";
+import { courseApplicantCounts, summarizeApplicants } from "./summary";
 
 function applicant(inflowPath: string | null, mediaChannel: string | null, appliedAt: string | null): Applicant {
   return { title: null, username: "수강생", email: null, phone: null, appliedAt, inflowPath, mediaChannel,
     isNewUser: null, createdAt: "2026-01-01T00:00:00Z", firstInflowFreeCourseTitle: null };
 }
+
+test("강의 카드에는 광고 매체별 인원과 전체 오가닉 인원, 상위 두 채널만 표시한다", () => {
+  const rows = [
+    ["그로스임팩트", "메타"], ["퍼널", " Google "], ["Meta", ""], ["오가닉", "릴스"],
+    ["자체광고", "구글"], ["자체광고", "메타광고"], ["유입정보 없음", ""],
+    ["오가닉", "릴스"], ["채널 A", "유튜브"], ["채널 A", "유튜브"], ["채널 A", "유튜브"],
+    ["오가닉", "블로그"], ["오가닉", ""], ["", ""], ["제휴", "기타"],
+  ].map(([inflowPath, mediaChannel]) => ({ inflowPath, mediaChannel }));
+  assert.deepEqual(courseApplicantCounts(rows), {
+    paid: { 메타: 3, 구글: 2 }, organic: 7, topChannels: [["채널 A", 3], ["릴스", 2]],
+  });
+  assert.deepEqual(courseApplicantCounts([]), { paid: { 메타: 0, 구글: 0 }, organic: 0, topChannels: [] });
+});
 
 test("전체 명단을 유입경로별로 집계하고 한국 신청일 자정과 연도를 구분한다", () => {
   const rows = [
