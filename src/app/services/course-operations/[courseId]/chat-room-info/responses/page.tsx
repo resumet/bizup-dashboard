@@ -1,4 +1,5 @@
 import Link from "next/link";
+export { answersMetadata as generateMetadata } from "@/lib/course-operations/survey-preview-server";
 import { notFound, redirect } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { SurveyDownload } from "@/components/course-operations/survey-download";
