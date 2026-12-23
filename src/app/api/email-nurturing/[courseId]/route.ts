@@ -1,0 +1,533 @@
+import { z } from "zod";
+import { createHash } from "node:crypto";
+import { start } from "workflow/api";
+import { emailNurturing } from "@/workflows/email-nurturing";
+import {
+  authorizeFreeStudents,
+  loadFreeStudents,
+  FreeStudentsError,
+} from "@/lib/free-students/server";
+import { hasAdminAccess } from "@/lib/admin/access";
+import { checked } from "@/lib/email-nurturing/worker";
+import { configured, live, sendMail, origin } from "@/lib/email-nurturing/ses";
+import { renderMail } from "@/lib/email-nurturing/render";
+import {
+  conversions,
+  group,
+  type Order,
+} from "@/lib/email-nurturing/analytics";
+import {
+  contentSchema,
+  dueAt,
+  link,
+  normalize,
+  stages,
+  validEmail,
+  welcome,
+  type Person,
+  type Settings,
+  type Reaction,
+  type Job,
+  type Campaign,
+  type Template,
+} from "@/lib/email-nurturing/model";
+import type { Dashboard } from "@/lib/email-nurturing/dashboard";
+import { applicantTimestamp } from "@/lib/free-students/model";
+export const maxDuration = 60;
+type Context = { params: Promise<{ courseId: string }> };
+async function access(ctx: Context) {
+  const { courseId } = await ctx.params;
+  const data = await authorizeFreeStudents(courseId);
+  const role = checked(
+    await data.admin
+      .from("workspace_members")
+      .select("role")
+      .eq("user_id", data.user.id)
+      .eq("workspace_id", data.course.workspace_id)
+      .single(),
+  );
+  if (!hasAdminAccess(data.user.email, role?.role))
+    throw new FreeStudentsError("관리자만 사용할 수 있습니다.", 403);
+  return { ...data, courseId };
+}
+type Access = Awaited<ReturnType<typeof access>>;
+function failure(error: unknown) {
+  if (error instanceof FreeStudentsError)
+    return Response.json({ error: error.message }, { status: error.status });
+  const message =
+    error instanceof z.ZodError
+      ? "입력값과 날짜 형식을 확인하세요."
+      : error instanceof Error && /[가-힣]/.test(error.message)
+        ? error.message
+        : "이메일 처리에 실패했습니다. DB와 발송 설정을 확인하세요.";
+  return Response.json({ error: message }, { status: 400 });
+}
+async function settings({
+  admin,
+  courseId,
+  course,
+}: Access): Promise<Settings> {
+  return (
+    checked(
+      await admin
+        .from("email_settings")
+        .select("chat,application,paused")
+        .eq("course_id", courseId)
+        .maybeSingle(),
+    ) ?? {
+      chat:
+        course.free_kakao_room_1_short_link ||
+        course.free_kakao_room_1_link ||
+        "",
+      application: course.landing_page_link || "",
+      paused: true,
+    }
+  );
+}
+async function all<T>(
+  fetchPage: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{
+    data: unknown[] | null;
+    error: { message: string } | null;
+  }>,
+) {
+  const rows: T[] = [];
+  for (;;) {
+    const page = checked(
+      await fetchPage(rows.length, rows.length + 499),
+    ) as T[];
+    rows.push(...page);
+    if (page.length < 500) return rows;
+  }
+}
+async function audience(access: Access) {
+  const { admin, courseId } = access;
+  const [snapshot, consents, suppressed] = await Promise.all([
+    loadFreeStudents(admin, courseId),
+    all<{ email: string }>((a, b) =>
+      admin
+        .from("email_consents")
+        .select("email")
+        .eq("course_id", courseId)
+        .order("id")
+        .range(a, b),
+    ),
+    all<{ email: string; reason: string }>((a, b) =>
+      admin
+        .from("email_suppressions")
+        .select("email,reason")
+        .order("email")
+        .range(a, b),
+    ),
+  ]);
+  const yes = new Set(consents.map((c) => c.email)),
+    blocked = new Map(suppressed.map((s) => [s.email, s.reason]));
+  const rows = (snapshot?.rows ?? []) as Person[];
+  const byEmail = group(rows, (p) => normalize(p.email));
+  const people = rows.map((p) => {
+    const email = normalize(p.email),
+      consent = yes.has(email);
+    const reason = !validEmail(email)
+      ? "주소 확인"
+      : byEmail.get(email)?.length !== 1
+        ? "중복 주소"
+        : blocked.has(email)
+          ? "차단 · " + blocked.get(email)
+          : !applicantTimestamp(p.appliedAt ?? null)
+            ? "신청일 미확인"
+            : !consent
+              ? "동의 미확인"
+              : "";
+    return {
+      username: p.username,
+      email,
+      phone: p.phone,
+      appliedAt: p.appliedAt,
+      customerId: p.customerId,
+      applicantId: p.applicantId,
+      consent,
+      reason,
+      eligible: !reason,
+    };
+  });
+  return { people, revision: snapshot?.search_revision ?? null };
+}
+// Stream in bounded chunks so long campaign histories do not become one
+// buffered serverless response. Only the authenticated workspace admin reads it.
+function dashboardResponse(data: Dashboard) {
+  const encoder = new TextEncoder();
+  function* chunks() {
+    const { people, jobs, events, ...summary } = data;
+    yield JSON.stringify(summary).slice(0, -1);
+    for (const [key, rows] of Object.entries({ people, jobs, events })) {
+      yield ',"' + key + '":[';
+      for (let i = 0; i < rows.length; i += 250)
+        yield (
+          (i ? "," : "") + JSON.stringify(rows.slice(i, i + 250)).slice(1, -1)
+        );
+      yield "]";
+    }
+    yield "}";
+  }
+  const values = chunks();
+  return new Response(
+    new ReadableStream({
+      pull(controller) {
+        const part = values.next();
+        if (part.done) controller.close();
+        else controller.enqueue(encoder.encode(part.value));
+      },
+    }),
+    {
+      headers: {
+        "Cache-Control": "private,no-store",
+        "Content-Type": "application/json; charset=utf-8",
+      },
+    },
+  );
+}
+export async function GET(_: Request, ctx: Context) {
+  try {
+    const auth = await access(ctx);
+    const { admin, courseId, course, user } = auth;
+    const [config, aud, templates, campaigns, jobs, events, orders] =
+      await Promise.all([
+        settings(auth),
+        audience(auth),
+        all<Template>((a, b) =>
+          admin
+            .from("email_templates")
+            .select("id,content,tested,draft_schedule")
+            .eq("course_id", courseId)
+            .order("updated_at", { ascending: false })
+            .order("id")
+            .range(a, b),
+        ),
+        all<Campaign>((a, b) =>
+          admin
+            .from("email_campaigns")
+            .select("*")
+            .eq("course_id", courseId)
+            .order("id")
+            .range(a, b),
+        ),
+        all<Job>((a, b) =>
+          admin
+            .from("email_jobs")
+            .select(
+              "id,campaign_id,applicant,email,due,sent_at,status,error,ses_id",
+            )
+            .eq("course_id", courseId)
+            .order("id")
+            .range(a, b),
+        ),
+        all<Reaction>((a, b) =>
+          admin
+            .from("email_events")
+            .select(
+              "id,job_id,occurred_at,kind,link,email_jobs!inner(course_id)",
+            )
+            .eq("email_jobs.course_id", courseId)
+            .order("id")
+            .range(a, b),
+        ),
+        all<Order>((a, b) =>
+          admin
+            .from("course_orders")
+            .select(
+              "record_key,email,phone,payment_amount,refund_amount,current_amount,status,payment_date,payment_completed_at,ad_media,inflow_type",
+            )
+            .eq("course_id", courseId)
+            .order("id")
+            .range(a, b),
+        ),
+      ]);
+    const sales = conversions(aud.people, orders, jobs, events);
+    return dashboardResponse({
+      course,
+      settings: config,
+      revision: aud.revision,
+      people: aud.people.map(
+        ({ username, email, appliedAt, eligible, consent, reason }) => ({
+          username,
+          email,
+          appliedAt,
+          eligible,
+          consent,
+          reason,
+        }),
+      ),
+      templates,
+      campaigns,
+      jobs,
+      events,
+      sales,
+      configured: configured(),
+      live: live(),
+      testEmail: user.email || "",
+    } satisfies Dashboard);
+  } catch (e) {
+    return failure(e);
+  }
+}
+const schema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("settings"),
+    chat: z.string().max(2000),
+    application: z.string().max(2000),
+    paused: z.boolean(),
+  }),
+  z.object({
+    action: z.literal("save"),
+    schedule: z
+      .object({
+        step: z.enum(stages),
+        days: z.number().int().min(0).max(365),
+        time: z.iso.time(),
+      })
+      .optional(),
+    id: z.uuid().optional(),
+    content: contentSchema,
+  }),
+  z.object({ action: z.literal("preview"), content: contentSchema }),
+  z.object({ action: z.literal("test"), id: z.uuid() }),
+  z.object({ action: z.literal("disable"), id: z.uuid() }),
+  z.object({
+    action: z.literal("consent"),
+    source: z.string().trim().min(1).max(200),
+    version: z.string().trim().min(1).max(100),
+    revision: z.uuid(),
+    emails: z.array(z.email()).optional(),
+  }),
+  z.object({
+    action: z.literal("approve"),
+    id: z.uuid(),
+    requestId: z.uuid(),
+    step: z.enum([...stages, "manual"]),
+    days: z.number().int().min(0).max(365),
+    time: z.iso.time(),
+    due: z.iso.datetime().optional(),
+    revision: z.uuid().nullable(),
+    confirmed: z.literal(true),
+  }),
+]);
+export async function POST(request: Request, ctx: Context) {
+  try {
+    if (request.headers.get("origin") !== new URL(request.url).origin)
+      throw new FreeStudentsError("요청 출처를 확인하세요.", 403);
+    const auth = await access(ctx);
+    const { admin, courseId, course, user } = auth;
+    if (request.headers.get("content-type")?.includes("multipart/form-data")) {
+      const file = (await request.formData()).get("image");
+      if (
+        !(file instanceof File) ||
+        file.size > 3 * 1024 * 1024 ||
+        !["image/png", "image/jpeg", "image/webp"].includes(file.type)
+      )
+        throw new Error("3MB 이하 PNG, JPEG, WebP를 선택하세요.");
+      const storage = admin.storage.from("course-document-images");
+      const path =
+        "email/" +
+        courseId +
+        "/" +
+        crypto.randomUUID() +
+        "." +
+        file.type.split("/")[1];
+      checked(await storage.upload(path, file, { contentType: file.type }));
+      const url = storage.getPublicUrl(path).data.publicUrl;
+      if (!(await fetch(url, { method: "HEAD", cache: "no-store" })).ok)
+        throw new Error("이미지 공개 주소에 접근할 수 없습니다.");
+      return Response.json({ url });
+    }
+    const input = schema.parse(await request.json());
+    const ok = () => Response.json({ ok: true });
+    if (input.action === "settings") {
+      checked(
+        await admin.from("email_settings").upsert({
+          course_id: courseId,
+          chat: input.chat ? link(input.chat) : "",
+          application: input.application ? link(input.application) : "",
+          paused: input.paused,
+        }),
+      );
+      return ok();
+    }
+    if (input.action === "disable") {
+      checked(
+        await admin
+          .from("email_campaigns")
+          .update({ enabled: false })
+          .eq("course_id", courseId)
+          .eq("id", input.id)
+          .select("id")
+          .single(),
+      );
+      return ok();
+    }
+    if (input.action === "save") {
+      const row = {
+        content: input.content,
+        ...(input.schedule ? { draft_schedule: input.schedule } : {}),
+        tested: null,
+        updated_at: new Date().toISOString(),
+      };
+      const table = admin.from("email_templates");
+      const result = checked(
+        await (
+          input.id
+            ? table.update(row).eq("id", input.id).eq("course_id", courseId)
+            : table.insert({ ...row, course_id: courseId })
+        )
+          .select("id")
+          .single(),
+      );
+      return Response.json(result);
+    }
+    const config = await settings(auth);
+    const aud = await audience(auth);
+    if ("revision" in input && input.revision !== aud.revision)
+      throw new Error("신청자 명단이 변경되었습니다. 새로고침하세요.");
+    if (input.action === "consent") {
+      const selected = input.emails
+        ? new Set(input.emails.map(normalize))
+        : null;
+      const records = aud.people
+        .filter(
+          (p) =>
+            p.reason === "동의 미확인" && (!selected || selected.has(p.email)),
+        )
+        .map((p) => ({
+          course_id: courseId,
+          email: p.email,
+          source: input.source,
+          version: input.version,
+          granted_at: new Date(
+            applicantTimestamp(p.appliedAt ?? null)!,
+          ).toISOString(),
+          recorded_by: user.id,
+        }));
+      if (!records.length) throw new Error("등록할 동의 내역이 없습니다.");
+      for (let i = 0; i < records.length; i += 500)
+        checked(
+          await admin.from("email_consents").upsert(records.slice(i, i + 500), {
+            onConflict: "course_id,email,granted_at",
+            ignoreDuplicates: true,
+          }),
+        );
+      return Response.json({ count: records.length });
+    }
+    const sample = aud.people.find((p) => p.eligible) || aud.people[0];
+    const preview = (content: Template["content"]) =>
+      renderMail(
+        content,
+        course,
+        config,
+        sample?.username ?? "관리자",
+        origin(),
+        content.subject !== welcome.subject ||
+          content.body !== welcome.body ||
+          content.preview !== welcome.preview,
+      );
+    if (input.action === "preview")
+      return Response.json(await preview(input.content));
+    const template = checked(
+      await admin
+        .from("email_templates")
+        .select("*")
+        .eq("id", input.id)
+        .eq("course_id", courseId)
+        .single(),
+    )!;
+    const mail = await preview(template.content);
+    const hash = createHash("sha256")
+      .update(
+        JSON.stringify([
+          template.content,
+          config.chat,
+          config.application,
+          course.name,
+          course.instructor_name,
+          course.free_webinar_at,
+        ]),
+      )
+      .digest("hex");
+    if (input.action === "test") {
+      const account = await admin.auth.admin.getUserById(user.id);
+      if (
+        !user.email ||
+        !account.data.user?.email_confirmed_at ||
+        account.data.user.email !== user.email
+      )
+        throw new Error("관리자 이메일을 확인하세요.");
+      await sendMail(user.email, mail);
+      checked(
+        await admin
+          .from("email_templates")
+          .update({ tested: hash })
+          .eq("id", template.id)
+          .eq("updated_at", template.updated_at)
+          .select("id")
+          .single(),
+      );
+      return ok();
+    }
+    if (!live()) throw new Error("운영 발송이 비활성화되어 있습니다.");
+    if (template.tested !== hash)
+      throw new Error("현재 설정으로 테스트 이메일을 먼저 보내세요.");
+    const manual = input.step === "manual",
+      info = input.step === "welcome";
+    if (info !== !mail.subject.startsWith("(광고) "))
+      throw new Error("신청 완료 단계에는 기본 신청 완료 안내만 사용하세요.");
+    const now = new Date().toISOString();
+    const due = manual
+      ? input.due || now
+      : info
+        ? now
+        : dueAt(course.free_webinar_at, input.days, input.time);
+    if (
+      !course.free_webinar_at ||
+      !due ||
+      Date.parse(due) < Date.parse(now) ||
+      Date.parse(due) >= Date.parse(course.free_webinar_at)
+    )
+      throw new Error("현재부터 웨비나 시작 전까지의 시간을 선택하세요.");
+    if (manual && !aud.people.some((p) => p.eligible))
+      throw new Error("발송 가능한 신청자가 없습니다.");
+    if (
+      template.content.body.includes("{{name}}") &&
+      aud.people.some((p) => p.eligible && !p.username?.trim())
+    )
+      throw new Error("이름이 없는 신청자가 있습니다.");
+    checked(
+      await admin
+        .from("email_settings")
+        .upsert({ course_id: courseId, ...config }, { ignoreDuplicates: true }),
+    );
+    const row = {
+      course_id: courseId,
+      template_id: template.id,
+      content: template.content,
+      step: manual ? "manual:" + input.requestId : input.step,
+      days: manual || info ? null : input.days,
+      at_time: manual || info ? null : input.time,
+      due: manual ? due : null,
+      activated: now,
+      approved_by: user.id,
+      enabled: true,
+      processed: null,
+      revision: null,
+    };
+    checked(
+      await admin.from("email_campaigns").upsert(row, {
+        onConflict: "course_id,step",
+        ignoreDuplicates: manual,
+      }),
+    );
+    if (manual && !input.due) await start(emailNurturing, []).catch(() => null);
+    return ok();
+  } catch (e) {
+    return failure(e);
+  }
+}

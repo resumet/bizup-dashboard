@@ -1,0 +1,73 @@
+.panel {
+  padding: clamp(16px, 3vw, 40px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  font-size: 14px;
+}
+.panel section {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px;
+  background: var(--background);
+}
+.panel h2 {
+  font-size: 16px;
+  font-weight: 650;
+}
+.panel :is(input:not([type="file"]), select, textarea, button) {
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: var(--background);
+  color: inherit;
+}
+.panel label input:not([type="file"]) {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
+.panel :is(button, summary) {
+  cursor: pointer;
+  font-weight: 500;
+}
+.panel button:hover {
+  border-color: #386ec7;
+}
+.panel button[aria-pressed="true"] {
+  background: #1d56bb;
+  color: white;
+  border-color: #1d56bb;
+}
+.panel button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.panel p {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.panel table {
+  width: 100%;
+  text-align: left;
+  font-size: 13px;
+}
+.panel :is(th, td) {
+  border-bottom: 1px solid var(--border);
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+.panel th {
+  background: var(--muted);
+  white-space: nowrap;
+}
+.panel a {
+  color: #2454cb;
+  text-decoration: underline;
+}

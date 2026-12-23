@@ -1,0 +1,472 @@
+"use client";
+import { useRef, useState } from "react";
+import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
+import { toast } from "@/components/ui/toast";
+import type { Dashboard } from "@/lib/email-nurturing/dashboard";
+import {
+  variables,
+  kst,
+  labels,
+  stages,
+  dueAt,
+  welcome,
+  type Content,
+} from "@/lib/email-nurturing/model";
+import type { Act } from "./manager";
+const empty = { subject: "", preview: "", body: "" };
+type Props = { d: Dashboard; act: Act; automatic: boolean };
+export function Composer({ d, act, automatic }: Props) {
+  const [chat, setChat] = useState(d.settings.chat),
+    [application, setApp] = useState(d.settings.application);
+  const [stage, setStage] = useState(automatic ? "welcome" : "manual");
+  const [days, setDays] = useState("0"),
+    [time, setTime] = useState("10:00"),
+    [due, schedule] = useState("");
+  const initial = automatic
+    ? (d.templates.find((t) => t.draft_schedule?.step === "welcome") ??
+      d.campaigns.find((c) => c.step === "welcome"))
+    : undefined;
+  const [id, setId] = useState(
+      initial
+        ? "template_id" in initial
+          ? initial.template_id
+          : initial.id
+        : "",
+    ),
+    [content, setContent] = useState<Content>(
+      initial?.content ?? (automatic ? welcome : empty),
+    );
+  const [preview, show] = useState<Record<string, string> | null>(null),
+    [mode, setMode] = useState("PC");
+  const [tested, confirmTest] = useState(false);
+  const request = useRef("");
+  const body = useRef<HTMLTextAreaElement>(null);
+  const assumed = d.people.filter(
+    (p) => p.eligible || p.reason === "동의 미확인",
+  ).length;
+  const eligible = d.people.filter((p) => p.eligible).length;
+  const linksChanged =
+    chat !== d.settings.chat || application !== d.settings.application;
+  const saved = d.templates.find((t) => t.id === id);
+  const dirty =
+    !saved ||
+    (["subject", "preview", "body"] as const).some(
+      (k) => saved.content[k] !== content[k],
+    );
+  function reset(value: Content, next = "") {
+    setId(next);
+    setContent(value);
+    show(null);
+    confirmTest(false);
+    request.current = "";
+  }
+  function load(value: string) {
+    const t = d.templates.find((x) => x.id === value);
+    reset(t?.content ?? (stage === "welcome" ? welcome : empty), t?.id);
+  }
+  function selectStage(value: string) {
+    setStage(value);
+    const draft = d.templates.find((t) => t.draft_schedule?.step === value);
+    if (draft?.draft_schedule) {
+      setDays(String(draft.draft_schedule.days));
+      setTime(draft.draft_schedule.time.slice(0, 5));
+      reset(draft.content, draft.id);
+      return;
+    }
+    const c = d.campaigns.find((x) => x.step === value);
+    setDays(String(c?.days ?? (value === "welcome" ? 0 : Number(value))));
+    setTime(c?.at_time?.slice(0, 5) || "10:00");
+    reset(
+      c?.content ?? (value === "welcome" ? welcome : empty),
+      c?.template_id,
+    );
+  }
+  function insert(text: string) {
+    const area = body.current;
+    const start = area?.selectionStart ?? content.body.length;
+    reset(
+      {
+        ...content,
+        body:
+          content.body.slice(0, start) +
+          text +
+          content.body.slice(area?.selectionEnd ?? start),
+      },
+      id,
+    );
+    requestAnimationFrame(() => {
+      area?.focus();
+      area?.setSelectionRange(start + text.length, start + text.length);
+    });
+  }
+  async function save(clone = false) {
+    const result = await act(
+      {
+        action: "save",
+        content,
+        id: clone ? undefined : id || undefined,
+        schedule: automatic
+          ? { step: stage, days: Number(days), time: time + ":00" }
+          : undefined,
+      },
+      "저장했습니다.",
+    );
+    if (result) reset(content, result.id);
+  }
+  async function approve() {
+    if (
+      !confirm(
+        (automatic
+          ? labels[stages.findIndex((s) => s === stage)] + " 자동 발송을 설정"
+          : "광고 이메일을 " + (due ? "예약" : "즉시 발송")) + "하시겠습니까?",
+      )
+    )
+      return;
+    if (!request.current) request.current = crypto.randomUUID();
+    const result = await act(
+      {
+        action: "approve",
+        id,
+        step: stage,
+        days: stage === "welcome" ? 0 : Number(days),
+        time: time + ":00",
+        due: due ? new Date(due + ":00+09:00").toISOString() : undefined,
+        requestId: request.current,
+        revision: d.revision,
+        confirmed: true,
+      },
+      automatic ? "자동 발송을 설정했습니다." : "발송 요청을 등록했습니다.",
+    );
+    if (result) reset(content, id);
+  }
+  const settings = (paused: boolean) =>
+    act(
+      { action: "settings", chat, application, paused },
+      "설정을 저장했습니다.",
+    );
+  return (
+    <>
+      <section>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <b>웨비나 {kst(d.course.free_webinar_at) || "미정"} (한국 시간)</b>
+          <a
+            href={"/services/course-operations/" + d.course.id}
+            target="_blank"
+            rel="noreferrer"
+          >
+            강의 일정 수정 ↗
+          </a>
+        </div>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="min-w-0 flex-1">
+            무료 단톡방
+            <input value={chat} onChange={(e) => setChat(e.target.value)} />
+          </label>
+          <label className="min-w-0 flex-1">
+            신청 정보 확인 주소
+            <input
+              value={application}
+              onChange={(e) => setApp(e.target.value)}
+            />
+          </label>
+          <button onClick={() => void settings(d.settings.paused)}>
+            링크 저장
+          </button>
+        </div>
+        {automatic && (
+          <>
+            <button onClick={() => void settings(!d.settings.paused)}>
+              {d.settings.paused ? "자동 발송 재개" : "자동 발송 일시정지"}
+            </button>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {stages.map((s, i) => {
+                const c = d.campaigns.find((x) => x.step === s);
+                return (
+                  <div key={s} className="flex gap-1">
+                    <button
+                      className="flex-1 text-left"
+                      aria-pressed={stage === s}
+                      onClick={() => selectStage(s)}
+                    >
+                      {s === "welcome"
+                        ? "즉시"
+                        : Number(c?.days ?? s) === 0
+                          ? "D-Day"
+                          : "D-" + (c?.days ?? s)}{" "}
+                      · {labels[i]}
+                      <br />
+                      <small>
+                        {c?.enabled
+                          ? s === "welcome"
+                            ? "신규 신청 시"
+                            : kst(
+                                dueAt(
+                                  d.course.free_webinar_at,
+                                  c.days!,
+                                  c.at_time!,
+                                ),
+                              ) || "일정 미정"
+                          : "꺼짐"}
+                      </small>
+                    </button>
+                    {c?.enabled && (
+                      <button
+                        onClick={() =>
+                          void act(
+                            { action: "disable", id: c.id },
+                            "단계를 중지했습니다.",
+                          )
+                        }
+                      >
+                        끄기
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {stage !== "welcome" && (
+              <div className="flex flex-wrap items-center gap-2">
+                웨비나{" "}
+                <GroupedNumberInput
+                  aria-label="며칠 전"
+                  className="max-w-20"
+                  value={days}
+                  onValueChange={setDays}
+                  min={0}
+                  max={365}
+                />
+                일 전{" "}
+                <input
+                  type="time"
+                  aria-label="발송 시각"
+                  value={time}
+                  onChange={(e) => setTime(e.target.value)}
+                />
+                {days &&
+                  time &&
+                  kst(dueAt(d.course.free_webinar_at, Number(days), time))}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <section>
+          <h2>이메일 콘텐츠</h2>
+          <select
+            aria-label="저장한 콘텐츠"
+            value={id}
+            onChange={(e) => load(e.target.value)}
+          >
+            <option value="">새 콘텐츠</option>
+            {d.templates.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.content.subject || "제목 없음"}
+              </option>
+            ))}
+          </select>
+          <label>
+            제목
+            <input
+              maxLength={200}
+              value={content.subject}
+              onChange={(e) =>
+                reset({ ...content, subject: e.target.value }, id)
+              }
+            />
+          </label>
+          <label>
+            미리보기 문구
+            <input
+              maxLength={300}
+              value={content.preview}
+              onChange={(e) =>
+                reset({ ...content, preview: e.target.value }, id)
+              }
+            />
+          </label>
+          <div className="flex flex-wrap gap-1">
+            {variables.map((v) => (
+              <button key={v} onClick={() => insert("{{" + v + "}}")}>
+                {v}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-1">
+            <button
+              onClick={() =>
+                insert(
+                  "**" +
+                    (content.body.slice(
+                      body.current?.selectionStart,
+                      body.current?.selectionEnd,
+                    ) || "강조") +
+                    "**",
+                )
+              }
+            >
+              굵게
+            </button>
+            {["링크", "버튼"].map((k) => (
+              <button
+                key={k}
+                onClick={() => {
+                  const title = prompt(k + " 문구"),
+                    url = title && prompt("HTTPS 주소 또는 링크 변수");
+                  if (url)
+                    insert(
+                      "[" +
+                        (k === "버튼" ? "버튼:" : "") +
+                        title +
+                        "](" +
+                        url +
+                        ")",
+                    );
+                }}
+              >
+                {k}
+              </button>
+            ))}
+            <label className="cursor-pointer rounded-md border px-3 py-2">
+              이미지
+              <input
+                className="hidden"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  e.target.value = "";
+                  const form = new FormData();
+                  form.append("image", file);
+                  const result = await act(form);
+                  if (result) {
+                    insert("![이미지](" + result.url + ")");
+                    toast("이미지를 추가했습니다.");
+                  }
+                }}
+              />
+            </label>
+          </div>
+          <textarea
+            ref={body}
+            rows={13}
+            placeholder="이메일 본문"
+            maxLength={30000}
+            value={content.body}
+            onChange={(e) => reset({ ...content, body: e.target.value }, id)}
+          />
+          {stage === "welcome" && (
+            <p>
+              동의 전에도 발송되는 정보성 단계입니다. 기본 신청 안내만 승인할 수
+              있습니다.{" "}
+              <button onClick={() => reset(welcome)}>기본 안내 불러오기</button>
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button onClick={() => save()}>임시 저장</button>
+            <button disabled={!id} onClick={() => save(true)}>
+              복제
+            </button>
+            <button
+              aria-pressed
+              onClick={async () =>
+                show(await act({ action: "preview", content }))
+              }
+            >
+              미리보기
+            </button>
+          </div>
+        </section>
+        <section>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="mr-auto">미리보기</h2>
+            {["PC", "모바일", "HTML"].map((k) => (
+              <button
+                key={k}
+                aria-pressed={k === mode}
+                onClick={() => setMode(k)}
+              >
+                {k}
+              </button>
+            ))}
+          </div>
+          {preview ? (
+            <>
+              <strong>{preview.subject}</strong>
+              {mode === "HTML" ? (
+                <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all">
+                  {preview.html}
+                </pre>
+              ) : (
+                <iframe
+                  sandbox=""
+                  title="이메일 미리보기"
+                  srcDoc={preview.html}
+                  className="mx-auto h-96 w-full border"
+                  style={{ maxWidth: mode === "모바일" ? 360 : 640 }}
+                />
+              )}
+            </>
+          ) : (
+            <p>저장할 내용을 작성한 뒤 미리보기를 누르세요.</p>
+          )}
+          <p>
+            광고 발송 가능 {eligible.toLocaleString("ko-KR")}명 · 제외{" "}
+            {(d.people.length - eligible).toLocaleString("ko-KR")}명
+          </p>
+          {!d.live && (
+            <p>
+              전원 동의 가정 시 예상 대상 {assumed.toLocaleString("ko-KR")}명 ·
+              모의 계산
+            </p>
+          )}
+          {linksChanged && (
+            <p>변경한 링크를 저장한 뒤 미리보기를 다시 확인하세요.</p>
+          )}
+          <button
+            disabled={!d.configured || !preview || dirty || linksChanged}
+            onClick={async () =>
+              confirmTest(
+                !!(await act(
+                  { action: "test", id },
+                  "테스트 이메일을 발송했습니다.",
+                )),
+              )
+            }
+          >
+            테스트 발송 · {d.testEmail}
+          </button>
+          {!automatic && (
+            <label>
+              예약 일시 (비우면 즉시 발송)
+              <input
+                type="datetime-local"
+                value={due}
+                onChange={(e) => schedule(e.target.value)}
+              />
+            </label>
+          )}
+          <button
+            aria-pressed
+            disabled={
+              !tested ||
+              !d.live ||
+              dirty ||
+              linksChanged ||
+              (!automatic && (!eligible || !d.revision))
+            }
+            onClick={approve}
+          >
+            {automatic
+              ? "단계 저장 및 활성화"
+              : due
+                ? "예약 발송"
+                : "즉시 발송"}
+          </button>
+        </section>
+      </div>
+    </>
+  );
+}

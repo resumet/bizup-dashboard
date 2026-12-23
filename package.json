@@ -29,8 +29,10 @@
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.47",
+    "@aws-sdk/client-sesv2": "^3.1196.0",
     "@hyunbinseo/holidays-kr": "^5.2027.2",
     "@pdf-lib/fontkit": "^1.1.1",
+    "@react-email/render": "^2.3.2",
     "@sparticuz/chromium": "158.0.1",
     "@supabase/ssr": "^0.12.5",
     "@supabase/supabase-js": "^2.112.4",

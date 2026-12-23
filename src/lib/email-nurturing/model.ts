@@ -1,0 +1,193 @@
+import { z } from "zod";
+import { applicantTimestamp } from "@/lib/free-students/model";
+
+export const variables = [
+  "name",
+  "course_name",
+  "instructor_name",
+  "webinar_date",
+  "webinar_time",
+  "group_chat_link",
+  "application_link",
+  "unsubscribe_link",
+] as const;
+export const stages = [
+  "welcome",
+  "15",
+  "12",
+  "10",
+  "7",
+  "5",
+  "3",
+  "1",
+  "0",
+] as const;
+export const labels = [
+  "신청 완료 안내",
+  "무료특강 시작 안내",
+  "문제 인식 및 관심 유도",
+  "전문성 및 노하우 전달",
+  "실습 및 참여 유도",
+  "실제 사례",
+  "무료특강 핵심 내용 안내",
+  "참석 준비 및 일정 안내",
+  "당일 안내",
+];
+export const welcome = {
+  subject: "{{course_name}} 신청 완료",
+  preview: "무료특강 신청이 완료되었습니다.",
+  body: "{{name}}님, {{course_name}} 신청이 완료되었습니다.\n{{instructor_name}} 강사 · {{webinar_date}} {{webinar_time}}\n[버튼:무료 단톡방 입장]({{group_chat_link}})\n[신청 정보 확인]({{application_link}})",
+};
+export const contentSchema = z.object({
+  subject: z
+    .string()
+    .max(200)
+    .regex(/^[^\r\n]*$/),
+  preview: z.string().max(300),
+  body: z.string().max(30000),
+});
+export type Content = z.infer<typeof contentSchema>;
+export type Course = {
+  id: string;
+  name: string;
+  instructor_name: string | null;
+  free_webinar_at: string | null;
+  free_kakao_room_1_link?: string | null;
+  free_kakao_room_1_short_link?: string | null;
+  landing_page_link?: string | null;
+};
+export type Settings = { chat: string; application: string; paused: boolean };
+export type Person = {
+  username?: string;
+  email?: string;
+  phone?: string;
+  appliedAt?: string;
+  applicantId?: string;
+  customerId?: string;
+};
+export type Template = {
+  id: string;
+  content: Content;
+  tested: string | null;
+  draft_schedule?: { step: string; days: number; time: string } | null;
+};
+export type Campaign = {
+  id: string;
+  step: string;
+  content: Content;
+  template_id: string;
+  days: number | null;
+  at_time: string | null;
+  due: string | null;
+  enabled: boolean;
+  activated: string;
+};
+export type Job = {
+  id: string;
+  email: string;
+  applicant: string;
+  campaign_id: string;
+  due: string;
+  status: string;
+  sent_at: string | null;
+  error: string | null;
+  ses_id: string | null;
+};
+export type Reaction = {
+  id: string;
+  job_id: string;
+  occurred_at: string;
+  kind: string;
+  link: string | null;
+};
+export const statusNames: Record<string, string> = {
+  queued: "대기",
+  sending: "처리 중",
+  accepted: "SES 수락",
+  delivered: "전달 성공",
+  bounced: "반송",
+  complained: "스팸 신고",
+  failed: "실패",
+  unsubscribed: "수신거부",
+  open: "열람 추정",
+  click: "클릭",
+};
+export const normalize = (value?: string | null) =>
+  String(value ?? "")
+    .trim()
+    .toLowerCase();
+export const phone = (value?: string) =>
+  String(value ?? "")
+    .replace(/\D/g, "")
+    .replace(/^8210/, "010");
+export const validEmail = (value: string) =>
+  /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(value);
+export const kst = (value?: string | null) => {
+  const ms = applicantTimestamp(value ?? null);
+  return ms === null
+    ? ""
+    : new Date(ms + 32400000).toISOString().slice(0, 16).replace("T", " ");
+};
+export function dueAt(webinar: string | null, days: number, time: string) {
+  if (!webinar || !kst(webinar)) return "";
+  return new Date(
+    Date.parse(
+      kst(webinar).slice(0, 10) + "T" + time.slice(0, 5) + ":00+09:00",
+    ) -
+      days * 86400000,
+  ).toISOString();
+}
+export function link(value: string) {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error("링크 주소를 확인하세요.");
+  }
+  if (url.protocol !== "https:" || url.username || url.password)
+    throw new Error("HTTPS 주소를 사용하세요.");
+  return url.href;
+}
+export function fill(
+  content: Content,
+  course: Course,
+  settings: Settings,
+  name: string,
+  unsubscribe: string,
+) {
+  const at = kst(course.free_webinar_at);
+  const values = {
+    name,
+    course_name: course.name,
+    instructor_name: course.instructor_name,
+    webinar_date: at.slice(0, 10),
+    webinar_time: at.slice(11),
+    group_chat_link: settings.chat,
+    application_link: settings.application,
+    unsubscribe_link: unsubscribe,
+  };
+  function replace(input: string) {
+    if (input.includes("{{webinar_link}}"))
+      throw new Error(
+        "{{webinar_link}}는 지원하지 않습니다. 단톡방 초대는 {{group_chat_link}}를 사용하세요.",
+      );
+    const result = input.replace(/\{\{([^{}]+)\}\}/g, (_, key: string) => {
+      const value = variables.includes(key as (typeof variables)[number])
+        ? values[key as keyof typeof values]?.trim()
+        : "";
+      if (!value) throw new Error("변수 값을 확인하세요. {{" + key + "}}");
+      return key.endsWith("_link") ? link(value) : value;
+    });
+    if (/\{\{|\}\}/.test(result))
+      throw new Error("치환되지 않은 변수가 있습니다.");
+    return result;
+  }
+  const filled = contentSchema.parse({
+    subject: replace(content.subject),
+    preview: replace(content.preview),
+    body: replace(content.body),
+  });
+  if (!filled.subject.trim() || !filled.body.trim())
+    throw new Error("제목과 본문을 입력하세요.");
+  return filled;
+}

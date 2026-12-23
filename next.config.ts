@@ -3,6 +3,7 @@ import { withWorkflow } from "workflow/next";
 import { HTML_LIMITED_BOT_UA_RE } from "next/dist/shared/lib/router/utils/html-bots";
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ["@react-email/render"],
   // Preserve Next's default crawlers and send Kakao previews metadata in <head>.
   htmlLimitedBots: new RegExp(`${HTML_LIMITED_BOT_UA_RE.source}|KakaoTalk|KakaoStory|KakaoBot`, "i"),
   async headers() {

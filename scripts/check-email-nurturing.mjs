@@ -1,0 +1,111 @@
+import { build } from "esbuild";
+import { chromium } from "playwright-core";
+import assert from "node:assert/strict";
+const bundle = await build({
+  stdin: {
+    contents:
+      'import {createRoot} from "react-dom/client"; import {Manager} from "./src/app/services/email-nurturing/manager"; createRoot(document.body).render(<Manager courses={[{id:"example",label:"테스트 강의"}]}/>);',
+    loader: "tsx",
+    resolveDir: process.cwd(),
+  },
+  outdir: "out",
+  write: false,
+  bundle: true,
+  jsx: "automatic",
+  define: { "process.env.NODE_ENV": '"production"' },
+});
+const browser = await chromium.launch({
+  headless: true,
+  channel: process.env.CHROME_CHANNEL || undefined,
+});
+try {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const data = {
+    course: {
+      id: "example",
+      name: "테스트 강의",
+      free_webinar_at: "2027-01-07T10:30:00Z",
+    },
+    settings: { paused: true, chat: "", application: "" },
+    people: [
+      {
+        email: "test@example.org",
+        username: "테스트",
+        eligible: true,
+        consent: true,
+      },
+    ],
+    templates: [],
+    campaigns: [],
+    jobs: [],
+    events: [],
+    sales: {
+      gross: 0,
+      cancel: 0,
+      refund: 0,
+      net: 0,
+      buyers: 0,
+      unmatched: 0,
+      after: 0,
+      opened: 0,
+      clicked: 0,
+      silent: 0,
+      tracked: 0,
+      counts: { after: 0, opened: 0, clicked: 0, silent: 0, tracked: 0 },
+    },
+  };
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    if (req.resourceType() === "document")
+      return route.fulfill({
+        contentType: "text/html",
+        body: "<html lang='ko'><body></body></html>",
+      });
+    if (req.method() === "GET") return route.fulfill({ json: data });
+    const body = req.postDataJSON();
+    if (body.action === "save") {
+      data.templates.push({ id: "draft", content: body.content });
+      return route.fulfill({ json: { id: "draft" } });
+    }
+    if (body.action === "preview")
+      return route.fulfill({
+        json: { html: "<p>확인</p>", subject: body.content.subject },
+      });
+    errors.push("unexpected request");
+    return route.abort();
+  });
+  await page.goto("https://mock.invalid/");
+  for (const file of bundle.outputFiles)
+    if (file.path.endsWith(".css"))
+      await page.addStyleTag({ content: file.text });
+  for (const file of bundle.outputFiles)
+    if (file.path.endsWith(".js"))
+      await page.addScriptTag({ content: file.text });
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await button("신청자").click();
+  await button("테스트").click();
+  await page.getByPlaceholder("이메일", { exact: true }).waitFor();
+  await button("콘텐츠 · 수동 발송").click();
+  await page.getByLabel("제목", { exact: true }).fill("테스트 강의 신청 안내");
+  await button("group_chat_link").click();
+  assert.equal(
+    await page.locator("textarea").inputValue(),
+    "{{group_chat_link}}",
+  );
+  await button("임시 저장").click();
+  await button("미리보기").click();
+  await button("모바일").click();
+  await page.frameLocator("iframe").getByText("확인").waitFor();
+  assert.ok(await button("즉시 발송").isDisabled());
+  await button("자동 발송").click();
+  await page.getByText(/D-15 ·/).click();
+  assert.equal(await page.getByLabel("며칠 전").inputValue(), "15");
+  await page.getByText(/2026-12-23 10:00/).waitFor();
+  assert.deepEqual(errors, []);
+  console.log("관리자 화면 모의 동작 검증 통과");
+} finally {
+  await browser.close();
+}

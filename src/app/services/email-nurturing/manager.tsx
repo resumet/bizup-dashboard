@@ -1,0 +1,524 @@
+"use client";
+import { useEffect, useState, useMemo, type ReactNode } from "react";
+import { toast } from "@/components/ui/toast";
+import type { Dashboard } from "@/lib/email-nurturing/dashboard";
+import { engagement, group } from "@/lib/email-nurturing/analytics";
+import { kst, statusNames, dueAt } from "@/lib/email-nurturing/model";
+import { Composer } from "./composer";
+import styles from "./panel.module.css";
+const tabs = [
+  "대시보드",
+  "신청자",
+  "콘텐츠 · 수동 발송",
+  "자동 발송",
+  "발송 이력",
+];
+const n = (x: number) => x.toLocaleString("ko-KR");
+export type Act = (
+  body: object,
+  notice?: string,
+) => Promise<Record<string, string> | null>;
+async function api(url: string, body?: object) {
+  const res = await fetch(
+    url,
+    body
+      ? {
+          method: "POST",
+          body: body instanceof FormData ? body : JSON.stringify(body),
+          headers:
+            body instanceof FormData
+              ? {}
+              : { "Content-Type": "application/json" },
+        }
+      : { cache: "no-store" },
+  );
+  const result = await res.json();
+  if (!res.ok) throw new Error(result.error || "요청에 실패했습니다.");
+  return result;
+}
+export function Manager({
+  courses,
+}: {
+  courses: { id: string; label: string }[];
+}) {
+  const [id, choose] = useState(courses[0]?.id ?? "");
+  return (
+    <main className={styles.panel}>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-bold">이메일 육성</h1>
+        <select
+          className="w-full max-w-xl"
+          aria-label="강의"
+          value={id}
+          onChange={(e) => choose(e.target.value)}
+        >
+          {courses.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </header>
+      {id ? <Detail key={id} id={id} /> : <p>선택 가능한 강의가 없습니다.</p>}
+    </main>
+  );
+}
+function Detail({ id }: { id: string }) {
+  const url = "/api/email-nurturing/" + id;
+  const [data, set] = useState<Dashboard>(),
+    [error, fail] = useState(""),
+    [busy, wait] = useState(false),
+    [tab, open] = useState(0),
+    [email, select] = useState("");
+  const [refresh, reload] = useState(0);
+  useEffect(() => {
+    let ignore = false;
+    api(url)
+      .then((d) => {
+        if (!ignore) {
+          set(d);
+          fail("");
+        }
+      })
+      .catch((e) => {
+        if (!ignore) fail(e.message);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [url, refresh]);
+  const act: Act = async (body, notice) => {
+    wait(true);
+    try {
+      const result = await api(url, body);
+      if (notice) {
+        toast(notice);
+        reload((x) => x + 1);
+      }
+      return result;
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "처리하지 못했습니다.", {
+        tone: "error",
+      });
+      return null;
+    } finally {
+      wait(false);
+    }
+  };
+  if (error)
+    return (
+      <p>
+        {error} <button onClick={() => reload((x) => x + 1)}>다시 시도</button>
+      </p>
+    );
+  if (!data) return <p>신청자와 발송 이력을 불러오는 중입니다.</p>;
+  return (
+    <fieldset disabled={busy} className="min-w-0 space-y-4">
+      <nav className="flex flex-wrap gap-2">
+        {tabs.map((t, i) => (
+          <button
+            key={t}
+            aria-pressed={tab === i}
+            onClick={() => {
+              select("");
+              open(i);
+            }}
+          >
+            {t}
+          </button>
+        ))}
+        <button className="ml-auto" onClick={() => reload((x) => x + 1)}>
+          새로고침
+        </button>
+      </nav>
+      {!data.live && (
+        <p className="rounded-lg bg-amber-50 p-3 text-amber-900">
+          {data.configured
+            ? "테스트 발송만 가능합니다."
+            : "SES 설정 전입니다. 실제 이메일은 발송되지 않습니다."}
+        </p>
+      )}
+      {tab === 0 && <Overview d={data} />}
+      {tab === 1 && (
+        <People
+          d={data}
+          act={act}
+          history={(address) => {
+            select(address);
+            open(4);
+          }}
+        />
+      )}
+      {(tab === 2 || tab === 3) && (
+        <Composer key={tab} d={data} act={act} automatic={tab === 3} />
+      )}
+      {tab === 4 && <History d={data} initial={email} act={act} />}
+    </fieldset>
+  );
+}
+function Cards({ items }: { items: Record<string, string | number> }) {
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {Object.entries(items).map(([k, v]) => (
+        <div className="rounded-lg border bg-background p-4" key={k}>
+          <div className="text-muted-foreground">{k}</div>
+          <strong className="text-lg tabular-nums">
+            {typeof v === "number" ? n(v) : v}
+          </strong>
+        </div>
+      ))}
+    </div>
+  );
+}
+function Overview({ d }: { d: Dashboard }) {
+  const { people, jobs, events, sales: s } = d;
+  const count = (status: string) =>
+    jobs.filter((j) => j.status === status).length;
+  const { open, click, sent } = engagement(jobs, events);
+  const links = group(
+    events.filter((e) => e.kind === "click"),
+    (e) => e.link || "",
+  );
+  const money = (v: number) => n(v) + "원";
+  const metric = (key: keyof typeof s.counts) =>
+    n(s.counts[key]) + "건 · " + money(s[key]);
+  return (
+    <>
+      <Cards
+        items={{
+          "무료 신청자": people.length,
+          "수신 동의": people.filter((p) => p.consent).length,
+          "광고 발송 가능": people.filter((p) => p.eligible).length,
+          "발송 대기": count("queued"),
+          "SES 수락 누적": sent,
+          "전달 성공": count("delivered"),
+          "실패 / 반송": n(count("failed")) + " / " + n(count("bounced")),
+          "스팸 신고": count("complained"),
+          "열람 추정 · 총 / 고유":
+            n(open.total) + " / " + n(open.unique) + "명 (" + open.rate + "%)",
+          "클릭 · 총 / 고유":
+            n(click.total) +
+            " / " +
+            n(click.unique) +
+            "명 (" +
+            click.rate +
+            "%)",
+          "결제 고객": s.buyers,
+          순결제: money(s.net),
+        }}
+      />
+      <p>
+        열람 추정과 클릭은 이미지 차단·보안 프록시·자동 링크 검사에 영향을
+        받습니다. 비율은 발송 고객 중 고유 고객 기준입니다.
+      </p>
+      <section>
+        <h2>ERP 결제 성과</h2>
+        <Cards
+          items={{
+            "총 결제": money(s.gross),
+            취소: money(s.cancel),
+            환불: money(s.refund),
+            "미매칭 주문": s.unmatched,
+            "발송 이후 결제": metric("after"),
+            "열람 추정 후 결제": metric("opened"),
+            "클릭 후 결제": metric("clicked"),
+            "미반응 결제": metric("silent"),
+            "추적 링크 확인 결제": metric("tracked"),
+          }}
+        />
+        <p>
+          저장된 주문내역 기준입니다. 발송·열람·클릭 이후 항목은 중복될 수
+          있으며 시간상 연관성만 보여줍니다. 추적 링크는 ERP에서 동일한 클릭
+          ID가 확인된 경우만 집계합니다.
+        </p>
+      </section>
+      <section>
+        <h2>링크별 클릭</h2>
+        {!links.size && "클릭 이력이 없습니다."}
+        {[...links].map(([url, rows]) => (
+          <div key={url} className="flex justify-between gap-4">
+            <span className="break-all">{url}</span>
+            <b>{n(rows.length)}회</b>
+          </div>
+        ))}
+      </section>
+    </>
+  );
+}
+function Rows({
+  heads,
+  rows,
+  render,
+}: {
+  heads: string[];
+  rows: number;
+  render: (i: number) => ReactNode;
+}) {
+  const [limit, more] = useState(50);
+  return (
+    <div className="overflow-auto">
+      <table>
+        <thead>
+          <tr>
+            {heads.map((h) => (
+              <th key={h}>{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {Array.from({ length: Math.min(limit, rows) }, (_, i) => (
+            <tr key={i}>{render(i)}</tr>
+          ))}
+        </tbody>
+      </table>
+      {!rows && <p>표시할 내역이 없습니다.</p>}
+      {rows > limit && (
+        <button onClick={() => more(limit + 50)}>
+          더보기 ({n(rows - limit)})
+        </button>
+      )}
+    </div>
+  );
+}
+function People({
+  d,
+  act,
+  history,
+}: {
+  d: Dashboard;
+  act: Act;
+  history: (s: string) => void;
+}) {
+  const [q, query] = useState(""),
+    [source, setSource] = useState(""),
+    [version, setVersion] = useState(""),
+    [emails, list] = useState("");
+  const rows = d.people.filter((p) =>
+    (p.username + " " + p.email).toLowerCase().includes(q.toLowerCase()),
+  );
+  const steps = useMemo(
+    () =>
+      new Set(
+        d.campaigns
+          .filter((c) => !c.step.startsWith("manual:"))
+          .map((c) => c.id),
+      ),
+    [d],
+  );
+  const auto = useMemo(
+    () =>
+      group(
+        d.jobs.filter((j) => steps.has(j.campaign_id)),
+        (j) => j.email,
+      ),
+    [steps, d],
+  );
+  return (
+    <section>
+      <details>
+        <summary>신청 시 광고 수신 동의 일괄 등록</summary>
+        <div className="grid gap-2 py-3">
+          <input
+            placeholder="동의 수집 경로"
+            value={source}
+            onChange={(e) => setSource(e.target.value)}
+          />
+          <input
+            placeholder="동의 문구 버전"
+            value={version}
+            onChange={(e) => setVersion(e.target.value)}
+          />
+          <textarea
+            placeholder="이메일을 한 줄에 하나씩 입력하세요. 비우면 전체 명단에 적용됩니다."
+            value={emails}
+            onChange={(e) => list(e.target.value)}
+          />
+          <button
+            disabled={!source.trim() || !version.trim() || !d.revision}
+            onClick={() => {
+              if (
+                confirm(
+                  (emails.trim() ? "입력한 주소" : "전체 명단") +
+                    "의 신청 시점에 광고 이메일 수신 동의를 받은 증빙을 확인했습니까?",
+                )
+              )
+                void act(
+                  {
+                    action: "consent",
+                    source,
+                    version,
+                    revision: d.revision,
+                    emails: emails.trim()
+                      ? emails.trim().split(/\s+/)
+                      : undefined,
+                  },
+                  "수신 동의를 기록했습니다.",
+                );
+            }}
+          >
+            신청일시 기준 동의 등록
+          </button>
+        </div>
+      </details>
+      <input
+        placeholder="이름 또는 이메일"
+        value={q}
+        onChange={(e) => query(e.target.value)}
+      />
+      <Rows
+        rows={rows.length}
+        heads={[
+          "이름",
+          "이메일",
+          "신청 강의",
+          "신청 일시",
+          "수신 동의",
+          "광고 발송",
+          "자동 진행",
+        ]}
+        render={(i) => {
+          const p = rows[i],
+            jobs = auto.get(p.email) || [];
+          return (
+            <>
+              <td>
+                <button disabled={!p.email} onClick={() => history(p.email)}>
+                  {p.username || "이력"}
+                </button>
+              </td>
+              <td>{p.email}</td>
+              <td>{d.course.name}</td>
+              <td>{kst(p.appliedAt)}</td>
+              <td>{p.consent ? "동의" : "미확인"}</td>
+              <td>{p.reason || "가능"}</td>
+              <td>
+                {d.settings.paused
+                  ? "일시정지"
+                  : n(jobs.filter((j) => j.sent_at).length) +
+                    "건 발송 · " +
+                    n(jobs.filter((j) => j.status === "queued").length) +
+                    "건 대기"}
+              </td>
+            </>
+          );
+        }}
+      />
+    </section>
+  );
+}
+function History({
+  d,
+  initial,
+  act,
+}: {
+  d: Dashboard;
+  initial: string;
+  act: Act;
+}) {
+  const [day, date] = useState(""),
+    [id, choose] = useState(""),
+    [q, search] = useState(initial);
+  const reactions = useMemo(() => group(d.events, (e) => e.job_id), [d]);
+  const campaigns = new Map(d.campaigns.map((c) => [c.id, c]));
+  const rows = d.jobs
+    .filter(
+      (j) =>
+        (!day || kst(j.sent_at || j.due).startsWith(day)) &&
+        (!id || j.campaign_id === id) &&
+        j.email.includes(q.toLowerCase()),
+    )
+    .sort(
+      (a, b) => Date.parse(b.sent_at || b.due) - Date.parse(a.sent_at || a.due),
+    );
+  return (
+    <section>
+      <div className="flex flex-wrap gap-2">
+        <input
+          aria-label="날짜"
+          type="date"
+          value={day}
+          onChange={(e) => date(e.target.value)}
+        />
+        <input
+          placeholder="이메일"
+          value={q}
+          onChange={(e) => search(e.target.value)}
+        />
+        <select value={id} onChange={(e) => choose(e.target.value)}>
+          <option value="">전체 콘텐츠</option>
+          {d.campaigns.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.content.subject} · {kst(c.activated)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <details>
+        <summary>캠페인별 예약 및 클릭률</summary>
+        {d.campaigns.map((c) => {
+          const stats = engagement(
+            d.jobs.filter((j) => j.campaign_id === c.id),
+            d.events,
+          );
+          return (
+            <div key={c.id} className="flex flex-wrap items-center gap-3 py-2">
+              {c.content.subject} ·{" "}
+              {c.days !== null
+                ? kst(dueAt(d.course.free_webinar_at, c.days, c.at_time!))
+                : kst(c.due) || "신청 즉시"}{" "}
+              · {stats.click.rate}%{" "}
+              {c.enabled ? (
+                <button
+                  onClick={() =>
+                    void act(
+                      { action: "disable", id: c.id },
+                      "발송을 중지했습니다.",
+                    )
+                  }
+                >
+                  중지
+                </button>
+              ) : (
+                "중지됨"
+              )}
+            </div>
+          );
+        })}
+      </details>
+      <Rows
+        rows={rows.length}
+        heads={["이메일", "방식", "제목", "예약 / 실제 발송", "상태", "이벤트"]}
+        render={(i) => {
+          const j = rows[i],
+            c = campaigns.get(j.campaign_id);
+          return (
+            <>
+              <td>{j.email}</td>
+              <td>{c?.step.startsWith("manual:") ? "수동" : "자동"}</td>
+              <td>{c?.content.subject}</td>
+              <td>
+                {kst(j.due)}
+                <br />
+                {kst(j.sent_at)}
+              </td>
+              <td>
+                {statusNames[j.status]} {j.error}
+              </td>
+              <td>
+                <details>
+                  <summary>{n(reactions.get(j.id)?.length || 0)}건</summary>
+                  {j.ses_id}
+                  {reactions.get(j.id)?.map((e) => (
+                    <div key={e.id}>
+                      {kst(e.occurred_at)} {statusNames[e.kind]} {e.link}
+                    </div>
+                  ))}
+                </details>
+              </td>
+            </>
+          );
+        }}
+      />
+    </section>
+  );
+}

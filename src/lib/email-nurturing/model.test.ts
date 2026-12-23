@@ -1,0 +1,132 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { conversions, engagement } from "./analytics";
+import { fill, dueAt, welcome, type Job } from "./model";
+const course = {
+  id: "1",
+  name: "강의",
+  instructor_name: "강사",
+  free_webinar_at: "2027-01-07T10:30:00Z",
+};
+const settings = {
+  paused: false,
+  chat: "https://open.kakao.com/o/free",
+  application: "https://www.bizupclass.com/app",
+};
+test("한국 시각의 D-15, D-12, 날짜 변경과 미입력 변수 차단", () => {
+  assert.equal(
+    dueAt(course.free_webinar_at, 15, "10:00"),
+    "2026-12-23T01:00:00.000Z",
+  );
+  assert.equal(
+    dueAt(course.free_webinar_at, 12, "10:00"),
+    "2026-12-26T01:00:00.000Z",
+  );
+  assert.equal(
+    dueAt("2027-01-07T16:00:00Z", 0, "00:30"),
+    "2027-01-07T15:30:00.000Z",
+  );
+  assert.throws(
+    () =>
+      fill(
+        { ...welcome, body: "{{webinar_link}}" },
+        course,
+        settings,
+        "홍길동",
+        "",
+      ),
+    /webinar_link/,
+  );
+  assert.throws(
+    () => fill(welcome, course, { ...settings, chat: "" }, "홍길동", ""),
+    /group_chat_link/,
+  );
+  assert.throws(() => fill(welcome, course, settings, "", ""), /name/);
+});
+test("ERP 미매칭, 클릭 ID, 중복 결제, 부분환불, 취소와 시간순서", () => {
+  const people = [
+    { email: "a@example.org", phone: "010-1234-1234" },
+    { email: "b@example.org", phone: "010-3456-5555" },
+  ];
+  const jobs = [
+    { id: "j", email: people[0].email, sent_at: "2026-12-23T01:00:00Z" },
+  ] as Job[];
+  const events = ["open", "click", "click"].map((kind, i) => ({
+    kind,
+    job_id: "j",
+    id: String(i),
+    link: null,
+    occurred_at: "2026-12-23T01:01:00Z",
+  }));
+  const order = {
+    record_key: "one",
+    email: " A@example.org ",
+    phone: "",
+    payment_amount: 10000,
+    refund_amount: 2000,
+    current_amount: 8000,
+    status: "부분환불",
+    payment_date: "2026-12-23",
+    payment_completed_at: "2026-12-23T10:02:00",
+    click_id: "1",
+  };
+  const result = conversions(
+    people,
+    [
+      order,
+      order,
+      {
+        ...order,
+        record_key: "two",
+        email: "",
+        phone: "+821012341234",
+        payment_completed_at: "2026-12-23T10:00:30",
+      },
+      {
+        ...order,
+        record_key: "three",
+        phone: people[1].phone,
+        status: "취소",
+        current_amount: 0,
+        refund_amount: 10000,
+      },
+    ],
+    jobs,
+    events,
+  );
+  assert.equal(result.net, 16000);
+  assert.equal(result.refund, 4000);
+  assert.equal(result.cancel, 10000);
+  assert.equal(result.tracked, 8000);
+  assert.equal(result.after, 16000);
+  assert.equal(result.silent, 8000);
+  assert.equal(result.unmatched, 1);
+  assert.deepEqual(engagement(jobs, events).click, {
+    unique: 1,
+    total: 2,
+    rate: 100,
+  });
+});
+test(
+  "React Email 링크와 수신거부, HTML 이스케이프",
+  { skip: process.execArgv.includes("--conditions=react-server") },
+  async () => {
+    const { renderMail } = await import("./render");
+    const mail = await renderMail(
+      welcome,
+      course,
+      settings,
+      "<script>",
+      "https://test.example.org",
+      true,
+      "token",
+    );
+    assert.deepEqual(mail.links, [settings.chat, settings.application]);
+    assert.match(mail.html, /token\/open/);
+    assert.match(mail.html, /token\/click\/0/);
+    assert.match(mail.html, /19:30/);
+    assert.match(mail.html, /token\/unsubscribe/);
+    assert.ok(!mail.html.includes("<script>"));
+    assert.match(mail.subject, /^\(광고\)/);
+  },
+);

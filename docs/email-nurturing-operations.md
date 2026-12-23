@@ -1,0 +1,49 @@
+# 이메일 육성 운영 절차
+
+강의 운영 메뉴의 이메일 육성에서 워크스페이스 관리자만 접근한다. 무료 신청자 명단이 대시보드에 저장된 시점을 기준으로 작업이 시작된다. 외부 신청 사이트를 실시간으로 조회하는 기능은 없다. 신규 신청 안내가 늦지 않도록 먼저 무료 명단 동기화 간격과 실패 알림을 확인한다.
+
+## 활성화 전
+
+1. Supabase에 20261223093000_email_nurturing.sql을 적용하고 service_role만 전용 테이블과 RPC를 사용할 수 있는지 확인한다. 기존 신청자와 주문 원본은 읽기만 한다. 이미지 저장에는 기존 공개 버킷 course-document-images 아래 email/ 경로를 사용한다. 확정 전에는 실제 고객 정보를 이미지에 포함하지 않는다.
+2. 서울 리전에서 bizupclass.com 도메인을 SES에 등록한다. [AWS 도메인 인증 절차](https://docs.aws.amazon.com/ses/latest/dg/creating-identities.html)에 따라 해당 계정이 발급한 Easy DKIM 레코드를 게시한다. 사용자 지정 MAIL FROM 하위 도메인을 사용하는 경우 SES가 제시한 MX와 SPF 값을 해당 하위 도메인에 적용한다. 기존 Google 수신용 MX는 유지한다. 운영 중인 발신 서비스를 파악하고 SPF 중복 없이 정리한 뒤 DMARC 정렬과 보고서를 확인한다. 2026-12-23 로컬 DNS 조회에서는 루트 MX가 smtp.google.com이고 루트 SPF 및 _dmarc TXT는 확인되지 않았다. 실제 회신함 bizupclass@bizupclass.com 수신 확인과 SES 운영 승인도 필요하다.
+3. SES 구성 세트 bizup-email에 Send, Delivery, Bounce, Complaint, Reject, Rendering Failure 이벤트를 설정한다. [SES EventBridge 형식](https://docs.aws.amazon.com/ses/latest/dg/monitoring-eventbridge.html)을 그대로 사용한다. 기본 이벤트 버스에서 source가 aws.ses이고 detail.mail.tags.ses:configuration-set에 bizup-email이 있는 이벤트만 API Destination으로 전달한다. POST https://bizup-dashboard.vercel.app/api/email-public/ses 에 변환 없이 원문을 전송한다. API key 연결의 x-bizup-event-key 헤더에는 EMAIL_EVENT_SECRET과 같은 임의의 긴 비밀값을 저장한다. 재시도 실패에 대한 EventBridge 경보를 설정한다. 열람·클릭은 앱에서 측정하므로 SES 링크 재작성은 끈다.
+4. Vercel 서버 환경에 아래 값을 설정한다. IAM 권한은 해당 발신 주소의 ses:SendEmail 및 한도 조회용 ses:GetAccount만 허용한다. 비밀값은 Git과 브라우저에 넣지 않는다. Vercel에서 예약 환경변수와 충돌할 경우 AWS 키 이름을 확인한 후 전용 키로 매핑한다.
+
+```dotenv
+AWS_REGION=ap-northeast-2
+AWS_ACCESS_KEY_ID=
+AWS_SECRET_ACCESS_KEY=
+SES_FROM_EMAIL=bizupclass@bizupclass.com
+SES_CONFIGURATION_SET=bizup-email
+EMAIL_PUBLIC_ORIGIN=https://bizup-dashboard.vercel.app
+EMAIL_EVENT_SECRET=
+EMAIL_SENDER_CONTACT=
+EMAIL_PER_SECOND=1
+EMAIL_LIVE=false
+CRON_SECRET=
+```
+
+EMAIL_EVENT_SECRET은 최소 32자다. EMAIL_SENDER_CONTACT에 실제 사업자 주소와 문의 연락처를 넣는다. CRON_SECRET은 기존 프로젝트 값을 유지한다. EMAIL_PER_SECOND는 SES 승인량 이하로 조정한다. 1회 최대 50건이며 계정 잔여량과 발송 속도에 따라 배치 크기를 제한한다.
+
+## 검증과 운영
+
+- EMAIL_LIVE가 꺼져 있어도 실제 SES 설정을 마치면 로그인한 관리자의 확인된 주소로 테스트할 수 있다. 실제 발송 전 승인을 받는다. 테스트 메일은 고객 집계에 포함하지 않는다. 승인된 내부 수신자만 있는 검증 강의에서 본문, 발신자, 회신, 이미지, 단톡방, 수신거부, 이메일 원본 헤더를 확인한다.
+- 신청자 화면에서 신청과 동시에 광고 수신에 동의한 근거가 있을 때만 수집 경로와 문구 버전을 기입한다. 이메일 목록을 비우면 현재 명단 중 동의 미확인 주소 전체에 적용된다. 동의 시각은 신청 시각을 사용한다. 동의 시점이 다른 자료에는 사용하지 않는다. 전원 동의 가정은 발송 전 모의 계산에서만 사용한다. 하드 바운스, 스팸 신고, 수신거부는 강의를 넘어 차단한다.
+- 처음에는 자동 발송이 일시정지되어 있다. 무료 단톡방과 신청 정보 확인 주소를 저장하고, 콘텐츠를 임시 저장한 후 PC·모바일·HTML로 미리 본다. 웨비나 일정은 기존 강의 화면에서 변경한다. 신청 완료는 고정 안내문만 허용한다. 광고 단계는 기본 오전 10시에서 변경 가능하다. 테스트 후 운영 승인과 함께 EMAIL_LIVE=true로 배포한 다음 각 단계를 확인하고 활성화한다. 이미 활성화한 캠페인은 초안 수정만으로 바뀌지 않는다.
+- Cron이 매분 예정 작업을 확인한다. 신청 완료는 활성화 이후 최근 30분 안에 등록한 신청자를 대상으로 한다. 지나간 자동 단계의 몰아 보내기를 방지하기 위해 실행 유예는 30분이다. D-Day 예약 시각은 한국 시간 기준으로 다시 계산된다. 일시정지는 수동 예약에 영향이 없다. 수동 예약은 예약 시각까지 신청·동의한 사람을 대상으로 한다. 웨비나 시작 이후에는 신규 발송을 중지한다.
+- 발송 이력에서 SES 수락과 수신 서버 전달을 구분한다. 명시적 한도 초과만 최대 세 번 재시도한다. 발송 중 10분이 지나면 수락 여부 미확인으로 전환한다. SES 이벤트의 job 태그와 메시지 ID로 대조한다. 늦게 도착한 Send 또는 Delivery 이벤트는 기존 작업에 연결된다. 이벤트가 누락되면 원본 이벤트를 EventBridge에서 재전달하고 수락 여부 확인 전 새 캠페인을 만들지 않는다.
+- 오픈 픽셀과 리디렉션은 보안 검사에 의해 기록될 수 있다. ERP는 기존 강의 주문내역 가져오기로 갱신한다. 주문의 record_key로 중복을 제거하고 현재 금액을 순매출로 사용한다. 기존 원본에 공통 ID가 없어 정규화 이메일, 전화번호 순으로 비교한다. 후보가 여러 명이거나 서로 충돌하면 미매칭이다. 결제일만 알면 한국 시간 0시를 기준으로 당일의 불확실한 선후 관계를 제외한다. 자체 강의 도메인으로 나가는 링크에 bizup_click_id가 붙는다. 외부 결제 시스템이 해당 값을 보존하여 주문의 ad_media 또는 inflow_type에 bizup_click_id=UUID를 되돌려줘야 직접 추적 결제로 확인된다. 현재 원본에서는 해당 연계가 검증되지 않았다.
+
+## 로컬 검증
+
+```powershell
+npm.cmd run db:check
+node --import tsx --test src/lib/email-nurturing/*.test.ts
+$env:EMAIL_LOAD='1'
+node --import tsx --test src/lib/email-nurturing/database.test.ts
+Remove-Item Env:EMAIL_LOAD
+$env:CHROME_CHANNEL='chrome'
+node scripts/check-email-nurturing.mjs
+```
+
+PGlite의 부하 테스트는 3천·1만·3만 건의 가상 신청자로 중복 방지와 50건 단위 대기열 처리를 검증한다. 실제 SES 발송, 운영 DB 처리량, Vercel 시간 제한 검증은 별도다. 배포 후 인증 없는 Cron 및 이벤트 요청이 차단되고, 운영 Cron에서 Workflow가 기동하며, 승인된 소규모 대상에 대한 SES 이벤트가 정상 반영되는지 확인한다. 이상 시 EMAIL_LIVE를 끄고 재배포한 뒤 기존 실행 상태를 점검한다.
