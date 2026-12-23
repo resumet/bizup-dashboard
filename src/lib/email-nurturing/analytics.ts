@@ -1,7 +1,9 @@
 import { applicantTimestamp } from "@/lib/free-students/model";
+import { normalizeOrderStudentPhone } from "@/lib/course-orders/student-roster";
+import { isExcludedVirtualAccountOrder } from "@/lib/course-orders/filter";
 import {
   normalize,
-  phone,
+  validEmail,
   type Person,
   type Job,
   type Reaction,
@@ -13,6 +15,7 @@ export type Order = {
   email: string;
   phone: string;
   payment_amount: number;
+  payment_method?: string;
   refund_amount: number;
   current_amount: number;
   status: string;
@@ -54,9 +57,14 @@ export function conversions(
   jobs: Job[],
   events: Reaction[],
 ) {
-  const ids = group(people, (p) => String(p.applicantId || p.customerId || ""));
-  const emails = group(people, (p) => normalize(p.email));
-  const phones = group(people, (p) => phone(p.phone));
+  const applicants = group(people, (p) => String(p.applicantId || ""));
+  const customers = group(people, (p) => String(p.customerId || ""));
+  const emails = group(people, (p) =>
+    validEmail(normalize(p.email)) ? normalize(p.email) : "",
+  );
+  const phones = group(people, (p) =>
+    normalizeOrderStudentPhone(String(p.phone ?? "")),
+  );
   const deliveries = group(
     jobs.filter((j) => j.sent_at),
     (j) => j.email,
@@ -64,19 +72,40 @@ export function conversions(
   const byJob = group(events, (e) => e.job_id);
   const seen = new Set<string>();
   const rows = [];
+  let hasTrackingData = false;
   for (const order of orders) {
+    const statuses = order.status
+      .normalize("NFKC")
+      .replace(/\s/g, "")
+      .split("/");
     if (
       seen.has(order.record_key) ||
-      /입금대기|결제실패/.test(order.status.replace(/\s/g, ""))
+      statuses.every((status) =>
+        ["입금대기", "입급대기", "결제실패"].includes(status),
+      ) ||
+      isExcludedVirtualAccountOrder({
+        status: order.status,
+        paymentMethod: order.payment_method ?? "",
+        refundAmount: Number(order.refund_amount),
+      })
     )
       continue;
     seen.add(order.record_key);
-    const id = ids.get(order.applicant_id || order.customer_id || "");
+    const applicant = applicants.get(order.applicant_id || "");
+    const customer = customers.get(order.customer_id || "");
+    const id = applicant ?? customer;
     const email = emails.get(normalize(order.email)),
-      tel = phones.get(phone(order.phone));
+      tel = phones.get(normalizeOrderStudentPhone(order.phone || ""));
     const match = id ?? email ?? tel;
+    const conflict =
+      (applicant && customer && !customer.includes(applicant[0])) ||
+      (!id &&
+        ((order.email || "").includes(" / ") ||
+          (order.phone || "").includes(" / ")));
     const person =
-      match?.length === 1 && (id || !email || !tel || tel.includes(match[0]))
+      !conflict &&
+      match?.length === 1 &&
+      (id || !email || !tel || tel.includes(match[0]))
         ? match[0]
         : null;
     const address = normalize(person?.email);
@@ -98,14 +127,21 @@ export function conversions(
           Date.parse(e.occurred_at) >= Date.parse(j.sent_at!),
       ),
     );
-    const proof =
-      order.click_id ||
-      [order.ad_media, order.inflow_type]
-        .join(" ")
-        .match(/(?:^|[?&\s])bizup_click_id=([\da-f-]{36})(?:$|[&#\s])/i)?.[1];
+    const proofs = new Set(
+      Array.from(
+        [order.ad_media, order.inflow_type]
+          .join(" ")
+          .matchAll(/(?:^|[?&\s])bizup_click_id=([\da-f-]{36})(?=$|[&#\s])/gi),
+        (m) => m[1].toLowerCase(),
+      ),
+    );
+    if (order.click_id) proofs.add(order.click_id.toLowerCase());
+    if (proofs.size) hasTrackingData = true;
     const clicked = reactions.some((e) => e.kind === "click"),
       opened = reactions.some((e) => e.kind === "open");
-    const tracked = reactions.some((e) => e.kind === "click" && e.id === proof);
+    const tracked =
+      proofs.size === 1 &&
+      reactions.some((e) => e.kind === "click" && proofs.has(e.id));
     const gross = Number(order.payment_amount),
       net = Number(order.current_amount);
     const deduction = Math.max(0, Number(order.refund_amount), gross - net);
@@ -154,5 +190,11 @@ export function conversions(
         counts[k]++;
       }
   }
-  return { ...totals, counts, buyers: buyers.size };
+  return {
+    ...totals,
+    counts,
+    buyers: buyers.size,
+    hasTrackingData,
+    hasOrders: orders.length > 0,
+  };
 }

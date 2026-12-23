@@ -40,7 +40,19 @@ try {
     ],
     templates: [],
     campaigns: [],
-    jobs: [],
+    jobs: [
+      {
+        id: "job",
+        email: "test@example.org",
+        template_id: "draft",
+        content_title: "원래 제목",
+        sent_subject: "실제 발송 제목",
+        status: "delivered",
+        campaign_id: "campaign",
+        sent_at: "2026-12-22T00:00:00Z",
+        due: "2026-12-22T00:00:00Z",
+      },
+    ],
     events: [],
     sales: {
       gross: 0,
@@ -64,6 +76,8 @@ try {
         contentType: "text/html",
         body: "<html lang='ko'><body></body></html>",
       });
+    if (req.url().endsWith("?job=job"))
+      return route.fulfill({ json: { sent_body: "보관된 본문" } });
     if (req.method() === "GET") return route.fulfill({ json: data });
     const body = req.postDataJSON();
     if (body.action === "save") {
@@ -88,6 +102,8 @@ try {
   await button("신청자").click();
   await button("테스트").click();
   await page.getByPlaceholder("이메일", { exact: true }).waitFor();
+  await page.getByText("실제 발송 제목").click();
+  await page.getByText("보관된 본문").waitFor();
   await button("콘텐츠 · 수동 발송").click();
   await page.getByLabel("제목", { exact: true }).fill("테스트 강의 신청 안내");
   await button("group_chat_link").click();

@@ -101,6 +101,16 @@ export async function dispatch(limit: number) {
             urls: mail.links,
             webinar: course.free_webinar_at,
             approved: c.activated,
+            subject_line: mail.subject.replaceAll(
+              mail.unsubscribe,
+              "[수신거부]",
+            ),
+            body_copy: mail.text
+              .replaceAll(mail.unsubscribe, "[수신거부]")
+              .replace(
+                /https:\/\/[^\s\]]+\/api\/email-public\/[\da-f-]+\/click\/(\d+)/gi,
+                (_, index: string) => mail.links[Number(index)] ?? "[링크]",
+              ),
           }),
         )
       )

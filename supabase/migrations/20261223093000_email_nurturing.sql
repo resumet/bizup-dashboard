@@ -28,11 +28,13 @@ create table public.email_suppressions (
 create table public.email_jobs (
  id uuid primary key default gen_random_uuid(), token uuid unique not null default gen_random_uuid(),
  course_id uuid not null, campaign_id uuid not null, applicant text not null, email text not null, recipient_name text,
+ template_id uuid not null, content_title text not null, sent_subject text, sent_body text,
  due timestamptz not null, status text not null default 'queued'
  check(status in ('queued','sending','accepted','delivered','bounced','complained','failed','unsubscribed')),
  sent_at timestamptz, ses_id text unique, error text, links jsonb not null default '[]', lease uuid,
  leased_until timestamptz, attempts int not null default 0, started timestamptz, revision uuid,
  foreign key(course_id,campaign_id) references public.email_campaigns(course_id,id) on delete cascade,
+ foreign key(course_id,template_id) references public.email_templates(course_id,id),
  unique(campaign_id,email),unique(campaign_id,applicant)
 );
 create index email_pending on public.email_jobs(due,id) where status='queued';
@@ -123,8 +125,8 @@ begin
  from eligible e where j.campaign_id=c.id and j.status='queued'
  and j.revision is distinct from c.rev and j.email=e.address and j.applicant=e.identity_key
  )
- insert into email_jobs(course_id,campaign_id,email,applicant,due,revision,recipient_name)
- select c.course_id,c.id,address,identity_key,coalesce(c.target,applied),c.rev,recipient_name
+ insert into email_jobs(course_id,campaign_id,email,applicant,due,revision,recipient_name,template_id,content_title)
+ select c.course_id,c.id,address,identity_key,coalesce(c.target,applied),c.rev,recipient_name,c.template_id,coalesce(c.content->>'subject','')
  from eligible where c.step='welcome' or c.processed is distinct from c.target
  on conflict do nothing;
  update email_jobs set status='failed',error='명단 변경으로 발송 대상에서 제외'
@@ -151,9 +153,10 @@ begin
  if found then update email_dispatch set available_at=clock_timestamp()+interval '1 second'; end if;
 end $$;
 
-create function public.email_begin(job uuid,claim uuid,urls jsonb,webinar timestamptz,approved timestamptz) returns boolean language plpgsql set search_path=public as $$
+create function public.email_begin(job uuid,claim uuid,urls jsonb,webinar timestamptz,approved timestamptz,subject_line text,body_copy text) returns boolean language plpgsql set search_path=public as $$
 begin
- update email_jobs j set status='sending',started=now(),attempts=attempts+1,links=urls,error=null
+ update email_jobs j set status='sending',started=now(),attempts=attempts+1,links=urls,error=null,
+ template_id=a.template_id,content_title=coalesce(a.content->>'subject',''),sent_subject=subject_line,sent_body=body_copy
  from email_campaigns a join courses b on b.id=a.course_id join email_settings s on s.course_id=a.course_id
  join course_free_students f on f.course_id=a.course_id
  where j.id=job and j.status='queued' and j.lease=claim and j.leased_until>now() and a.id=j.campaign_id

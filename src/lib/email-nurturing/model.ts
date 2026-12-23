@@ -94,6 +94,9 @@ export type Job = {
   email: string;
   applicant: string;
   campaign_id: string;
+  template_id: string;
+  content_title: string;
+  sent_subject: string | null;
   due: string;
   status: string;
   sent_at: string | null;
@@ -123,10 +126,6 @@ export const normalize = (value?: string | null) =>
   String(value ?? "")
     .trim()
     .toLowerCase();
-export const phone = (value?: string) =>
-  String(value ?? "")
-    .replace(/\D/g, "")
-    .replace(/^8210/, "010");
 export const validEmail = (value: string) =>
   /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(value);
 export const kst = (value?: string | null) => {

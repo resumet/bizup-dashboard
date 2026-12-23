@@ -66,12 +66,14 @@ globalThis.fetch = async (input, init) => {
   if (path === "email_begin")
     return Response.json(
       (
-        await query("select email_begin($1,$2,$3,$4,$5) ok", [
+        await query("select email_begin($1,$2,$3,$4,$5,$6,$7) ok", [
           args.job,
           args.claim,
           JSON.stringify(args.urls),
           args.webinar,
           args.approved,
+          args.subject_line,
+          args.body_copy,
         ])
       )[0].ok,
     );
@@ -156,6 +158,9 @@ try {
   const [job] = await query(
     "select * from email_jobs where email='1@example.org'",
   );
+  assert.equal(job.sent_subject, "(광고) 테스트 강의");
+  assert.match(job.sent_body, /신청자1님/);
+  assert.ok(!job.sent_body.includes(job.token));
   const ctx = (...parts) => ({ params: Promise.resolve({ parts }) });
   const req = new Request("https://test.invalid");
   const event = {

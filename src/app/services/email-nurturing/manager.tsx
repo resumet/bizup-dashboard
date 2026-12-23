@@ -174,14 +174,23 @@ function Overview({ d }: { d: Dashboard }) {
   const { people, jobs, events, sales: s } = d;
   const count = (status: string) =>
     jobs.filter((j) => j.status === status).length;
+  const delivered = new Set(
+    events.filter((e) => e.kind === "delivered").map((e) => e.job_id),
+  );
+  const bounced = new Set(
+    events.filter((e) => e.kind === "bounced").map((e) => e.job_id),
+  );
+  const complained = new Set(
+    events.filter((e) => e.kind === "complained").map((e) => e.job_id),
+  );
   const { open, click, sent } = engagement(jobs, events);
   const links = group(
     events.filter((e) => e.kind === "click"),
     (e) => e.link || "",
   );
-  const money = (v: number) => n(v) + "원";
+  const money = (v: number) => (s.hasOrders ? n(v) + "원" : "주문 미확인");
   const metric = (key: keyof typeof s.counts) =>
-    n(s.counts[key]) + "건 · " + money(s[key]);
+    s.hasOrders ? n(s.counts[key]) + "건 · " + money(s[key]) : "주문 미확인";
   return (
     <>
       <Cards
@@ -191,9 +200,9 @@ function Overview({ d }: { d: Dashboard }) {
           "광고 발송 가능": people.filter((p) => p.eligible).length,
           "발송 대기": count("queued"),
           "SES 수락 누적": sent,
-          "전달 성공": count("delivered"),
-          "실패 / 반송": n(count("failed")) + " / " + n(count("bounced")),
-          "스팸 신고": count("complained"),
+          "전달 성공": delivered.size,
+          "실패 / 반송": n(count("failed")) + " / " + n(bounced.size),
+          "스팸 신고": complained.size,
           "열람 추정 · 총 / 고유":
             n(open.total) + " / " + n(open.unique) + "명 (" + open.rate + "%)",
           "클릭 · 총 / 고유":
@@ -203,7 +212,7 @@ function Overview({ d }: { d: Dashboard }) {
             "명 (" +
             click.rate +
             "%)",
-          "결제 고객": s.buyers,
+          "결제 고객": s.hasOrders ? s.buyers : "주문 미확인",
           순결제: money(s.net),
         }}
       />
@@ -223,7 +232,9 @@ function Overview({ d }: { d: Dashboard }) {
             "열람 추정 후 결제": metric("opened"),
             "클릭 후 결제": metric("clicked"),
             "미반응 결제": metric("silent"),
-            "추적 링크 확인 결제": metric("tracked"),
+            "추적 링크 확인 결제": s.hasTrackingData
+              ? metric("tracked")
+              : "추적 ID 미확인",
           }}
         />
         <p>
@@ -406,6 +417,37 @@ function People({
     </section>
   );
 }
+function MessageCopy({
+  courseId,
+  jobId,
+  title,
+}: {
+  courseId: string;
+  jobId: string;
+  title: string;
+}) {
+  const [message, setMessage] = useState<string>();
+  return (
+    <details
+      onToggle={async (e) => {
+        if (!e.currentTarget.open || message !== undefined) return;
+        try {
+          const row = await api(
+            "/api/email-nurturing/" + courseId + "?job=" + jobId,
+          );
+          setMessage(row.sent_body || "저장된 본문이 없습니다.");
+        } catch {
+          toast("발송 본문을 불러오지 못했습니다.", { tone: "error" });
+        }
+      }}
+    >
+      <summary>{title}</summary>
+      <div className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3">
+        {message ?? "불러오는 중…"}
+      </div>
+    </details>
+  );
+}
 function History({
   d,
   initial,
@@ -420,12 +462,24 @@ function History({
     [q, search] = useState(initial);
   const reactions = useMemo(() => group(d.events, (e) => e.job_id), [d]);
   const campaigns = new Map(d.campaigns.map((c) => [c.id, c]));
+  const contents = useMemo(
+    () =>
+      new Map(
+        d.jobs.map((j) => [
+          j.template_id + "|" + j.content_title,
+          j.content_title,
+        ]),
+      ),
+    [d.jobs],
+  );
   const rows = d.jobs
     .filter(
       (j) =>
         (!day || kst(j.sent_at || j.due).startsWith(day)) &&
-        (!id || j.campaign_id === id) &&
-        j.email.includes(q.toLowerCase()),
+        (!id || j.template_id + "|" + j.content_title === id) &&
+        (initial && q === initial
+          ? j.email === initial
+          : j.email.includes(q.toLowerCase())),
     )
     .sort(
       (a, b) => Date.parse(b.sent_at || b.due) - Date.parse(a.sent_at || a.due),
@@ -446,9 +500,9 @@ function History({
         />
         <select value={id} onChange={(e) => choose(e.target.value)}>
           <option value="">전체 콘텐츠</option>
-          {d.campaigns.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.content.subject} · {kst(c.activated)}
+          {[...contents].map(([key, title]) => (
+            <option key={key} value={key}>
+              {title}
             </option>
           ))}
         </select>
@@ -495,7 +549,18 @@ function History({
             <>
               <td>{j.email}</td>
               <td>{c?.step.startsWith("manual:") ? "수동" : "자동"}</td>
-              <td>{c?.content.subject}</td>
+              <td>
+                {j.sent_subject ? (
+                  <MessageCopy
+                    key={j.id}
+                    courseId={d.course.id}
+                    jobId={j.id}
+                    title={j.sent_subject}
+                  />
+                ) : (
+                  j.content_title
+                )}
+              </td>
               <td>
                 {kst(j.due)}
                 <br />

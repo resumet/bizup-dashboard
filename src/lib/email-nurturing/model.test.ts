@@ -101,6 +101,56 @@ test("ERP 미매칭, 클릭 ID, 중복 결제, 부분환불, 취소와 시간순
   assert.equal(result.after, 16000);
   assert.equal(result.silent, 8000);
   assert.equal(result.unmatched, 1);
+  const split = {
+    ...order,
+    status: "결제완료 / 입금대기",
+    click_id: undefined,
+    payment_method: "카드 / 가상계좌",
+  };
+  const unpaid = {
+    ...split,
+    record_key: "pending",
+    status: "입금대기",
+    payment_method: "가상계좌",
+  };
+  const excluded = {
+    ...unpaid,
+    record_key: "expired",
+    status: "전액환불",
+    refund_amount: 0,
+    current_amount: 0,
+  };
+  const combined = conversions(people, [split, unpaid, excluded], jobs, events);
+  assert.equal(combined.net, 8000);
+  assert.equal(combined.gross, 10000);
+  assert.equal(combined.hasTrackingData, false);
+  const sharedId = "01234567-1234-4567-8888-0123456789ab";
+  const linked = conversions(
+    people,
+    [
+      {
+        ...split,
+        ad_media: "https://www.bizupclass.com/?bizup_click_id=" + sharedId,
+      },
+    ],
+    jobs,
+    [{ ...events[1], id: sharedId }],
+  );
+  assert.equal(linked.tracked, 8000);
+  const ambiguous = conversions(
+    people,
+    [{ ...split, email: "", phone: "010-****-1234" }],
+    jobs,
+    events,
+  );
+  assert.equal(ambiguous.unmatched, 1);
+  const identified = conversions(
+    [{ ...people[0], applicantId: "A", customerId: "A2" }, people[1]],
+    [{ ...split, customer_id: "A2", email: "" }],
+    jobs,
+    events,
+  );
+  assert.equal(identified.after, 8000);
   assert.deepEqual(engagement(jobs, events).click, {
     unique: 1,
     total: 2,

@@ -188,10 +188,26 @@ function dashboardResponse(data: Dashboard) {
     },
   );
 }
-export async function GET(_: Request, ctx: Context) {
+export async function GET(request: Request, ctx: Context) {
   try {
     const auth = await access(ctx);
     const { admin, courseId, course, user } = auth;
+    const job = new URL(request.url).searchParams.get("job");
+    if (job) {
+      const snapshot = checked(
+        await admin
+          .from("email_jobs")
+          .select("sent_body")
+          .eq("course_id", courseId)
+          .eq("id", z.uuid().parse(job))
+          .maybeSingle(),
+      );
+      if (!snapshot)
+        throw new FreeStudentsError("발송 내역을 찾을 수 없습니다.", 404);
+      return Response.json(snapshot, {
+        headers: { "Cache-Control": "private,no-store" },
+      });
+    }
     const [config, aud, templates, campaigns, jobs, events, orders] =
       await Promise.all([
         settings(auth),
@@ -217,7 +233,7 @@ export async function GET(_: Request, ctx: Context) {
           admin
             .from("email_jobs")
             .select(
-              "id,campaign_id,applicant,email,due,sent_at,status,error,ses_id",
+              "id,campaign_id,applicant,email,due,sent_at,status,error,ses_id,template_id,content_title,sent_subject",
             )
             .eq("course_id", courseId)
             .order("id")
@@ -237,7 +253,7 @@ export async function GET(_: Request, ctx: Context) {
           admin
             .from("course_orders")
             .select(
-              "record_key,email,phone,payment_amount,refund_amount,current_amount,status,payment_date,payment_completed_at,ad_media,inflow_type",
+              "record_key,email,phone,payment_method,payment_amount,refund_amount,current_amount,status,payment_date,payment_completed_at,ad_media,inflow_type",
             )
             .eq("course_id", courseId)
             .order("id")

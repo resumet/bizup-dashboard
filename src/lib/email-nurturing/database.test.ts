@@ -49,7 +49,7 @@ for (const size of process.env.EMAIL_LOAD ? [3000, 10000, 30000] : [12])
       const begin = async (i: number) =>
         (
           await db.query<{ ok: boolean }>(
-            `select email_begin('${jobs[i].id}','${jobs[i].lease}','[]',free_webinar_at,activated) ok from courses cross join email_campaigns`,
+            `select email_begin('${jobs[i].id}','${jobs[i].lease}','[]',free_webinar_at,activated,'발송 제목','발송 본문') ok from courses cross join email_campaigns`,
           )
         ).rows[0].ok;
       assert.equal(await begin(0), true);
@@ -58,6 +58,15 @@ for (const size of process.env.EMAIL_LOAD ? [3000, 10000, 30000] : [12])
  select email_event('${jobs[0].id}','accepted',now(),'evt2','message',false);
  select email_event('${jobs[0].id}','delivered',now(),'evt','message',false);`);
       assert.equal(await count("status='delivered'"), 1);
+      await db.exec(
+        'update email_campaigns set content=\'{"subject":"교체된 제목"}\'',
+      );
+      assert.equal(
+        await count(
+          "status='delivered' and sent_subject='발송 제목' and sent_body='발송 본문'",
+        ),
+        1,
+      );
       await db.exec(
         `select email_event('${jobs[1].id}','unsubscribed',now(),'evt3',null,false);`,
       );
