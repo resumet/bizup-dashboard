@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Download, Loader2, Printer } from "lucide-react";
+import { Download, ExternalLink, Loader2, Printer } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
@@ -100,7 +100,14 @@ export function RefundApplicationForm({ initialValues, onBack, onMarkRefunded, o
 
   return (
     <form onSubmit={submit} noValidate className="space-y-5">
-      <DialogHeader><DialogTitle>환불신청하기</DialogTitle></DialogHeader>
+      <DialogHeader className="flex-row flex-wrap items-center gap-3 pr-8">
+        <DialogTitle>환불신청하기</DialogTitle>
+        <Button asChild variant="outline" size="sm">
+          <a href="https://glosign.com/" target="_blank" rel="noopener noreferrer">
+            글로사인 전자계약 <ExternalLink aria-hidden="true" />
+          </a>
+        </Button>
+      </DialogHeader>
       {error ? <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert> : null}
       <fieldset disabled={busy !== null} className="grid gap-4 sm:grid-cols-2">
         {fields.map(({ key, label, type, maxLength }) => (
