@@ -1,7 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
 import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
-import { ApiKeys } from "./api-keys";
 import { toast } from "@/components/ui/toast";
 import type { Dashboard } from "@/lib/email-nurturing/dashboard";
 import {
@@ -260,7 +259,6 @@ export function Composer({
             <button onClick={() => void settings(!d.settings.paused)}>
               {d.settings.paused ? "자동 발송 재개" : "자동 발송 일시정지"}
             </button>
-            <ApiKeys act={act} />
             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
               {stages.map((s, i) => {
                 const c = d.campaigns.find((x) => x.step === s);

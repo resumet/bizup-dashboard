@@ -16,6 +16,7 @@ import {
   dueAt,
 } from "@/lib/email-nurturing/model";
 import { Composer } from "./composer";
+import { AiLink } from "./ai-link";
 import styles from "./panel.module.css";
 const tabs = [
   "대시보드",
@@ -155,7 +156,8 @@ function Detail({ id }: { id: string }) {
             {t}
           </button>
         ))}
-        <button className="ml-auto" onClick={() => reload((x) => x + 1)}>
+        <AiLink act={act} courseId={id} />
+        <button onClick={() => reload((x) => x + 1)}>
           새로고침
         </button>
       </nav>

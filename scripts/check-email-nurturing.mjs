@@ -131,8 +131,9 @@ try {
   await page.getByText(/2027-01-07 10:00/).waitFor();
   await page.getByText("D-Day 오후 7시", {exact:false}).click();
   await page.getByText(/2027-01-07 19:00/).waitFor();
-  await page.getByText("외부 API 설정").click();
-  assert.equal(await page.getByRole("link", {name:/API Docs/}).getAttribute("href"), "/api/v1/email-nurturing/docs");
+  await button("AI 연동").click();
+  await button("일회용 인증 링크 생성").waitFor();
+  await page.keyboard.press("Escape");
   await page.getByText(/D-15 ·/).click();
   assert.equal(await page.getByLabel("며칠 전").inputValue(), "15");
   await page.getByText(/2026-12-23 10:00/).waitFor();

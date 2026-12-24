@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createHash, randomBytes } from "node:crypto";
+import { grantHash } from "@/lib/email-nurturing/ai-session";
 import { start } from "workflow/api";
 import { emailNurturing } from "@/workflows/email-nurturing";
 import {
@@ -290,8 +291,8 @@ export async function GET(request: Request, ctx: Context) {
   }
 }
 const schema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("issue-api-key") }),
-  z.object({ action: z.literal("revoke-api-key") }),
+  z.object({ action: z.literal("issue-ai-link") }),
+  z.object({ action: z.literal("revoke-ai-link") }),
   z.object({
     action: z.literal("settings"),
     chat: z.string().max(2000),
@@ -364,19 +365,19 @@ export async function POST(request: Request, ctx: Context) {
     }
     const input = schema.parse(await request.json());
     const ok = () => Response.json({ ok: true });
-    if (input.action === "issue-api-key" || input.action === "revoke-api-key") {
+    if (input.action === "issue-ai-link" || input.action === "revoke-ai-link") {
       const table = admin.from("email_setup_keys");
-      if (input.action === "revoke-api-key") {
+      if (input.action === "revoke-ai-link") {
         checked(await table.delete().eq("course_id", courseId));
         return ok();
       }
-      const key = "bzemail_" + randomBytes(32).toString("hex");
+      const ticket = randomBytes(32).toString("hex");
       const expires = new Date(Date.now() + 86400000).toISOString();
       checked(await table.upsert({
         course_id: courseId, issued_by: user.id, expires_at: expires,
-        key_hash: createHash("sha256").update(key).digest("hex"),
+        key_hash: grantHash("ticket", ticket),
       }));
-      return Response.json({ key, expires }, { headers: { "Cache-Control": "no-store" } });
+      return Response.json({ path: `/email-ai/${courseId}#${ticket}`, expires }, { headers: { "Cache-Control": "no-store" } });
     }
     const schedule = input.action === "save" ? input.schedule :
       input.action === "approve" && input.step !== "manual" ? input : null;

@@ -1,4 +1,7 @@
-import { createHash } from "node:crypto";
+import { randomBytes } from "node:crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { cookieName, grantHash } from "@/lib/email-nurturing/ai-session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isAccountDisabled } from "@/lib/admin/account-status";
 import { hasAdminAccess } from "@/lib/admin/access";
@@ -19,18 +22,38 @@ const reply = (body: unknown, status = 200) =>
     headers: { "Cache-Control": "private, no-store" },
   });
 const invalid = () =>
-  reply({ error: "유효한 강의 설정 키가 필요합니다." }, 401);
+  reply(
+    {
+      error:
+        "인증이 만료되었거나 이미 사용한 링크입니다. 관리자에게 새 링크를 요청하세요.",
+    },
+    401,
+  );
 
 async function handle(request: Request) {
-  const token = /^Bearer (bzemail_[0-9a-f]{64})$/i.exec(
-    request.headers.get("authorization") ?? "",
-  )?.[1];
-  if (!token) return invalid();
-  const hash = createHash("sha256").update(token).digest("hex");
+  const courseId = request.headers.get("x-bizup-course");
+  if (!courseId || !z.uuid().safeParse(courseId).success) return invalid();
+  if (
+    request.method !== "GET" &&
+    request.method !== "HEAD" &&
+    request.headers.get("origin") !== new URL(request.url).origin
+  )
+    return reply({ error: "요청 출처를 확인하세요." }, 403);
+  const exchange = request.method === "POST";
+  const cookie = cookieName(courseId);
+  const token = exchange
+    ? (await request.json().catch(() => null))?.ticket
+    : new NextRequest(request.url, { headers: request.headers }).cookies.get(
+        cookie,
+      )?.value;
+  if (typeof token !== "string" || !/^[0-9a-f]{64}$/.test(token))
+    return invalid();
+  const hash = grantHash(exchange ? "ticket" : "session", token);
   const db = createAdminClient();
   const key = await db
     .from("email_setup_keys")
     .select("course_id,issued_by,expires_at")
+    .eq("course_id", courseId)
     .eq("key_hash", hash)
     .gt("expires_at", new Date().toISOString())
     .maybeSingle();
@@ -58,6 +81,34 @@ async function handle(request: Request) {
   if (!member.data || !hasAdminAccess(user.email, member.data.role))
     return invalid();
   const c = course.data;
+  if (exchange || request.method === "DELETE") {
+    const session = randomBytes(32).toString("hex");
+    const table = db.from("email_setup_keys");
+    // Conditional replacement consumes the ticket exactly once, including concurrent requests.
+    const change = exchange
+      ? table.update({ key_hash: grantHash("session", session) })
+      : table.delete();
+    const result = await change
+      .eq("course_id", id)
+      .eq("key_hash", hash)
+      .gt("expires_at", new Date().toISOString())
+      .select("course_id")
+      .maybeSingle();
+    if (result.error) throw result.error;
+    if (!result.data) return invalid();
+    const response = NextResponse.json(
+      { ok: true },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
+    response.cookies.set(cookie, exchange ? session : "", {
+      httpOnly: true,
+      secure: true,
+      sameSite: "strict",
+      path: "/api/v1/email-nurturing",
+      expires: exchange ? new Date(key.data.expires_at) : new Date(0),
+    });
+    return response;
+  }
   const settings = await db
     .from("email_settings")
     .select("chat,application,paused")
@@ -181,3 +232,5 @@ export async function GET(request: Request) {
   }
 }
 export const PATCH = GET;
+export const POST = GET;
+export const DELETE = GET;
