@@ -5,6 +5,15 @@ import { loadClosingYoutubeContext } from "@/lib/course-operations/closing-repor
 import { courseSettlementCosts } from "./performance-data";
 import { courseYoutubeAttribution, type Expense } from "./youtube-attribution";
 
+test("오가닉 유튜브 코드와 매체명은 같은 채널로 집계하며 제휴 코드를 혼동하지 않는다", () => {
+  const { resolveChannel } = courseYoutubeAttribution([], [], [], new Map());
+  assert.equal(resolveChannel("오가닉", "OO8PAj"), "오늘의사장님");
+  assert.equal(resolveChannel("오가닉", "유튜브-오늘의사장님"), "오늘의사장님");
+  assert.equal(resolveChannel("organic", "xwFZU2"), "퇴근후부업");
+  assert.equal(resolveChannel("제휴", "xwFZU2"), null);
+  assert.equal(resolveChannel("오가닉", "유튜브"), "채널 미확인");
+});
+
 test("지급한 출연료는 부가세를 포함하고 RS는 선택한 결제자의 저장 금액만 반영한다", () => {
   const expense: Expense = { name: "유튜브 비용", categoryCode: "YOUTUBE_FIXED", managerName: "", grossAmount: 9999 };
   const appearance = { appearanceId: "1", channelName: "TV봄", channelUrl: "", linkedChannelId: null, linkedChannelName: "",

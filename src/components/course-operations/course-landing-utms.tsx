@@ -8,6 +8,7 @@ import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogT
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { LandingUtm, UtmImportResult } from "@/lib/course-landing-utms/model";
 import { formatLandingUtmShareContent } from "@/lib/course-landing-utms/share";
+import { mediaCode } from "@/lib/course-landing-utms/media";
 import { ToastNotice } from "@/components/ui/toast";
 
 type Notify = (message: string, error?: boolean) => void;
@@ -143,7 +144,21 @@ function LandingUtmList({ courseId, instructorName, children, adItems }: CourseL
     } finally { setDeleting(false); }
   }
 
-  const busy = loading || saving !== null || deleting;
+  const [editing, setEditing] = useState<LandingUtm | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const busy = loading || saving !== null || deleting || renaming;
+  async function rename(name: string) {
+    if (!editing || busy) return;
+    setRenaming(true);
+    try {
+      const response = await fetch(endpoint, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: editing.id, name }) });
+      if (!response.ok) throw new Error((await response.json()).message || "매체명을 저장하지 못했습니다.");
+      notify("매체명을 저장했습니다.");
+      setEditing(null);
+      setRetry(value => value + 1);
+    } catch (error) { notify(error instanceof Error ? error.message : "매체명을 저장하지 못했습니다.", true); }
+    finally { setRenaming(false); }
+  }
   return <>
     <CardContent className="space-y-4 pb-4">
       {children}
@@ -161,7 +176,9 @@ function LandingUtmList({ courseId, instructorName, children, adItems }: CourseL
           <TableCell><Checkbox aria-label={`${item.referral_code || item.channel} ${item.medium} UTM 선택`} disabled={busy} checked={selected.has(item.id)} onCheckedChange={checked => setSelected(current => { const next = new Set(current); if (checked) next.add(item.id); else next.delete(item.id); return next; })} /></TableCell>
           <TableCell className="whitespace-nowrap">{item.channel}</TableCell>
           <TableCell className="whitespace-nowrap">{item.referral_code || "—"}</TableCell>
-          <TableCell className="whitespace-nowrap">{item.medium}</TableCell>
+          <TableCell className="whitespace-nowrap">{item.medium}
+            {(item.medium_alias || mediaCode(item.url) === item.medium) && <Button type="button" size="sm" variant="outline" className="ml-2" disabled={busy} onClick={() => setEditing(item)}>{item.medium_alias ? "이름 수정" : "미확인 · 이름 지정"}</Button>}
+          </TableCell>
           <TableCell><UtmUrlButton notify={notify} item={item} /></TableCell>
           <TableCell>{item.short_url ? <div className="flex items-center gap-2 whitespace-nowrap"><span className="max-w-64 truncate text-sm" title={item.short_url}>{item.short_url}</span>
             <Button asChild size="icon-sm" variant="outline" className="shrink-0"><a href={item.short_url} target="_blank" rel="noopener noreferrer" title="단축링크 바로가기" aria-label={`${item.referral_code || item.channel} ${item.medium} 단축링크 바로가기`}><ExternalLink /></a></Button>
@@ -171,6 +188,18 @@ function LandingUtmList({ courseId, instructorName, children, adItems }: CourseL
         </TableRow>)}</TableBody>
       </Table>}
     </CardContent>
+    <Dialog open={!!editing} onOpenChange={open => { if (!open && !renaming) setEditing(null); }}>
+      <DialogContent aria-describedby={undefined} showCloseButton={!renaming}>
+        <DialogHeader><DialogTitle>진행 매체 이름 지정</DialogTitle></DialogHeader>
+        {editing && <form className="space-y-4" onSubmit={event => { event.preventDefault(); void rename(String(new FormData(event.currentTarget).get("name") ?? "")); }}>
+          <label className="block text-sm">매체명 ({mediaCode(editing.url)})
+            <input className="mt-2 w-full rounded-md border px-3 py-2" name="name" maxLength={150} defaultValue={editing.medium_alias ?? ""} placeholder="예) 유튜브-채널명" />
+          </label>
+          <p className="text-sm text-muted-foreground">이 강의에만 적용됩니다. 비워 두면 원래 코드가 표시됩니다.</p>
+          <DialogFooter><Button type="submit" disabled={busy}>저장</Button></DialogFooter>
+        </form>}
+      </DialogContent>
+    </Dialog>
     <Dialog open={deleteItems.length > 0 || deleting} onOpenChange={open => { if (!open && !deleting) setDeleteItems([]); }}>
       <DialogContent showCloseButton={!deleting} aria-describedby={undefined}>
         <DialogHeader><DialogTitle>UTM 삭제</DialogTitle></DialogHeader>

@@ -1,4 +1,5 @@
 import "server-only";
+import { organicMedium } from "./media";
 import { fetchAdminCoursePage } from "../bizup-admin/course-page";
 import { parseLandingUtms, UTM_HEADERS } from "./model";
 
@@ -72,7 +73,7 @@ export async function fetchTrackingUtms(landingPageLink: string, request: typeof
   let influencers: Map<string, string> | undefined;
   let paidPlatforms: Map<string, string> | undefined;
   const rows = links.map(link => {
-    if (!link || typeof link !== "object" || !("freeCourseId" in link)
+    if (!isRecord(link) || !("freeCourseId" in link)
       || typeof link.freeCourseId !== "string" || link.freeCourseId.toLowerCase() !== courseId.toLowerCase()) {
       throw new Error("트래킹 링크의 강의 ID가 현재 무료 랜딩페이지와 일치하지 않습니다.");
     }
@@ -93,7 +94,10 @@ export async function fetchTrackingUtms(landingPageLink: string, request: typeof
       paidPlatforms ??= referralNames(payload, "paid");
       referral = paidPlatforms.get(channel) || channel;
     }
-    return [channelLabel, referral, mediaLabels.get(medium) ?? medium, link.urlLink, link.shortUrl];
+    const provided = [link.mediaName, link.mediumName, isRecord(link.media) ? link.media.name : null]
+      .find((name): name is string => typeof name === "string" && Boolean(name.trim()));
+    const known = organicMedium(channelLabel, medium);
+    return [channelLabel, referral, known !== medium ? known : mediaLabels.get(medium) ?? provided ?? medium, link.urlLink, link.shortUrl];
   });
   return parseLandingUtms([[...UTM_HEADERS], ...rows]);
 }

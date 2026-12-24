@@ -1,8 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseLandingUtms, UTM_HEADERS, validWebUrl } from "./model";
-import { readUtmUpload, loadLandingUtms } from "./server";
+import { readUtmUpload, loadLandingUtms, importLandingUtms } from "./server";
 import writeXlsxFile from "write-excel-file/node";
+
+test("미확인 매체의 별칭을 표시하고 다시 가져올 때 저장 키를 유지한다", async () => {
+  const entry = { channel: "오가닉", referral_code: "비즈업클래스", medium: "newCode", url: "https://example.test/?channel=organic&media=newCode", short_url: "" };
+  const query = { select: () => query, eq: () => query, order: () => query, range: async () => ({
+    data: [{ ...entry, id: "one", medium_alias: "내 매체" }], error: null,
+  }) };
+  const admin = { from: () => query, rpc: async (_: string, args: { p_rows: typeof entry[] }) => {
+    assert.deepEqual(args.p_rows, [entry]);
+    return { data: { unchanged: 1 }, error: null };
+  } } as unknown as Parameters<typeof loadLandingUtms>[0];
+  assert.equal((await loadLandingUtms(admin, "course"))[0].medium, "내 매체");
+  await importLandingUtms(admin, "course", "actor", [{ ...entry, medium: "새 매체" }], "test");
+});
 
 const row = ["제휴", "초월스토리 ", "유튜브", "https://www.bizupclass.com/free-courses/test?code=6uq51m&channel=influencer&media=youtube", "https://m.site.naver.com/2htXQ"];
 test("날짜를 무시하고 공백·열 순서·선행 안내행을 처리하며 다섯 필드만 저장한다", () => {

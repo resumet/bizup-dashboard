@@ -37,6 +37,10 @@ test("저장 계정으로 로그인한 뒤 해당 강의의 매체별 UTM과 단
   const payload = flight([affiliate, { ...affiliate, urlLink: landing + "?channel=organic&media=tH68Mi", shortUrl: null },
     { ...affiliate, urlLink: landing + "?channel=grossimpact&media=new_medium" }]);
   const rows = await read(payload);
+  const organic = await read(flight(["OO8PAj", "xwFZU2", "fresh", "unknown"].map(code => ({
+    ...affiliate, urlLink: landing + "?channel=organic&media=" + code, mediaName: code === "fresh" ? "새 매체" : undefined,
+  }))));
+  assert.deepEqual(organic.map(item => item.medium), ["유튜브-오늘의사장님", "유튜브-퇴근후부업", "새 매체", "unknown"]);
   assert.deepEqual(rows.map(r => [r.channel, r.referral_code, r.medium]), [
     ["제휴", "늦지않았다", "유튜브"], ["오가닉", "비즈업클래스", "문자메시지"], ["페이드", "그로스임팩트", "new_medium"],
   ]);

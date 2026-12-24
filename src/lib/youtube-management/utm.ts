@@ -1,8 +1,10 @@
+import { organicYoutubeName } from "@/lib/course-landing-utms/media";
 import type { LandingUtm } from "@/lib/course-landing-utms/model";
 
 const normalize = (value: string) => value.normalize("NFKC").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 export const landingUtmUrl = (item: LandingUtm) => item.short_url || item.url;
-export const youtubeLandingUtms = (items: LandingUtm[]) => items.filter(item => item.medium.normalize("NFKC").trim() === "유튜브");
+export const youtubeLandingUtms = (items: LandingUtm[]) => items.filter(item =>
+  item.medium.normalize("NFKC").trim() === "유튜브" || organicYoutubeName(item.channel, item.medium));
 
 function similarity(a: string, b: string) {
   let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -19,7 +21,7 @@ export function channelLandingUtm(channel: string, items: LandingUtm[]) {
   if (!name) return "";
   const segments = channel.split(/[-–—|:·()[\]]/u).map(normalize).filter(Boolean);
   const ranked = items.map(item => {
-    const referral = normalize(item.referral_code);
+    const referral = normalize(organicYoutubeName(item.channel, item.medium) || item.referral_code);
     let score = 0;
     if (referral === name) score = 1;
     else if (referral.length >= 2 && segments.includes(referral)) score = 0.98;

@@ -1,3 +1,4 @@
+import { organicMedium } from "@/lib/course-landing-utms/media";
 import { summarizeApplicants } from "@/lib/free-students/summary";
 import { summarizeDailyChannels } from "./closing-report-daily";
 import type { RosterSnapshot } from "@/lib/course-orders/reconcile-roster";
@@ -95,7 +96,7 @@ export function summarizeClosingReport(applicants: readonly Application[], payme
   for (const [person, { date, row, payer }] of firstApplications) {
     if (excludedPeople.has(person)) continue;
     const source = String(row.inflowPath ?? "").trim() || "미기재";
-    const medium = String(row.mediaChannel ?? "").trim() || "미기재";
+    const medium = organicMedium(source, String(row.mediaChannel ?? "").trim()) || "미기재";
     const key = JSON.stringify([source, medium]);
     const group = utmGroups.get(key) ?? { source, medium, applicants: 0, payers: 0, revenue: 0, details: [] as Detail[] };
     const normalizedSource = source.replace(/\s/gu, "").toLowerCase();

@@ -1,3 +1,4 @@
+import { organicYoutubeName } from "@/lib/course-landing-utms/media";
 import type { CourseCostCalculationDetails, YoutubeAppearanceFeeCostDetails, YoutubeRsCostDetails } from "@/lib/course-costs/types";
 import { normalizeYoutubeRsMatchValue as normalize } from "@/lib/course-costs/youtube-rs";
 import { appearanceFeeWithVat } from "@/lib/youtube-management/appearance-fees";
@@ -101,6 +102,8 @@ export function courseYoutubeAttribution(
     return canonical;
   }
   function resolveChannel(source: string, medium: string) {
+    const organic = organicYoutubeName(source, medium);
+    if (organic) return canonicalChannel(organic);
     const s = normalize(source), m = normalize(medium);
     if (otherMedia.has(s) || otherMedia.has(m)) return null;
     if (youtube.has(m)) return canonicalChannel(source);
@@ -126,7 +129,7 @@ export function courseYoutubeAttribution(
     if (name.trim()) channelCosts(name);
   }
   for (const tag of tags) {
-    if (youtube.has(normalize(tag.medium)) || youtube.has(normalize(tag.source))) resolveChannel(tag.source, tag.medium);
+    if (youtube.has(normalize(tag.medium)) || youtube.has(normalize(tag.source)) || organicYoutubeName(tag.source, tag.medium)) resolveChannel(tag.source, tag.medium);
   }
   // Learn structured channel names before matching historical expenses by manager name.
   for (const { calculationDetails: detail } of expenses) {

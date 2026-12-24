@@ -1,7 +1,9 @@
+import { organicMedium } from "./media";
+
 export const UTM_HEADERS = ["유입 채널", "추천 코드", "진행 매체", "URL", "단축 링크"] as const;
 export const MAX_UTM_ROWS = 2000;
 export type LandingUtmInput = { channel: string; referral_code: string; medium: string; url: string; short_url: string };
-export type LandingUtm = LandingUtmInput & { id: string };
+export type LandingUtm = LandingUtmInput & { id: string; medium_alias?: string | null };
 export type UtmImportResult = { added: number; updated: number; unchanged: number };
 
 const text = (value: unknown) => value == null ? "" : String(value).trim();
@@ -29,7 +31,8 @@ export function parseLandingUtms(matrix: unknown[][]): LandingUtmInput[] {
     const values = positions.map(position => matrix[index][position]);
     if (values.every(value => !text(value))) continue;
     const rowNumber = index + 1;
-    const [channel, referral_code, medium] = values.slice(0, 3).map(label);
+    const [channel, referral_code, rawMedium] = values.slice(0, 3).map(label);
+    const medium = organicMedium(channel, rawMedium);
     const url = text(values[3]), short_url = text(values[4]);
     if (!channel || !medium) throw new Error(`${rowNumber}행 유입 채널과 진행 매체를 입력해 주세요.`);
     if (channel.length > 150 || medium.length > 150 || referral_code.length > 200) throw new Error(`${rowNumber}행 채널·매체는 150자, 추천 코드는 200자 이하여야 합니다.`);

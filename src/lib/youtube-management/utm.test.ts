@@ -14,6 +14,13 @@ test("유튜브 출연 관리에는 진행 매체가 유튜브인 UTM만 제공�
     {...item,id:"four",medium:" 유튜브 "},
   ]).map(value=>value.id),["one","four"]);
 });
+test("오가닉 유튜브 링크는 비즈업클래스 대신 채널명으로 선택한다", () => {
+  const organic = { ...item, channel: "오가닉", referral_code: "비즈업클래스", medium: "유튜브-오늘의사장님" };
+  const links = youtubeLandingUtms([organic, { ...organic, medium: "xwFZU2", short_url: "", url: "https://example.test/two" }]);
+  assert.equal(channelLandingUtm("오늘의 사장님", links), item.short_url);
+  assert.equal(channelLandingUtm("퇴근후부업", links), "https://example.test/two");
+  assert.equal(channelLandingUtm("비즈업클래스", links), "");
+});
 test("UTM auto-fill matches normalized referral names and prefers YouTube", () => {
   assert.equal(channelLandingUtm(" 테스트채널 ", [item, {...item,id:"two",medium:"인스타그램",short_url:"https://example.test/two"}]), item.short_url);
   assert.equal(channelLandingUtm("다른 채널", [item]), "");
