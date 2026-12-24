@@ -2,6 +2,8 @@
 import { useRef, useState } from "react";
 import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { toast } from "@/components/ui/toast";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { emailVideo } from "@/lib/email-nurturing/video";
 import type { Dashboard } from "@/lib/email-nurturing/dashboard";
 import {
   variables,
@@ -17,6 +19,18 @@ import {
 import type { Act } from "./manager";
 const empty = { subject: "", preview: "", body: "" };
 import { Rows } from "./rows";
+
+function VideoPlayer({ videoId }: { videoId: string }) {
+  return <iframe
+    className="aspect-video w-full rounded-md"
+    src={`https://www.youtube-nocookie.com/embed/${videoId}`}
+    title="유튜브 영상 재생"
+    referrerPolicy="strict-origin-when-cross-origin"
+    allow="encrypted-media; picture-in-picture; fullscreen"
+    allowFullScreen
+  />;
+}
+
 type Props = {
   draft?: Content;
   recipients?: string[];
@@ -58,6 +72,10 @@ export function Composer({
   const [tested, confirmTest] = useState(false);
   const request = useRef("");
   const body = useRef<HTMLTextAreaElement>(null);
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [playing, setPlaying] = useState("");
+  const video = emailVideo(videoUrl ?? "");
+  const videos = content.body.split("\n").map(emailVideo).filter(v => v !== null);
   const assumed = d.people.filter(
     (p) => p.eligible || p.reason === "동의 미확인",
   ).length;
@@ -500,6 +518,35 @@ export function Composer({
                 {k}
               </button>
             ))}
+            <button type="button" onClick={() => {
+              const field = body.current;
+              const selected = field ? content.body.slice(field.selectionStart, field.selectionEnd) : "";
+              setVideoUrl(emailVideo(selected)?.href ?? "");
+            }}>유튜브 영상</button>
+            <Dialog open={videoUrl !== null} onOpenChange={open => { if (!open) setVideoUrl(null); }}>
+              <DialogContent aria-describedby={undefined}>
+                <DialogHeader><DialogTitle>유튜브 영상 삽입</DialogTitle></DialogHeader>
+                <label className="grid gap-2 text-sm">영상 주소
+                  <input type="url" className="w-full rounded-md border px-3 py-2" placeholder="https://youtu.be/…" value={videoUrl ?? ""} onChange={e => setVideoUrl(e.target.value)} />
+                </label>
+                {videoUrl && !video && <p role="alert" className="text-sm text-red-600">유튜브 영상, 쇼츠 또는 라이브의 HTTPS 주소를 입력해 주세요.</p>}
+                {video && <VideoPlayer videoId={video.videoId} />}
+                <button type="button" className="rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50" disabled={!video} onClick={() => {
+                  if (!video) return;
+                  const start = body.current?.selectionStart ?? content.body.length;
+                  const end = body.current?.selectionEnd ?? start;
+                  const before = content.body.slice(0, start);
+                  const after = content.body.slice(end);
+                  const text = (before && !before.endsWith("\n") ? "\n" : "") + video.href + (after.startsWith("\n") ? "" : "\n");
+                  if (before.length + text.length + after.length > 30000) {
+                    toast("본문은 30,000자까지 입력할 수 있습니다.", { tone: "error" });
+                    return;
+                  }
+                  insert(text);
+                  setVideoUrl(null);
+                }}>본문에 넣기</button>
+              </DialogContent>
+            </Dialog>
             <label className="cursor-pointer rounded-md border px-3 py-2">
               이미지
               <input
@@ -529,6 +576,20 @@ export function Composer({
             value={content.body}
             onChange={(e) => reset({ ...content, body: e.target.value }, id)}
           />
+          <p className="text-sm text-muted-foreground">유튜브 주소를 한 줄에 단독으로 붙여넣으면 메일에 썸네일과 영상 보기 버튼이 표시됩니다.</p>
+          {videos.length > 0 && <div className="flex flex-wrap gap-2">
+            {videos.map((item, index) => (
+              <button type="button" key={index} onClick={() => setPlaying(item.videoId)}>
+                ▶ 영상 {(index + 1).toLocaleString("ko-KR")} 미리보기
+              </button>
+            ))}
+          </div>}
+          <Dialog open={!!playing} onOpenChange={open => { if (!open) setPlaying(""); }}>
+            <DialogContent aria-describedby={undefined}>
+              <DialogHeader><DialogTitle>유튜브 영상 미리보기</DialogTitle></DialogHeader>
+              {playing && <VideoPlayer videoId={playing} />}
+            </DialogContent>
+          </Dialog>
           {stage === "welcome" && (
             <p>
               동의 전에도 발송되는 정보성 단계입니다. 기본 신청 안내만 승인할 수

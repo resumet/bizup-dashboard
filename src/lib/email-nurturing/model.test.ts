@@ -2,6 +2,32 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { conversions, engagement, deliveryRates, sendKey } from "./analytics";
 import { fill, dueAt, welcome, type Job } from "./model";
+import { emailVideo } from "./video";
+
+test("단독 유튜브 영상 주소만 카드로 변환한다", () => {
+  for (const path of ["youtu.be/abcdefghijk", "www.youtube.com/watch?v=abcdefghijk", "youtube.com/shorts/abcdefghijk", "youtube.com/live/abcdefghijk"]) {
+    assert.equal(emailVideo(" https://" + path + " ")?.videoId, "abcdefghijk");
+  }
+  for (const line of ["영상 https://youtu.be/abcdefghijk", "https://youtube.com.example.org/watch?v=abcdefghijk", "https://youtu.be/bad", "https://youtu.be/abcdefghijk 설명", "[버튼:보기](https://youtu.be/abcdefghijk)"]) {
+    assert.equal(emailVideo(line), null);
+  }
+});
+
+test("영상 썸네일과 발송 추적 링크는 본문 순서와 시작 시각을 유지한다", { skip: process.execArgv.includes("--conditions=react-server") }, async () => {
+  const { renderMail } = await import("./render");
+  const first = "https://youtu.be/abcdefghijk?t=60";
+  const second = "https://youtube.com/shorts/0123456789_";
+  const content = { ...welcome, body: [first, "https://example.org/", second].join("\n") };
+  const preview = await renderMail(content, course, settings, "테스트", "https://example.org", false);
+  assert.ok(preview.html.includes(first));
+  assert.ok(preview.html.includes("https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg"));
+  assert.doesNotMatch(preview.html, /<iframe/);
+  assert.ok(preview.text.includes(first));
+  const sent = await renderMail(content, course, settings, "테스트", "https://example.org", false, "test");
+  assert.deepEqual(sent.links, [first, "https://example.org/", second]);
+  assert.ok(sent.html.includes("/test/click/2"));
+  assert.match(sent.text, /유튜브에서 영상 보기/);
+});
 const course = {
   id: "1",
   name: "강의",

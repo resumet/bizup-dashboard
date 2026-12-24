@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element, @next/next/no-head-element -- Standalone email HTML has no Next.js runtime. */
 import * as React from "react";
 import { render, toPlainText } from "@react-email/render";
+import { emailVideo } from "./video";
 import { fill, link, type Course, type Content, type Settings } from "./model";
 
 export async function renderMail(
@@ -23,6 +24,21 @@ export async function renderMail(
     return root + "/click/" + (links.push(url) - 1);
   }
   const lines = mail.body.split("\n").map((line, i) => {
+    const video = emailVideo(line);
+    if (video) {
+      return (
+        <div key={i} style={{ margin: "12px 0", maxWidth: 540 }}>
+          <a href={track(video.href)} target="_blank" rel="noopener noreferrer"
+            style={{ display: "block", textDecoration: "none", backgroundColor: "#181818", color: "#ffffff", textAlign: "center" }}>
+            <img src={video.thumbnail} alt="유튜브 영상 미리보기" width="540"
+              style={{ display: "block", width: "100%", maxWidth: 540, height: "auto", border: 0 }} />
+            <span style={{ display: "block", padding: "12px 8px", fontSize: 15, fontWeight: 700, color: "#ffffff" }}>
+              ▶ 유튜브에서 영상 보기
+            </span>
+          </a>
+        </div>
+      );
+    }
     const parts = line.split(
       /(!?\[[^\]\n]*\]\(https:\/\/[^\s)]+\)|\*\*[^*]+\*\*|https:\/\/[^\s]+)/g,
     );
