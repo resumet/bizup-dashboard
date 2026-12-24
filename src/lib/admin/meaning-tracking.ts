@@ -1,3 +1,5 @@
+import { organicYoutubeName } from "../course-landing-utms/media";
+
 export const MEANING_TRACKING_SHEET_NAME = "일자별 묶음";
 const INSTAGRAM_ORGANIC_CHANNEL = "인스타";
 const UNKNOWN_ORGANIC_CHANNEL = "경로불명";
@@ -143,10 +145,18 @@ function headerColumns(row: readonly unknown[]) {
 
   const channel = normalized.findIndex((value) => value === "코드");
   return {
+    source: normalized.indexOf("채널"),
     channel: channel >= 0 ? channel : 1,
     media,
     total,
   };
+}
+
+// 기존 명단은 유입경로(코드)에, 오가닉 UTM은 진행매체에 채널명이 들어간다.
+function youtubeChannelName(channel: unknown, medium: unknown, source?: unknown) {
+  if (normalizedText(medium) === "유튜브") return cellText(channel);
+  const path = cellText(source) || cellText(channel);
+  return organicYoutubeName(path === "자연유입" ? "오가닉" : path, cellText(medium));
 }
 
 function emptyDailyValues(fullDate: string): MeaningTrackingDailyValues {
@@ -234,10 +244,8 @@ export function parseMeaningTrackingApplyList(
       }
     }
 
-    let channel: string;
-    if (media === "유튜브") {
-      channel = cellText(row[columns.channel]);
-      if (!channel || channel === "-") continue;
+    let channel = youtubeChannelName(row[columns.channel], row[columns.media]);
+    if (channel && channel !== "-") {
       if (!knownYoutubeChannels.has(channel)) {
         knownYoutubeChannels.add(channel);
         youtubeChannels.push(channel);
@@ -277,7 +285,7 @@ export function parseMeaningTrackingSheet(
   const organicChannels: string[] = [];
   const knownOrganicChannels = new Set<string>();
   let currentDate: ReturnType<typeof trackingDate> = null;
-  let columns = { channel: 1, media: 2, total: 5 };
+  let columns = { source: 0, channel: 1, media: 2, total: 5 };
   let matchedRowCount = 0;
 
   for (const row of rows) {
@@ -320,11 +328,10 @@ export function parseMeaningTrackingSheet(
       continue;
     }
 
-    if (media !== "유튜브" && media !== "인스타그램") continue;
     const channel =
       media === "인스타그램"
         ? INSTAGRAM_ORGANIC_CHANNEL
-        : cellText(row[columns.channel]);
+        : youtubeChannelName(row[columns.channel], row[columns.media], row[columns.source]);
     if (!channel || channel === "-") continue;
 
     if (!knownOrganicChannels.has(channel)) {

@@ -37,6 +37,34 @@ test("무료 신청자 명단은 한국 날짜로 변환한 기존 엑셀과 같
   assert.deepEqual(applicants, before);
 });
 
+test("오가닉 유튜브 매체명과 UTM 코드를 기존 채널에 합산하고 유료·당일 신청은 자연유입 실적에서 뺀다", () => {
+  const day = "2026-12-25";
+  const rows = [
+    ["오늘의사장님", "유튜브"],
+    ["오가닉", "유튜브-오늘의사장님"],
+    ["organic", "OO8PAj"],
+    ["오가닉", "xwFZU2"],
+    ["비즈업클래스", "유튜브-퇴근후부업"],
+    ["오가닉", "유튜브 – 새 채널"],
+    ["페이드", "유튜브-오늘의사장님"],
+    ["그로스임팩트", "구글"],
+    ["오가닉", "미등록코드"],
+  ].map(([source, medium]) => applicant("2026-12-24T14:59:59Z", source, medium));
+  rows.push(applicant("2026-12-24T15:00:00Z", "오가닉", "유튜브-오늘의사장님"));
+  const tracking = trackingFromApplicants(rows, day, []);
+  assert.deepEqual(tracking.organicChannels, ["오늘의사장님", "퇴근후부업", "새 채널", "인스타", "경로불명"]);
+  assert.equal(tracking.bizupDbCumulativeCount, 9);
+  assert.equal(tracking.dailyByDate["12-25"].organicByChannel.오늘의사장님, 1);
+  const metrics = buildAdPerformanceMetricSnapshot({
+    sourceRows: [], dashboardStartDate: "2026-12-24", tracking, manualInputs: {}, exclusiveEndDate: day,
+  });
+  assert.equal(metrics.length, 1);
+  assert.equal(metrics[0].googleLandingLeads, 1);
+  assert.deepEqual(metrics[0].organicLeadsByName, {
+    오늘의사장님: 3, 퇴근후부업: 2, "새 채널": 1, 인스타: 0, 경로불명: 0,
+  });
+});
+
 test("퍼널과 그로스임팩트의 전날까지 구글·메타 접수를 합산한다", () => {
   const result = trackingFromApplicants([
     applicant("2026-11-15T06:00Z", "퍼널", "구글"),
