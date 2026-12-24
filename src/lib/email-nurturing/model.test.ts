@@ -4,6 +4,25 @@ import { conversions, engagement, deliveryRates, sendKey } from "./analytics";
 import { fill, dueAt, welcome, type Job } from "./model";
 import { emailVideo } from "./video";
 
+test("MP4 본문 재생과 별도 링크를 제공하고 재생 요청은 클릭으로 집계하지 않는다", { skip: process.execArgv.includes("--conditions=react-server") }, async () => {
+  const { renderMail } = await import("./render");
+  const youtube = "https://youtu.be/abcdefghijk";
+  const mp4 = "https://cdn.example.org/example.MP4?v=2";
+  for (const value of ["http://example.org/file.mp4", "https://user:pass@example.org/file.mp4", youtube + " https://example.org/page", mp4 + " 설명"]) {
+    assert.equal(emailVideo(value), null);
+  }
+  const content = { ...welcome, body: [youtube + " " + mp4, mp4].join("\n") };
+  const sent = await renderMail(content, course, settings, "테스트", "https://example.org", false, "test");
+  assert.deepEqual(sent.links, [youtube, mp4]);
+  assert.equal(sent.html.match(/<video /g)?.length, 2);
+  assert.match(sent.html, /<video [^>]*controls/);
+  assert.match(sent.html, /poster="https:\/\/i.ytimg.com/);
+  assert.ok(sent.html.includes('<source src="' + mp4 + '"'));
+  assert.match(sent.html, /<\/video>\s*<a [^>]*click\/0/);
+  assert.match(sent.text, /브라우저에서 영상 보기/);
+  assert.doesNotMatch(sent.html, /autoplay/i);
+});
+
 test("단독 유튜브 영상 주소만 카드로 변환한다", () => {
   for (const path of ["youtu.be/abcdefghijk", "www.youtube.com/watch?v=abcdefghijk", "youtube.com/shorts/abcdefghijk", "youtube.com/live/abcdefghijk"]) {
     assert.equal(emailVideo(" https://" + path + " ")?.videoId, "abcdefghijk");

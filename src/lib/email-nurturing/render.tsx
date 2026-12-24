@@ -26,14 +26,25 @@ export async function renderMail(
   const lines = mail.body.split("\n").map((line, i) => {
     const video = emailVideo(line);
     if (video) {
+      const destination = track(video.href);
+      const thumbnail = video.thumbnail && (
+        <img src={video.thumbnail} alt="유튜브 영상 미리보기" width="540"
+          style={{ display: "block", width: "100%", maxWidth: 540, height: "auto", border: 0 }} />
+      );
       return (
         <div key={i} style={{ margin: "12px 0", maxWidth: 540 }}>
-          <a href={track(video.href)} target="_blank" rel="noopener noreferrer"
+          {video.mp4 && (
+            <video controls playsInline preload="none" width="540" poster={video.thumbnail || undefined}
+              style={{ display: "block", width: "100%", maxWidth: 540, height: "auto", backgroundColor: "#181818" }}>
+              <source src={video.mp4} type="video/mp4" />
+              {thumbnail && <a href={destination}>{thumbnail}</a>}
+            </video>
+          )}
+          <a href={destination} target="_blank" rel="noopener noreferrer"
             style={{ display: "block", textDecoration: "none", backgroundColor: "#181818", color: "#ffffff", textAlign: "center" }}>
-            <img src={video.thumbnail} alt="유튜브 영상 미리보기" width="540"
-              style={{ display: "block", width: "100%", maxWidth: 540, height: "auto", border: 0 }} />
+            {!video.mp4 && thumbnail}
             <span style={{ display: "block", padding: "12px 8px", fontSize: 15, fontWeight: 700, color: "#ffffff" }}>
-              ▶ 유튜브에서 영상 보기
+              {video.videoId ? "▶ 유튜브에서 영상 보기" : "▶ 브라우저에서 영상 보기"}
             </span>
           </a>
         </div>

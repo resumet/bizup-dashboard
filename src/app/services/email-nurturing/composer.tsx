@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { toast } from "@/components/ui/toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { emailVideo } from "@/lib/email-nurturing/video";
+import { emailVideo, mp4Url } from "@/lib/email-nurturing/video";
 import type { Dashboard } from "@/lib/email-nurturing/dashboard";
 import {
   variables,
@@ -20,10 +20,12 @@ import type { Act } from "./manager";
 const empty = { subject: "", preview: "", body: "" };
 import { Rows } from "./rows";
 
-function VideoPlayer({ videoId }: { videoId: string }) {
+type Video = NonNullable<ReturnType<typeof emailVideo>>;
+function VideoPlayer({ video }: { video: Video }) {
+  if (video.mp4) return <video controls playsInline preload="metadata" className="aspect-video w-full rounded-md bg-black" src={video.mp4} poster={video.thumbnail || undefined} />;
   return <iframe
     className="aspect-video w-full rounded-md"
-    src={`https://www.youtube-nocookie.com/embed/${videoId}`}
+    src={`https://www.youtube-nocookie.com/embed/${video.videoId}`}
     title="유튜브 영상 재생"
     referrerPolicy="strict-origin-when-cross-origin"
     allow="encrypted-media; picture-in-picture; fullscreen"
@@ -73,8 +75,10 @@ export function Composer({
   const request = useRef("");
   const body = useRef<HTMLTextAreaElement>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
-  const [playing, setPlaying] = useState("");
-  const video = emailVideo(videoUrl ?? "");
+  const [fileUrl, setFileUrl] = useState("");
+  const [playing, setPlaying] = useState<Video | null>(null);
+  const videoLine = [videoUrl?.trim(), fileUrl.trim()].filter(Boolean).join(" ");
+  const video = (!videoUrl?.trim() || emailVideo(videoUrl)?.videoId) && (!fileUrl.trim() || mp4Url(fileUrl.trim())) ? emailVideo(videoLine) : null;
   const videos = content.body.split("\n").map(emailVideo).filter(v => v !== null);
   const assumed = d.people.filter(
     (p) => p.eligible || p.reason === "동의 미확인",
@@ -137,16 +141,21 @@ export function Composer({
       c?.template_id,
     );
   }
-  function insert(text: string) {
+  function insert(text: string, selection?: { start: number; end: number }) {
     const area = body.current;
-    const start = area?.selectionStart ?? content.body.length;
+    const start = selection?.start ?? area?.selectionStart ?? content.body.length;
+    const end = selection?.end ?? area?.selectionEnd ?? start;
+    if (content.body.length - (end - start) + text.length > 30000) {
+      toast("본문은 30,000자까지 입력할 수 있습니다.", { tone: "error" });
+      return false;
+    }
     reset(
       {
         ...content,
         body:
           content.body.slice(0, start) +
           text +
-          content.body.slice(area?.selectionEnd ?? start),
+          content.body.slice(end),
       },
       id,
     );
@@ -154,6 +163,25 @@ export function Composer({
       area?.focus();
       area?.setSelectionRange(start + text.length, start + text.length);
     });
+    return true;
+  }
+  async function insertImages(files: File[]) {
+    const area = body.current;
+    if (!area || !files.length) return;
+    if (files.some(file => !["image/png", "image/jpeg", "image/webp"].includes(file.type) || !file.size || file.size > 3 * 1024 * 1024)) {
+      toast("이미지는 한 장당 3MB 이하 PNG, JPEG, WebP만 사용할 수 있습니다.", { tone: "error" });
+      return;
+    }
+    const selection = { start: area.selectionStart, end: area.selectionEnd };
+    const images: string[] = [];
+    for (const file of files) {
+      const form = new FormData();
+      form.append("image", file);
+      const result = await act(form);
+      if (!result || body.current !== area) return;
+      images.push("![이미지](" + result.url + ")");
+    }
+    if (insert(images.join("\n"), selection)) toast("이미지를 추가했습니다.");
   }
   async function save(clone = false) {
     const result = await act(
@@ -521,29 +549,30 @@ export function Composer({
             <button type="button" onClick={() => {
               const field = body.current;
               const selected = field ? content.body.slice(field.selectionStart, field.selectionEnd) : "";
-              setVideoUrl(emailVideo(selected)?.href ?? "");
-            }}>유튜브 영상</button>
+              const current = emailVideo(selected);
+              setVideoUrl(current?.videoId ? current.href : "");
+              setFileUrl(current?.mp4 ?? "");
+            }}>유튜브 영상 · MP4</button>
             <Dialog open={videoUrl !== null} onOpenChange={open => { if (!open) setVideoUrl(null); }}>
               <DialogContent aria-describedby={undefined}>
-                <DialogHeader><DialogTitle>유튜브 영상 삽입</DialogTitle></DialogHeader>
-                <label className="grid gap-2 text-sm">영상 주소
+                <DialogHeader><DialogTitle>영상 삽입</DialogTitle></DialogHeader>
+                <label className="grid gap-2 text-sm">유튜브 주소
                   <input type="url" className="w-full rounded-md border px-3 py-2" placeholder="https://youtu.be/…" value={videoUrl ?? ""} onChange={e => setVideoUrl(e.target.value)} />
                 </label>
-                {videoUrl && !video && <p role="alert" className="text-sm text-red-600">유튜브 영상, 쇼츠 또는 라이브의 HTTPS 주소를 입력해 주세요.</p>}
-                {video && <VideoPlayer videoId={video.videoId} />}
+                <label className="grid gap-2 text-sm">메일 내 재생용 MP4 주소
+                  <input type="url" className="w-full rounded-md border px-3 py-2" placeholder="https://example.com/video.mp4" value={fileUrl} onChange={e => setFileUrl(e.target.value)} />
+                </label>
+                <p className="text-sm text-muted-foreground">로그인 없이 열리는 MP4 주소를 넣으면 지원하는 메일 앱에서 바로 재생됩니다. 유튜브 주소만 넣으면 썸네일과 링크가 표시됩니다.</p>
+                {(videoUrl || fileUrl) && !video && <p role="alert" className="text-sm text-red-600">유튜브 영상 또는 MP4 파일의 HTTPS 주소를 확인해 주세요.</p>}
+                {video && <VideoPlayer video={video} />}
                 <button type="button" className="rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50" disabled={!video} onClick={() => {
                   if (!video) return;
                   const start = body.current?.selectionStart ?? content.body.length;
                   const end = body.current?.selectionEnd ?? start;
                   const before = content.body.slice(0, start);
                   const after = content.body.slice(end);
-                  const text = (before && !before.endsWith("\n") ? "\n" : "") + video.href + (after.startsWith("\n") ? "" : "\n");
-                  if (before.length + text.length + after.length > 30000) {
-                    toast("본문은 30,000자까지 입력할 수 있습니다.", { tone: "error" });
-                    return;
-                  }
-                  insert(text);
-                  setVideoUrl(null);
+                  const text = (before && !before.endsWith("\n") ? "\n" : "") + videoLine + (after.startsWith("\n") ? "" : "\n");
+                  if (insert(text)) setVideoUrl(null);
                 }}>본문에 넣기</button>
               </DialogContent>
             </Dialog>
@@ -553,17 +582,11 @@ export function Composer({
                 className="hidden"
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
+                multiple
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []);
                   e.target.value = "";
-                  const form = new FormData();
-                  form.append("image", file);
-                  const result = await act(form);
-                  if (result) {
-                    insert("![이미지](" + result.url + ")");
-                    toast("이미지를 추가했습니다.");
-                  }
+                  void insertImages(files);
                 }}
               />
             </label>
@@ -571,23 +594,29 @@ export function Composer({
           <textarea
             ref={body}
             rows={13}
-            placeholder="이메일 본문"
+            placeholder="이메일 본문 · 이미지 붙여넣기(Ctrl+V)"
+            onPaste={event => {
+              const images = Array.from(event.clipboardData.files).filter(file => file.type.startsWith("image/"));
+              if (!images.length) return;
+              event.preventDefault();
+              void insertImages(images);
+            }}
             maxLength={30000}
             value={content.body}
             onChange={(e) => reset({ ...content, body: e.target.value }, id)}
           />
-          <p className="text-sm text-muted-foreground">유튜브 주소를 한 줄에 단독으로 붙여넣으면 메일에 썸네일과 영상 보기 버튼이 표시됩니다.</p>
+          <p className="text-sm text-muted-foreground">메일 안에서 재생하려면 MP4 주소를 한 줄에 붙여넣거나 영상 삽입에서 유튜브 주소와 함께 입력하세요.</p>
           {videos.length > 0 && <div className="flex flex-wrap gap-2">
             {videos.map((item, index) => (
-              <button type="button" key={index} onClick={() => setPlaying(item.videoId)}>
+              <button type="button" key={index} onClick={() => setPlaying(item)}>
                 ▶ 영상 {(index + 1).toLocaleString("ko-KR")} 미리보기
               </button>
             ))}
           </div>}
-          <Dialog open={!!playing} onOpenChange={open => { if (!open) setPlaying(""); }}>
+          <Dialog open={!!playing} onOpenChange={open => { if (!open) setPlaying(null); }}>
             <DialogContent aria-describedby={undefined}>
-              <DialogHeader><DialogTitle>유튜브 영상 미리보기</DialogTitle></DialogHeader>
-              {playing && <VideoPlayer videoId={playing} />}
+              <DialogHeader><DialogTitle>영상 미리보기</DialogTitle></DialogHeader>
+              {playing && <VideoPlayer video={playing} />}
             </DialogContent>
           </Dialog>
           {stage === "welcome" && (
