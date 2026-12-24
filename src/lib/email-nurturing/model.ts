@@ -14,25 +14,38 @@ export const variables = [
 export const stages = [
   "welcome",
   "15",
-  "12",
-  "10",
   "7",
   "5",
   "3",
   "1",
   "0",
+  "0-pm",
 ] as const;
 export const labels = [
   "신청 완료 안내",
   "무료특강 시작 안내",
-  "문제 인식 및 관심 유도",
-  "전문성 및 노하우 전달",
   "실습 및 참여 유도",
   "실제 사례",
   "무료특강 핵심 내용 안내",
   "참석 준비 및 일정 안내",
-  "당일 안내",
+  "당일 오전 안내",
+  "당일 저녁 안내",
 ];
+export function dayTime(step: string) {
+  return step === "0" ? "10:00" : step === "0-pm" ? "19:00" : null;
+}
+export function stageName(step: string, days?: number | null) {
+  if (step === "welcome") return "즉시";
+  if (step === "0") return "D-Day 오전 10시";
+  if (step === "0-pm") return "D-Day 오후 7시";
+  return "D-" + (days ?? step);
+}
+export function validSchedule({step, days, time}: {step:string; days:number; time:string}) {
+  const at = dayTime(step);
+  if (at) return days === 0 && (time === at || time === at + ":00");
+  if (step === "welcome") return days === 0;
+  return days > 0 && days !== 10 && days !== 12;
+}
 export const welcome = {
   subject: "{{course_name}} 신청 완료",
   preview: "무료특강 신청이 완료되었습니다.",

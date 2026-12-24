@@ -126,6 +126,13 @@ try {
   await page.frameLocator("iframe").getByText("확인").waitFor();
   assert.ok(await button("즉시 발송").isDisabled());
   await button("자동 발송").click();
+  assert.equal(await page.getByText(/D-(10|12) ·/).count(), 0);
+  await page.getByText("D-Day 오전 10시", {exact:false}).click();
+  await page.getByText(/2027-01-07 10:00/).waitFor();
+  await page.getByText("D-Day 오후 7시", {exact:false}).click();
+  await page.getByText(/2027-01-07 19:00/).waitFor();
+  await page.getByText("외부 API 설정").click();
+  assert.equal(await page.getByRole("link", {name:/API Docs/}).getAttribute("href"), "/api/v1/email-nurturing/docs");
   await page.getByText(/D-15 ·/).click();
   assert.equal(await page.getByLabel("며칠 전").inputValue(), "15");
   await page.getByText(/2026-12-23 10:00/).waitFor();

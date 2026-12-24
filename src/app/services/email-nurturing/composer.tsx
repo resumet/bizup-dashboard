@@ -1,6 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
+import { ApiKeys } from "./api-keys";
 import { toast } from "@/components/ui/toast";
 import type { Dashboard } from "@/lib/email-nurturing/dashboard";
 import {
@@ -8,6 +9,8 @@ import {
   kst,
   labels,
   stages,
+  dayTime,
+  stageName,
   dueAt,
   welcome,
   type Content,
@@ -93,20 +96,25 @@ export function Composer({
   }
   function load(value: string) {
     const t = d.templates.find((x) => x.id === value);
-    reset(t?.content ?? (stage === "welcome" ? welcome : empty), t?.id);
+    // Reusing another stage's content must not move its draft to this stage.
+    const target = automatic && t && t.draft_schedule?.step !== stage
+      ? d.templates.find(item => item.draft_schedule?.step === stage)
+      : t;
+    reset(t?.content ?? (stage === "welcome" ? welcome : empty), target?.id);
   }
   function selectStage(value: string) {
     setStage(value);
     const draft = d.templates.find((t) => t.draft_schedule?.step === value);
+    const fixed = dayTime(value);
     if (draft?.draft_schedule) {
-      setDays(String(draft.draft_schedule.days));
-      setTime(draft.draft_schedule.time.slice(0, 5));
+      setDays(fixed ? "0" : String(draft.draft_schedule.days));
+      setTime(fixed ?? draft.draft_schedule.time.slice(0, 5));
       reset(draft.content, draft.id);
       return;
     }
     const c = d.campaigns.find((x) => x.step === value);
-    setDays(String(c?.days ?? (value === "welcome" ? 0 : Number(value))));
-    setTime(c?.at_time?.slice(0, 5) || "10:00");
+    setDays(fixed ? "0" : String(c?.days ?? (value === "welcome" ? 0 : Number(value))));
+    setTime(fixed || c?.at_time?.slice(0, 5) || "10:00");
     reset(
       c?.content ?? (value === "welcome" ? welcome : empty),
       c?.template_id,
@@ -252,7 +260,8 @@ export function Composer({
             <button onClick={() => void settings(!d.settings.paused)}>
               {d.settings.paused ? "자동 발송 재개" : "자동 발송 일시정지"}
             </button>
-            <div className="grid gap-2 sm:grid-cols-3">
+            <ApiKeys act={act} />
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
               {stages.map((s, i) => {
                 const c = d.campaigns.find((x) => x.step === s);
                 return (
@@ -262,12 +271,8 @@ export function Composer({
                       aria-pressed={stage === s}
                       onClick={() => selectStage(s)}
                     >
-                      {s === "welcome"
-                        ? "즉시"
-                        : Number(c?.days ?? s) === 0
-                          ? "D-Day"
-                          : "D-" + (c?.days ?? s)}{" "}
-                      · {labels[i]}
+                      {stageName(s, c?.days)}
+                      {!dayTime(s) && " · " + labels[i]}
                       <br />
                       <small>
                         {c?.enabled
@@ -280,7 +285,7 @@ export function Composer({
                                   c.at_time!,
                                 ),
                               ) || "일정 미정"
-                          : "꺼짐"}
+                          : d.templates.some(t => t.draft_schedule?.step === s) ? "초안 저장됨 · 꺼짐" : "꺼짐"}
                       </small>
                     </button>
                     {c?.enabled && (
@@ -299,7 +304,8 @@ export function Composer({
                 );
               })}
             </div>
-            {stage !== "welcome" && (
+            {dayTime(stage) && <p>{kst(dueAt(d.course.free_webinar_at, 0, time)) || "웨비나 일정 미정"} (한국 시간)</p>}
+            {stage !== "welcome" && !dayTime(stage) && (
               <div className="flex flex-wrap items-center gap-2">
                 웨비나{" "}
                 <GroupedNumberInput
@@ -307,7 +313,7 @@ export function Composer({
                   className="max-w-20"
                   value={days}
                   onValueChange={setDays}
-                  min={0}
+                  min={1}
                   max={365}
                 />
                 일 전{" "}

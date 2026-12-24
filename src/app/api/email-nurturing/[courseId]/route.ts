@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { start } from "workflow/api";
 import { emailNurturing } from "@/workflows/email-nurturing";
 import {
@@ -22,6 +22,7 @@ import {
   link,
   normalize,
   stages,
+  validSchedule,
   validEmail,
   welcome,
   type Person,
@@ -289,6 +290,8 @@ export async function GET(request: Request, ctx: Context) {
   }
 }
 const schema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("issue-api-key") }),
+  z.object({ action: z.literal("revoke-api-key") }),
   z.object({
     action: z.literal("settings"),
     chat: z.string().max(2000),
@@ -361,6 +364,24 @@ export async function POST(request: Request, ctx: Context) {
     }
     const input = schema.parse(await request.json());
     const ok = () => Response.json({ ok: true });
+    if (input.action === "issue-api-key" || input.action === "revoke-api-key") {
+      const table = admin.from("email_setup_keys");
+      if (input.action === "revoke-api-key") {
+        checked(await table.delete().eq("course_id", courseId));
+        return ok();
+      }
+      const key = "bzemail_" + randomBytes(32).toString("hex");
+      const expires = new Date(Date.now() + 86400000).toISOString();
+      checked(await table.upsert({
+        course_id: courseId, issued_by: user.id, expires_at: expires,
+        key_hash: createHash("sha256").update(key).digest("hex"),
+      }));
+      return Response.json({ key, expires }, { headers: { "Cache-Control": "no-store" } });
+    }
+    const schedule = input.action === "save" ? input.schedule :
+      input.action === "approve" && input.step !== "manual" ? input : null;
+    if (schedule && !validSchedule(schedule))
+      throw new Error("발송 일정을 확인하세요. D-12일과 D-10일은 제외되며 당일은 오전 10시와 오후 7시만 가능합니다.");
     if (input.action === "settings") {
       if (
         input.sync &&
