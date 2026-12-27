@@ -434,10 +434,11 @@ export async function POST(request: Request, ctx: Context) {
             ? table.update(row).eq("id", input.id).eq("course_id", courseId)
             : table.insert({ ...row, course_id: courseId })
         )
-          .select("id")
+          .select("id,content,tested,draft_schedule")
           .single(),
       );
-      return Response.json(result);
+      if (!result) throw new Error("저장한 이메일 콘텐츠를 확인하지 못했습니다.");
+      return Response.json({ id: result.id, template: result });
     }
     const config = await settings(auth);
     const aud = await audience(auth);

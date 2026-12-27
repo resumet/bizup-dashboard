@@ -156,5 +156,5 @@ export async function renderMail(
     </html>,
   );
   if (Buffer.byteLength(html) > 100000) throw new Error("본문이 너무 깁니다.");
-  return { html, text: toPlainText(html), subject, links, unsubscribe };
+  return { html, text: toPlainText(html), subject, preview: mail.preview, links, unsubscribe };
 }

@@ -118,7 +118,12 @@ function Detail({ id }: { id: string }) {
       const result = await api(url, body);
       if (notice) {
         toast(notice);
-        reload((x) => x + 1);
+        if ("action" in body && body.action === "save" && result.template) {
+          set(current => current && ({
+            ...current,
+            templates: [result.template, ...current.templates.filter(t => t.id !== result.id)],
+          }));
+        } else reload((x) => x + 1);
       }
       return result;
     } catch (e) {

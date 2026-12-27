@@ -46,6 +46,7 @@ test(
     const { sendMail, capacity } = await import("./ses");
     const mail = {
       subject: "(광고) 테스트",
+      preview: "미리보기 문구",
       html: "<p>안녕하세요</p>",
       text: "안녕하세요",
       links: [],

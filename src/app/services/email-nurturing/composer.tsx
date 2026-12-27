@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { toast } from "@/components/ui/toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -51,14 +51,15 @@ export function Composer({
 }: Props) {
   const [chat, setChat] = useState(d.settings.chat),
     [application, setApp] = useState(d.settings.application);
-  const [stage, setStage] = useState(automatic ? "welcome" : "manual");
-  const [days, setDays] = useState("0"),
-    [time, setTime] = useState("10:00"),
+  // The API returns templates newest first. Explicit recipient workflows start a new message.
+  const latest = automatic
+    ? d.templates.find(t => stages.some(step => step === t.draft_schedule?.step))
+    : draft || recipients ? undefined : d.templates.find(t => !t.draft_schedule);
+  const [stage, setStage] = useState<string>(automatic ? latest?.draft_schedule?.step ?? "welcome" : "manual");
+  const [days, setDays] = useState(String(latest?.draft_schedule?.days ?? 0)),
+    [time, setTime] = useState(dayTime(stage) ?? latest?.draft_schedule?.time.slice(0, 5) ?? "10:00"),
     [due, schedule] = useState("");
-  const initial = automatic
-    ? (d.templates.find((t) => t.draft_schedule?.step === "welcome") ??
-      d.campaigns.find((c) => c.step === "welcome"))
-    : undefined;
+  const initial = latest ?? (automatic ? d.campaigns.find(c => c.step === stage) : undefined);
   const [id, setId] = useState(
       initial
         ? "template_id" in initial
@@ -108,10 +109,29 @@ export function Composer({
     (["subject", "preview", "body"] as const).some(
       (k) => saved.content[k] !== content[k],
     );
+  const [previewStatus, setPreviewStatus] = useState("");
+  useEffect(() => {
+    if (!id || dirty || preview || !content.subject.trim() || !content.body.trim()) return;
+    const controller = new AbortController();
+    void fetch("/api/email-nurturing/" + d.course.id, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "preview", content }),
+      signal: controller.signal,
+    }).then(async response => {
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "미리보기를 불러오지 못했습니다.");
+      if (!controller.signal.aborted) show(result);
+    }).catch(error => {
+      if (!controller.signal.aborted) setPreviewStatus(error.message);
+    });
+    return () => controller.abort();
+  }, [id, dirty, preview, content, d.course.id]);
   function reset(value: Content, next = "") {
     setId(next);
     setContent(value);
     show(null);
+    setPreviewStatus("");
     confirmTest(false);
     request.current = "";
   }
@@ -120,7 +140,7 @@ export function Composer({
     // Reusing another stage's content must not move its draft to this stage.
     const target = automatic && t && t.draft_schedule?.step !== stage
       ? d.templates.find(item => item.draft_schedule?.step === stage)
-      : t;
+      : !automatic && t?.draft_schedule ? undefined : t;
     reset(t?.content ?? (stage === "welcome" ? welcome : empty), target?.id);
   }
   function selectStage(value: string) {
@@ -195,7 +215,12 @@ export function Composer({
       },
       "저장했습니다.",
     );
-    if (result) reset(content, result.id);
+    if (result) {
+      setId(result.id);
+      setPreviewStatus("");
+      confirmTest(false);
+      request.current = "";
+    }
   }
   async function approve() {
     if (
@@ -657,6 +682,7 @@ export function Composer({
           {preview ? (
             <>
               <strong>{preview.subject}</strong>
+              {preview.preview && <p className="break-words">{preview.preview}</p>}
               {mode === "HTML" ? (
                 <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all">
                   {preview.html}
@@ -672,7 +698,8 @@ export function Composer({
               )}
             </>
           ) : (
-            <p>저장할 내용을 작성한 뒤 미리보기를 누르세요.</p>
+            <p>{previewStatus || (!dirty && content.subject.trim() && content.body.trim()
+              ? "미리보기를 불러오는 중…" : "저장할 내용을 작성한 뒤 미리보기를 누르세요.")}</p>
           )}
           <p>
             {automatic ? "광고 발송 가능" : "선택한 발송 대상"}{" "}

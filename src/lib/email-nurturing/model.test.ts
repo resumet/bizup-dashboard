@@ -240,5 +240,6 @@ test(
     assert.match(mail.html, /token\/unsubscribe/);
     assert.ok(!mail.html.includes("<script>"));
     assert.match(mail.subject, /^\(광고\)/);
+    assert.equal(mail.preview, welcome.preview);
   },
 );
