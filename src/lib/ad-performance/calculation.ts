@@ -1,5 +1,13 @@
 import type { AdPerformanceDailyMetric, AdPerformanceOrganicChannel, AdPerformanceSummary } from "./types";
 
+export function forecastPaidLeads(summary: AdPerformanceSummary, totalBudget: number) {
+  const { paidLandingLeadCost, paidLandingLeads, remainingBudget } = summary;
+  const cpl = paidLandingLeadCost !== null && paidLandingLeadCost > 0 ? paidLandingLeadCost : null;
+  const additional = totalBudget <= 0 ? null : remainingBudget <= 0 ? 0
+    : cpl === null ? null : Math.round(remainingBudget / cpl);
+  return { cpl, additional, final: additional === null ? null : paidLandingLeads + additional };
+}
+
 export function organicChannelGroup(channel: string) {
   const name = channel.normalize("NFKC").replace(/\s/gu, "").toLowerCase();
   if (["인스타", "인스타그램", "instagram"].includes(name)) return "instagram";

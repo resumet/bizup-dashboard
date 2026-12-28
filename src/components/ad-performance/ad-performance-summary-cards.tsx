@@ -3,7 +3,7 @@ import { chatAudienceAlert } from "@/lib/ad-performance/chat-alert";
 import { ChatAudienceNotice } from "./chat-audience-notice";
 import { getAdPerformanceOutcome, type AdPerformanceWebinarOutcome } from "@/lib/ad-performance/outcome-summary";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { chatRoomTarget, summarizeAdPerformance, summarizeOrganicChannels } from "@/lib/ad-performance/calculation";
+import { chatRoomTarget, forecastPaidLeads, summarizeAdPerformance, summarizeOrganicChannels } from "@/lib/ad-performance/calculation";
 import type { AdPerformanceDailyMetric, AdPerformanceOrganicChannel } from "@/lib/ad-performance/types";
 
 const number = new Intl.NumberFormat("ko-KR");
@@ -52,11 +52,11 @@ type SummaryProps = {
 
 type OverviewItem = { label: string; value: string; details?: string[]; hint?: string };
 
-function OverviewGroup({ title, items }: { title: string; items: OverviewItem[] }) {
+function OverviewGroup({ title, items, footer }: { title: string; items: OverviewItem[]; footer?: ReactNode }) {
   return <Card size="sm" role="group" aria-label={title} className="@container min-w-0">
     <CardHeader><CardTitle>{title}</CardTitle></CardHeader>
-    <CardContent className="flex flex-1">
-      <dl className={items.length === 2 ? "grid w-full grid-cols-2 gap-2" : "grid w-full gap-2 @min-[420px]:grid-cols-3"}>
+    <CardContent className="flex flex-1 flex-col gap-2">
+      <dl className={items.length === 2 ? "grid w-full flex-1 grid-cols-2 gap-2" : "grid w-full flex-1 gap-2 @min-[420px]:grid-cols-3"}>
         {items.map(item => <div key={item.label} title={item.hint}
           className={`flex min-w-0 gap-1.5 rounded-lg bg-muted/60 px-2.5 ${items.length === 2
             ? "flex-col py-3"
@@ -66,6 +66,7 @@ function OverviewGroup({ title, items }: { title: string; items: OverviewItem[] 
           {item.details?.map(detail => <dd key={detail} className="text-xs tabular-nums text-muted-foreground">{detail}</dd>)}
         </div>)}
       </dl>
+      {footer}
     </CardContent>
   </Card>;
 }
@@ -75,6 +76,8 @@ export function AdPerformanceOverviewCards({ metrics, totalBudget, organicChanne
 }) {
   const summary = summarizeAdPerformance(metrics, totalBudget);
   const outcome = getAdPerformanceOutcome(metrics, webinar);
+  const forecast = forecastPaidLeads(summary, totalBudget);
+  const leads = (value: number | null) => value === null ? "—" : `${number.format(value)}건`;
   const target = chatRoomTarget(metrics, totalBudget);
   const people = (count: number | null) => count === null ? "미입력" : `${number.format(count)}명`;
   const rate = (value: number | null) => value === null ? "—" : value.toLocaleString("ko-KR", { maximumFractionDigits: 1 }) + "%";
@@ -87,7 +90,21 @@ export function AdPerformanceOverviewCards({ metrics, totalBudget, organicChanne
       { label: "남은 광고비", value: totalBudget > 0 ? formatWon(summary.remainingBudget) : "—",
         details: [`소진율 ${percentage(summary.spend, totalBudget)}`] },
     ]} />
-    <OverviewGroup title="유입" items={[
+    <OverviewGroup title="유입" footer={
+      <div className="rounded-lg bg-blue-50 px-2.5 py-2 text-blue-950 dark:bg-blue-950/40 dark:text-blue-100">
+        <dl className="grid grid-cols-3 gap-2 text-xs" title="현재 평균 CPL로 남은 광고비를 모두 집행할 때의 예상치입니다. 오가닉DB는 제외합니다.">
+          {[
+            ["평균 CPL", formatWon(forecast.cpl)],
+            ["추가 예상 광고DB", leads(forecast.additional)],
+            ["최종 예상 광고DB", leads(forecast.final)],
+          ].map(([label, value]) => <div key={label} className="min-w-0">
+            <dt className="break-keep">{label}</dt>
+            <dd className="mt-1 break-words text-sm font-semibold tabular-nums">{value}</dd>
+          </div>)}
+        </dl>
+        {forecast.additional === null && <p className="mt-1 text-xs">{totalBudget <= 0 ? "전체 광고비를 설정하면 예상 건수가 표시됩니다." : "집행 광고비와 광고DB가 있어야 예상 건수를 계산할 수 있습니다."}</p>}
+      </div>
+    } items={[
       { label: "광고DB", value: `${number.format(summary.paidLandingLeads)}건`, hint: "구글·메타 광고를 통한 랜딩페이지 접수 합계" },
       { label: "오가닉DB", value: `${number.format(summary.organicLandingLeads)}건`,
         hint: summarizeOrganicChannels(metrics, organicChannels).map(({ name, count }) => `${name} ${number.format(count)}건`).join(" · ") },

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { calculateDailyAdSpend, chatRoomTarget, summarizeAdPerformance, summarizeOrganicChannels } from "./calculation";
+import { calculateDailyAdSpend, chatRoomTarget, forecastPaidLeads, summarizeAdPerformance, summarizeOrganicChannels } from "./calculation";
 import type { AdPerformanceDailyMetric } from "./types";
 
 const metric: AdPerformanceDailyMetric = {
@@ -20,6 +20,16 @@ const metric: AdPerformanceDailyMetric = {
   chatRoomMembers: null,
   organicLeads: { blog: 5, youtube: 3 },
 };
+
+test("유입 예측은 구글·메타 랜딩 접수와 누적 비용만 사용하고 예상 건수를 반올림한다", () => {
+  const forecast = (budget: number, row = metric) => forecastPaidLeads(summarizeAdPerformance([row], budget), budget);
+  assert.deepEqual(forecast(1_010_000), { cpl: 20_000, additional: 26, final: 51 });
+  assert.deepEqual(forecast(0), { cpl: 20_000, additional: null, final: null });
+  assert.deepEqual(forecast(450_000), { cpl: 20_000, additional: 0, final: 25 });
+  assert.deepEqual(forecast(500_000), { cpl: 20_000, additional: 0, final: 25 });
+  assert.deepEqual(forecast(600_000, { ...metric, googleLandingLeads: 0, metaLandingLeads: 0 }), { cpl: null, additional: null, final: null });
+  assert.deepEqual(forecast(600_000, { ...metric, googleSpend: 0, metaSpend: 0 }), { cpl: null, additional: null, final: null });
+});
 
 test("목표 톡방 인원은 누적 광고비를 누적 광고 DB로 나눈 CPL로 계산한다", () => {
   const latest = { ...metric, metricDate: "2026-09-25", googleSpend: 100, metaSpend: 200, googleAdLeads: 1, metaAdLeads: 2 };
