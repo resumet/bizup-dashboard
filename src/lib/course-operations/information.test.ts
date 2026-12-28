@@ -5,6 +5,26 @@ import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { changedSession, copySessions, nextPaidSession, parseInformationChange, readClasses, writeClasses, type PaidSession } from "./information";
 import { defaultPaidOptions } from "./pricing";
+import { minimumSessionDate, moveSession, numberSessions, sortSessionsByDate } from "./information";
+
+test("드래그 순서와 역전된 진행일을 보존하고 요청할 때만 진행일순으로 정렬한다", () => {
+  const rows = ["2026-12-31", "2027-01-02", "2027-01-08"].map((date, i) =>
+    ({ ...nextPaidSession([], date), number: i + 1, title: String(i), details: "내용" + i }));
+  const moved = moveSession(rows, 2, 0);
+  assert.deepEqual(moved.map(row => row.number), [1, 2, 3]);
+  assert.deepEqual(moved.map(row => row.title), ["2", "0", "1"]);
+  const saved = parseInformationChange({ section: "sessions", revision: 0, rows: writeClasses(readClasses(moved)) });
+  if (saved.section !== "sessions") assert.fail();
+  const loaded = readClasses(saved.rows)[0].sessions;
+  assert.deepEqual(loaded, moved);
+  assert.deepEqual(sortSessionsByDate(loaded), rows);
+  assert.deepEqual(moveSession(moved, 0, 2), rows);
+  assert.deepEqual(numberSessions(moved.slice(1)), rows.slice(0, 2));
+  assert.equal(minimumSessionDate(), undefined);
+  assert.equal(minimumSessionDate(rows[0]), "2027-01-01");
+  assert.equal(minimumSessionDate({ ...rows[0], date: "2028-02-28" }), "2028-02-29");
+  assert.equal(minimumSessionDate(moved[0]), "2027-01-09");
+});
 
 test("기존 회차를 첫 클래스로 읽고 복사본과 빈 클래스를 순서대로 저장한다", () => {
   const first = nextPaidSession([], "2026-12-21");

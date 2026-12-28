@@ -53,6 +53,29 @@ export function writeClasses(classes: CurriculumClass[]): CurriculumRow[] {
   return classes.flatMap<CurriculumRow>(({ id, name, sessions }) => [{ kind: "class", id, name }, ...sessions]);
 }
 
+export function numberSessions(rows: PaidSession[]) {
+  return rows.map((row, i) => row.number === i + 1 ? row : { ...row, number: i + 1 });
+}
+
+export function moveSession(rows: PaidSession[], from: number, to: number) {
+  if (from === to || !rows[from] || !rows[to]) return rows;
+  const next = rows.slice();
+  next.splice(to, 0, ...next.splice(from, 1));
+  return numberSessions(next);
+}
+
+export function sortSessionsByDate(rows: PaidSession[]) {
+  return numberSessions([...rows].sort((a, b) => (a.date || "9999-12-31").localeCompare(b.date || "9999-12-31")));
+}
+
+export function minimumSessionDate(previous?: PaidSession) {
+  if (!previous?.date) return undefined;
+  const date = new Date(previous.date + "T00:00:00Z");
+  if (!Number.isFinite(date.getTime())) return undefined;
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
 export function copySessions(rows: PaidSession[]) {
   return rows.map(row => ({ ...row, id: crypto.randomUUID() }));
 }

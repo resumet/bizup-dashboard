@@ -1,8 +1,8 @@
 "use client";
 
-import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { useCallback, useState, type ReactNode } from "react";
-import { CalendarDays, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowDownNarrowWide, CalendarDays, GripVertical, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { minimumSessionDate, moveSession, numberSessions, sortSessionsByDate } from "@/lib/course-operations/information";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -107,6 +107,7 @@ function CurriculumBlock({ group, index, classes, startDate, update, remove, flu
   remove: () => void; flush: () => void;
 }) {
   const [sourceId, setSourceId] = useState("");
+  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
   const [confirm, setConfirm] = useState(false);
   const sources = classes.filter(item => item.id !== group.id && item.sessions.length);
   const source = sources.find(item => item.id === sourceId) ?? sources[0];
@@ -114,7 +115,15 @@ function CurriculumBlock({ group, index, classes, startDate, update, remove, flu
   const { sessions } = group;
   const baseline = index ? new Map(classes[0].sessions.map(row => [row.number, row])) : null;
   function changeSessions(rows: PaidSession[], immediate = false) {
-    update({ sessions: rows }, immediate);
+    update({ sessions: numberSessions(rows) }, immediate);
+  }
+  function move(from: number, to: number) {
+    const next = moveSession(sessions, from, to);
+    if (next !== sessions) changeSessions(next, true);
+  }
+  function targetIndex(x: number, y: number) {
+    const id = document.elementFromPoint(x, y)?.closest("tr[data-session]")?.getAttribute("data-session");
+    return sessions.findIndex(row => row.id === id);
   }
   function editSession(id: string, patch: Partial<PaidSession>) {
     changeSessions(sessions.map(row => row.id === id ? { ...row, ...patch } : row));
@@ -151,6 +160,8 @@ function CurriculumBlock({ group, index, classes, startDate, update, remove, flu
           </DialogContent>
         </Dialog>
       </>}
+      <Button type="button" size="sm" variant="outline" disabled={sessions.length < 2}
+        onClick={() => changeSessions(sortSessionsByDate(sessions), true)}><ArrowDownNarrowWide />진행일순 정렬</Button>
       <Button size="sm" variant="outline" onClick={() => changeSessions([...sessions, nextPaidSession(sessions, startDate)], true)}><Plus />회차 추가</Button>
       {index > 0 && <DeleteRow label={name + " 클래스"} onDelete={remove} />}
     </header>
@@ -159,13 +170,49 @@ function CurriculumBlock({ group, index, classes, startDate, update, remove, flu
         <TableBody>{sessions.map((row, index) => {
           const label = `${name} ${index + 1}번째 행`;
           const different = baseline && changedSession(row, baseline.get(row.number));
-          return <TableRow key={row.id} className={different ? "bg-yellow-100 hover:bg-yellow-100 dark:bg-yellow-900/60" : undefined}>
-            <TableCell>{different && <span className="sr-only">{baseline.has(row.number) ? "변경 회차" : "추가 회차"}</span>}<GroupedNumberInput aria-label={label + " 회차"} className="w-16" min="1" step="1" value={row.number || ""}
-              onValueChange={raw => editSession(row.id, { number: Number(raw) })} /></TableCell>
+          const minDate = minimumSessionDate(sessions[index - 1]);
+          const drop = drag?.to === index && drag.from !== index;
+          return <TableRow key={row.id} data-session={row.id} className={`${different ? "bg-yellow-100 hover:bg-yellow-100 dark:bg-yellow-900/60" : ""} ${drag?.from === index ? "opacity-50" : ""} ${drop ? "outline-2 -outline-offset-2 outline-primary" : ""}`}>
+            <TableCell><div className="flex items-center gap-1">
+              <button type="button" disabled={sessions.length < 2} aria-label={label + " 순서 변경"}
+                title="드래그하거나 위아래 방향키로 순서 변경" aria-keyshortcuts="ArrowUp ArrowDown"
+                className="flex size-8 touch-none select-none items-center justify-center rounded-md text-muted-foreground hover:bg-muted enabled:cursor-grab active:cursor-grabbing disabled:opacity-40"
+                onKeyDown={event => {
+                  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                  event.preventDefault();
+                  move(index, index + (event.key === "ArrowUp" ? -1 : 1));
+                }}
+                onPointerDown={event => {
+                  if (!event.isPrimary || event.button !== 0) return;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  setDrag({ from: index, to: index });
+                }}
+                onPointerMove={event => {
+                  if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+                  const to = targetIndex(event.clientX, event.clientY);
+                  if (drag?.to !== to) setDrag({ from: index, to });
+                  if (event.clientY < 64) window.scrollBy(0, -20);
+                  else if (event.clientY > window.innerHeight - 64) window.scrollBy(0, 20);
+                }}
+                onPointerUp={event => {
+                  if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+                  setDrag(null);
+                  move(index, targetIndex(event.clientX, event.clientY));
+                }}
+                onLostPointerCapture={() => setDrag(null)}
+              ><GripVertical className="size-4" /></button>
+              {different && <span className="sr-only">{baseline.has(row.number) ? "변경 회차" : "추가 회차"}</span>}
+              <span className="font-medium tabular-nums">{row.number.toLocaleString("ko-KR")}회차</span>
+            </div></TableCell>
             <TableCell><select aria-label={label + " 형태"} className={selectClass} value={row.format}
               onChange={e => editSession(row.id, { format: e.target.value as PaidSession["format"] })}>
               {sessionFormats.map(value => <option key={value}>{value}</option>)}</select></TableCell>
-            <TableCell><Input aria-label={label + " 진행일"} type="date" value={row.date} onChange={e => editSession(row.id, { date: e.target.value })} /></TableCell>
+            <TableCell><Input aria-label={label + " 진행일"} type="date" value={row.date} min={minDate}
+              onChange={event => {
+                const date = event.target.value;
+                if (!date || (minDate && date < minDate)) return;
+                editSession(row.id, { date });
+              }} /></TableCell>
             <TableCell>{formatKoreaWeekday(row.date)}</TableCell>
             <TableCell><div className="flex items-center gap-2">
               <Input aria-label={label + " 시작시간"} className="w-20 tabular-nums" placeholder="HH:mm" maxLength={5}
@@ -187,7 +234,7 @@ function CurriculumBlock({ group, index, classes, startDate, update, remove, flu
 }
 
 export function CourseInformationEditor({ courseName, saveEndpoint, folderCheckEndpoint, startDate, initialRevision, initialSessions, initialGifts, initialGiftFolder, initialOptions }: Props) {
-  const [classes, setClasses] = useState(() => readClasses(initialSessions));
+  const [classes, setClasses] = useState(() => readClasses(initialSessions).map(group => ({ ...group, sessions: numberSessions(group.sessions) })));
   const [gifts, setGifts] = useState(initialGifts);
   const [giftResets, setGiftResets] = useState(0);
   const [options, setOptions] = useState(initialOptions ?? []);
