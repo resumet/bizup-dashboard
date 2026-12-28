@@ -85,7 +85,7 @@ function Dialog({ title, onClose, children }) {
 }
 function ExportDialog({ project, onClose }) {
   let [n, r] = React.useState({
-      format: `png`,
+      format: `jpg`,
       scale: 1,
       split: `one`,
     }),
@@ -152,8 +152,8 @@ function ExportDialog({ project, onClose }) {
         [2, `1720px (고화질)`],
       ])}
       {s(`format`, `파일 형식`, [
+        [`jpg`, `JPG`],
         [`png`, `PNG`],
-        [`jpg`, `JPG (작은 용량)`],
       ])}
       <p role={`status`} className={i.error ? `error` : `hint`}>
         {i.error ??

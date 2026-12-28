@@ -284,13 +284,37 @@ function sampleScale(height, outputScale) {
   return Math.max(outputScale, Math.min(4, limit, Math.floor(16384 / height)));
 }
 
-async function captureBlock(e, t) {
+// Keep flex/grid sizing and text wrapping in CSS instead of baking rounded
+// computed widths and margins into every element of the SVG snapshot.
+function previewStyles() {
+  const sheet = [...document.styleSheets].find(s => s.href &&
+    new URL(s.href).origin === location.origin && /\/assets\/index-[\w-]+\.css$/.test(new URL(s.href).pathname));
+  return sheet && [...sheet.cssRules].map(rule => rule.cssText).join("\n");
+}
+
+function copyPreview(sheet, css) {
+  if (!css) return;
+  const preview = document.getElementById("b-" + sheet.block.id)?.querySelector(":scope > .p-block");
+  const source = preview && isAnimated(sheet.block) === "none" ? preview : sheet.node;
+  if (source.querySelector("canvas, video")) return;
+  return clone => {
+    const style = document.createElement("style");
+    style.textContent = css;
+    clone.className = source.className;
+    clone.style.cssText = source.style.cssText;
+    clone.style.height = sheet.height + "px";
+    clone.replaceChildren(style, ...source.cloneNode(true).childNodes);
+  };
+}
+
+async function captureBlock(e, t, css) {
   if (e.block.type !== `promo`)
     return domToCanvas(e.node, {
       width: 860,
       height: e.height,
       scale: t,
       font: e.font,
+      onCloneNode: copyPreview(e, css),
     });
   let n = createCanvas(860 * t, e.height * t),
     r = n.getContext(`2d`);
@@ -558,6 +582,7 @@ async function exportGif(e, t, n, r) {
   );
 }
 async function exportImages(e, t, n) {
+  const css = previewStyles();
   let r = e.blocks.filter((e) => !e.hidden);
   if (!r.length) throw Error(`저장할 블록이 없습니다.`);
   await renderForExport(e.blocks, r, async (r) => {
@@ -611,7 +636,7 @@ async function exportImages(e, t, n) {
         d.imageSmoothingEnabled = true;
         d.imageSmoothingQuality = "high";
         for (const sheet of e.sheets) {
-          const sample = await captureBlock(sheet, sampleScale(sheet.height, t.scale));
+          const sample = await captureBlock(sheet, sampleScale(sheet.height, t.scale), css);
           try {
             d.drawImage(sample, 0, f * t.scale, u.width, sheet.height * t.scale);
           } finally {
@@ -623,7 +648,7 @@ async function exportImages(e, t, n) {
         }
         o.push([
           `${i}-${e.sheets.length > 1 ? `이미지` : a}.${t.format}`,
-          await canvasBlob(u, t.format),
+          await canvasBlob(u, t.format, 0.97),
         ]);
       } finally {
         u.width = u.height = 0;

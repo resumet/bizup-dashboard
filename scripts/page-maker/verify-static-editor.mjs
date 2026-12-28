@@ -103,7 +103,14 @@ try {
   const detailExportDialog = page.getByRole("dialog", { name: "이미지로 저장" });
   await detailExportDialog.waitFor({ state: "visible", timeout: 5_000 });
   assert(await detailExportDialog.getByRole("button", { name: "PNG" }).isVisible(), "detail export should offer PNG output");
-  assert(await detailExportDialog.getByRole("button", { name: "JPG (작은 용량)" }).isVisible(), "detail export should offer JPG output");
+  assert.equal(await detailExportDialog.getByRole("button", { name: "JPG", exact:true }).getAttribute("aria-pressed"), "true");
+  assert.equal(await detailExportDialog.getByRole("button", { name: "한 장으로" }).getAttribute("aria-pressed"), "true");
+  const jpgDownload = page.waitForEvent("download", { timeout: 90_000 });
+  await detailExportDialog.getByRole("button", { name: "저장", exact: true }).click();
+  const jpg = await jpgDownload;
+  assert.equal(extname(jpg.suggestedFilename()), ".jpg");
+  assert.equal(readFileSync(await jpg.path()).subarray(0,3).toString("hex"), "ffd8ff");
+  await detailExportDialog.getByRole("button", { name: "PNG", exact:true }).click();
   await detailExportDialog.getByRole("button", { name: "블록별" }).click();
   const blocksDownloadPromise = page.waitForEvent("download", { timeout: 90_000 });
   await detailExportDialog.getByRole("button", { name: "저장", exact: true }).click();
