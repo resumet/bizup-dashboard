@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDownNarrowWide, CalendarDays, GripVertical, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { minimumSessionDate, moveSession, numberSessions, sortSessionsByDate } from "@/lib/course-operations/information";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -101,13 +101,67 @@ function GiftValueInput({ label, value, onChange }: { label: string; value: numb
     }} />;
 }
 
+function startSessionDrag(handle: HTMLButtonElement, from: number, startY: number) {
+  const body = handle.closest("tbody")!;
+  const rows = Array.from(body.rows);
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  for (const row of rows) row.getAnimations().forEach(animation => animation.cancel());
+  // Measure once, before shifting neighbors, so moving rows cannot change the drop target.
+  const origin = body.getBoundingClientRect().top;
+  const bounds = rows.map(row => row.getBoundingClientRect());
+  const centers = bounds.map(rect => rect.top - origin + rect.height / 2);
+  const active = rows[from];
+  const height = bounds[from].height;
+  const pointerOffset = startY - origin;
+  rows.forEach(row => {
+    row.style.transition = reduced || row === active ? "none" : "transform 180ms cubic-bezier(.2,.8,.2,1)";
+  });
+  Object.assign(active.style, {
+    position: "relative", zIndex: "10", backgroundColor: "var(--card)",
+    outline: "3px solid #facc15", outlineOffset: "-3px",
+    boxShadow: "0 10px 22px -4px rgb(15 23 42 / 32%), 0 3px 6px rgb(15 23 42 / 12%)",
+  });
+  return {
+    from, to: from, rows, reduced,
+    update(x: number, y: number) {
+      const rect = body.getBoundingClientRect();
+      const dy = y - rect.top - pointerOffset;
+      const offset = Math.max(origin - bounds[from].top, Math.min(dy, origin + rect.height - bounds[from].bottom));
+      active.style.transform = `translateY(${offset}px)`;
+      const center = centers[from] + dy;
+      let to = from;
+      if (dy < 0) {
+        while (to > 0 && center - height / 2 < centers[to - 1]) to--;
+      } else {
+        while (to < rows.length - 1 && center + height / 2 > centers[to + 1]) to++;
+      }
+      if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) to = -1;
+      if (this.to === to) return;
+      this.to = to;
+      rows.forEach((row, i) => {
+        if (i === from) return;
+        const shift = to >= 0 && i >= to && i < from ? height : i > from && i <= to ? -height : 0;
+        row.style.transform = `translateY(${shift}px)`;
+      });
+    },
+    clear() {
+      for (const row of rows) {
+        row.style.removeProperty("transform");
+        row.style.removeProperty("transition");
+      }
+      for (const key of ["position", "z-index", "background-color", "outline", "outline-offset", "box-shadow"]) active.style.removeProperty(key);
+    },
+  };
+}
+
 function CurriculumBlock({ group, index, classes, startDate, update, remove, flush }: {
   group: CurriculumClass; index: number; classes: CurriculumClass[]; startDate: string;
   update: (patch: Partial<CurriculumClass>, immediate?: boolean) => void;
   remove: () => void; flush: () => void;
 }) {
   const [sourceId, setSourceId] = useState("");
-  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
+  const drag = useRef<ReturnType<typeof startSessionDrag> | null>(null);
+  const settling = useRef<Map<HTMLTableRowElement, number> | null>(null);
   const [confirm, setConfirm] = useState(false);
   const sources = classes.filter(item => item.id !== group.id && item.sessions.length);
   const source = sources.find(item => item.id === sourceId) ?? sources[0];
@@ -121,9 +175,27 @@ function CurriculumBlock({ group, index, classes, startDate, update, remove, flu
     const next = moveSession(sessions, from, to);
     if (next !== sessions) changeSessions(next, true);
   }
-  function targetIndex(x: number, y: number) {
-    const id = document.elementFromPoint(x, y)?.closest("tr[data-session]")?.getAttribute("data-session");
-    return sessions.findIndex(row => row.id === id);
+  useLayoutEffect(() => {
+    if (!settling.current) return;
+    for (const [row, top] of settling.current) {
+      const offset = top - row.getBoundingClientRect().top;
+      if (Math.abs(offset) > 0.5) row.animate(
+        [{ transform: `translateY(${offset}px)` }, { transform: "translateY(0)" }],
+        { duration: 160, easing: "ease-out" },
+      );
+    }
+    settling.current = null;
+  }, [sessions]);
+  function finishDrag(commit: boolean) {
+    if (!drag.current) return;
+    const current = drag.current;
+    drag.current = null;
+    const changed = commit && current.to >= 0 && current.to !== current.from;
+    if (changed && !current.reduced) {
+      settling.current = new Map(current.rows.map(row => [row, row.getBoundingClientRect().top]));
+    }
+    current.clear();
+    if (changed) move(current.from, current.to);
   }
   function editSession(id: string, patch: Partial<PaidSession>) {
     changeSessions(sessions.map(row => row.id === id ? { ...row, ...patch } : row));
@@ -171,8 +243,7 @@ function CurriculumBlock({ group, index, classes, startDate, update, remove, flu
           const label = `${name} ${index + 1}번째 행`;
           const different = baseline && changedSession(row, baseline.get(row.number));
           const minDate = minimumSessionDate(sessions[index - 1]);
-          const drop = drag?.to === index && drag.from !== index;
-          return <TableRow key={row.id} data-session={row.id} className={`${different ? "bg-yellow-100 hover:bg-yellow-100 dark:bg-yellow-900/60" : ""} ${drag?.from === index ? "opacity-50" : ""} ${drop ? "outline-2 -outline-offset-2 outline-primary" : ""}`}>
+          return <TableRow key={row.id} data-session={row.id} className={different ? "bg-yellow-100 hover:bg-yellow-100 dark:bg-yellow-900/60" : undefined}>
             <TableCell><div className="flex items-center gap-1">
               <button type="button" disabled={sessions.length < 2} aria-label={label + " 순서 변경"}
                 title="드래그하거나 위아래 방향키로 순서 변경" aria-keyshortcuts="ArrowUp ArrowDown"
@@ -185,21 +256,21 @@ function CurriculumBlock({ group, index, classes, startDate, update, remove, flu
                 onPointerDown={event => {
                   if (!event.isPrimary || event.button !== 0) return;
                   event.currentTarget.setPointerCapture(event.pointerId);
-                  setDrag({ from: index, to: index });
+                  drag.current = startSessionDrag(event.currentTarget, index, event.clientY);
                 }}
                 onPointerMove={event => {
                   if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-                  const to = targetIndex(event.clientX, event.clientY);
-                  if (drag?.to !== to) setDrag({ from: index, to });
                   if (event.clientY < 64) window.scrollBy(0, -20);
                   else if (event.clientY > window.innerHeight - 64) window.scrollBy(0, 20);
+                  drag.current?.update(event.clientX, event.clientY);
                 }}
                 onPointerUp={event => {
                   if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-                  setDrag(null);
-                  move(index, targetIndex(event.clientX, event.clientY));
+                  drag.current?.update(event.clientX, event.clientY);
+                  finishDrag(true);
                 }}
-                onLostPointerCapture={() => setDrag(null)}
+                onPointerCancel={() => finishDrag(false)}
+                onLostPointerCapture={() => finishDrag(false)}
               ><GripVertical className="size-4" /></button>
               {different && <span className="sr-only">{baseline.has(row.number) ? "변경 회차" : "추가 회차"}</span>}
               <span className="font-medium tabular-nums">{row.number.toLocaleString("ko-KR")}회차</span>
