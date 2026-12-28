@@ -257,6 +257,13 @@ async function preparePromo({ block }) {
     }
   );
 }
+// Keep each temporary RGBA surface near 128 MiB or less where possible.
+// Never render below the requested output resolution.
+function sampleScale(height, outputScale) {
+  const limit = Math.floor(Math.sqrt((32 * 1024 * 1024) / (860 * height)));
+  return Math.max(outputScale, Math.min(4, limit, Math.floor(16384 / height)));
+}
+
 async function captureBlock(e, t) {
   if (e.block.type !== `promo`)
     return domToCanvas(e.node, {
@@ -267,6 +274,7 @@ async function captureBlock(e, t) {
     });
   let n = createCanvas(860 * t, e.height * t),
     r = n.getContext(`2d`);
+  r.imageSmoothingQuality = "high";
   return (r.scale(t, t), (await preparePromo(e))(r, 0), n);
 }
 function Ai(e, t, n) {
@@ -579,19 +587,27 @@ async function exportImages(e, t, n) {
       let u = createCanvas(860 * t.scale, l * t.scale),
         d = u.getContext(`2d`),
         f = 0;
-      for (let n of e.sheets) {
-        let e = await captureBlock(n, t.scale);
-        (d.drawImage(e, 0, f * t.scale),
-          (f += n.height),
-          (e.width = e.height = 0),
-          s++,
-          c());
+      try {
+        d.imageSmoothingEnabled = true;
+        d.imageSmoothingQuality = "high";
+        for (const sheet of e.sheets) {
+          const sample = await captureBlock(sheet, sampleScale(sheet.height, t.scale));
+          try {
+            d.drawImage(sample, 0, f * t.scale, u.width, sheet.height * t.scale);
+          } finally {
+            sample.width = sample.height = 0;
+          }
+          f += sheet.height;
+          s++;
+          c();
+        }
+        o.push([
+          `${i}-${e.sheets.length > 1 ? `이미지` : a}.${t.format}`,
+          await canvasBlob(u, t.format),
+        ]);
+      } finally {
+        u.width = u.height = 0;
       }
-      (o.push([
-        `${i}-${e.sheets.length > 1 ? `이미지` : a}.${t.format}`,
-        await canvasBlob(u, t.format),
-      ]),
-        (u.width = u.height = 0));
     }
     let l = e.name.trim() || `상세페이지`;
     if (t.split === `one`) {
