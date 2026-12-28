@@ -161,13 +161,33 @@ var canvasBlob = (e, t, n = 0.92) =>
 // The SVG snapshot rounds fractional flex widths. A single extra wrap would
 // spill out of the fixed-height clone, so preserve single-line badges.
 function preserveBadgeLines(root) {
-  const badges = root.querySelectorAll(".p-chip, .p-pill, .pg-pill, .pm-pill, .p-lesson header span");
+  const badges = root.querySelectorAll(".p-chip, .p-pill, .pg-pill, .pm-pill, .p-label, .p-lesson header span");
   const singleLine = [...badges].filter(badge => {
     const style = getComputedStyle(badge);
     const contentHeight = badge.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
     return contentHeight <= parseFloat(style.lineHeight) + 1;
   });
   for (const badge of singleLine) badge.style.whiteSpace = "nowrap";
+
+  // The snapshot serializes the mode chip's auto margin as pixels. Rounding
+  // can push it onto a new flex line without increasing the cloned row height.
+  // Preserve the preview's actual positions, including intentional second rows.
+  const rows = Array.from(root.querySelectorAll(".p-lesson header > div"), row => {
+    const bounds = row.getBoundingClientRect();
+    const chips = Array.from(row.children, chip => {
+      const rect = chip.getBoundingClientRect();
+      return {chip, left:rect.left - bounds.left, top:rect.top - bounds.top, width:rect.width};
+    });
+    return {row, height:bounds.height, chips};
+  });
+  for (const {row, height, chips} of rows) {
+    Object.assign(row.style, {position:"relative", height:height + "px"});
+    for (const {chip, left, top, width} of chips) {
+      Object.assign(chip.style, {
+        position:"absolute", margin:"0", left:left + "px", top:top + "px", width:width + "px",
+      });
+    }
+  }
 }
 
 async function renderForExport(e, t, n) {
