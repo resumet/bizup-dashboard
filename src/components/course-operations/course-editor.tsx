@@ -1074,6 +1074,15 @@ export function CourseOperationsEditor({
                       <span className="text-sm">등록된 배너가 없습니다</span>
                     </div>
                   )}
+                  {courseId && bannerPreviewUrl && draft.instructorName.trim() && (
+                    <Link
+                      href={`/services/instructors/${courseId}`}
+                      prefetch={false}
+                      aria-label={`${draft.instructorName} 강사 정보 보기`}
+                      title={`${draft.instructorName} 강사 정보 보기`}
+                      className="absolute inset-0 rounded-md hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+                    />
+                  )}
                 </div>
                 <input
                   ref={bannerInputRef}

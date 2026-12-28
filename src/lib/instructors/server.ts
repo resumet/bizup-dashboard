@@ -29,14 +29,14 @@ function hasHistory(course: Course) {
   return date ? toKoreaDate(date) <= today() : ["ongoing","encore"].includes(course.status);
 }
 
-export async function directoryCourses({ admin, membership }: Context) {
+export async function directoryCourses({ admin, membership }: Context, requestedCourseId?: string) {
   const courses = await allPages<Course>((a,b) => admin.from("courses")
     .select("id,name,instructor_name,instructor_nickname,cohort,status,free_webinar_at,starts_at")
     .eq("workspace_id",membership.workspace_id).order("id").range(a,b));
   const groups = new Map<string,Course[]>();
   for (const course of courses) {
     const key = instructorKey(course.instructor_name || "");
-    if (!key || !hasHistory(course)) continue;
+    if (!key || (course.id !== requestedCourseId && !hasHistory(course))) continue;
     const group = groups.get(key) ?? [];
     group.push(course); groups.set(key,group);
   }
@@ -54,7 +54,7 @@ export async function instructorIndex(ctx: Context) {
 
 export async function instructorCourses(ctx: Context, id: string) {
   if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu.test(id)) return null;
-  const groups = await directoryCourses(ctx);
+  const groups = await directoryCourses(ctx, id);
   for (const [key,courses] of groups) if (courses.some(c => c.id === id)) return { key, courses: sortByNearestWebinar(courses) };
   return null;
 }
@@ -121,7 +121,10 @@ async function youtubeLedgerLeads(ctx: Context, dashboardId: string) {
   return totals;
 }
 
-export async function instructorPerformance(ctx: Context, courses: Course[]) {
+export async function instructorPerformance(ctx: Context, profileCourses: Course[]) {
+  // The banner can open a profile before its first webinar.
+  const courses = profileCourses.filter(hasHistory);
+  if (!courses.length) return [];
   const channels = await loadChannelSuggestions(ctx.admin,ctx.membership.workspace_id);
   const aliases = youtubeCatalogAliases(channels, "omit");
   const results = [];
