@@ -190,6 +190,19 @@ test("신청 목록 CSV를 유튜브 경로별·인스타·경로불명 오가�
   assert.equal(result.bizupDbCumulativeCount, 11);
 });
 
+test("일자별 묶음은 오가닉 유튜브 매체의 총인원을 같은 이름의 기존 채널과 합산한다", () => {
+  const result = parseMeaningTrackingSheet([
+    ["2026.12.24"],
+    ["채널", "코드", "진행 매체", "총 인원"],
+    ["제휴", "오늘의사장님", "유튜브", 2],
+    ["오가닉", "비즈업클래스", "유튜브-오늘의사장님", 9],
+    ["자연유입", "비즈업클래스", "xwFZU2", 4],
+    ["페이드", "비즈업클래스", "유튜브-퇴근후부업", 3],
+  ]);
+  assert.deepEqual(result.organicChannels, ["오늘의사장님", "퇴근후부업"]);
+  assert.deepEqual(result.dailyByDate["12-24"].organicByChannel, { 오늘의사장님: 11, 퇴근후부업: 4 });
+});
+
 test("신청 목록에서 오늘 신청분을 제외한 전체 행을 누적 비즈업 DB로 집계한다", () => {
   const result = parseMeaningTrackingApplyList([
     ["신청일", "유입경로", "진행매체"],
