@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatPaymentAmount } from "@/lib/jobs/payment-fields";
+import { refundFractionPattern } from "@/lib/jobs/refund";
 import { REFUND_APPLICATION_FRACTIONS, REFUND_APPLICATION_REASONS, refundApplicantSignature, refundApplicationAmount, refundApplicationSchema, type RefundApplicationInput } from "@/lib/jobs/refund-application";
 
 const fields = [
@@ -30,6 +31,8 @@ export function RefundApplicationForm({ initialValues, onBack, onMarkRefunded, o
 }) {
   const prefix = useId();
   const [form, setForm] = useState(initialValues);
+  const [custom, setCustom] = useState(() => !!initialValues.refundFraction &&
+    !REFUND_APPLICATION_FRACTIONS.some(option => option.value === initialValues.refundFraction));
   const [busy, setBusy] = useState<"save" | "print" | "refund" | null>(null);
   const busyRef = useRef(false);
   const [error, setError] = useState("");
@@ -133,16 +136,35 @@ export function RefundApplicationForm({ initialValues, onBack, onMarkRefunded, o
         {children}
         <div className="space-y-2">
           <Label htmlFor={`${prefix}-refundFraction`}>환불 비율</Label>
-          <Select value={form.refundFraction} disabled={busy !== null} required onValueChange={(refundFraction) => {
-            setForm((current) => ({ ...current, refundFraction }));
+          <Select value={custom ? "custom" : form.refundFraction} disabled={busy !== null} required onValueChange={(refundFraction) => {
+            setCustom(refundFraction === "custom");
+            setForm((current) => ({ ...current, refundFraction: refundFraction === "custom" ? "" : refundFraction }));
             setFieldErrors((current) => ({ ...current, refundFraction: undefined }));
             setStatus("");
           }}>
-            <SelectTrigger id={`${prefix}-refundFraction`} aria-invalid={Boolean(fieldErrors.refundFraction)} aria-describedby={fieldErrors.refundFraction ? `${prefix}-refundFraction-error` : `${prefix}-refund-amount`}>
+            <SelectTrigger id={custom ? `${prefix}-refund-select` : `${prefix}-refundFraction`} aria-label="환불 비율" aria-invalid={Boolean(fieldErrors.refundFraction)} aria-describedby={fieldErrors.refundFraction ? `${prefix}-refundFraction-error` : `${prefix}-refund-amount`}>
               <SelectValue placeholder="환불 비율을 선택해 주세요" />
             </SelectTrigger>
-            <SelectContent>{REFUND_APPLICATION_FRACTIONS.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+            <SelectContent>
+              {REFUND_APPLICATION_FRACTIONS.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+              <SelectItem value="custom">직접 입력</SelectItem>
+            </SelectContent>
           </Select>
+          {custom && <div className="flex items-center gap-2">
+            <Input id={`${prefix}-refundFraction`} aria-label="환불 비율 직접 입력" inputMode="decimal"
+              placeholder="0~100" value={form.refundFraction.replace(/%$/u, "")}
+              aria-invalid={Boolean(fieldErrors.refundFraction)}
+              aria-describedby={fieldErrors.refundFraction ? `${prefix}-refundFraction-error` : `${prefix}-refund-amount`}
+              onChange={event => {
+                const raw = event.target.value.trim().replace(/%$/u, "");
+                const refundFraction = raw ? raw + "%" : "";
+                setForm(current => ({ ...current, refundFraction }));
+                setFieldErrors(current => ({ ...current, refundFraction: raw && !refundFractionPattern.test(refundFraction)
+                  ? "0~100 사이의 숫자를 소수점 둘째 자리까지 입력해 주세요." : undefined }));
+                setStatus("");
+              }} />
+            <span>%</span>
+          </div>}
           {fieldErrors.refundFraction ? <p id={`${prefix}-refundFraction-error`} className="text-sm text-destructive">{fieldErrors.refundFraction}</p> : null}
           <p id={`${prefix}-refund-amount`} className="text-sm text-muted-foreground">{refundAmount === null ? "결제금액과 환불 비율을 선택하면 환불금액을 계산합니다." : `환불금액 ${refundAmount.toLocaleString("ko-KR")}원 (원 미만 버림)`}</p>
         </div>

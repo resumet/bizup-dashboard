@@ -73,7 +73,7 @@ export async function createRefundApplicationPdf(input: RefundApplicationInput, 
   drawField(page, koreanFont, "이메일 주소", values.email, 397.08, 143.4, 160.56, 21.48);
   drawField(page, koreanFont, "강의명", values.courseName, 54.84, 231.84, 180.72, 21.6);
   drawField(page, koreanFont, "결제금액", `${Number(values.paymentAmount).toLocaleString("ko-KR")} 원`, 236.04, 231.84, 163.68, 21.6);
-  drawField(page, koreanFont, "환불금액", `${refundApplicationAmount(values).toLocaleString("ko-KR")} 원`, 400.2, 231.84, 157.44, 21.6);
+  drawField(page, koreanFont, "환불금액", `${refundApplicationAmount(values).toLocaleString("ko-KR")} 원 (${values.refundFraction})`, 400.2, 231.84, 157.44, 21.6);
 
   page.drawText(`( ${values.reason} )`, { x: 116.04, y: 792 - 284, font: koreanFont, size: 8.04 });
   page.drawText("A. 개인 사정으로 인한 수강 중단", { x: 53.88, y: 792 - 307.2, font: koreanFont, size: 8.04 });

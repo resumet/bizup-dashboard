@@ -3,12 +3,29 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { refundApplicantSignature, refundApplicationAmount, refundApplicationDate, refundApplicationFilename, refundApplicationRecord, refundApplicationRows, refundApplicationSchema } from "./refund-application";
 import { createRefundApplicationPdf } from "./refund-application-pdf";
+import { refundFraction } from "./refund";
 
 const input = {
   name: "홍길동", phone: "010-1234-5678", email: "student@example.com", courseName: "온라인 강의",
   paymentAmount: "1,250,000", refundFraction: "1/3", date: "2026-10-13",
   reason: "B", reasonDetail: "",
 };
+
+test("직접 입력과 50% 환불은 원 미만을 버리고 명단과 신청서에 같은 비율을 사용한다", () => {
+  for (const [rate, expected] of [["0%", "0"], ["50%", "625000"], ["33.33%", "416625"], ["100.00%", "1250000"]] as const) {
+    const values = { ...input, refundFraction: rate };
+    const record = refundApplicationRecord(values);
+    assert.equal(record.refundAmount, expected);
+    assert.equal(refundFraction(record), rate === "100.00%" ? "100%" : rate);
+    assert.equal(refundApplicationRows(values)[5][1], record.refundFraction);
+  }
+  assert.equal(refundApplicationAmount({ paymentAmount: "9999999999999", refundFraction: "99.99%" }), 9998999999999);
+  assert.equal(refundApplicationAmount({ paymentAmount: "101", refundFraction: "50%" }), 50);
+  for (const rate of ["-1%", "101%", "100.01%", "0.001%", "1e1%", "%", "custom"]) {
+    assert.equal(refundApplicationSchema.safeParse({ ...input, refundFraction: rate }).success, false);
+    assert.equal(refundFraction({ refundFraction: rate }), null);
+  }
+});
 
 test("refund application validates required fields and preserves zero payments", () => {
   assert.equal(refundApplicationSchema.parse(input).paymentAmount, "1250000");

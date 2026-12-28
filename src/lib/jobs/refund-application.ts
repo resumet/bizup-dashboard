@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { refundFractionPattern } from "./refund";
 
 const textField = (label: string, max: number) => z.string().trim()
   .min(1, `${label}을(를) 입력해 주세요.`)
@@ -14,16 +15,18 @@ export const REFUND_APPLICATION_REASONS = [
 
 export const REFUND_APPLICATION_FRACTIONS = [
   { value: "1/3", label: "1/3" },
+  { value: "50%", label: "50%" },
   { value: "2/3", label: "2/3" },
   { value: "100%", label: "전액(100%)" },
 ] as const;
 
-export type RefundApplicationFraction = (typeof REFUND_APPLICATION_FRACTIONS)[number]["value"];
+export type RefundApplicationFraction = "1/3" | "2/3" | `${number}%`;
 
 const refundAmountSchema = z.object({
   paymentAmount: z.string().trim().transform((value) => value.replace(/,/gu, ""))
     .refine((value) => /^\d{1,13}$/u.test(value), "결제금액은 0 이상의 원 단위 정수로 입력해 주세요."),
-  refundFraction: z.string().pipe(z.enum(["1/3", "2/3", "100%"], { error: "환불 비율을 선택해 주세요." })),
+  refundFraction: z.string().regex(refundFractionPattern, "환불 비율은 0~100% 사이로 소수점 둘째 자리까지 입력해 주세요.")
+    .transform(value => value.endsWith("%") ? `${Number(value.slice(0, -1))}%` : value),
 });
 
 export const refundApplicationSchema = z.object({
@@ -48,7 +51,10 @@ export type RefundApplicationInput = z.input<typeof refundApplicationSchema>;
 
 export function refundApplicationAmount(input: Pick<RefundApplicationInput, "paymentAmount" | "refundFraction">) {
   const values = refundAmountSchema.parse(input);
-  if (values.refundFraction === "100%") return Number(values.paymentAmount);
+  if (values.refundFraction.endsWith("%")) {
+    const [whole, decimals = ""] = values.refundFraction.slice(0, -1).split(".");
+    return Number(BigInt(values.paymentAmount) * BigInt(whole + decimals.padEnd(2, "0")) / BigInt(10000));
+  }
   const numerator = values.refundFraction === "1/3" ? BigInt(1) : BigInt(2);
   // Integer arithmetic avoids floating-point errors; discard fractions of a won.
   return Number(BigInt(values.paymentAmount) * numerator / BigInt(3));
