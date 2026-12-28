@@ -1,12 +1,50 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { RosterRow } from "@/lib/jobs/types";
-import { compareSystemNovaStudents, dashboardComparisonStudents, markSystemNovaEmployees, type ComparisonStudent } from "./systemnova-comparison";
+import { checkEnrollments, compareSystemNovaStudents, dashboardComparisonStudents, markSystemNovaEmployees, type ComparisonStudent } from "./systemnova-comparison";
 import { resolvePaidCourseId } from "./systemnova-course-link";
 
 function payer(name: string, phone = "", email = ""): ComparisonStudent {
   return { name, phone, email, source: "결제자" };
 }
+
+function enrollment(id: string, values: Partial<RosterRow["values"]> = {}): RosterRow {
+  return {id, normalizedPhone:"", sourceRowNumber:1, isDuplicate:false, groupChatJoined:false,
+    isExtraParticipant:false, isManuallyAdded:true, memo:"제외",
+    values:{courseName:"강의", customerName:"결제자", phone:"01012345678", email:"payer@example.test",
+      optionName:"기본반", referrer:"", source:"", adMedia:"", paymentMethod:"현금입금", ...values}};
+}
+
+test("수동 현금입금 대리결제는 결제자만 등록된 경우 실수강생 누락을 알린다", () => {
+  const row = enrollment("1",{hasDifferentStudent:true,studentName:"학생",studentPhone:"010-9999-0000"});
+  const [missing] = checkEnrollments([row],[payer("결제자","01012345678","payer@example.test")]);
+  assert.equal(missing.status,"missing");
+  assert.equal(missing.reason,"결제자 연락처만 등록됨");
+  assert.equal(missing.email,"");
+  assert.ok(missing.manual && missing.cash);
+  assert.deepEqual(missing.payers,["결제자"]);
+  assert.equal(checkEnrollments([row],[payer("학생","+82 10 9999 0000")])[0].status,"registered");
+});
+
+test("동명이인·연락처 충돌·계정 중복과 연락처 누락은 자동 일치 처리하지 않는다", () => {
+  const row = enrollment("1");
+  for (const nova of [[payer("결제자")], [payer("다른이름","01012345678")],
+    [payer("결제자","01012345678","other@example.test")],
+    [payer("결제자","01012345678"),payer("결제자","01012345678")]]) {
+    assert.equal(checkEnrollments([row],nova)[0].status,"review");
+  }
+  assert.equal(checkEnrollments([enrollment("2",{phone:"",email:""})],[])[0].status,"review");
+});
+
+test("부분환불은 포함하고 전액환불은 제외하며 중복 결제의 옵션을 모은다", () => {
+  const rows = [enrollment("1",{refundedAt:"2026-01-01",partialRefunded:true}),
+    enrollment("2",{optionName:"추가반"}), enrollment("3",{optionName:"환불반",refundedAt:"2026-01-01"})];
+  const checks = checkEnrollments(rows,[payer("결제자","010-1234-5678")]);
+  assert.equal(checks.length,1);
+  assert.equal(checks[0].status,"registered");
+  assert.deepEqual(checks[0].options,["기본반","추가반"]);
+  assert.ok(!JSON.stringify(checks).includes("제외"));
+});
 
 test("유료 명단의 결제자와 별도 수신자를 모두 포함하고 전액환불자는 제외한다", () => {
   const row: RosterRow = { id: "r1", normalizedPhone: "01012345678", sourceRowNumber: 1, isDuplicate: false,

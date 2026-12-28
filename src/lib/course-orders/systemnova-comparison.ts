@@ -3,6 +3,7 @@ import { rosterRecipient } from "@/lib/jobs/linked-student";
 import { isPartialRefundRosterRow } from "@/lib/jobs/partial-refund";
 import { refundDate } from "@/lib/jobs/refund";
 import type { RosterRow } from "@/lib/jobs/types";
+import { isCashPaymentMethod } from "./student-roster";
 
 type Contact = { name: string; phone: string; email: string };
 export type ComparisonStudent = Contact & { source: "결제자" | "수신 수강생" | "시스템노바"; isEmployee?: boolean };
@@ -117,4 +118,94 @@ export function markSystemNovaEmployees(result: SystemNovaComparison, employeeIn
     systemNovaOnly: result.systemNovaOnly.map((student, index) =>
       employeeIndices.has(index) ? { ...student, isEmployee: true } : student),
   };
+}
+
+export type EnrollmentCheck = Contact & {
+  cash: boolean;
+  manual: boolean;
+  options: string[];
+  payers: string[];
+  status: "missing" | "review" | "registered";
+  reason: string;
+  account?: Contact;
+};
+
+export type EnrollmentReport = SystemNovaComparison & {
+  checks: EnrollmentCheck[];
+  novaCourseId: string;
+  checkedAt: string;
+};
+
+// Check access for the intended learner only. The payer's email must never
+// qualify a different learner for a match.
+export function checkEnrollments(rows: RosterRow[], nova: Contact[]): EnrollmentCheck[] {
+  const accounts = nova.map(person => identify({ ...person, source: "시스템노바" }));
+  const byPhone = groupBy(accounts, p => p.phone);
+  const byEmail = groupBy(accounts, p => p.email);
+  const byName = groupBy(accounts, p => p.name);
+  const checks = new Map<string, EnrollmentCheck>();
+  const claims = new Map<Identity, EnrollmentCheck[]>();
+  for (const row of rows) {
+    if (refundDate(row.values) && !isPartialRefundRosterRow(row)) continue;
+    const linked = row.values.hasDifferentStudent;
+    const {name, phone} = linked ? rosterRecipient(row) : {
+      name: row.values.customerName || "", phone: row.normalizedPhone || row.values.phone || "",
+    };
+    const email = linked ? "" : row.values.email || "";
+    const person = identify({name, phone, email, source: linked ? "수신 수강생" : "결제자"});
+    const key = person.phone || person.email
+      ? JSON.stringify([person.name, person.phone, person.email]) : row.id;
+    let check = checks.get(key);
+    if (!check) {
+      check = {name, phone, email, cash:false, manual:false, options:[], payers:[],
+        status:"review", reason:"수강생 연락처 부족"};
+      checks.set(key, check);
+      const candidates = new Set([...(byPhone.get(person.phone) ?? []), ...(byEmail.get(person.email) ?? [])]);
+      const [account] = candidates;
+      if (candidates.size > 1) {
+        check.reason = "연락처에 연결된 계정이 여러 개입니다.";
+      } else if (account) {
+        check.account = account.student;
+        const differences = (["name","phone","email"] as const)
+          .filter(field => person[field] && account[field] && person[field] !== account[field])
+          .map(field => ({name:"이름",phone:"전화번호",email:"이메일"})[field]);
+        if (differences.length) check.reason = differences.join("·") + " 불일치";
+        else {
+          check.status = "registered";
+          check.reason = person.phone && person.phone === account.phone ? "전화번호 일치" : "이메일 일치";
+          const group = claims.get(account) ?? [];
+          group.push(check);
+          claims.set(account, group);
+        }
+      } else if (byName.has(person.name)) {
+        const names = byName.get(person.name)!;
+        check.reason = names.length === 1 ? "이름만 일치" : "동명이인 확인 필요";
+        if (names.length === 1) check.account = names[0].student;
+      } else if (person.phone || person.email) {
+        check.status = "missing";
+        check.reason = "일치하는 계정 없음";
+        if (linked) {
+          const payer = identify({name:row.values.customerName || "", phone:row.normalizedPhone || row.values.phone || "",
+            email:row.values.email || "", source:"결제자"});
+          if (byPhone.has(payer.phone) || byEmail.has(payer.email)) check.reason = "결제자 연락처만 등록됨";
+        }
+      }
+    }
+    check.cash ||= isCashPaymentMethod(row.values.paymentMethod);
+    check.manual ||= row.isManuallyAdded;
+    const option = row.values.optionName?.trim();
+    if (option && !check.options.includes(option)) check.options.push(option);
+    const payer = row.values.customerName?.trim();
+    if (linked && payer && !check.payers.includes(payer)) check.payers.push(payer);
+  }
+  for (const group of claims.values()) {
+    if (group.length < 2) continue;
+    for (const check of group) {
+      check.status = "review";
+      check.reason = "여러 수강생이 한 계정과 일치";
+    }
+  }
+  const priority = {missing:0, review:1, registered:2};
+  return [...checks.values()].sort((a,b) => priority[a.status]-priority[b.status] ||
+    Number(b.cash)-Number(a.cash) || Number(b.manual)-Number(a.manual));
 }
