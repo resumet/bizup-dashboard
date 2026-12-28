@@ -52,10 +52,11 @@ type SummaryProps = {
 
 type OverviewItem = { label: string; value: string; details?: string[]; hint?: string };
 
-function OverviewGroup({ title, items, footer }: { title: string; items: OverviewItem[]; footer?: ReactNode }) {
+function OverviewGroup({ title, items, children }: { title: string; items: OverviewItem[]; children?: ReactNode }) {
   return <Card size="sm" role="group" aria-label={title} className="@container min-w-0">
     <CardHeader><CardTitle>{title}</CardTitle></CardHeader>
     <CardContent className="flex flex-1 flex-col gap-2">
+      {children}
       <dl className={items.length === 2 ? "grid w-full flex-1 grid-cols-2 gap-2" : "grid w-full flex-1 gap-2 @min-[420px]:grid-cols-3"}>
         {items.map(item => <div key={item.label} title={item.hint}
           className={`flex min-w-0 gap-1.5 rounded-lg bg-muted/60 px-2.5 ${items.length === 2
@@ -66,7 +67,6 @@ function OverviewGroup({ title, items, footer }: { title: string; items: Overvie
           {item.details?.map(detail => <dd key={detail} className="text-xs tabular-nums text-muted-foreground">{detail}</dd>)}
         </div>)}
       </dl>
-      {footer}
     </CardContent>
   </Card>;
 }
@@ -90,9 +90,18 @@ export function AdPerformanceOverviewCards({ metrics, totalBudget, organicChanne
       { label: "남은 광고비", value: totalBudget > 0 ? formatWon(summary.remainingBudget) : "—",
         details: [`소진율 ${percentage(summary.spend, totalBudget)}`] },
     ]} />
-    <OverviewGroup title="유입" footer={
-      <div className="rounded-lg bg-blue-50 px-2.5 py-2 text-blue-950 dark:bg-blue-950/40 dark:text-blue-100">
-        <dl className="grid grid-cols-3 gap-2 text-xs" title="현재 평균 CPL로 남은 광고비를 모두 집행할 때의 예상치입니다. 오가닉DB는 제외합니다.">
+    <OverviewGroup title="유입" items={[
+      { label: "오가닉DB", value: leads(summary.organicLandingLeads),
+        hint: summarizeOrganicChannels(metrics, organicChannels).map(({ name, count }) => `${name} ${number.format(count)}건`).join(" · ") },
+      { label: "단톡방 인원", value: people(outcome.chatMembers), details: [`DB 대비 ${rate(outcome.chatToDb)}`],
+        hint: `유입단가 ${formatWon(summary.chatRoomEntrantCost)} · 목표 ${people(target)} · 달성률 ${percentage(outcome.chatMembers ?? 0, target ?? 0)}` },
+    ]}>
+      <div role="group" aria-label="광고DB" className="rounded-lg bg-blue-50 px-2.5 py-2 text-blue-950 dark:bg-blue-950/40 dark:text-blue-100">
+        <div className="flex flex-wrap items-center justify-between gap-1" title="구글·메타 광고를 통한 랜딩페이지 접수 합계">
+          <span className="text-sm font-semibold">광고DB</span>
+          <strong className="text-base tabular-nums">{leads(summary.paidLandingLeads)}</strong>
+        </div>
+        <dl className="mt-1.5 grid grid-cols-3 gap-2 border-t border-blue-200 pt-2 text-xs dark:border-blue-800" title="현재 평균 CPL로 남은 광고비를 모두 집행할 때의 예상치입니다. 오가닉DB는 제외합니다.">
           {[
             ["평균 CPL", formatWon(forecast.cpl)],
             ["추가 예상 광고DB", leads(forecast.additional)],
@@ -104,13 +113,7 @@ export function AdPerformanceOverviewCards({ metrics, totalBudget, organicChanne
         </dl>
         {forecast.additional === null && <p className="mt-1 text-xs">{totalBudget <= 0 ? "전체 광고비를 설정하면 예상 건수가 표시됩니다." : "집행 광고비와 광고DB가 있어야 예상 건수를 계산할 수 있습니다."}</p>}
       </div>
-    } items={[
-      { label: "광고DB", value: `${number.format(summary.paidLandingLeads)}건`, hint: "구글·메타 광고를 통한 랜딩페이지 접수 합계" },
-      { label: "오가닉DB", value: `${number.format(summary.organicLandingLeads)}건`,
-        hint: summarizeOrganicChannels(metrics, organicChannels).map(({ name, count }) => `${name} ${number.format(count)}건`).join(" · ") },
-      { label: "단톡방 인원", value: people(outcome.chatMembers), details: [`DB 대비 ${rate(outcome.chatToDb)}`],
-        hint: `유입단가 ${formatWon(summary.chatRoomEntrantCost)} · 목표 ${people(target)} · 달성률 ${percentage(outcome.chatMembers ?? 0, target ?? 0)}` },
-    ]} />
+    </OverviewGroup>
     <OverviewGroup title="라이브 웨비나" items={[
       { label: "최대 인원", value: people(outcome.livePeak),
         details: [`DB 대비 ${rate(outcome.liveToDb)}`, `톡방 대비 ${rate(outcome.liveToChat)}`] },
