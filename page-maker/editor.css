@@ -600,6 +600,7 @@
   padding: 26px 34px 28px;
 }
 .p-lesson header div {
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   margin-bottom: 14px;
@@ -615,6 +616,7 @@
   font-weight: 800;
 }
 .p-lesson header span {
+  max-width: 100%;
   border-radius: var(--radius);
   border: 1.5px solid #ffffffb0;
   padding: 2px 16px;

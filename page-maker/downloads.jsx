@@ -158,6 +158,18 @@ var canvasBlob = (e, t, n = 0.92) =>
       n,
     ),
   );
+// The SVG snapshot rounds fractional flex widths. A single extra wrap would
+// spill out of the fixed-height clone, so preserve single-line badges.
+function preserveBadgeLines(root) {
+  const badges = root.querySelectorAll(".p-chip, .p-pill, .pg-pill, .pm-pill, .p-lesson header span");
+  const singleLine = [...badges].filter(badge => {
+    const style = getComputedStyle(badge);
+    const contentHeight = badge.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    return contentHeight <= parseFloat(style.lineHeight) + 1;
+  });
+  for (const badge of singleLine) badge.style.whiteSpace = "nowrap";
+}
+
 async function renderForExport(e, t, n) {
   let i = await loadFont();
   for (let e of new Set(t.map(Rt))) e && (await loadRibbon(e));
@@ -199,8 +211,9 @@ async function renderForExport(e, t, n) {
           ),
         ]),
       ),
-      s = [...a.children],
-      l = s.map((e) => Math.ceil(e.getBoundingClientRect().height));
+      s = [...a.children];
+    preserveBadgeLines(a);
+    const l = s.map((e) => Math.ceil(e.getBoundingClientRect().height));
     (s.forEach((e, t) => {
       e.style.height = l[t] + `px`;
     }),
