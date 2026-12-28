@@ -1,4 +1,4 @@
-import { cleanBullets } from "./course-import.mjs";
+import { cleanBullets, classSources, prependCurriculum } from "./course-import.mjs";
 import {
   React,
   preload,
@@ -480,7 +480,7 @@ function BenefitHighlight({ field, item, set, onMarkAll }) {
     </button>
   </div>;
 }
-function ItemList({ f: field, value, onChange, onMarkAll, colors, accent }) {
+function ItemList({ f: field, value, onChange, onMarkAll, colors, accent, sources = [] }) {
   let [o, s] = React.useState(0),
     c = field.fields.length === 1;
   return (
@@ -493,6 +493,17 @@ function ItemList({ f: field, value, onChange, onMarkAll, colors, accent }) {
           {`개`}
         </span>
       </div>
+      {sources.map(source => (
+        <button type="button" className="btn wide" key={source.id}
+          onClick={() => {
+            onChange(prependCurriculum(source.items, value));
+            s(-1);
+          }}>
+          <Plus size={15} />
+          {plainText(source.name)}에서 {source.items.length.toLocaleString("ko-KR")}개 회차 가져오기
+        </button>
+      ))}
+      {sources.length > 0 && <p className="hint">가져온 회차는 기존 회차 앞에 추가됩니다.</p>}
       <div className={`items`}>
         {value.map((l, u) => (
           <div className={`item`} key={u}>
@@ -968,6 +979,7 @@ function PropEditor({ block, side, onChange }) {
   );
 }
 function BlockSettings({
+  blocks = [],
   onCover: onCover,
   block: block,
   onChange: onChange,
@@ -1107,6 +1119,7 @@ function BlockSettings({
         if (e.kind === `items`)
           return (
             <ItemList
+              sources={block.type === "curriculum" && e.key === "items" ? classSources(blocks, block) : undefined}
               f={e}
               value={r ?? []}
               onChange={(t) => E(e.key, t)}
@@ -1116,6 +1129,19 @@ function BlockSettings({
               key={e.key}
             />
           );
+        if (block.type === "calendar" && e.key === "legend1") {
+          const sources = classSources(blocks, block);
+          return <React.Fragment key={e.key}>
+            {sources.map(source => (
+              <button type="button" className="btn wide" key={source.id}
+                onClick={() => onChange({...block, data:{...block.data, ...source.descriptions}})}>
+                {plainText(source.name)} 수업 설명 가져오기
+              </button>
+            ))}
+            {sources.length > 0 && <p className="hint">수업일은 유지하고 빈칸을 포함한 설명 6개를 교체합니다.</p>}
+            <TextInput f={e} value={r ?? ""} onChange={t => E(e.key, t)} />
+          </React.Fragment>;
+        }
         if (e.kind === `months`)
           return (
             <ColorInput

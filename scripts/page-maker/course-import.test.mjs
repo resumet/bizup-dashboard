@@ -10,7 +10,28 @@ test("모션 배너의 강사명과 기수만 강의 정보로 교체한다", ()
   assert.equal(promo.data.round,"2");
   assert.equal(firstScreen,hero);
 });
-import { initialChoices, courseSpecs, buildImport, cleanBullets, openingBlocks } from "../../page-maker/course-import.mjs";
+import { initialChoices, courseSpecs, buildImport, cleanBullets, openingBlocks, classSources, prependCurriculum } from "../../page-maker/course-import.mjs";
+
+test("기본반 8회차를 프리미엄반 2회차 앞에 독립적으로 복사한다", () => {
+  const base = Array.from({length:8}, (_,i)=>({sourceId:String(i),week:(i+1)+"회차",title:"기본"+i,bullets:["내용"]}));
+  const extra = [{sourceId:"a",title:"심화1"},{sourceId:"b",title:"심화2"}];
+  const result = prependCurriculum(base,extra);
+  assert.deepEqual(result.map(row=>row.title),[...base,...extra].map(row=>row.title));
+  assert.ok(result.slice(0,8).every(row=>!("sourceId" in row)));
+  assert.deepEqual(result.slice(8),extra);
+  result[0].bullets.push("수정");
+  assert.deepEqual(base[0].bullets,["내용"]);
+  assert.equal(base[0].sourceId,"0");
+});
+
+test("다른 반 일정에서 수업 설명만 가져오고 빈 설명과 자기 자신은 선택지에서 제외한다", () => {
+  const target = {type:"calendar",id:"premium",data:{legend2:"기존"}};
+  const source = {type:"calendar",id:"base",templateKey:"base:calendar",data:{legend1:"온라인",legend6:"복합",months:[{}]}};
+  const options = classSources([target,source,{type:"calendar",id:"blank",data:{}},
+    {type:"label",templateKey:"base:name",data:{text:"기본반"}}],target);
+  assert.deepEqual(options.map(o=>o.name),["기본반"]);
+  assert.deepEqual(options[0].descriptions,{legend1:"온라인",legend2:"",legend3:"",legend4:"",legend5:"",legend6:"복합"});
+});
 
 const first = {id:"first",number:1,date:"2026-12-30",time:"19:30",format:"온라인",title:"기초",details:"첫 수업",different:true};
 const course = {id:"course",name:"수업",revision:1,classes:[

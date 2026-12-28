@@ -920,6 +920,7 @@ function Editor({ initial, unsaved }) {
             </div>
             <BlockSettings
               block={A}
+              blocks={E}
               onChange={(e) =>
                 recordChange(
                   (t) => ({

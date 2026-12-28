@@ -102,6 +102,46 @@ function mergeFields(current, before, next, overwrite) {
   }
   return result;
 }
+export function classSources(blocks, target) {
+  const sources = [];
+  let position = 0;
+  for (const [index, block] of blocks.entries()) {
+    if (block.type !== target.type) continue;
+    position++;
+    if (block.id === target.id) continue;
+    const calendar = target.type === "calendar";
+    if (!calendar && !block.data.items?.length) continue;
+    const descriptions = {};
+    if (calendar) {
+      for (let i=1; i<=6; i++) descriptions["legend"+i] = block.data["legend"+i] ?? "";
+      if (!Object.values(descriptions).some(text => text.trim())) continue;
+    }
+    const key = block.courseSource?.key ?? block.templateKey;
+    const findLabel = labelKey => labelKey && blocks.find(b => b.type === "label" &&
+      b.courseSource?.id === block.courseSource?.id &&
+      (b.courseSource?.key ?? b.templateKey) === labelKey);
+    const prefix = key?.replace(/:(sessions|calendar)$/, "");
+    const previous = blocks[index - 1];
+    let name = findLabel(prefix && prefix+":name")?.data.text;
+    if (!name) {
+      const label = findLabel(prefix && prefix+":dates") || (previous?.type === "label" && previous);
+      name = label?.data.text?.replace(/\s*강의\s*일정$/, "").trim();
+      if (!name && calendar && blocks[index-2]?.type === "curriculum" && blocks[index-3]?.type === "label")
+        name = blocks[index-3].data.text;
+    }
+    name ||= (calendar ? "강의 일정 " : "커리큘럼 ") + position;
+    sources.push({id:block.id, name, items:block.data.items, descriptions});
+  }
+  return sources;
+}
+
+export function prependCurriculum(source, existing) {
+  // Copies are local edits and must not participate in the source class's sync.
+  const copies = structuredClone(source);
+  for (const row of copies) delete row.sourceId;
+  return [...copies, ...existing];
+}
+
 export function mergeData(current, before, next, overwrite=false) {
   const result = mergeFields(current,before,next,overwrite);
   if (!next.items) return result;
