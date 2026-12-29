@@ -112,7 +112,7 @@ export function Composer({
     );
   const [previewStatus, setPreviewStatus] = useState("");
   useEffect(() => {
-    if (preview || !content.subject.trim() || !content.body.trim() || (!automatic && (!id || dirty))) return;
+    if (preview || !content.subject.trim() || !content.body.trim()) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => void fetch("/api/email-nurturing/" + d.course.id, {
       method: "POST",
@@ -125,9 +125,9 @@ export function Composer({
       if (!controller.signal.aborted) show(result);
     }).catch(error => {
       if (!controller.signal.aborted) setPreviewStatus(error.message);
-    }), automatic && dirty ? 450 : 0);
+    }), dirty ? 450 : 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [automatic, id, dirty, preview, content, d.course.id]);
+  }, [dirty, preview, content, d.course.id]);
   function reset(value: Content, next = "") {
     setId(next);
     setContent(value);
@@ -143,6 +143,18 @@ export function Composer({
       ? d.templates.find(item => item.draft_schedule?.step === stage)
       : !automatic && t?.draft_schedule ? undefined : t;
     reset(t?.content ?? (stage === "welcome" ? welcome : empty), target?.id);
+  }
+  const [manualKey, setManualKey] = useState(automatic ? "" : id);
+  const [manualDrafts, setManualDrafts] = useState<Record<string, Content>>({});
+  function selectManual(key: string) {
+    if (key === manualKey) return;
+    const next = {...manualDrafts};
+    if (dirty && (id || content.subject || content.preview || content.body)) next[manualKey] = content;
+    else delete next[manualKey];
+    setManualDrafts(next);
+    setManualKey(key);
+    const template = d.templates.find(t => t.id === key);
+    reset(next[key] ?? template?.content ?? empty, template?.draft_schedule ? "" : key);
   }
   const [edits, setEdits] = useState<Record<string, {content: Content; days: string; time: string; id: string}>>({});
   const active = d.campaigns.find(c => c.step === stage && c.enabled);
@@ -237,6 +249,14 @@ export function Composer({
     );
     if (result) {
       setId(result.id);
+      if (!automatic) {
+        setManualKey(result.id);
+        setManualDrafts(previous => {
+          const next = {...previous};
+          delete next[manualKey];
+          return next;
+        });
+      }
       setPreviewStatus("");
       confirmTest(false);
       request.current = "";
@@ -279,7 +299,7 @@ export function Composer({
     );
   return (
     <>
-      <section className={automatic ? styles.shared : undefined}>
+      <section className={styles.shared}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <b>웨비나 {kst(d.course.free_webinar_at) || "미정"} (한국 시간)</b>
           <a
@@ -290,7 +310,7 @@ export function Composer({
             강의 일정 수정 ↗
           </a>
         </div>
-        <div className={automatic ? styles.links : "flex flex-wrap items-end gap-2"}>
+        <div className={styles.links}>
           <label className="min-w-0 flex-1">
             무료 단톡방
             <input value={chat} onChange={(e) => setChat(e.target.value)} />
@@ -353,101 +373,30 @@ export function Composer({
           </>
         )}
       </section>
-      {!automatic && (
-        <section>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2>발송 대상</h2>
-            <button
-              aria-pressed={!selection}
-              onClick={() => {
-                updateSelection();
-                showSelected(false);
-              }}
-            >
-              전체 {possible.length.toLocaleString("ko-KR")}명
+      <div className={styles.workspace}>
+        {!automatic && (
+          <nav className={styles.stages} aria-label="수동발송 콘텐츠">
+            <button type="button" aria-pressed={!manualKey} aria-controls="email-stage-settings"
+              onClick={() => selectManual("")}>
+              <strong>새 메일 작성</strong>
+              <span>{manualDrafts[""] || (!manualKey && (content.subject || content.body || content.preview)) ? "작성 중" : "빈 메일에서 시작"}</span>
             </button>
-            <button
-              aria-pressed={!!selection}
-              onClick={() => {
-                if (!selection) updateSelection([]);
-                showSelected(false);
-              }}
-            >
-              직접 선택{" "}
-              {selection ? eligible.toLocaleString("ko-KR") + "명" : ""}
-            </button>
-          </div>
-          {selection && (
-            <>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  aria-label="수신자 검색"
-                  placeholder="이름 또는 이메일"
-                  value={query}
-                  onChange={(e) => search(e.target.value)}
-                />
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={onlySelected}
-                    onChange={(e) => showSelected(e.target.checked)}
-                  />{" "}
-                  선택한 사람만 보기
-                </label>
-                <button
-                  onClick={() =>
-                    updateSelection([
-                      ...new Set([
-                        ...selection,
-                        ...visible.map((p) => p.email),
-                      ]),
-                    ])
-                  }
-                >
-                  검색 결과 추가
+            {d.templates.map(template => {
+              const selected = manualKey === template.id;
+              const local = selected ? content : manualDrafts[template.id];
+              const schedule = template.draft_schedule;
+              return (
+                <button key={template.id} type="button" aria-pressed={selected} aria-controls="email-stage-settings"
+                  onClick={() => selectManual(template.id)}>
+                  <strong className="line-clamp-2">{(local ?? template.content).subject || "제목 없음"}</strong>
+                  <span>{schedule ? stageName(schedule.step, schedule.days) + " · 복사해서 사용" : "수동발송"}
+                    {((selected && dirty) || manualDrafts[template.id]) && " · 작성 중"}
+                  </span>
                 </button>
-                <button
-                  onClick={() => {
-                    updateSelection([]);
-                    showSelected(false);
-                  }}
-                >
-                  선택 해제
-                </button>
-              </div>
-              <div className="max-h-64 overflow-auto">
-                <Rows
-                  heads={["선택", "이름", "이메일"]}
-                  rows={visible.length}
-                  render={(i) => {
-                    const p = visible[i];
-                    return (
-                      <>
-                        <td>
-                          <input
-                            type="checkbox"
-                            aria-label={(p.username || p.email) + " 수신"}
-                            checked={selection.has(p.email)}
-                            onChange={() => {
-                              const next = new Set(selection);
-                              if (next.has(p.email)) next.delete(p.email);
-                              else next.add(p.email);
-                              updateSelection([...next]);
-                            }}
-                          />
-                        </td>
-                        <td>{p.username}</td>
-                        <td>{p.email}</td>
-                      </>
-                    );
-                  }}
-                />
-              </div>
-            </>
-          )}
-        </section>
-      )}
-      <div className={automatic ? styles.workspace : "grid items-start gap-4 xl:grid-cols-2"}>
+              );
+            })}
+          </nav>
+        )}
         {automatic && (
           <nav className={styles.stages} aria-label="자동 발송 일정">
             {stages.map((step, i) => {
@@ -470,7 +419,101 @@ export function Composer({
             })}
           </nav>
         )}
-        <section id={automatic ? "email-stage-settings" : undefined}>
+        <section id="email-stage-settings">
+          {!automatic && (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2>발송 대상</h2>
+                <button
+                  aria-pressed={!selection}
+                  onClick={() => {
+                    updateSelection();
+                    showSelected(false);
+                  }}
+                >
+                  전체 {possible.length.toLocaleString("ko-KR")}명
+                </button>
+                <button
+                  aria-pressed={!!selection}
+                  onClick={() => {
+                    if (!selection) updateSelection([]);
+                    showSelected(false);
+                  }}
+                >
+                  직접 선택{" "}
+                  {selection ? eligible.toLocaleString("ko-KR") + "명" : ""}
+                </button>
+              </div>
+              {selection && (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      aria-label="수신자 검색"
+                      placeholder="이름 또는 이메일"
+                      value={query}
+                      onChange={(e) => search(e.target.value)}
+                    />
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={onlySelected}
+                        onChange={(e) => showSelected(e.target.checked)}
+                      />{" "}
+                      선택한 사람만 보기
+                    </label>
+                    <button
+                      onClick={() =>
+                        updateSelection([
+                          ...new Set([
+                            ...selection,
+                            ...visible.map((p) => p.email),
+                          ]),
+                        ])
+                      }
+                    >
+                      검색 결과 추가
+                    </button>
+                    <button
+                      onClick={() => {
+                        updateSelection([]);
+                        showSelected(false);
+                      }}
+                    >
+                      선택 해제
+                    </button>
+                  </div>
+                  <div className="max-h-64 overflow-auto">
+                    <Rows
+                      heads={["선택", "이름", "이메일"]}
+                      rows={visible.length}
+                      render={(i) => {
+                        const p = visible[i];
+                        return (
+                          <>
+                            <td>
+                              <input
+                                type="checkbox"
+                                aria-label={(p.username || p.email) + " 수신"}
+                                checked={selection.has(p.email)}
+                                onChange={() => {
+                                  const next = new Set(selection);
+                                  if (next.has(p.email)) next.delete(p.email);
+                                  else next.add(p.email);
+                                  updateSelection([...next]);
+                                }}
+                              />
+                            </td>
+                            <td>{p.username}</td>
+                            <td>{p.email}</td>
+                          </>
+                        );
+                      }}
+                    />
+                  </div>
+                </>
+              )}
+            </>
+          )}
           {automatic ? <>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2>{stageLabel}</h2>
@@ -505,7 +548,7 @@ export function Composer({
               </div>
             )}
           </> : <h2>이메일 콘텐츠</h2>}
-          <select
+          {automatic && <select
             aria-label="저장한 콘텐츠"
             value={id}
             onChange={(e) => load(e.target.value)}
@@ -516,7 +559,7 @@ export function Composer({
                 {t.content.subject || "제목 없음"}
               </option>
             ))}
-          </select>
+          </select>}
           <label>
             제목
             <input
@@ -674,7 +717,7 @@ export function Composer({
             </button>
           </div>
         </section>
-        <section className={automatic ? styles.preview : undefined}>
+        <section className={styles.preview}>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="mr-auto">미리보기</h2>
             {["PC", "모바일", "HTML"].map((k) => (
@@ -706,8 +749,8 @@ export function Composer({
               )}
             </>
           ) : (
-            <p>{previewStatus || ((automatic || !dirty) && content.subject.trim() && content.body.trim()
-              ? "미리보기를 불러오는 중…" : automatic ? "제목과 본문을 입력하면 미리보기가 표시됩니다." : "저장할 내용을 작성한 뒤 미리보기를 누르세요.")}</p>
+            <p>{previewStatus || (content.subject.trim() && content.body.trim()
+              ? "미리보기를 불러오는 중…" : "제목과 본문을 입력하면 미리보기가 표시됩니다.")}</p>
           )}
           <p>
             {automatic ? "광고 발송 가능" : "선택한 발송 대상"}{" "}

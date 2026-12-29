@@ -113,14 +113,26 @@ try {
   await page.getByPlaceholder("이메일", { exact: true }).waitFor();
   await page.getByText("실제 발송 제목").click();
   await page.getByText("보관된 본문").waitFor();
-  await button("콘텐츠 · 수동 발송").click();
+  await button("수동발송").click();
   await page.getByLabel("제목", { exact: true }).fill("테스트 강의 신청 안내");
   await button("group_chat_link").click();
   assert.equal(
     await page.locator("textarea").inputValue(),
     "{{group_chat_link}}",
   );
+  const manual = page.getByRole("navigation", {name:"수동발송 콘텐츠"});
+  await page.frameLocator("iframe").getByText("확인").waitFor();
   await button("임시 저장").click();
+  const savedMail = manual.getByRole("button", {name:/테스트 강의 신청 안내/});
+  await savedMail.waitFor();
+  await manual.getByText("새 메일 작성").click();
+  assert.equal(await page.locator("textarea").inputValue(), "");
+  await page.locator("textarea").fill("작성 중인 메일");
+  await savedMail.click();
+  assert.equal(await page.locator("textarea").inputValue(), "{{group_chat_link}}");
+  await manual.getByText("새 메일 작성").click();
+  assert.equal(await page.locator("textarea").inputValue(), "작성 중인 메일");
+  await savedMail.click();
   await button("미리보기").click();
   await button("모바일").click();
   await page.frameLocator("iframe").getByText("확인").waitFor();

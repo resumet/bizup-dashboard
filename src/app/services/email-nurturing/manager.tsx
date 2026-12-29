@@ -21,7 +21,7 @@ import styles from "./panel.module.css";
 const tabs = [
   "대시보드",
   "신청자",
-  "콘텐츠 · 수동 발송",
+  "수동발송",
   "자동 발송",
   "발송 이력",
 ];
