@@ -51,7 +51,9 @@ async function api(url: string, body?: object) {
 export function Manager({
   courses,
   initialCourseId,
+  initialAutomatic = false,
 }: {
+  initialAutomatic?: boolean;
   initialCourseId?: string;
   courses: { id: string; label: string }[];
 }) {
@@ -76,16 +78,16 @@ export function Manager({
           ))}
         </select>
       </header>
-      {id ? <Detail key={id} id={id} /> : <p>{initialCourseId ? "해당 강의는 이메일 육성을 시작할 수 없습니다." : "선택 가능한 강의가 없습니다."}</p>}
+      {id ? <Detail key={id} id={id} initialAutomatic={initialAutomatic} /> : <p>{initialCourseId ? "해당 강의는 이메일 육성을 시작할 수 없습니다." : "선택 가능한 강의가 없습니다."}</p>}
     </main>
   );
 }
-function Detail({ id }: { id: string }) {
+function Detail({ id, initialAutomatic }: { id: string; initialAutomatic: boolean }) {
   const url = "/api/email-nurturing/" + id;
   const [data, set] = useState<Dashboard>(),
     [error, fail] = useState(""),
     [busy, wait] = useState(false),
-    [tab, open] = useState(0),
+    [tab, open] = useState(initialAutomatic ? 3 : 0),
     [email, select] = useState("");
   const [recipients, setRecipients] = useState<string[]>();
   const [draft, setDraft] = useState<Content>();

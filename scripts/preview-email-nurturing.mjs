@@ -194,7 +194,7 @@ const css = (
 const bundle = await build({
   stdin: {
     contents:
-      'import {createRoot} from "react-dom/client";import {Manager} from "./src/app/services/email-nurturing/manager";import {ToastProvider} from "./src/components/ui/toast";createRoot(document.getElementById("root")).render(<ToastProvider><Manager courses={' +
+      'import {createRoot} from "react-dom/client";import {Manager} from "./src/app/services/email-nurturing/manager";import {ToastProvider} from "./src/components/ui/toast";createRoot(document.getElementById("root")).render(<ToastProvider><Manager initialAutomatic={new URLSearchParams(location.search).get("tab")==="automatic"} courses={' +
       JSON.stringify(courses) +
       "}/></ToastProvider>);",
     loader: "tsx",
@@ -315,7 +315,7 @@ createServer(async (req, res) => {
       t.content = b.content;
       t.draft_schedule = b.schedule ?? t.draft_schedule;
       if (!b.id) d.templates.unshift(t);
-      return json({ id: t.id });
+      return json({ id: t.id, template: t });
     }
     if (b.action === "settings")
       Object.assign(

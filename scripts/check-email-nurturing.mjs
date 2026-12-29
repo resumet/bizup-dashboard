@@ -126,7 +126,9 @@ try {
   await page.frameLocator("iframe").getByText("확인").waitFor();
   assert.ok(await button("즉시 발송").isDisabled());
   await button("자동 발송").click();
-  assert.equal(await page.getByText(/D-(10|12) ·/).count(), 0);
+  const stages = page.getByRole("navigation",{name:"자동 발송 일정"});
+  assert.equal(await stages.getByRole("button").count(), 8);
+  assert.equal(await stages.getByText(/^D-(10|12)$/).count(), 0);
   await page.getByText("D-Day 오전 10시", {exact:false}).click();
   await page.getByText(/2027-01-07 10:00/).waitFor();
   await page.getByText("D-Day 오후 7시", {exact:false}).click();
@@ -134,9 +136,13 @@ try {
   await button("AI 연동").click();
   await button("일회용 인증 링크 생성").waitFor();
   await page.keyboard.press("Escape");
-  await page.getByText(/D-15 ·/).click();
+  await stages.getByText("D-15",{exact:true}).click();
   assert.equal(await page.getByLabel("며칠 전").inputValue(), "15");
   await page.getByText(/2026-12-23 10:00/).waitFor();
+  await page.getByLabel("제목",{exact:true}).fill("작성 중인 제목");
+  await stages.getByText("D-7",{exact:true}).click();
+  await stages.getByText("D-15",{exact:true}).click();
+  assert.equal(await page.getByLabel("제목",{exact:true}).inputValue(),"작성 중인 제목");
   assert.deepEqual(errors, []);
   console.log("관리자 화면 모의 동작 검증 통과");
 } finally {

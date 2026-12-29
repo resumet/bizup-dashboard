@@ -1,4 +1,5 @@
 .panel {
+  container-type: inline-size;
   padding: clamp(16px, 3vw, 40px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -71,4 +72,98 @@
 .panel a {
   color: #2454cb;
   text-decoration: underline;
+}
+.panel .shared {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding-block: 12px;
+  gap: 10px 24px;
+}
+.links {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 10px;
+}
+.sync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: clamp(182px, 16cqi, 232px) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+.stages, .preview {
+  position: sticky;
+  top: 12px;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.stages {
+  display: grid;
+  gap: 6px;
+}
+.panel .stages button {
+  display: grid;
+  gap: 5px;
+  text-align: left;
+  padding: 11px 12px;
+  border-radius: 10px;
+}
+.panel .stages button[aria-pressed="true"] {
+  color: #1746a4;
+  border-color: #3972d8;
+  background: #edf4ff;
+  box-shadow: inset 3px 0 #3972d8;
+}
+.stages button > span:last-child {
+  font-size: 12px;
+  opacity: .8;
+}
+.stages small {
+  font-size: 11px;
+  opacity: .8;
+}
+.stages small[data-active="true"] {
+  color: #07855c;
+  font-weight: 700;
+}
+.workspace section {
+  gap: 12px;
+}
+.workspace iframe {
+  height: clamp(320px, 51dvh, 640px);
+  background: white;
+  border-radius: 8px;
+}
+.workspace textarea {
+  resize: vertical;
+  line-height: 1.65;
+}
+.workspace section button {
+  padding: 6px 10px;
+}
+@container (max-width: 940px) {
+  .panel .shared { grid-template-columns: minmax(0, 1fr); }
+  .workspace { grid-template-columns: 172px minmax(0, 1fr); }
+  .stages { grid-row: span 2; }
+  .preview { position: static; max-height: none; }
+}
+@container (max-width: 620px) {
+  .workspace, .links { grid-template-columns: minmax(0, 1fr); }
+  .stages {
+    position: static;
+    grid-row: auto;
+    grid-auto-flow: column;
+    grid-auto-columns: 175px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
 }

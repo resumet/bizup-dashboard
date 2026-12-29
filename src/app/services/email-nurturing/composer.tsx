@@ -18,6 +18,7 @@ import {
 } from "@/lib/email-nurturing/model";
 import type { Act } from "./manager";
 const empty = { subject: "", preview: "", body: "" };
+import styles from "./panel.module.css";
 import { Rows } from "./rows";
 
 type Video = NonNullable<ReturnType<typeof emailVideo>>;
@@ -111,9 +112,9 @@ export function Composer({
     );
   const [previewStatus, setPreviewStatus] = useState("");
   useEffect(() => {
-    if (!id || dirty || preview || !content.subject.trim() || !content.body.trim()) return;
+    if (preview || !content.subject.trim() || !content.body.trim() || (!automatic && (!id || dirty))) return;
     const controller = new AbortController();
-    void fetch("/api/email-nurturing/" + d.course.id, {
+    const timer = window.setTimeout(() => void fetch("/api/email-nurturing/" + d.course.id, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "preview", content }),
@@ -124,9 +125,9 @@ export function Composer({
       if (!controller.signal.aborted) show(result);
     }).catch(error => {
       if (!controller.signal.aborted) setPreviewStatus(error.message);
-    });
-    return () => controller.abort();
-  }, [id, dirty, preview, content, d.course.id]);
+    }), automatic && dirty ? 450 : 0);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [automatic, id, dirty, preview, content, d.course.id]);
   function reset(value: Content, next = "") {
     setId(next);
     setContent(value);
@@ -143,8 +144,27 @@ export function Composer({
       : !automatic && t?.draft_schedule ? undefined : t;
     reset(t?.content ?? (stage === "welcome" ? welcome : empty), target?.id);
   }
+  const [edits, setEdits] = useState<Record<string, {content: Content; days: string; time: string; id: string}>>({});
+  const active = d.campaigns.find(c => c.step === stage && c.enabled);
+  const stageLabel = labels[stages.findIndex(s => s === stage)];
+  const changed = saved ? dirty || saved.draft_schedule?.days !== Number(days) ||
+    saved.draft_schedule?.time.slice(0, 5) !== time : Boolean(content.subject || content.body || content.preview ||
+      time !== (dayTime(stage) ?? "10:00") || Number(days) !== Number(stage === "welcome" ? 0 : stage));
   function selectStage(value: string) {
+    if (value === stage) return;
+    const cached = edits[value];
+    const next = {...edits};
+    if (changed) next[stage] = {content, days, time, id};
+    else delete next[stage];
+    delete next[value];
+    setEdits(next);
     setStage(value);
+    if (cached) {
+      setDays(cached.days);
+      setTime(cached.time);
+      reset(cached.content, cached.id);
+      return;
+    }
     const draft = d.templates.find((t) => t.draft_schedule?.step === value);
     const fixed = dayTime(value);
     if (draft?.draft_schedule) {
@@ -259,7 +279,7 @@ export function Composer({
     );
   return (
     <>
-      <section>
+      <section className={automatic ? styles.shared : undefined}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <b>웨비나 {kst(d.course.free_webinar_at) || "미정"} (한국 시간)</b>
           <a
@@ -270,7 +290,7 @@ export function Composer({
             강의 일정 수정 ↗
           </a>
         </div>
-        <div className="flex flex-wrap items-end gap-2">
+        <div className={automatic ? styles.links : "flex flex-wrap items-end gap-2"}>
           <label className="min-w-0 flex-1">
             무료 단톡방
             <input value={chat} onChange={(e) => setChat(e.target.value)} />
@@ -288,7 +308,7 @@ export function Composer({
         </div>
         {automatic && (
           <>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className={styles.sync}>
               <label className="flex items-center gap-2">
                 <input
                   type="checkbox"
@@ -326,77 +346,10 @@ export function Composer({
               {d.settings.sync_error && (
                 <span className="text-red-600">{d.settings.sync_error}</span>
               )}
+              <button onClick={() => void settings(!d.settings.paused)}>
+                {d.settings.paused ? "자동 발송 재개" : "자동 발송 일시정지"}
+              </button>
             </div>
-            <button onClick={() => void settings(!d.settings.paused)}>
-              {d.settings.paused ? "자동 발송 재개" : "자동 발송 일시정지"}
-            </button>
-            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-              {stages.map((s, i) => {
-                const c = d.campaigns.find((x) => x.step === s);
-                return (
-                  <div key={s} className="flex gap-1">
-                    <button
-                      className="flex-1 text-left"
-                      aria-pressed={stage === s}
-                      onClick={() => selectStage(s)}
-                    >
-                      {stageName(s, c?.days)}
-                      {!dayTime(s) && " · " + labels[i]}
-                      <br />
-                      <small>
-                        {c?.enabled
-                          ? s === "welcome"
-                            ? "신규 신청 시"
-                            : kst(
-                                dueAt(
-                                  d.course.free_webinar_at,
-                                  c.days!,
-                                  c.at_time!,
-                                ),
-                              ) || "일정 미정"
-                          : d.templates.some(t => t.draft_schedule?.step === s) ? "초안 저장됨 · 꺼짐" : "꺼짐"}
-                      </small>
-                    </button>
-                    {c?.enabled && (
-                      <button
-                        onClick={() =>
-                          void act(
-                            { action: "disable", id: c.id },
-                            "단계를 중지했습니다.",
-                          )
-                        }
-                      >
-                        끄기
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-            {dayTime(stage) && <p>{kst(dueAt(d.course.free_webinar_at, 0, time)) || "웨비나 일정 미정"} (한국 시간)</p>}
-            {stage !== "welcome" && !dayTime(stage) && (
-              <div className="flex flex-wrap items-center gap-2">
-                웨비나{" "}
-                <GroupedNumberInput
-                  aria-label="며칠 전"
-                  className="max-w-20"
-                  value={days}
-                  onValueChange={setDays}
-                  min={1}
-                  max={365}
-                />
-                일 전{" "}
-                <input
-                  type="time"
-                  aria-label="발송 시각"
-                  value={time}
-                  onChange={(e) => setTime(e.target.value)}
-                />
-                {days &&
-                  time &&
-                  kst(dueAt(d.course.free_webinar_at, Number(days), time))}
-              </div>
-            )}
           </>
         )}
       </section>
@@ -494,9 +447,64 @@ export function Composer({
           )}
         </section>
       )}
-      <div className="grid items-start gap-4 xl:grid-cols-2">
-        <section>
-          <h2>이메일 콘텐츠</h2>
+      <div className={automatic ? styles.workspace : "grid items-start gap-4 xl:grid-cols-2"}>
+        {automatic && (
+          <nav className={styles.stages} aria-label="자동 발송 일정">
+            {stages.map((step, i) => {
+              const campaign = d.campaigns.find(c => c.step === step);
+              const draft = d.templates.find(t => t.draft_schedule?.step === step)?.draft_schedule;
+              const selected = stage === step;
+              const offset = selected ? days : edits[step]?.days ?? draft?.days ?? campaign?.days;
+              const label = stageName(step, offset === "" || offset == null ? undefined : Number(offset));
+              const editing = selected ? changed : !!edits[step];
+              return (
+                <button key={step} type="button" aria-pressed={selected} aria-controls="email-stage-settings"
+                  onClick={() => selectStage(step)}>
+                  <span className="flex flex-wrap items-center justify-between gap-1">
+                    <strong>{label}</strong>
+                    <small data-active={!!campaign?.enabled}>{campaign?.enabled ? "활성" : editing ? "작성 중" : draft ? "초안" : "꺼짐"}</small>
+                  </span>
+                  <span>{labels[i]}</span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
+        <section id={automatic ? "email-stage-settings" : undefined}>
+          {automatic ? <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2>{stageLabel}</h2>
+              {active && <button onClick={() => void act({action:"disable", id:active.id}, "단계를 중지했습니다.")}>이 단계 끄기</button>}
+            </div>
+            {active && <p>활성 일정 · {stage === "welcome" ? "신규 신청 시" : kst(dueAt(d.course.free_webinar_at, active.days!, active.at_time!)) || "일정 미정"}</p>}
+            {stage === "welcome" && <p>무료특강 신청 직후 발송</p>}
+            {dayTime(stage) && <p>{kst(dueAt(d.course.free_webinar_at, 0, time)) || "웨비나 일정 미정"} (한국 시간)</p>}
+            {stage !== "welcome" && !dayTime(stage) && (
+              <div className="flex flex-wrap items-center gap-2">
+                웨비나{" "}
+                <GroupedNumberInput
+                  aria-label="며칠 전"
+                  className="w-16 text-center"
+                  value={days}
+                  onValueChange={setDays}
+                  min={1}
+                  max={365}
+                />
+                일 전{" "}
+                <input
+                  type="time"
+                  aria-label="발송 시각"
+                  value={time}
+                  onChange={(e) => setTime(e.target.value)}
+                />
+                {days && time && Number(days) <= 365 && (
+                  <span className="text-sm text-muted-foreground">
+                    {kst(dueAt(d.course.free_webinar_at, Number(days), time))}
+                  </span>
+                )}
+              </div>
+            )}
+          </> : <h2>이메일 콘텐츠</h2>}
           <select
             aria-label="저장한 콘텐츠"
             value={id}
@@ -666,7 +674,7 @@ export function Composer({
             </button>
           </div>
         </section>
-        <section>
+        <section className={automatic ? styles.preview : undefined}>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="mr-auto">미리보기</h2>
             {["PC", "모바일", "HTML"].map((k) => (
@@ -698,8 +706,8 @@ export function Composer({
               )}
             </>
           ) : (
-            <p>{previewStatus || (!dirty && content.subject.trim() && content.body.trim()
-              ? "미리보기를 불러오는 중…" : "저장할 내용을 작성한 뒤 미리보기를 누르세요.")}</p>
+            <p>{previewStatus || ((automatic || !dirty) && content.subject.trim() && content.body.trim()
+              ? "미리보기를 불러오는 중…" : automatic ? "제목과 본문을 입력하면 미리보기가 표시됩니다." : "저장할 내용을 작성한 뒤 미리보기를 누르세요.")}</p>
           )}
           <p>
             {automatic ? "광고 발송 가능" : "선택한 발송 대상"}{" "}
