@@ -6,7 +6,7 @@ import type { RosterRow } from "@/lib/jobs/types";
 import { isCashPaymentMethod } from "./student-roster";
 
 type Contact = { name: string; phone: string; email: string };
-export type ComparisonStudent = Contact & { source: "결제자" | "수신 수강생" | "시스템노바"; isEmployee?: boolean };
+export type ComparisonStudent = Contact & { source: "결제자" | "실수강생" | "시스템노바"; isEmployee?: boolean };
 export type SystemNovaComparison = {
   dashboardCount: number;
   systemNovaCount: number;
@@ -15,20 +15,18 @@ export type SystemNovaComparison = {
   systemNovaOnly: ComparisonStudent[];
 };
 
-export function dashboardComparisonStudents(rows: RosterRow[]) {
-  const people: ComparisonStudent[] = [];
-  for (const row of rows) {
-    if (refundDate(row.values) && !isPartialRefundRosterRow(row)) continue;
-    people.push({
-      name: row.values.customerName || "", phone: row.normalizedPhone || row.values.phone || "",
-      email: row.values.email || "", source: "결제자",
-    });
-    if (row.values.hasDifferentStudent) {
-      const recipient = rosterRecipient(row);
-      if (recipient.name || recipient.phone) people.push({ ...recipient, email: "", source: "수신 수강생" });
-    }
+function learnerForComparison(row: RosterRow): ComparisonStudent {
+  if (row.values.hasDifferentStudent) {
+    return { ...rosterRecipient(row), email: "", source: "실수강생" };
   }
-  return people;
+  return {
+    name: row.values.customerName || "", phone: row.normalizedPhone || row.values.phone || "",
+    email: row.values.email || "", source: "결제자",
+  };
+}
+
+export function dashboardComparisonStudents(rows: RosterRow[]) {
+  return rows.filter(row => !refundDate(row.values) || isPartialRefundRosterRow(row)).map(learnerForComparison);
 }
 
 type Identity = { student: ComparisonStudent; phone: string; email: string; name: string };
@@ -101,11 +99,11 @@ export function compareSystemNovaStudents(dashboard: ComparisonStudent[], system
     }
   }
   match(p => p.phone && p.name && JSON.stringify([p.phone, p.name]));
-  match(p => p.phone);
+  match(p => p.phone, (a,b) => a.student.source !== "실수강생" || !a.name || !b.name || a.name === b.name);
   match(p => p.email && p.name && JSON.stringify([p.email, p.name]), compatiblePhones);
   match(p => p.email, compatiblePhones);
   // A name can fill gaps, but never override conflicting contact details or disambiguate homonyms.
-  match(p => p.name, (a, b) => compatiblePhones(a, b) && (!a.email || !b.email || a.email === b.email));
+  match(p => p.name, (a, b) => a.student.source !== "실수강생" && compatiblePhones(a, b) && (!a.email || !b.email || a.email === b.email));
   return {
     dashboardCount: left.length, systemNovaCount: right.length, matchedCount: left.length - leftOnly.size,
     dashboardOnly: [...leftOnly].map(p => p.student), systemNovaOnly: [...rightOnly].map(p => p.student),
@@ -148,11 +146,9 @@ export function checkEnrollments(rows: RosterRow[], nova: Contact[]): Enrollment
   for (const row of rows) {
     if (refundDate(row.values) && !isPartialRefundRosterRow(row)) continue;
     const linked = row.values.hasDifferentStudent;
-    const {name, phone} = linked ? rosterRecipient(row) : {
-      name: row.values.customerName || "", phone: row.normalizedPhone || row.values.phone || "",
-    };
-    const email = linked ? "" : row.values.email || "";
-    const person = identify({name, phone, email, source: linked ? "수신 수강생" : "결제자"});
+    const learner = learnerForComparison(row);
+    const {name, phone, email} = learner;
+    const person = identify(learner);
     const key = person.phone || person.email
       ? JSON.stringify([person.name, person.phone, person.email]) : row.id;
     let check = checks.get(key);

@@ -46,7 +46,7 @@ test("부분환불은 포함하고 전액환불은 제외하며 중복 결제의
   assert.ok(!JSON.stringify(checks).includes("제외"));
 });
 
-test("유료 명단의 결제자와 별도 수신자를 모두 포함하고 전액환불자는 제외한다", () => {
+test("대리결제는 실수강생만 비교하며 전액환불자는 제외한다", () => {
   const row: RosterRow = { id: "r1", normalizedPhone: "01012345678", sourceRowNumber: 1, isDuplicate: false,
     groupChatJoined: false, isExtraParticipant: false, isManuallyAdded: false, memo: "비공개",
     values: { courseName: "강의", customerName: "결제한 분", phone: "", email: "payer@example.test", optionName: "", referrer: "", source: "", adMedia: "",
@@ -55,9 +55,25 @@ test("유료 명단의 결제자와 별도 수신자를 모두 포함하고 전�
     { ...row, id: "r3", values: { ...row.values, customerName: "부분환불", refundedAt: "2026-12-01", partialRefunded: true, hasDifferentStudent: false } }];
   const people = dashboardComparisonStudents(rows);
   assert.deepEqual(people.map(p => [p.name, p.source, p.email]), [
-    ["결제한 분", "결제자", "payer@example.test"], ["수강하는 분", "수신 수강생", ""], ["부분환불", "결제자", "payer@example.test"],
+    ["수강하는 분", "실수강생", ""], ["부분환불", "결제자", "payer@example.test"],
   ]);
   assert.ok(!JSON.stringify(people).includes("비공개"));
+});
+
+test("실수강생 등록 시 결제자를 누락으로 세지 않고 결제자 계정만 있으면 일치시키지 않는다", () => {
+  const row = enrollment("1",{hasDifferentStudent:true,studentName:"학생",studentPhone:"010-9999-0000"});
+  const students = dashboardComparisonStudents([row]);
+  const matched = compareSystemNovaStudents(students,[payer("학생","01099990000")]);
+  assert.equal(matched.dashboardCount,1);
+  assert.equal(matched.matchedCount,1);
+  assert.deepEqual(matched.dashboardOnly,[]);
+  for (const account of [payer("결제자","01012345678","payer@example.test"),payer("결제자","01099990000"),payer("학생")]) {
+    const result = compareSystemNovaStudents(students,[account]);
+    assert.equal(result.matchedCount,0);
+    assert.deepEqual(result.dashboardOnly.map(s=>s.name),["학생"]);
+  }
+  row.values.studentPhone = "";
+  assert.equal(compareSystemNovaStudents(dashboardComparisonStudents([row]),[payer("학생","01012345678")]).matchedCount,0);
 });
 
 test("중복 주문을 한 명으로 모으고 국가번호·이메일·고유 이름을 사용해 양방향 차이를 찾는다", () => {

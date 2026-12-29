@@ -54,9 +54,9 @@ function ComparisonResult({ result }: { result: SystemNovaComparison }) {
   return (
     <div className="min-h-0 space-y-4 overflow-y-auto">
       <dl className="grid grid-cols-3 divide-x rounded-lg border py-3 text-center">
-        {([["비즈업 대시보드", dashboardCount, "(수신 수강생 포함)"], ["시스템노바 어드민", systemNovaCount], ["양쪽 일치", matchedCount]] as const).map(([label, count, note]) => (
+        {([["대시보드 실수강생", dashboardCount], ["시스템노바 어드민", systemNovaCount], ["양쪽 일치", matchedCount]] as const).map(([label, count]) => (
           <div key={label} className="flex flex-col justify-end">
-            <dt className="text-xs text-muted-foreground">{label}{note && <> <span className="inline-block">{note}</span></>}</dt>
+            <dt className="text-xs text-muted-foreground">{label}</dt>
             <dd className="mt-1 font-semibold tabular-nums">{countLabel(count)}</dd>
           </div>
         ))}
@@ -150,7 +150,7 @@ function EnrollmentResult({result, refresh}: {result: EnrollmentReport; refresh:
       </table>
       {!visible.length && <p className="p-4 text-center text-muted-foreground">해당 수강생이 없습니다.</p>}
     </div>
-    <details><summary className="cursor-pointer py-2 font-medium">결제자 포함 양쪽 명단 차이 보기</summary>
+    <details><summary className="cursor-pointer py-2 font-medium">실수강생 기준 양쪽 명단 차이 보기</summary>
       <ComparisonResult result={result} />
     </details>
   </>;
