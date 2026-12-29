@@ -128,7 +128,7 @@ function EnrollmentResult({result, refresh}: {result: EnrollmentReport; refresh:
     <p className="text-xs text-muted-foreground">실수강생의 등록 여부를 비교합니다. 등록이 일치해도 다시보기가 안 되면 시스템노바에서 로그인 계정과 수강 기간, 영상 권한을 확인하세요.</p>
     <div className="shrink-0 overflow-x-auto rounded-lg border">
       <table className="w-full min-w-[660px] text-left text-sm">
-        <thead className="bg-muted text-xs"><tr>{["등록 상태","대시보드 실수강생","결제 정보","시스템노바 계정"].map(title=><th key={title} className="p-3">{title}</th>)}</tr></thead>
+        <thead className="bg-muted text-xs"><tr>{["등록 상태","대시보드 실수강생","결제 정보","노바어드민 수강생 목록"].map(title=><th key={title} className="p-3">{title}</th>)}</tr></thead>
         <tbody>{visible.map((row,index) => (
           <tr key={index} className="border-t align-top">
             <td className="p-3"><Badge className={statuses[row.status][1]}>{statuses[row.status][0]}</Badge>
