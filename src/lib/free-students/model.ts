@@ -1,3 +1,5 @@
+import { formatOrderStudentPhone } from "@/lib/course-orders/student-roster";
+
 export const applicantColumns = [
   ["title", "강의명"], ["username", "이름"], ["email", "이메일"], ["phone", "전화번호"],
   ["appliedAt", "신청일시(KST)"], ["inflowPath", "유입경로"], ["mediaChannel", "매체/채널"],
@@ -33,6 +35,7 @@ export function formatApplicantDateTime(value: Applicant[keyof Applicant]): stri
 export function applicantValue(key: string, value: Applicant[keyof Applicant]): string {
   if (value === null || value === "") return "—";
   if (typeof value === "boolean") return value ? "예" : "아니오";
+  if (key === "phone") return formatOrderStudentPhone(value);
   if (key === "appliedAt" || key === "createdAt") return formatApplicantDateTime(value) || value;
   return value;
 }
@@ -67,6 +70,7 @@ export function parseApplicants(text: string): Applicant[] {
         if (!value || typeof value !== "object" || !("appliedAt" in value) || !("username" in value)) throw new Error("신청자 데이터 형식이 변경되었습니다.");
         return Object.fromEntries(applicantColumns.map(([key]) => {
           const item: unknown = (value as Record<string, unknown>)[key];
+          if (key === "phone" && typeof item === "string" && item.trim()) return [key, formatOrderStudentPhone(item)];
           if (item !== undefined && item !== null && typeof item !== "string" && typeof item !== "boolean") throw new Error("신청자 필드 형식을 확인해 주세요.");
           return [key, typeof item === "string" && item.startsWith("$D") ? item.slice(2) : item ?? null];
         })) as Applicant;

@@ -109,19 +109,15 @@ export function FreeStudentsManager({ courseId, courseName, applications, liveDa
     <FreeStudentsSummary rows={displayed} liveDay={liveDay} />
     {stale ? <p role="status" className="text-sm text-muted-foreground">이 검색 결과의 행을 찾을 수 없습니다. 현재 명단에서 다시 검색해 주세요.</p> : null}
     <div className="flex flex-wrap justify-between gap-2 text-sm text-muted-foreground"><span>전체 {all.length.toLocaleString("ko-KR")}명 · 필터 결과 {rows.length.toLocaleString("ko-KR")}명</span>{snapshot && !netOnly ? <span>최근 가져오기 {applicantValue("appliedAt", snapshot.updated_at)}</span> : null}</div>
-    <div className="rounded-lg border"><Table><TableHeader><TableRow>{net.length > 0 && <TableHead>bizupclass.net UTM</TableHead>}{applicantColumns.map(([key, label]) => <TableHead key={key}>{label}</TableHead>)}</TableRow></TableHeader>
+    <div className="rounded-lg border"><Table><TableHeader><TableRow>{applicantColumns.map(([key, label]) => <TableHead key={key}>{label}</TableHead>)}</TableRow></TableHeader>
       <TableBody>{rows.slice(page * pageSize, (page + 1) * pageSize).map((row, index) => {
         const selected = page * pageSize + index === selectedIndex;
         return <TableRow key={`${page}-${index}`} ref={selected ? selectedRow : undefined} tabIndex={selected ? -1 : undefined}
           aria-current={selected || undefined} className={selected ? "bg-sky-100 outline-2 outline-sky-600 hover:bg-sky-100" : undefined}>
-          {net.length > 0 && <TableCell className="max-w-64 whitespace-normal break-words text-xs">
-            {tags.has(row) ? <><span className="inline-block rounded-full bg-violet-100 px-2 py-0.5 font-semibold text-violet-800">bizupclass.net</span>
-              <div className="mt-1 text-muted-foreground">{tags.get(row)}</div></> : "—"}
-          </TableCell>}
           {applicantColumns.map(([key]) => <TableCell key={key} className={key === "title" || key === "firstInflowFreeCourseTitle" ? "min-w-64 max-w-96 whitespace-normal break-words" : "whitespace-nowrap"}>{applicantValue(key, row[key])}</TableCell>)}
         </TableRow>;
       })}
-        {!rows.length ? <TableRow><TableCell colSpan={applicantColumns.length + Number(net.length > 0)} className="h-28 text-center text-muted-foreground">{query ? "검색 결과가 없습니다." : netOnly ? "bizupclass.net 신청자가 없습니다." : snapshot ? "신청자가 없습니다." : "명단 업데이트를 눌러 무료수강생을 불러와 주세요."}</TableCell></TableRow> : null}
+        {!rows.length ? <TableRow><TableCell colSpan={applicantColumns.length} className="h-28 text-center text-muted-foreground">{query ? "검색 결과가 없습니다." : netOnly ? "bizupclass.net 신청자가 없습니다." : snapshot ? "신청자가 없습니다." : "명단 업데이트를 눌러 무료수강생을 불러와 주세요."}</TableCell></TableRow> : null}
       </TableBody></Table></div>
     {rows.length > pageSize ? <div className="flex items-center justify-end gap-3"><Button variant="outline" disabled={page === 0} onClick={() => changePage(page - 1)}>이전</Button><span>{(page + 1).toLocaleString("ko-KR")} / {Math.ceil(rows.length / pageSize).toLocaleString("ko-KR")}</span><Button variant="outline" disabled={(page + 1) * pageSize >= rows.length} onClick={() => changePage(page + 1)}>다음</Button></div> : null}
   </section>;

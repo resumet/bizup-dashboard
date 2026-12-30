@@ -4,6 +4,7 @@ import { callbackPath, cookieName, kakaoApplicant, readIntent } from "@/lib/cour
 import { landingOrigin, publicLanding } from "@/lib/course-ad-landings/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { warmupCallback } from "@/lib/warmup/public-server";
+import { formatOrderStudentPhone } from "@/lib/course-orders/student-roster";
 
 export async function GET(request: NextRequest) {
   const query = request.nextUrl.searchParams;
@@ -25,7 +26,7 @@ export async function GET(request: NextRequest) {
       if (profile) {
         const admin = createAdminClient();
         const { error } = await admin.from("course_ad_applications").upsert({
-          ...profile, course_id: intent.courseId, variant: intent.variant, source: ad.source, medium: ad.medium,
+          ...profile, phone: formatOrderStudentPhone(profile.phone), course_id: intent.courseId, variant: intent.variant, source: ad.source, medium: ad.medium,
           campaign: ad.campaign, placement: ad.placement, marketing_consent: intent.marketing, consent_version: consentVersion,
         }, { onConflict: "course_id,kakao_id", ignoreDuplicates: true });
         result = error ? "failed" : "complete";

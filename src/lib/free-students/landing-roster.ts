@@ -17,7 +17,8 @@ export function landingApplicant(row: LandingApplication, title: string) {
   const applicant: Applicant = {
     title, username: row.applicant_name, email: null, appliedAt: row.applied_at,
     phone: phone ? phone.replace(/^(010)(\d{4})(\d{4})$/, "$1-$2-$3") : row.phone,
-    inflowPath: "bizupclass.net", mediaChannel: media === "미확인" && row.placement ? row.placement : media,
+    inflowPath: row.variant === "domestic" ? "국내매체" : "bizupclass.net",
+    mediaChannel: row.variant === "domestic" ? "네이버" : media === "미확인" && row.placement ? row.placement : media,
     isNewUser: null, createdAt: null, firstInflowFreeCourseTitle: null,
   };
   return { applicant, utm };

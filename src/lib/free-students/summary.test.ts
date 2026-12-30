@@ -21,12 +21,15 @@ test("국제번호가 같은 신청자는 전체에서 한 명으로 세고 .net
   assert.equal(all.length, 2);
   assert.equal(net.length, 2);
   assert.equal(all[0].mediaChannel, "릴스트리");
-  assert.equal(net[0].mediaChannel, "카카오");
+  assert.equal(net[0].mediaChannel, "네이버");
+  assert.equal(net[0].phone, "010-1234-5678");
+  assert.equal(net[1].mediaChannel, "구글");
   assert.match(tags.get(all[0])!, /channel=ownpaid · media=f8eeLc/);
   assert.equal(courseApplicantCounts(all).paid.구글, 1);
   assert.equal(combineApplicants([], [entry], "강의").all.length, 1);
   const first = combineApplicants([base], [{...entry, applied_at:"2026-11-29"}], "강의").all[0];
-  assert.equal(first.inflowPath, "bizupclass.net");
+  assert.equal(first.inflowPath, "국내매체");
+  assert.equal(first.mediaChannel, "네이버");
   assert.equal(base.inflowPath, "오가닉");
 });
 

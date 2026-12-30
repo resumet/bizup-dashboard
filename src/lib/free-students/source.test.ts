@@ -24,6 +24,15 @@ test("전화세일즈 CSV에 필수 연락처를 합치고 같은 번호는 관�
   assert.equal(freeStudentsPhoneSalesCsv(rows, []).contacts.length, 2);
 });
 
+test("국내 휴대전화는 저장과 표시 모두 하이픈을 사용하며 국제번호와 숫자 검색을 지원한다", () => {
+  for (const phone of ["01012345678", "+82 10-1234-5678", "010-1234-5678"]) {
+    const rows = parseApplicants(JSON.stringify({data:[{...fixture,phone}]}));
+    assert.equal(rows[0].phone, "010-1234-5678");
+    assert.equal(applicantValue("phone", phone), "010-1234-5678");
+    assert.equal(filterApplicants(rows, "01012345678").length, 1);
+  }
+});
+
 test("RSC의 괄호와 이스케이프 문자열, 날짜, 빈 값과 회원 상태를 보존하고 인증 필드는 제외한다", () => {
   const rows = parseApplicants(`a:["$",{"data":${JSON.stringify([fixture])}}]`);
   assert.equal(rows.length, 1);
