@@ -71,7 +71,7 @@ export function FlowView({
       | "net",
   ) => visible.reduce((s, r) => s + r[key], 0);
   return (
-    <main className="mx-auto max-w-[1750px] space-y-5 p-4 tabular-nums lg:p-8">
+    <main className="w-full min-w-0 max-w-none space-y-5 px-2 py-4 tabular-nums lg:px-3 lg:py-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">일별 자금 흐름</h1>
         <div className="flex gap-2">
@@ -237,7 +237,7 @@ export function FlowView({
           </span>
         </div>
         <div className="max-h-[65vh] overflow-auto">
-          <table className="w-full whitespace-nowrap text-right text-sm [&_td]:px-3 [&_td]:py-3 [&_th]:px-3 [&_th]:py-3 [&_tr>:first-child]:sticky [&_tr>:first-child]:left-0 [&_tr>:first-child]:bg-slate-100 [&_tr>:first-child]:text-slate-900">
+          <table className="w-full whitespace-nowrap text-right text-sm [&_td]:px-2 [&_td]:py-3 [&_th]:px-2 [&_th]:py-3 [&_tr>:first-child]:sticky [&_tr>:first-child]:left-0 [&_tr>:first-child]:bg-slate-100 [&_tr>:first-child]:text-slate-900">
             <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700">
               <tr>
                 <th className="text-left">날짜</th>
