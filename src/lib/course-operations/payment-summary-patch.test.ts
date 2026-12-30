@@ -1,5 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { scheduledPaymentMonth } from "./paid-period";
+
+test("지급 예정월은 종료 다음 달이며 월말과 연도 경계를 보정한다",()=>{
+  assert.equal(scheduledPaymentMonth("2026-12-31"), "2027-01");
+  assert.equal(scheduledPaymentMonth("2027-01-31"), "2027-02");
+  assert.equal(scheduledPaymentMonth(""), "");
+});
+test("실제 지급월만 수정하고 미지급과 잘못된 월을 거부한다",()=>{
+  assert.deepEqual(buildPaymentSummaryUpdate(parsePaymentSummaryPatch({instructorPaidMonth:"2024-09"})),{instructor_paid_month:"2024-09-01"});
+  assert.throws(()=>parsePaymentSummaryPatch({instructorPaidMonth:"2024-09", instructorSettled:false}));
+  assert.throws(()=>parsePaymentSummaryPatch({instructorPaidMonth:"2024-13"}));
+});
 
 import {
   buildPaymentSummaryUpdate,

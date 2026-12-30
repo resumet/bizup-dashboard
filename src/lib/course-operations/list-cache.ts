@@ -8,6 +8,7 @@ import { countCoursePageLinks } from "./course-page-links";
 import { isCourseStatus, type CourseStatus } from "./course-status";
 import { normalizeRequiredTasks } from "./required-tasks";
 import { toKoreaDate } from "./schedule";
+import { paidPeriod, scheduledPaymentMonth } from "./paid-period";
 import type { CourseListItem } from "./types";
 import { sortByNearestWebinar } from "./webinar-proximity";
 
@@ -41,8 +42,27 @@ const loadCourseGroupRows = unstable_cache(async (workspaceId: string, status: C
       .eq("workspace_id", workspaceId).eq("status", status)
       .order("updated_at", { ascending: false }).order("id").range(offset, offset + pageSize - 1);
     if (error) throw new Error(`강의 목록 조회 실패 (${error.code}): ${error.message}`);
+    const months = new Map<string, {payoutMonth: string; payoutMonthSource: string}>();
+    if (status === "completed" && data.length) {
+      const ids = data.map(row => row.id);
+      const [payments, schedules] = await Promise.all([
+        admin.from("course_instructor_payment_months").select("course_id,paid_month,source")
+          .eq("workspace_id",workspaceId).in("course_id",ids),
+        admin.from("courses").select("id,starts_at,paid_course_sessions")
+          .eq("workspace_id",workspaceId).eq("instructor_settled",false).in("id",ids)
+      ]);
+      if (payments.error || schedules.error) throw new Error("강사료 지급월을 불러오지 못했습니다.");
+      for (const row of payments.data) months.set(row.course_id, {
+        payoutMonth: row.paid_month?.slice(0,7) ?? "", payoutMonthSource: row.source,
+      });
+      for (const row of schedules.data) {
+        const period = paidPeriod(row.paid_course_sessions,row.starts_at);
+        months.set(row.id, { payoutMonth: scheduledPaymentMonth(period.end), payoutMonthSource: period.estimated ? "estimated" : "scheduled" });
+      }
+    }
     for (const row of data) {
       courses.push({
+        ...months.get(row.id),
         id: row.id, status, name: row.name, instructor_name: row.instructor_name, cohort: row.cohort,
         instructor_settled: row.instructor_settled,
         banner_image_path: row.banner_image_path, free_webinar_at: row.free_webinar_at,
@@ -53,7 +73,7 @@ const loadCourseGroupRows = unstable_cache(async (workspaceId: string, status: C
     }
     if (data.length < pageSize) return courses;
   }
-}, [COURSE_OPERATIONS_LIST_CACHE_TAG, "group-rows-v2"], cacheOptions);
+}, [COURSE_OPERATIONS_LIST_CACHE_TAG, "group-rows-v3"], cacheOptions);
 
 // `unstable_cache` serializes its return value between requests. Store plain
 // rows here (rather than a Map), then rebuild the lookup map per request.

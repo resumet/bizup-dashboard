@@ -60,10 +60,25 @@ function CourseSectionHeading({ title, count }: { title: string; count: number }
   </div>;
 }
 
-function CourseMetadata({ course, today }: { course: CourseListItem; today: string }) {
+function PaymentChip({course, month = false}: {course: CourseListItem; month?: boolean}) {
+  const paid = course.instructor_settled;
+  const value = course.payoutMonth;
+  const source = course.payoutMonthSource;
+  const note = source === "recorded" ? "완료 체크 기준" : source === "estimated" ? "종료일 추산" : "";
+  const title = source === "ledger" ? "장부 지급월" : paid ? "지급월" : "지급 예정월";
+  return <span className="inline-flex flex-col items-center gap-1">
+    <Badge variant="outline" title={month && value ? `${title} ${value} ${note}` : undefined}
+      className={paid ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" : "border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-200"}>
+      {month ? value ? `(${Number(value.slice(5))}월)` : "(미확인)" : paid ? "(완료)" : "(미지급)"}
+    </Badge>
+    {month && note && <span className="whitespace-nowrap text-[11px] text-muted-foreground">{note}</span>}
+  </span>;
+}
+
+function CourseMetadata({ course, today, separate = false }: { course: CourseListItem; today: string; separate?: boolean }) {
   return <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
     <span>{course.instructor_name || "강사 미지정"} | {formatDashboardCohort(course.cohort)} | {formatWebinarCountdownLabel(course.free_webinar_at, today) || "일정 미정"}</span>
-    {course.instructor_settled && (
+    {!separate && course.instructor_settled && (
       <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
         강의료 정산완료
       </Badge>
@@ -214,11 +229,11 @@ function CourseTable({ courses, todayKoreaDate, subdued = false, settlement }: {
   if (!courses.length) return <div className="rounded-xl border border-dashed bg-background px-5 py-10 text-center text-sm text-muted-foreground">표시할 강의가 없습니다.</div>;
   return <Card className={`gap-0 overflow-hidden py-0 shadow-none ${subdued ? "bg-muted/30" : ""}`}>
     <Table>
-      <TableHeader><TableRow><TableHead>강의명</TableHead><TableHead>웨비나 날짜</TableHead>{settlement ? null : <><TableHead>강의 페이지 링크</TableHead><TableHead>WBS 일정</TableHead><TableHead className="text-right">유튜브 출연 확정</TableHead></>}<TableHead className="text-right">신청자DB숫자</TableHead><TableHead className="text-right">카톡방 인원</TableHead>{!subdued ? <TableHead>광고접수 DB 단가</TableHead> : null}{settlement ? SETTLEMENT_FIELDS.map(field => <TableHead key={field.key} className="text-right">{field.label}</TableHead>) : null}<TableHead className="text-right">관리</TableHead></TableRow></TableHeader>
+      <TableHeader><TableRow><TableHead>강의명</TableHead><TableHead>웨비나 날짜</TableHead>{settlement ? null : <><TableHead>강의 페이지 링크</TableHead><TableHead>WBS 일정</TableHead><TableHead className="text-right">유튜브 출연 확정</TableHead></>}<TableHead className="text-right">신청자DB숫자</TableHead><TableHead className="text-right">카톡방 인원</TableHead>{!subdued ? <TableHead>광고접수 DB 단가</TableHead> : null}{settlement ? SETTLEMENT_FIELDS.map(field => <TableHead key={field.key} className="text-right">{field.label}</TableHead>) : null}{settlement && <><TableHead className="text-center">지급 상태</TableHead><TableHead className="text-center">지급월</TableHead></>}<TableHead className="text-right">관리</TableHead></TableRow></TableHeader>
       <TableBody>{courses.map((course) => <TableRow key={course.id} className={subdued ? "text-muted-foreground" : ""}>
         <TableCell>
           <Link href={`/services/course-operations/${course.id}`} className="font-medium hover:underline"><EncoreCourseChip status={course.status} />{course.name}</Link>
-          <CourseMetadata course={course} today={todayKoreaDate} />
+          <CourseMetadata course={course} today={todayKoreaDate} separate={!!settlement} />
           <ChatAudienceNotice message={course.chatAudienceAlert} />
         </TableCell>
         <TableCell>{formatCourseListWebinarDate(course.free_webinar_at)}</TableCell>
@@ -240,6 +255,10 @@ function CourseTable({ courses, todayKoreaDate, subdued = false, settlement }: {
           <div className="mt-1">M : {formatAdLeadCost(course.meta_ad_lead_cost)}</div>
         </TableCell> : null}
         {settlement ? SETTLEMENT_FIELDS.map(field => <TableCell key={field.key} className="text-right tabular-nums">{formatSettlementValue(settlement, course.id, field)}</TableCell>) : null}
+        {settlement && <>
+          <TableCell className="text-center"><PaymentChip course={course} /></TableCell>
+          <TableCell className="text-center"><PaymentChip course={course} month /></TableCell>
+        </>}
         <TableCell className="text-right"><CourseActionsMenu course={course} /></TableCell>
       </TableRow>)}</TableBody>
     </Table>

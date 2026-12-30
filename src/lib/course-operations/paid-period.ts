@@ -6,6 +6,13 @@ function validDay(day: unknown): day is string {
   return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === day;
 }
 
+export function scheduledPaymentMonth(end: string) {
+  if (!validDay(end)) return "";
+  const date = new Date(end);
+  date.setUTCMonth(date.getUTCMonth() + 1, 1);
+  return date.toISOString().slice(0, 7);
+}
+
 export function estimatedPaidEnd(start: string) {
   if (!validDay(start)) return "";
   const day = new Date(start);

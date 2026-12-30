@@ -1,4 +1,7 @@
+import { toKoreaDate } from "./schedule";
+
 export type PaymentSummaryPatch = {
+  instructorPaidMonth?: string;
   cohort?: string;
   novaSettled?: boolean;
   instructorSettled?: boolean;
@@ -13,6 +16,13 @@ export function parsePaymentSummaryPatch(value: unknown): PaymentSummaryPatch {
 
   const input = value as Record<string, unknown>;
   const patch: PaymentSummaryPatch = {};
+  if ("instructorPaidMonth" in input) {
+    const month = input.instructorPaidMonth;
+    if (typeof month !== "string" || !/^[12]\d{3}-(0[1-9]|1[0-2])$/.test(month)
+      || month > toKoreaDate(new Date().toISOString()).slice(0,7) || input.instructorSettled === false)
+      throw new Error(invalidFormatMessage);
+    patch.instructorPaidMonth = month;
+  }
   if (Object.prototype.hasOwnProperty.call(input, "cohort")) {
     if (typeof input.cohort !== "string" || input.cohort.trim().length > 100) {
       throw new Error(invalidFormatMessage);
@@ -34,6 +44,7 @@ export function parsePaymentSummaryPatch(value: unknown): PaymentSummaryPatch {
 
 export function buildPaymentSummaryUpdate(patch: PaymentSummaryPatch) {
   return {
+    ...(patch.instructorPaidMonth ? { instructor_paid_month: patch.instructorPaidMonth + "-01" } : {}),
     ...(patch.cohort !== undefined ? { cohort: patch.cohort } : {}),
     ...(patch.novaSettled !== undefined ? { nova_settled: patch.novaSettled } : {}),
     ...(patch.instructorSettled !== undefined

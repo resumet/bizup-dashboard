@@ -20,14 +20,16 @@ export async function PATCH(
     const patch = parsePaymentSummaryPatch(await request.json());
 
     const admin = createAdminClient();
-    const { data: course, error } = await admin
+    const update = admin
       .from("courses")
       .update({
         ...buildPaymentSummaryUpdate(patch),
         updated_at: new Date().toISOString(),
       })
       .eq("id", courseId)
-      .eq("workspace_id", membership.workspace_id)
+      .eq("workspace_id", membership.workspace_id);
+    if (patch.instructorPaidMonth && !patch.instructorSettled) update.eq("instructor_settled",true);
+    const { data: course, error } = await update
       .select("id")
       .maybeSingle();
     if (error) throw new Error(`정산 정보 저장 실패 (${error.code})`);

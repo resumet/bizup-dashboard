@@ -127,7 +127,7 @@ function requestTimer(timings: Record<string, number>) {
 // Share the RLS-scoped read with metadata only within this render request.
 async function queryCourse(courseId: string) {
   const db = await createClient();
-  return db.from("courses").select(`${COURSE_DETAIL_COLUMNS},workspace_id,paid_course_sessions,instructor_settled,nova_settled` as const).eq("id", courseId).maybeSingle();
+  return db.from("courses").select(`${COURSE_DETAIL_COLUMNS},workspace_id,paid_course_sessions,instructor_settled,instructor_paid_month,nova_settled` as const).eq("id", courseId).maybeSingle();
 }
 const readCourse = cache(queryCourse);
 
@@ -353,7 +353,7 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
           key={courseId}
           courseId={courseId}
           curriculumPeriod={paidPeriod(course.paid_course_sessions,course.starts_at)}
-          paymentStatus={<CoursePayoutStatus courseId={courseId} settled={course.instructor_settled} nova={course.nova_settled}>
+          paymentStatus={<CoursePayoutStatus courseId={courseId} settled={course.instructor_settled} paidMonth={course.instructor_paid_month?.slice(0,7) ?? ""} nova={course.nova_settled}>
             <Suspense fallback={<span>금액 조회 중</span>}>
               <InstructorFee courseId={courseId} workspaceId={membership.workspace_id} />
             </Suspense>
