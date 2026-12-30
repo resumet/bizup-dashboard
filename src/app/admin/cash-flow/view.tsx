@@ -370,9 +370,15 @@ export function FlowView({
                     >
                       {cell(r.personal)}
                     </td>
-                    <td>{cell(r.ownerAdvance)}</td>
+                    <td
+                      className={
+                        r.day > today && r.ownerAdvance ? "bg-yellow-50" : ""
+                      }
+                    >
+                      {cell(r.ownerAdvance)}
+                    </td>
                     <td className={r.cardEstimate ? "bg-yellow-50" : ""}>
-                      {r.cardActive
+                      {r.cardActive || r.ownerTotal > 0
                         ? r.cardOutstanding < 0
                           ? "선입금 " + fmt(-r.cardOutstanding)
                           : fmt(r.cardOutstanding)
@@ -485,7 +491,7 @@ export function FlowView({
                     className={
                       visible.some((r) =>
                         k === "ownerAdvance"
-                          ? false
+                          ? r.day > today && r.ownerAdvance > 0
                           : k === "cardOutstanding"
                             ? !!r.cardEstimate
                             : k === "google" ||
@@ -506,7 +512,7 @@ export function FlowView({
                     }
                   >
                     {k === "cardOutstanding"
-                      ? visible.at(-1)?.cardActive
+                      ? visible.at(-1)?.cardActive || visible.at(-1)?.ownerTotal
                         ? fmt(visible.at(-1)?.cardOutstanding)
                         : "—"
                       : k === "income" &&

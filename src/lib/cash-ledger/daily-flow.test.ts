@@ -92,6 +92,40 @@ test("카드 시작일부터 모든 강의의 광고비를 누적하고 통장�
     44150,
   );
 });
+test("카드 시작일 전 선입금은 이월하고 미래 입금은 예정일부터 차감한다", () => {
+  const record = { revision: 1, recorded_at: "01" };
+  const rows = dailyFlow({
+    ...input,
+    cardRecords: [
+      {
+        ...record,
+        kind: "start",
+        id: "a",
+        event_date: "2027-01-01",
+        amount: 0,
+      },
+      {
+        ...record,
+        kind: "advance",
+        id: "b",
+        event_date: "2026-12-29",
+        amount: 5000,
+      },
+      {
+        ...record,
+        kind: "advance",
+        id: "c",
+        event_date: "2026-12-31",
+        amount: 7000,
+      },
+    ],
+  });
+  assert.equal(rows[0].booked, 1245000);
+  assert.equal(rows[0].ownerTotal, 5000);
+  assert.equal(rows[1].ownerAdvance, 7000);
+  assert.equal(rows[1].net, dailyFlow(input)[1].net - 7000);
+  assert.equal(rows[2].cardOutstanding, -12000);
+});
 test("조회 월 이전 사용액과 대표 입금을 이월하고 같은 날 여러 건의 선정산과 초과분을 반영", () => {
   const start = {
     kind: "start" as const,

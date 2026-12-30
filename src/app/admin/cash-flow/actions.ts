@@ -113,8 +113,6 @@ export async function saveCashEvent(input: z.infer<typeof schema>) {
         return "입금 기록이 변경되었습니다. 새로고침 후 확인해 주세요.";
     } else {
       const kind = item.kind === "cardStart" ? "start" : "advance";
-      if (item.kind === "ownerAdvance" && item.date > today)
-        return "입금일은 오늘까지 입력해 주세요.";
       const fields = {
         event_date: item.date,
         amount: item.kind === "ownerAdvance" ? item.amount : 0,
@@ -133,10 +131,8 @@ export async function saveCashEvent(input: z.infer<typeof schema>) {
             created_by: user.id,
           });
       const { data, error } = await query.select("id").maybeSingle();
-      if (error?.message === "invalid transfer date")
-        return "카드 결제 시작일부터 오늘까지의 입금일을 선택해 주세요.";
-      if (error?.message === "start after transfer")
-        return "첫 대표 입금일보다 늦게 시작할 수 없습니다.";
+      if (error?.message === "missing card start")
+        return "카드 결제 시작일을 먼저 저장해 주세요.";
       if (error || !data)
         return "카드 설정 또는 입금 기록을 저장하지 못했습니다. 새로고침 후 확인해 주세요.";
     }

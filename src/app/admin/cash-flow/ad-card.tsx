@@ -59,7 +59,6 @@ export function AdCard({
             name="date"
             id="card-start"
             required
-            max={transfers[0]?.event_date}
             defaultValue={setting?.event_date}
           />
           <Button disabled={busy} variant="outline">
@@ -109,8 +108,6 @@ export function AdCard({
                 required
                 name="date"
                 type="date"
-                min={setting.event_date}
-                max={today}
                 defaultValue={editing?.event_date ?? today}
               />
             </label>
@@ -125,7 +122,7 @@ export function AdCard({
                 placeholder="입금액 (원)"
               />
             </label>
-            <Button disabled={busy || setting.event_date > today}>
+            <Button disabled={busy}>
               {editing ? "수정 저장" : "대표 입금 기록"}
             </Button>
             {editing && (
@@ -139,9 +136,9 @@ export function AdCard({
             )}
           </form>
           <p className="text-xs text-muted-foreground">
-            실제로 대표에게 이체한 금액만 기록하세요. 통장 잔액에 반영되므로
-            입출금 장부에 중복 입력하지 마세요. 초과 입금액은 다음 카드
-            사용액에서 차감합니다.
+            미래 입금은 예정으로 표시하고 입금일에 잔액에서 자동 차감합니다.
+            실제 이체는 별도로 진행해 주세요. 입출금 장부에 중복 입력하지
+            마세요. 초과 입금액은 다음 카드 사용액에서 차감합니다.
           </p>
           {!!transfers.length && (
             <details>
@@ -156,7 +153,14 @@ export function AdCard({
                     key={t.id}
                     className="mt-2 flex flex-wrap items-center gap-2 border-t pt-2"
                   >
-                    <span>{t.event_date} · 대표 입금</span>
+                    <span
+                      className={
+                        t.event_date > today ? "bg-yellow-50 px-1" : ""
+                      }
+                    >
+                      {t.event_date} · 대표 입금
+                      {t.event_date > today ? " 예정" : ""}
+                    </span>
                     <b className="ml-auto">{won(t.amount)}</b>
                     <Button
                       variant="outline"
