@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Script from "next/script";
 import { AppShell } from "@/components/layout/app-shell";
+import { FinanceMenuProvider } from "@/components/auth/user-account-menu";
+import { configuredCourseOperationsWorkspaceId } from "@/lib/course-operations/server";
+import { hasAdminAccess } from "@/lib/admin/access";
 import { getCurrentUserClaims } from "@/lib/supabase/current-user";
 import { inviteRedirectScript } from "@/lib/supabase/invite-redirect-script";
 import { createClient } from "@/lib/supabase/server";
@@ -35,12 +38,16 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const { data: superAdminMembership } = user
     ? await (await createClient())
         .from("workspace_members")
-        .select("role")
+        .select("role,workspace_id,workspaces(is_primary)")
         .eq("user_id", user.id)
-        .eq("role", "super_admin")
-        .limit(1)
+        .in("role", ["super_admin", "admin"])
     : { data: null };
-  const isSuperAdmin = Boolean(superAdminMembership?.length);
+  const isSuperAdmin = Boolean(superAdminMembership?.some(m => m.role === "super_admin"));
+  const workspace = configuredCourseOperationsWorkspaceId();
+  const financeRole = superAdminMembership?.find(m => {
+    const target = Array.isArray(m.workspaces) ? m.workspaces[0] : m.workspaces;
+    return workspace ? m.workspace_id === workspace : target?.is_primary;
+  })?.role;
 
   return (
     <html
@@ -50,9 +57,11 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full bg-background text-foreground">
         <Script id="supabase-invite-redirect" strategy="beforeInteractive">{inviteRedirectScript}</Script>
         <ToastProvider>
-          <AppShell email={email} userName={userName} isSuperAdmin={isSuperAdmin}>
-            {children}
-          </AppShell>
+          <FinanceMenuProvider allowed={hasAdminAccess(email, financeRole)}>
+            <AppShell email={email} userName={userName} isSuperAdmin={isSuperAdmin}>
+              {children}
+            </AppShell>
+          </FinanceMenuProvider>
         </ToastProvider>
         <SpeedInsights />
       </body>

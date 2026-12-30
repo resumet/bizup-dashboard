@@ -44,6 +44,9 @@ export default async function MonthlyPage({
           </Link>
         </Button>
         <h1 className="text-xl font-bold">월별 통합정산</h1>
+        <Button asChild variant="outline" size="sm">
+          <Link prefetch={false} href="/admin/cash-flow">일별 자금 흐름</Link>
+        </Button>
       </div>
       <form key={month} className="flex flex-wrap items-center gap-2">
         <Button asChild variant="outline" size="icon">

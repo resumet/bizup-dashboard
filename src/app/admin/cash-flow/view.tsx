@@ -1,0 +1,306 @@
+"use client";
+import Link from "next/link";
+import { useState } from "react";
+import { ChevronLeft, ChevronRight, ArrowUpRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
+import { forecast, monthPath, shift } from "@/lib/cash-ledger/daily-flow";
+import type { loadDailyFlow } from "@/lib/cash-ledger/daily-flow-server";
+
+const fmt = (v: number | null | undefined) =>
+  v == null ? "—" : v.toLocaleString("ko-KR");
+const won = (v: number | null | undefined) => (v == null ? "—" : fmt(v) + "원");
+const cell = (v: number) => (v ? fmt(v) : "—");
+const href = (m: string) => "/admin/cash-flow?month=" + m;
+type Props = Awaited<ReturnType<typeof loadDailyFlow>> & { max: string };
+
+export function FlowView({
+  today,
+  through,
+  month,
+  currentBalance,
+  lastEntry,
+  rows,
+  max,
+}: Props) {
+  const [raw, setRaw] = useState("");
+  const override = raw !== "" && Number.isSafeInteger(Number(raw));
+  const balance = override ? Number(raw) : currentBalance;
+  const { balances, required, incomplete } = forecast(
+    rows,
+    today,
+    through,
+    balance,
+  );
+  const margin = balance == null ? null : balance - required;
+  const due = rows.find((r) => r.day === through)!.due!;
+  const visible = rows.filter((row) => row.day.startsWith(month));
+  const prev = shift(month + "-01", -1).slice(0, 7);
+  const next = shift(visible[visible.length - 1].day, 1).slice(0, 7);
+  const sum = (
+    key: "income" | "payout" | "meals" | "dinner" | "trip" | "ad" | "net",
+  ) => visible.reduce((s, r) => s + r[key], 0);
+  return (
+    <main className="mx-auto max-w-[1750px] space-y-5 p-4 tabular-nums lg:p-8">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">일별 자금 흐름</h1>
+        <div className="flex gap-2">
+          <Button variant="outline" asChild>
+            <Link href="/services/cash-ledger">입출금 장부</Link>
+          </Button>
+          <Button asChild>
+            <Link prefetch={false} href={monthPath + "?month=" + month}>
+              월별 통합정산 <ArrowUpRight />
+            </Link>
+          </Button>
+        </div>
+      </header>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4 [&>section]:space-y-2 [&>section]:rounded-2xl [&>section]:border [&>section]:p-5 [&_h2]:text-sm [&_h2]:font-semibold [&_strong]:block [&_strong]:text-2xl [&_p]:text-xs">
+        <section>
+          <h2>현재 잔액 · {override ? "직접 입력" : "장부 기준"}</h2>
+          <strong>{won(balance)}</strong>
+          <p className="text-muted-foreground">
+            장부 최종 기록 {lastEntry ?? "없음"} · 은행 미연동
+          </p>
+          <GroupedNumberInput
+            aria-label="현재 잔액 직접 입력"
+            value={raw}
+            onValueChange={setRaw}
+            placeholder="실제 잔액 입력 (저장 안 함)"
+            className="h-8 text-sm"
+          />
+        </section>
+        <section>
+          <h2>다음 달 강사료 · {through}</h2>
+          <strong>{won(due.payout)}</strong>
+          <p className="text-muted-foreground">
+            미지급 기준{due.estimated ? " · 예상 포함" : ""}
+            {due.missing ? " · 미산정 " + fmt(due.missing) + "건 제외" : ""}
+          </p>
+          <Link
+            prefetch={false}
+            className="inline-flex items-center gap-1 text-sm text-blue-700 hover:underline"
+            href={monthPath + "?month=" + through.slice(0, 7)}
+          >
+            노바 입금 {won(due.income)} <ArrowUpRight className="size-4" />
+          </Link>
+        </section>
+        <section className="bg-slate-900 text-white">
+          <h2>{through}까지 최소 필요 잔액</h2>
+          <strong>{won(required)}</strong>
+          <p className="text-slate-300">
+            내일부터 15일까지 일별 누적 부족액의 최댓값
+          </p>
+          <p className="text-slate-300">당일 노바 입금 후 강사료 지급 가정</p>
+        </section>
+        <section>
+          <h2>
+            {margin != null && margin < 0
+              ? "추가로 필요한 금액"
+              : "필요 잔액 제외 후 여유금"}
+          </h2>
+          <strong
+            className={
+              margin != null && margin < 0 ? "text-red-600" : "text-emerald-700"
+            }
+          >
+            {won(margin == null ? null : Math.abs(margin))}
+          </strong>
+          <p>다음 달 15일 예상 잔액 {won(balances.get(through))}</p>
+          <Link
+            className="inline-block text-sm text-blue-700 hover:underline"
+            href={href(through.slice(0, 7))}
+            prefetch={false}
+          >
+            다음 달 흐름 보기 →
+          </Link>
+        </section>
+      </div>
+      {incomplete && (
+        <p
+          role="status"
+          className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          정산 미산정 항목이 있어 필요 잔액과 여유금은 확인된 금액만 반영한
+          잠정치입니다.
+        </p>
+      )}
+      <section className="overflow-hidden rounded-2xl border bg-background">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="flex items-center gap-2">
+            {month > "2000-01" && (
+              <Button asChild size="icon" variant="outline">
+                <Link prefetch={false} aria-label="이전 달" href={href(prev)}>
+                  <ChevronLeft />
+                </Link>
+              </Button>
+            )}
+            <h2 className="px-2 font-bold">{month.replace("-", "년 ")}월</h2>
+            {month < max && (
+              <Button asChild size="icon" variant="outline">
+                <Link prefetch={false} aria-label="다음 달" href={href(next)}>
+                  <ChevronRight />
+                </Link>
+              </Button>
+            )}
+            <Button size="sm" variant="outline" asChild>
+              <Link prefetch={false} href={href(today.slice(0, 7))}>
+                이번 달
+              </Link>
+            </Button>
+          </div>
+          <span className="text-xs text-muted-foreground">
+            오늘까지는 장부 잔액 · 내일부터는 예상 잔액 · 단위 원
+          </span>
+        </div>
+        <div className="max-h-[65vh] overflow-auto">
+          <table className="w-full whitespace-nowrap text-right text-sm [&_td]:px-4 [&_td]:py-3 [&_th]:px-4 [&_th]:py-3">
+            <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700">
+              <tr>
+                <th className="text-left">날짜</th>
+                <th>노바 입금</th>
+                <th>강사료</th>
+                <th>광고비</th>
+                <th>점심·커피</th>
+                <th>저녁</th>
+                <th>출장비</th>
+                <th>예상 순증감</th>
+                <th>장부 순증감</th>
+                <th>일말 잔액</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((r) => {
+                const end =
+                  r.day === today
+                    ? balance
+                    : r.day < today
+                      ? r.booked
+                      : balances.get(r.day);
+                return (
+                  <tr
+                    className={
+                      "border-t align-top hover:bg-slate-50 " +
+                      (r.day === today
+                        ? "bg-amber-50"
+                        : r.due
+                          ? "bg-blue-50"
+                          : "")
+                    }
+                    key={r.day}
+                  >
+                    <td className="text-left font-medium">
+                      {r.day.slice(5).replace("-", "/")} (
+                      {"일월화수목금토"[r.weekday]}){" "}
+                      {r.day === today ? "오늘" : ""}
+                      {r.due && (
+                        <Link
+                          prefetch={false}
+                          href={monthPath + "?month=" + month}
+                          className="ml-2 text-xs text-blue-700 underline"
+                        >
+                          정산
+                        </Link>
+                      )}
+                    </td>
+                    <td className="text-blue-700">
+                      {r.due ? fmt(r.due.income) : "—"}
+                    </td>
+                    <td>
+                      {r.due ? fmt(r.payout) : "—"}
+                      {r.unknown && (
+                        <div className="text-xs text-amber-700">
+                          일부 미산정
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      {r.ads.length ? (
+                        <details>
+                          <summary className="cursor-pointer text-right underline decoration-dotted underline-offset-4">
+                            {fmt(r.ad)}
+                          </summary>
+                          {r.ads.map((a, i) => (
+                            <div
+                              className="mt-2 max-w-64 whitespace-normal text-xs"
+                              key={i}
+                            >
+                              {a.name}
+                              <b className="block">{won(a.amount)}</b>
+                            </div>
+                          ))}
+                        </details>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td>{cell(r.meals)}</td>
+                    <td>{cell(r.dinner)}</td>
+                    <td>{cell(r.trip)}</td>
+                    <td
+                      className={r.net < 0 ? "text-red-600" : "text-blue-700"}
+                    >
+                      {fmt(r.net)}
+                    </td>
+                    <td>
+                      {r.actual ? fmt(r.actual.income - r.actual.expense) : "—"}
+                    </td>
+                    <td
+                      className={
+                        "font-semibold " +
+                        (end != null && end < 0 ? "text-red-600" : "")
+                      }
+                    >
+                      {fmt(end)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot className="sticky bottom-0 bg-slate-100 font-bold text-slate-900">
+              <tr>
+                <td className="text-left">월 합계</td>
+                {(
+                  [
+                    "income",
+                    "payout",
+                    "ad",
+                    "meals",
+                    "dinner",
+                    "trip",
+                    "net",
+                  ] as const
+                ).map((k) => (
+                  <td key={k}>
+                    {k === "income" &&
+                    visible.some((r) => r.due?.income === null)
+                      ? "—"
+                      : fmt(sum(k))}
+                  </td>
+                ))}
+                <td colSpan={2} />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+      <div className="space-y-1 text-sm leading-6 text-muted-foreground">
+        <p>
+          광고비 금액을 누르면 강의별 내역이 열립니다. 오늘까지는 내부광고의
+          메타·구글 집행액을, 이후에는 남은 예산을 광고 종료일(미설정 시
+          웨비나일)까지 균등 배분합니다.
+        </p>
+        <p>
+          주말·공휴일을 제외한 점심과 커피는 하루 100,000원, 웨비나 저녁과
+          출장비는 각각 해당일에 50,000원입니다. 팀 일정의 출장·외근 제목 및
+          유형과 출장보고서 기간을 합쳐 하루 한 번 계산합니다.
+        </p>
+        <p>
+          현재 잔액은 오늘 마감 기준입니다. 오늘까지의 예상 순증감은 장부에 중복
+          반영하지 않습니다. 이후 잔액에는 표의 항목만 반영하며 미산정 금액은
+          제외합니다.
+        </p>
+      </div>
+    </main>
+  );
+}

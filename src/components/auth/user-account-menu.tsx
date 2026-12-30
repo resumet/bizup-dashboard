@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   CalendarCog,
+  ChartNoAxesCombined,
+  Calculator,
   ChevronDown,
   FlaskConical,
   FolderOpen,
@@ -39,12 +41,19 @@ const adminMenuIcons: Record<
   "/admin": Settings2,
   "https://drive.google.com/drive/folders/1g9i2dpRiuPy6rmgMamh59IvQl3g0c449?usp=drive_link": FolderOpen,
   "/services/cash-ledger": WalletCards,
+  "/admin/cash-flow": ChartNoAxesCombined,
+  "/services/course-operations/students-settlements/monthly": Calculator,
   "/hr/personnel": UsersRound,
   "/admin/supplies": PackageCheck,
   "/admin/calendar": CalendarCog,
   "/admin/landing-policies": Settings2,
   "/admin/labs": FlaskConical,
 };
+
+const FinanceAccess = createContext(false);
+export function FinanceMenuProvider({ allowed, children }: { allowed: boolean; children: ReactNode }) {
+  return <FinanceAccess.Provider value={allowed}>{children}</FinanceAccess.Provider>;
+}
 
 export function UserAccountMenu({
   email,
@@ -58,6 +67,7 @@ export function UserAccountMenu({
   showDetailLabel?: boolean;
 }) {
   const router = useRouter();
+  const financeAccess = useContext(FinanceAccess);
   const [isSigningOut, setIsSigningOut] = useState(false);
   async function signOut() {
     setIsSigningOut(true);
@@ -104,10 +114,12 @@ export function UserAccountMenu({
           </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {isSuperAdmin ? (
+        {isSuperAdmin || financeAccess ? (
           <>
             <DropdownMenuLabel>관리자 메뉴</DropdownMenuLabel>
             {ADMIN_ACCOUNT_MENU_ITEMS.map(({ label, href, external }) => {
+              const financial = href === "/admin/cash-flow" || href === "/services/course-operations/students-settlements/monthly";
+              if (financial ? !financeAccess : !isSuperAdmin) return null;
               const Icon = adminMenuIcons[href];
               return (
                 <DropdownMenuItem key={href} asChild>
@@ -117,7 +129,7 @@ export function UserAccountMenu({
                       {label}
                     </a>
                   ) : (
-                    <Link href={href}>
+                    <Link href={href} prefetch={financial ? false : undefined}>
                       <Icon aria-hidden="true" />
                       {label}
                     </Link>
