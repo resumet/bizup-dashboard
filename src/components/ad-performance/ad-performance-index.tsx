@@ -3,10 +3,11 @@
 import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import Link from "next/link";
 import { chatAudienceAlert } from "@/lib/ad-performance/chat-alert";
+import { AD_CREATIVE_FOLDER } from "@/lib/admin/common-links";
 import { ChatAudienceNotice } from "./chat-audience-notice";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AlertTriangle, ArrowLeft, BookOpenCheck, ChevronDown, Copy, ExternalLink, FolderOpen, Loader2, MoreHorizontal, Plus, Save, Settings2, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BookOpenCheck, ChevronDown, Copy, ExternalLink, FolderOpen, Loader2, MoreHorizontal, Plus, Save, Trash2 } from "lucide-react";
 
 import { BackLink } from "@/components/layout/back-link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -201,15 +202,15 @@ export function AdPerformanceIndex({ initialData, returnCourseId }: { initialDat
         {returnCourseId && <CourseHeaderActions courseId={returnCourseId} />}
         <OngoingUpdateButton disabled={Boolean(initialData.loadError)} />
         <Button className="min-h-10 bg-violet-600 text-white hover:bg-violet-700" asChild>
-          <a href="https://drive.google.com/drive/folders/1ARpnsK7JnWgyP3rsLaX7htSFq6Zwzlqb" target="_blank" rel="noopener noreferrer"><FolderOpen />광고소재모음<ExternalLink /></a>
+          <a href={AD_CREATIVE_FOLDER.url} target="_blank" rel="noopener noreferrer"><FolderOpen />{AD_CREATIVE_FOLDER.label}<ExternalLink /></a>
         </Button>
         <Button className="min-h-10" disabled={creating || Boolean(initialData.loadError)} onClick={() => void createDashboard()}>{creating ? <Loader2 className="animate-spin" /> : <Plus />}대시보드 만들기</Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button className="min-h-10" variant="outline"><MoreHorizontal />더보기</Button></DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="w-max min-w-56 p-1.5 [&>[role=menuitem]]:min-h-12 [&>[role=menuitem]]:px-4 [&>[role=menuitem]]:text-base [&>[role=menuitem]]:whitespace-nowrap">
             <DropdownMenuItem asChild><Link href="/services/ad-performance/creative/all">소재성과 전체보기</Link></DropdownMenuItem>
             <DropdownMenuItem asChild><Link href="/services/ad-performance/bulk">일괄 보기</Link></DropdownMenuItem>
-            <DropdownMenuItem onSelect={openSourceSettings}><Settings2 />원본 데이터 설정</DropdownMenuItem>
+            <DropdownMenuItem onSelect={openSourceSettings}>원본 데이터 설정</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
