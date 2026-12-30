@@ -3,7 +3,13 @@ import readXlsxFile from "read-excel-file/node";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sortByNearestWebinar } from "@/lib/course-operations/webinar-proximity";
 import { analyzeWorkbook, type WorkbookInput } from "./engine";
-import { novaSummary, settlementPeriods, summarizeFlow } from "./monthly-flow";
+import {
+  estimateNova,
+  type MonthlyOrder,
+  novaSummary,
+  settlementPeriods,
+  summarizeFlow,
+} from "./monthly-flow";
 import { loadCourseSettlementOverview } from "./preliminary-server";
 import {
   distributeInstructorPayout,
@@ -12,7 +18,8 @@ import {
 
 type Periods = NonNullable<ReturnType<typeof settlementPeriods>>;
 
-async function loadNova(workspaceId: string, period: string) {
+async function loadNova(workspaceId: string, periods: Periods) {
+  const period = periods.sales;
   const admin = createAdminClient();
   // A monthly original can be reused in several course projects. Read it exactly once.
   const { data: book, error } = await admin
@@ -22,7 +29,29 @@ async function loadNova(workspaceId: string, period: string) {
     .eq("period", period)
     .maybeSingle();
   if (error) throw error;
-  if (!book) return null;
+  if (!book) {
+    const orders: MonthlyOrder[] = [];
+    const range = (field: string) =>
+      `${field}.gte.${period}-01,${field}.lt.${periods.month}-01`;
+    for (let start = 0; ; start += 1000) {
+      const { data, error } = await admin
+        .from("course_orders")
+        .select(
+          "course_id,payment_completed_at,payment_date,refund_date,status,current_amount,payment_amount,refund_amount,courses!inner(name,instructor_name,cohort,free_webinar_at)",
+        )
+        .eq("courses.workspace_id", workspaceId)
+        .or(
+          `and(${range("payment_completed_at")}),and(payment_completed_at.is.null,${range("payment_date")}),and(${range("refund_date")})`,
+        )
+        .order("id")
+        .range(start, start + 999)
+        .returns<MonthlyOrder[]>();
+      if (error) throw error;
+      orders.push(...data);
+      if (data.length < 1000) break;
+    }
+    return estimateNova(period, orders);
+  }
   if (!book.storage_path.startsWith(workspaceId + "/"))
     throw new Error("Invalid workbook path");
   const file = await admin.storage
@@ -107,7 +136,7 @@ async function loadPayouts(workspaceId: string, periods: Periods) {
 
 export async function loadMonthlyFlow(workspaceId: string, periods: Periods) {
   const [nova, payouts] = await Promise.all([
-    loadNova(workspaceId, periods.sales),
+    loadNova(workspaceId, periods),
     loadPayouts(workspaceId, periods),
   ]);
   return {

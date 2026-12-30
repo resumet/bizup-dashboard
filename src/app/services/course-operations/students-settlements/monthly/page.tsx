@@ -95,12 +95,14 @@ export default async function MonthlyPage({
           </p>
           <p className="text-sm text-muted-foreground">
             {!nova
-              ? "월별 정산서 미등록"
-              : nova.calculated
-                ? "정산서 합계 누락 · 계산값 사용"
-                : nova.verified
-                  ? "정산서 검증 일치"
-                  : "정산서 검증 차이 확인 필요"}
+              ? "정산서 및 주문 매출 없음"
+              : nova.estimated
+                ? "주문내역 기준 예상액 · 노바 정산서 미등록"
+                : nova.calculated
+                  ? "정산서 합계 누락 · 계산값 사용"
+                  : nova.verified
+                    ? "정산서 검증 일치"
+                    : "정산서 검증 차이 확인 필요"}
           </p>
         </section>
         <section className="rounded-2xl border bg-background p-5">
@@ -141,14 +143,23 @@ export default async function MonthlyPage({
         </h2>
         {!nova ? (
           <p className="border-t p-5 text-sm text-muted-foreground">
-            해당 월의 노바 정산서가 등록되지 않았습니다.
+            해당 월의 노바 정산서와 결제·환불 내역이 없습니다.
           </p>
         ) : (
           <div className="overflow-x-auto">
+            {nova.estimated && (
+              <p className="px-5 pb-4 text-sm text-muted-foreground">
+                결제일 기준 매출에서 해당 월 환불액을 차감했습니다. PG 7.5%와 PG
+                차감 후 노바 수수료 3.3%를 적용한 예상액이며, 추가 서비스비는
+                정산서 등록 후 반영됩니다.
+              </p>
+            )}
             <table className={table}>
               <thead>
                 <tr>
-                  <th className="text-left">강사</th>
+                  <th className="text-left">
+                    {nova.estimated ? "강사 / 강의" : "강사"}
+                  </th>
                   <th>토스 매출</th>
                   <th>PG 수수료</th>
                   <th>노바 수수료</th>
@@ -157,9 +168,16 @@ export default async function MonthlyPage({
                 </tr>
               </thead>
               <tbody>
-                {nova.rows.map((row) => (
-                  <tr key={row.instructor}>
-                    <td className="text-left">{row.instructor}</td>
+                {nova.rows.map((row, index) => (
+                  <tr key={index}>
+                    <td className="text-left">
+                      {row.instructor}
+                      {row.courseName && (
+                        <div className="max-w-md whitespace-normal text-xs text-muted-foreground">
+                          {row.courseName}
+                        </div>
+                      )}
+                    </td>
                     <td>{won(row.tossSales)}</td>
                     <td>{won(row.pgFee)}</td>
                     <td>{won(row.systemNovaFee)}</td>
@@ -180,9 +198,13 @@ export default async function MonthlyPage({
               </tbody>
               <tfoot>
                 <tr>
-                  <td colSpan={5} className="text-left">
-                    입금 예정액
+                  <td className="text-left">합계</td>
+                  <td>
+                    {won(
+                      nova.rows.reduce((sum, row) => sum + row.tossSales, 0),
+                    )}
                   </td>
+                  <td colSpan={3}>입금 예정액</td>
                   <td>{won(nova.amount)}</td>
                 </tr>
               </tfoot>
