@@ -51,6 +51,7 @@ export type SettlementDay = {
 export type LedgerDay = { income: number; expense: number };
 export type CashEvent = {
   id: string;
+  revision: number;
   kind: "balance" | "loan" | "repayment";
   event_date: string;
   party: string;
@@ -71,8 +72,11 @@ export function loanBalances(events: CashEvent[]) {
       const scheduled = records
         .filter((e) => !e.paid)
         .reduce((s, e) => s + e.amount, 0);
+      const firstRepayment = records.map((r) => r.event_date).sort()[0];
       return {
         ...loan,
+        firstRepayment,
+        minimumPrincipal: Math.max(1, paid + scheduled),
         records,
         paidAmount: paid,
         scheduled,

@@ -13,6 +13,14 @@ const value = z.number().int().min(-MAX_AMOUNT).max(MAX_AMOUNT);
 const party = z.string().trim().min(1).max(120);
 const uuid = z.string().uuid();
 const schema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("editLoan"),
+    id: uuid,
+    revision: z.number().int().positive(),
+    party,
+    amount: value.positive(),
+    date: z.iso.date(),
+  }),
   z.object({ kind: z.literal("balance"), amount: value }),
   z.object({
     kind: z.literal("loan"),
@@ -42,7 +50,30 @@ export async function saveCashEvent(input: z.infer<typeof schema>) {
   const ws = membership.workspace_id;
   const db = createAdminClient().from("cash_flow_events");
   const today = toKoreaDate(new Date().toISOString());
-  if (item.kind === "complete" || item.kind === "cancel") {
+  if (item.kind === "editLoan") {
+    if (item.date > today) return "차입일은 오늘까지 입력할 수 있습니다.";
+    const { data, error } = await db
+      .update({
+        party: item.party,
+        amount: item.amount,
+        event_date: item.date,
+        edited_by: user.id,
+      })
+      .eq("workspace_id", ws)
+      .eq("kind", "loan")
+      .eq("id", item.id)
+      .eq("revision", item.revision)
+      .select("id")
+      .maybeSingle();
+    if (error?.message === "loan below repayments")
+      return "차입액은 상환 완료액과 예정액의 합계 이상이어야 합니다.";
+    if (error?.message === "loan after repayment")
+      return "차입일은 첫 상환일보다 늦을 수 없습니다.";
+    if (error)
+      return "차입금을 수정하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+    if (!data)
+      return "다른 관리자가 변경한 내역이 있습니다. 새로고침 후 다시 확인해 주세요.";
+  } else if (item.kind === "complete" || item.kind === "cancel") {
     const query =
       item.kind === "complete"
         ? db.update({ paid: true, paid_by: user.id }).lte("event_date", today)

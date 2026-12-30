@@ -112,7 +112,7 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
       db
         .from("cash_flow_events")
         .select(
-          "id,kind,event_date,amount,party,loan_id,paid,recorded_at,ledger_net",
+          "id,revision,kind,event_date,amount,party,loan_id,paid,recorded_at,ledger_net",
         )
         .eq("workspace_id", ws)
         .order("event_date")

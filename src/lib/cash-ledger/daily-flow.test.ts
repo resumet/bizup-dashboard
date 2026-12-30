@@ -53,6 +53,7 @@ test("오늘 실적이 없을 때만 오늘부터 배분하고 등록한 0원은
 });
 test("잔액 저장 이전 입출금은 중복되지 않고 저장 후 거래와 상환 계획만 반영", () => {
   const loan: CashEvent = {
+    revision: 1,
     kind: "loan",
     event_date: input.today,
     id: "a",
@@ -93,6 +94,24 @@ test("잔액 저장 이전 입출금은 중복되지 않고 저장 후 거래와
   assert.equal(rows.at(-1)?.net, 800000);
   assert.equal(loanBalances(events)[0].available, 400000);
   assert.equal(loanBalances(events)[0].remaining, 500000);
+  const revised = events.map((e) =>
+    e.id === "a"
+      ? { ...e, amount: 400000, party: "수정 차입처", revision: 2 }
+      : e,
+  );
+  const updated = loanBalances(revised)[0];
+  assert.equal(updated.minimumPrincipal, 100000);
+  assert.equal(updated.firstRepayment, "2027-01-15");
+  assert.equal(updated.available, 300000);
+  assert.equal(updated.records[0].party, repayment.party);
+  assert.equal(dailyFlow({ ...input, events: revised })[0].booked, 2200000);
+  assert.equal(
+    dailyFlow({
+      ...input,
+      events: revised.filter((e) => e.kind !== "balance"),
+    })[0].booked,
+    1850000,
+  );
   const paid = events.map((e) => (e.id === "c" ? { ...e, paid: true } : e));
   assert.equal(loanBalances(paid)[0].remaining, 400000);
   assert.equal(

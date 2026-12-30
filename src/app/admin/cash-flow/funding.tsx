@@ -40,6 +40,7 @@ export function Funding({
   const { busy, save } = useFunding();
   const loans = loanBalances(events);
   const [active, setActive] = useState("");
+  const [editing, setEditing] = useState<(typeof loans)[number] | null>(null);
   const [amount, setAmount] = useState("");
   const [party, setParty] = useState("");
   const loan = loans.find((l) => l.id === active);
@@ -49,6 +50,7 @@ export function Funding({
   const total = loans.reduce((s, l) => s + l.remaining, 0);
   const planned = loans.reduce((s, l) => s + l.scheduled, 0);
   function open(id: string) {
+    setEditing(null);
     const selected = loans.find((l) => l.id === id);
     setActive(id);
     setAmount(selected ? String(selected.available) : "");
@@ -64,7 +66,12 @@ export function Funding({
         <span>
           상환 예정 <b className="bg-yellow-50 px-1">{won(planned)}</b>
         </span>
-        <Button size="sm" className="ml-auto" onClick={() => open("new")}>
+        <Button
+          size="sm"
+          disabled={busy}
+          className="ml-auto"
+          onClick={() => open("new")}
+        >
           차입금 등록
         </Button>
       </div>
@@ -146,9 +153,21 @@ export function Funding({
             </span>
             <span>상환 완료 {won(l.paidAmount)}</span>
             <span>잔여 원금 {won(l.remaining)}</span>
+            <Button
+              className="ml-auto"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                open("");
+                setEditing(l);
+              }}
+            >
+              차입금 수정
+            </Button>
             {l.available > 0 && (
               <Button
-                className="ml-auto"
+                disabled={busy}
                 variant="outline"
                 size="sm"
                 onClick={() => open(l.id)}
@@ -157,6 +176,77 @@ export function Funding({
               </Button>
             )}
           </div>
+          {editing?.id === l.id && (
+            <form
+              key={editing.id}
+              className="mt-3 flex flex-wrap items-end gap-3 rounded-xl bg-muted/40 p-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const form = new FormData(e.currentTarget);
+                save(
+                  {
+                    kind: "editLoan",
+                    id: editing.id,
+                    revision: editing.revision,
+                    party: String(form.get("party")),
+                    date: String(form.get("date")),
+                    amount: Number(form.get("amount")),
+                  },
+                  () => setEditing(null),
+                );
+              }}
+            >
+              <label className="space-y-1">
+                차입일
+                <Input
+                  name="date"
+                  type="date"
+                  required
+                  defaultValue={editing.event_date}
+                  max={
+                    l.firstRepayment && l.firstRepayment < today
+                      ? l.firstRepayment
+                      : today
+                  }
+                />
+              </label>
+              <label className="space-y-1">
+                빌려준 사람 또는 업체
+                <Input
+                  name="party"
+                  required
+                  maxLength={120}
+                  defaultValue={editing.party}
+                />
+              </label>
+              <label className="space-y-1">
+                차입액
+                <GroupedNumberInput
+                  name="amount"
+                  required
+                  min={l.minimumPrincipal}
+                  max={1000000000000}
+                  defaultValue={editing.amount}
+                />
+              </label>
+              <Button disabled={busy}>수정 저장</Button>
+              <Button
+                disabled={busy}
+                type="button"
+                variant="outline"
+                onClick={() => setEditing(null)}
+              >
+                취소
+              </Button>
+              {l.firstRepayment && (
+                <p className="w-full text-xs text-muted-foreground">
+                  첫 상환일은 {l.firstRepayment}입니다. 상환 완료액과 예정액을
+                  합한 {won(l.minimumPrincipal)} 이상으로 수정할 수 있습니다.
+                  기존 상환 대상자는 유지됩니다.
+                </p>
+              )}
+            </form>
+          )}
           {l.records.map((r) => (
             <div
               className="mt-2 flex flex-wrap items-center gap-3 pl-3"
