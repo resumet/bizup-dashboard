@@ -14,6 +14,7 @@ import {
   rentalSchedule,
   CALL_SALES_COST_PER_PERSON,
   type CashEvent,
+  type CardRecord,
   type FlowItem,
   type LedgerDay,
   type SettlementDay,
@@ -58,6 +59,7 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
     reports,
     holidays,
     cashEvents,
+    cardRecords,
     items,
   ] = await Promise.all([
     db
@@ -126,10 +128,22 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
         .range(a, b)
         .returns<CashEvent[]>(),
     ),
+    pages<CardRecord>((a, b) =>
+      db
+        .from("cash_flow_ad_cards")
+        .select("id,kind,event_date,amount,revision,recorded_at")
+        .eq("workspace_id", ws)
+        .order("event_date")
+        .order("recorded_at")
+        .order("id")
+        .range(a, b)
+        .returns<CardRecord[]>(),
+    ),
     pages<FlowItem>((a, b) =>
       db
         .from("cash_flow_items")
         .select("id,revision,event_date,course_id,kind,item_name,amount")
+        .eq("kind", "expense")
         .eq("workspace_id", ws)
         .gte("event_date", from)
         .lte("event_date", until)
@@ -298,28 +312,13 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
       };
     }),
   ]);
-  const adPlans = [...plans.values()];
-  for (const c of sortByNearestWebinar(courses)) {
-    if (
-      items.some((i) => i.course_id === c.id) &&
-      !adPlans.some((p) => p.courseId === c.id)
-    )
-      adPlans.push({
-        courseId: c.id,
-        name: c.instructor_name + " · " + c.name,
-        start: "",
-        end: "",
-        budget: 0,
-        google: {},
-        spend: {},
-      });
-  }
   const rows = dailyFlow({
     days,
     today,
     ledger,
     opening,
-    ads: adPlans,
+    ads: [...plans.values()],
+    cardRecords,
     items,
     automatic,
     holidays: Object.keys(holidays),
@@ -335,6 +334,7 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
     month,
     through,
     currentBalance,
+    cardRecords,
     cashEvents,
     lastEntry: Object.keys(ledger).sort().at(-1) ?? opening?.day ?? null,
   };

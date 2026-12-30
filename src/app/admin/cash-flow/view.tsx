@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ItemDialog } from "./day-items";
 import type { FlowItem } from "@/lib/cash-ledger/daily-flow";
+import { AdCard } from "./ad-card";
 import { Funding, useFunding } from "./funding";
 import { ChevronLeft, ChevronRight, ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ export function FlowView({
   month,
   currentBalance,
   cashEvents,
+  cardRecords,
   lastEntry,
   rows,
   max,
@@ -64,6 +66,8 @@ export function FlowView({
       | "google"
       | "meta"
       | "personal"
+      | "ownerAdvance"
+      | "cardOutstanding"
       | "bankAd"
       | "extra"
       | "calls"
@@ -193,6 +197,10 @@ export function FlowView({
           </Link>
         </section>
       </div>
+      <AdCard
+        records={cardRecords}
+        current={rows.find((r) => r.day === today)!}
+      />
       <Funding events={cashEvents} today={today} />
       {pending > 0 && (
         <p className="text-sm text-amber-800">
@@ -247,7 +255,9 @@ export function FlowView({
                 <th>상환</th>
                 <th>구글 광고비</th>
                 <th>메타 광고비</th>
-                <th>개인카드</th>
+                <th>카드 사용</th>
+                <th>대표 선정산</th>
+                <th>미정산 잔액</th>
                 <th>통장 광고비</th>
                 <th>콜세일즈</th>
                 <th>임대료</th>
@@ -326,12 +336,6 @@ export function FlowView({
                       {cell(r.repaid)}
                     </td>
                     {(["google", "meta"] as const).map((category) => {
-                      const card = r.ads.reduce(
-                        (s, a) =>
-                          s +
-                          (category === "google" ? a.googleCard : a.metaCard),
-                        0,
-                      );
                       return (
                         <td
                           key={category}
@@ -342,7 +346,7 @@ export function FlowView({
                           {r.ads.length ? (
                             <button
                               className="cursor-pointer text-right underline decoration-dotted underline-offset-4"
-                              title="강의별 개인카드 납부 관리"
+                              title="강의별 광고비 확인"
                               onClick={() =>
                                 setSelected({ day: r.day, category })
                               }
@@ -350,11 +354,6 @@ export function FlowView({
                               {r.ads.some((a) => a.known)
                                 ? fmt(r[category])
                                 : "미집계"}
-                              {card > 0 && (
-                                <span className="mt-1 block text-xs text-violet-700">
-                                  카드 {fmt(card)}
-                                </span>
-                              )}
                             </button>
                           ) : (
                             "—"
@@ -362,13 +361,29 @@ export function FlowView({
                         </td>
                       );
                     })}
-                    <td className="text-violet-700">{cell(r.personal)}</td>
+                    <td
+                      className={
+                        r.cardActive && r.ads.some((a) => a.estimated)
+                          ? "text-violet-700 bg-yellow-50"
+                          : "text-violet-700"
+                      }
+                    >
+                      {cell(r.personal)}
+                    </td>
+                    <td>{cell(r.ownerAdvance)}</td>
+                    <td className={r.cardEstimate ? "bg-yellow-50" : ""}>
+                      {r.cardActive
+                        ? r.cardOutstanding < 0
+                          ? "선입금 " + fmt(-r.cardOutstanding)
+                          : fmt(r.cardOutstanding)
+                        : "—"}
+                    </td>
                     <td
                       className={
                         r.ads.some((a) => a.estimated) ? "bg-yellow-50" : ""
                       }
                     >
-                      {r.ads.length ? fmt(r.bankAd) : "—"}
+                      {r.ads.length && !r.cardActive ? fmt(r.bankAd) : "—"}
                     </td>
                     {(["calls", "rent"] as const).map((key) => {
                       const details = r.automatic.filter((a) => a.kind === key);
@@ -453,6 +468,8 @@ export function FlowView({
                     "google",
                     "meta",
                     "personal",
+                    "ownerAdvance",
+                    "cardOutstanding",
                     "bankAd",
                     "calls",
                     "rent",
@@ -467,26 +484,35 @@ export function FlowView({
                     key={k}
                     className={
                       visible.some((r) =>
-                        k === "google" || k === "meta" || k === "bankAd"
-                          ? r.ads.some((a) => a.estimated)
-                          : k === "repaid"
-                            ? r.planned
-                            : k === "income" || k === "payout"
-                              ? k === "income"
-                                ? r.due?.incomeEstimated
-                                : r.due?.payoutEstimated
-                              : k !== "borrowed" &&
-                                k !== "personal" &&
-                                r[k] !== 0,
+                        k === "ownerAdvance"
+                          ? false
+                          : k === "cardOutstanding"
+                            ? !!r.cardEstimate
+                            : k === "google" ||
+                                k === "meta" ||
+                                k === "bankAd" ||
+                                k === "personal"
+                              ? r.ads.some((a) => a.estimated)
+                              : k === "repaid"
+                                ? r.planned
+                                : k === "income" || k === "payout"
+                                  ? k === "income"
+                                    ? r.due?.incomeEstimated
+                                    : r.due?.payoutEstimated
+                                  : k !== "borrowed" && r[k] !== 0,
                       )
                         ? "bg-yellow-50"
                         : ""
                     }
                   >
-                    {k === "income" &&
-                    visible.some((r) => r.due?.income === null)
-                      ? "—"
-                      : fmt(sum(k))}
+                    {k === "cardOutstanding"
+                      ? visible.at(-1)?.cardActive
+                        ? fmt(visible.at(-1)?.cardOutstanding)
+                        : "—"
+                      : k === "income" &&
+                          visible.some((r) => r.due?.income === null)
+                        ? "—"
+                        : fmt(sum(k))}
                   </td>
                 ))}
                 <td colSpan={2} />
@@ -513,8 +539,9 @@ export function FlowView({
           광고비 금액을 누르면 강의별 내역이 열립니다. 오늘 집행액이 없으면
           오늘부터, 등록되면 내일부터 남은 예산을 광고 종료일(미설정 시
           웨비나일)까지 균등 배분합니다. 구글·메타 비율은 강의별 누적 집행
-          비율이며, 실적이 없으면 절반씩 나눕니다. 개인카드 납부액은 통장
-          광고비에서만 제외합니다.
+          비율이며, 실적이 없으면 절반씩 나눕니다. 카드 결제 시작일부터 통장
+          지출에는 대표에게 입금한 선정산액만 반영합니다. 노란색 미정산 잔액에는
+          예상 광고비도 포함됩니다.
         </p>
         <p>
           주말·공휴일을 제외한 점심과 커피는 하루 100,000원, 웨비나 저녁과

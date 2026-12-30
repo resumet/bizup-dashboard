@@ -34,22 +34,11 @@ const input: FlowInput = {
     },
   },
 };
-test("매체별 카드 여러 건을 해당 강의 한도까지만 차감하고 별도 지출과 자동 비용을 예측에 반영", () => {
-  const card: FlowItem = {
-    event_date: "2026-12-31",
-    course_id: "a",
-    kind: "google",
-    id: "one",
-    amount: 40,
-    revision: 1,
-    item_name: "",
-  };
+test("카드 시작일부터 모든 강의의 광고비를 누적하고 통장에서는 추가 지출과 자동 비용만 차감", () => {
   const items: FlowItem[] = [
-    card,
-    { ...card, id: "two", amount: 50 },
-    { ...card, id: "three", kind: "meta", amount: 10 },
     {
-      ...card,
+      event_date: "2026-12-31",
+      revision: 1,
       id: "four",
       kind: "expense",
       course_id: null,
@@ -69,6 +58,16 @@ test("매체별 카드 여러 건을 해당 강의 한도까지만 차감하고 
   const rows = dailyFlow({
     ...input,
     items,
+    cardRecords: [
+      {
+        kind: "start",
+        id: "start",
+        revision: 1,
+        event_date: "2026-12-31",
+        recorded_at: "01",
+        amount: 0,
+      },
+    ],
     ads: [plan, { ...plan, courseId: "b" }],
     automatic: {
       "2026-12-31": [
@@ -80,15 +79,58 @@ test("매체별 카드 여러 건을 해당 강의 한도까지만 차감하고 
   assert.equal(rows[0].google, 140);
   assert.equal(rows[1].google, 140);
   assert.equal(rows[1].meta, 60);
-  assert.equal(rows[1].personal, 100);
-  assert.equal(rows[1].bankAd, 120);
-  assert.equal(rows[1].net, -155970);
+  assert.equal(rows[0].bankAd, 200);
+  assert.equal(rows[1].personal, 200);
+  assert.equal(rows[1].bankAd, 0);
+  assert.equal(rows[1].cardActual, 0);
+  assert.equal(rows[1].cardEstimate, 200);
+  assert.equal(rows[1].net, -155850);
   assert.equal(
     forecast(rows, input.today, "2026-12-31", 200000).balances.get(
       "2026-12-31",
     ),
-    44030,
+    44150,
   );
+});
+test("조회 월 이전 사용액과 대표 입금을 이월하고 같은 날 여러 건의 선정산과 초과분을 반영", () => {
+  const start = {
+    kind: "start" as const,
+    id: "a",
+    revision: 1,
+    event_date: "2026-11-01",
+    recorded_at: "01",
+    amount: 0,
+  };
+  const advance = {
+    ...start,
+    kind: "advance" as const,
+    id: "b",
+    event_date: input.today,
+    amount: 80,
+    recorded_at: "02",
+  };
+  const rows = dailyFlow({
+    ...input,
+    cardRecords: [start, advance, { ...advance, id: "c", amount: 60 }],
+    ads: [
+      {
+        name: "A",
+        courseId: "a",
+        start: "2026-10-01",
+        end: "2026-12-31",
+        budget: 300,
+        google: {},
+        spend: { "2026-10-31": 100, "2026-11-30": 90, [input.today]: 30 },
+      },
+    ],
+  });
+  assert.equal(rows[0].cardActual, 120);
+  assert.equal(rows[0].ownerAdvance, 140);
+  assert.equal(rows[0].booked, 1250000 - 140);
+  assert.equal(rows[0].net, -100140);
+  assert.equal(rows[0].cardOutstanding, -20);
+  assert.equal(rows[1].cardOutstanding, 60);
+  assert.equal(rows[1].ownerTotal, 140);
 });
 test("최근 월세는 월말 보정하고 일회성 임대료와 실제 납부 기록은 중복하지 않는다", () => {
   const rent = {

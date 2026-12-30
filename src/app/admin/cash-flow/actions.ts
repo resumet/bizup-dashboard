@@ -14,10 +14,30 @@ const party = z.string().trim().min(1).max(120);
 const uuid = z.string().uuid();
 const schema = z.discriminatedUnion("kind", [
   z.object({
-    kind: z.literal("saveItem"),
-    category: z.enum(["google", "meta", "expense"]),
+    kind: z.literal("cardStart"),
     date: z.iso.date(),
-    courseId: uuid.nullable(),
+    existing: z
+      .object({ id: uuid, revision: z.number().int().positive() })
+      .optional(),
+  }),
+  z.object({
+    kind: z.literal("ownerAdvance"),
+    date: z.iso.date(),
+    amount: value.positive(),
+    existing: z
+      .object({ id: uuid, revision: z.number().int().positive() })
+      .optional(),
+  }),
+  z.object({
+    kind: z.literal("removeAdvance"),
+    id: uuid,
+    revision: z.number().int().positive(),
+  }),
+  z.object({
+    kind: z.literal("saveItem"),
+    category: z.literal("expense"),
+    date: z.iso.date(),
+    courseId: z.null(),
     name: z.string().trim().max(120),
     amount: value.positive(),
     existing: z
@@ -68,12 +88,59 @@ export async function saveCashEvent(input: z.infer<typeof schema>) {
   const ws = membership.workspace_id;
   const db = createAdminClient().from("cash_flow_events");
   const today = toKoreaDate(new Date().toISOString());
-  if (item.kind === "saveItem" || item.kind === "removeItem") {
+  if (
+    item.kind === "cardStart" ||
+    item.kind === "ownerAdvance" ||
+    item.kind === "removeAdvance"
+  ) {
+    const table = createAdminClient().from("cash_flow_ad_cards");
+    if (item.kind === "removeAdvance") {
+      const { data, error } = await table
+        .delete()
+        .eq("workspace_id", ws)
+        .eq("kind", "advance")
+        .eq("id", item.id)
+        .eq("revision", item.revision)
+        .select("id")
+        .maybeSingle();
+      if (error || !data)
+        return "입금 기록이 변경되었습니다. 새로고침 후 확인해 주세요.";
+    } else {
+      const kind = item.kind === "cardStart" ? "start" : "advance";
+      if (item.kind === "ownerAdvance" && item.date > today)
+        return "입금일은 오늘까지 입력해 주세요.";
+      const fields = {
+        event_date: item.date,
+        amount: item.kind === "ownerAdvance" ? item.amount : 0,
+      };
+      const query = item.existing
+        ? table
+            .update({ ...fields, edited_by: user.id })
+            .eq("workspace_id", ws)
+            .eq("kind", kind)
+            .eq("id", item.existing.id)
+            .eq("revision", item.existing.revision)
+        : table.insert({
+            ...fields,
+            workspace_id: ws,
+            kind,
+            created_by: user.id,
+          });
+      const { data, error } = await query.select("id").maybeSingle();
+      if (error?.message === "invalid transfer date")
+        return "카드 결제 시작일부터 오늘까지의 입금일을 선택해 주세요.";
+      if (error?.message === "start after transfer")
+        return "첫 대표 입금일보다 늦게 시작할 수 없습니다.";
+      if (error || !data)
+        return "카드 설정 또는 입금 기록을 저장하지 못했습니다. 새로고침 후 확인해 주세요.";
+    }
+  } else if (item.kind === "saveItem" || item.kind === "removeItem") {
     const admin = createAdminClient();
     const items = admin.from("cash_flow_items");
     if (item.kind === "removeItem") {
       const { data, error } = await items
         .delete()
+        .eq("kind", "expense")
         .eq("workspace_id", ws)
         .eq("id", item.id)
         .eq("revision", item.revision)
@@ -82,27 +149,10 @@ export async function saveCashEvent(input: z.infer<typeof schema>) {
       if (error || !data)
         return "내역이 변경되었거나 삭제할 수 없습니다. 새로고침 후 확인해 주세요.";
     } else {
-      if (item.category === "expense") {
-        if (!item.name || item.courseId !== null)
-          return "예상 지출 항목명을 입력해 주세요.";
-      } else {
-        if (!item.courseId) return "광고 강의를 확인해 주세요.";
-        if (!item.existing) {
-          const { data, error } = await admin
-            .from("ad_performance_dashboard_summaries")
-            .select("id")
-            .eq("workspace_id", ws)
-            .eq("service_scope", "bizup")
-            .eq("course_id", item.courseId)
-            .lte("start_date", item.date)
-            .maybeSingle();
-          if (error || !data)
-            return "내부광고 강의와 광고 시작일을 확인해 주세요.";
-        }
-      }
+      if (!item.name) return "예상 지출 항목명을 입력해 주세요.";
       const fields = { amount: item.amount, item_name: item.name };
       if (item.existing) {
-        let q = items
+        const q = items
           .update({
             ...fields,
             revision: item.existing.revision + 1,
@@ -114,7 +164,7 @@ export async function saveCashEvent(input: z.infer<typeof schema>) {
           .eq("revision", item.existing.revision)
           .eq("event_date", item.date)
           .eq("kind", item.category);
-        if (item.courseId) q = q.eq("course_id", item.courseId);
+
         const { data, error } = await q.select("id").maybeSingle();
         if (error || !data)
           return "내역이 변경되었거나 수정할 수 없습니다. 새로고침 후 확인해 주세요.";

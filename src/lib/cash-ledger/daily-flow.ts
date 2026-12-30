@@ -97,7 +97,16 @@ export function loanBalances(events: CashEvent[]) {
       };
     });
 }
+export type CardRecord = {
+  id: string;
+  kind: "start" | "advance";
+  event_date: string;
+  amount: number;
+  revision: number;
+  recorded_at: string;
+};
 export type FlowInput = {
+  cardRecords?: CardRecord[];
   automatic?: Record<string, AutoExpense[]>;
   today: string;
   days: string[];
@@ -205,6 +214,35 @@ export function dailyFlow(input: FlowInput) {
       ratio: spent > 0 ? Math.max(0, Math.min(1, google / spent)) : 0.5,
     };
   });
+  const start = input.cardRecords?.find((e) => e.kind === "start")?.event_date;
+  const advances = (input.cardRecords ?? []).filter(
+    (e) => e.kind === "advance",
+  );
+  // Accumulate over the entire history, including months outside the visible table.
+  const changes = new Map<
+    string,
+    { actual: number; estimate: number; sent: number }
+  >();
+  function change(date: string) {
+    const x = changes.get(date) ?? { actual: 0, estimate: 0, sent: 0 };
+    changes.set(date, x);
+    return x;
+  }
+  if (start)
+    for (const p of plans)
+      for (const [date, value] of Object.entries(p.amounts)) {
+        if (date < start) continue;
+        if (date <= today && Object.hasOwn(p.spend, date))
+          change(date).actual += value;
+        else change(date).estimate += value;
+      }
+  for (const transfer of advances)
+    change(transfer.event_date).sent += transfer.amount;
+  const cardDays = [...changes.keys()].sort();
+  let cardIndex = 0,
+    cardActual = 0,
+    cardEstimate = 0,
+    ownerTotal = 0;
   const byDay = new Map<string, FlowItem[]>();
   for (const item of input.items ?? []) {
     const group = byDay.get(item.event_date) ?? [];
@@ -212,7 +250,7 @@ export function dailyFlow(input: FlowInput) {
     byDay.set(item.event_date, group);
   }
   let balance = opening ? opening.amount : null;
-  const events = input.events ?? [];
+  const events = [...(input.events ?? []), ...advances];
   const bookedDays = [
     ...new Set([
       ...Object.keys(ledger),
@@ -241,13 +279,8 @@ export function dailyFlow(input: FlowInput) {
       .reduce((s, e) => s + e.amount, 0);
     const extra = expenses.reduce((s, e) => s + e.amount, 0);
     const ads = plans.flatMap((plan) => {
-      const cards = details.filter((i) => i.course_id === plan.courseId);
       const known = Object.hasOwn(plan.amounts, day);
-      if (
-        !known &&
-        !cards.length &&
-        !(day >= plan.start && day <= plan.end && day <= today)
-      )
+      if (!known && !(day >= plan.start && day <= plan.end && day <= today))
         return [];
       const amount = plan.amounts[day] ?? 0;
       const estimated =
@@ -256,14 +289,6 @@ export function dailyFlow(input: FlowInput) {
         ? Math.round(amount * plan.ratio)
         : (plan.google[day] ?? 0);
       const meta = amount - google;
-      const paid = (channel: "google" | "meta") =>
-        cards.reduce((s, i) => s + (i.kind === channel ? i.amount : 0), 0);
-      const googleCard = paid("google"),
-        metaCard = paid("meta");
-      // Never offset another platform's or course's spend with a card payment.
-      const offset =
-        Math.min(googleCard, Math.max(0, google)) +
-        Math.min(metaCard, Math.max(0, meta));
       return [
         {
           name: plan.name,
@@ -273,18 +298,23 @@ export function dailyFlow(input: FlowInput) {
           known,
           google,
           meta,
-          googleCard,
-          metaCard,
-          offset,
-          cards,
         },
       ];
     });
     const ad = ads.reduce((sum, x) => sum + x.amount, 0);
     const google = ads.reduce((s, a) => s + a.google, 0);
     const meta = ad - google;
-    const personal = ads.reduce((s, a) => s + a.googleCard + a.metaCard, 0);
-    const bankAd = ad - ads.reduce((s, a) => s + a.offset, 0);
+    while (cardIndex < cardDays.length && cardDays[cardIndex] <= day) {
+      const entry = changes.get(cardDays[cardIndex++])!;
+      cardActual += entry.actual;
+      cardEstimate += entry.estimate;
+      ownerTotal += entry.sent;
+    }
+    const cardActive = !!start && day >= start;
+    const personal = cardActive ? ad : 0;
+    const bankAd = ad - personal;
+    const ownerAdvance = changes.get(day)?.sent ?? 0;
+    const cardOutstanding = cardActual + cardEstimate - ownerTotal;
     const due = input.settlements[day];
     const payout = due?.payout ?? 0;
     const income = due?.income ?? 0;
@@ -305,6 +335,7 @@ export function dailyFlow(input: FlowInput) {
       repaid -
       payout -
       bankAd -
+      ownerAdvance -
       meals -
       dinner -
       trip -
@@ -327,7 +358,11 @@ export function dailyFlow(input: FlowInput) {
           started = true;
         } else if (started && balance != null) {
           if (change.kind === "loan") balance += change.amount;
-          else if (change.paid) balance -= change.amount;
+          else if (
+            change.kind === "advance" ||
+            (change.kind === "repayment" && change.paid)
+          )
+            balance -= change.amount;
         }
       }
     }
@@ -341,6 +376,12 @@ export function dailyFlow(input: FlowInput) {
       google,
       meta,
       personal,
+      cardActive,
+      cardActual,
+      cardEstimate,
+      ownerTotal,
+      ownerAdvance,
+      cardOutstanding,
       bankAd,
       extra,
       expenses,

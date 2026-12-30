@@ -19,7 +19,11 @@ export function useFunding() {
       try {
         const error = await saveCashEvent(item);
         if (error) return toast(error, { tone: "error" });
-        toast(item.kind === "removeItem" ? "삭제했습니다." : "저장했습니다.");
+        toast(
+          item.kind === "removeItem" || item.kind === "removeAdvance"
+            ? "삭제했습니다."
+            : "저장했습니다.",
+        );
         after?.();
       } catch {
         toast("처리 결과를 확인할 수 없습니다. 새로고침 후 확인해 주세요.", {
