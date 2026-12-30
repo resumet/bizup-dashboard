@@ -23,6 +23,7 @@ Object.assign(process.env, {
   VERCEL_ENV: "production",
 });
 const nurture = process.argv.includes("--welcome");
+const receipt = process.argv.includes("--receipt");
 const total = Number(process.env.EMAIL_LOAD ? 3000 : 24);
 const db = new PGlite();
 const course = randomUUID(),
@@ -42,7 +43,7 @@ SESv2Client.prototype.send = async (command) => {
   if (email === "2@example.org")
     throw Object.assign(new Error(), { name: "TimeoutError" });
   assert.ok(!accepted.has(email));
-  assert.match(Content.Simple.Subject.Data, /^\(광고\) /);
+  assert.equal(Content.Simple.Subject.Data, receipt ? "테스트 강의 신청 접수" : "(광고) 테스트 강의");
   assert.match(Content.Simple.Body.Html.Data, /광고 이메일 수신거부/);
   assert.ok(
     Content.Simple.Body.Html.Data.includes(
@@ -143,6 +144,13 @@ try {
  insert into email_consents(course_id,email,granted_at,source,version,recorded_by) select '${course}',i||'@example.org',now()-interval '5 minutes','fixture','v1',gen_random_uuid() from generate_series(1,${total}) i;
  insert into email_campaigns(id,course_id,template_id,content,step,delay_minutes,activated,due,approved_by)
  values('${campaign}','${course}','${template}','{"subject":"{{course_name}}","preview":"안내","body":"{{name}}님 [입장]({{group_chat_link}})"}',${nurture ? "'welcome_nurture',3,now()-interval '10 minutes',null" : "'manual:1',null,now(),now()"},gen_random_uuid());`);
+  if (receipt) {
+    // No marketing consent is present. Only the reviewed transactional copy can be sent.
+    await db.exec(`delete from email_consents;
+      update email_settings set paused=false;
+      update email_campaigns set step='welcome', due=null, activated=now()-interval '10 minutes',
+      content=content || '{"subject":"{{course_name}} 신청 접수","receiptApproved":true}'::jsonb;`);
+  }
   const { enqueue, dispatch } = require("../src/lib/email-nurturing/worker.ts");
   await enqueue();
   await enqueue();
@@ -162,7 +170,7 @@ try {
   const [job] = await query(
     "select * from email_jobs where email='1@example.org'",
   );
-  assert.equal(job.sent_subject, "(광고) 테스트 강의");
+  assert.equal(job.sent_subject, receipt ? "테스트 강의 신청 접수" : "(광고) 테스트 강의");
   assert.match(job.sent_body, /신청자1님/);
   assert.ok(!job.sent_body.includes(job.token));
   const ctx = (...parts) => ({ params: Promise.resolve({ parts }) });

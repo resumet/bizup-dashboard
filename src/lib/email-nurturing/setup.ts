@@ -6,11 +6,12 @@ import {
   validSchedule,
   defaultWelcomeDelay,
   onApplication,
+  receiptIssue,
 } from "./model";
 
 const entry = z
   .object({
-    step: z.enum(stages).exclude(["welcome"]),
+    step: z.enum(stages),
     version: z.iso.datetime({ offset: true }).nullable(),
     time: z
       .string()
@@ -21,6 +22,11 @@ const entry = z
   })
   .strict()
   .transform(({ step, version, content, days, time }, ctx) => {
+    const issue = step === "welcome" && receiptIssue(content);
+    if (issue) {
+      ctx.addIssue({ code: "custom", message: issue });
+      return z.NEVER;
+    }
     const fixed = dayTime(step);
     const schedule = {
       step,
@@ -30,7 +36,7 @@ const entry = z
     };
     if (
       !validSchedule(schedule) ||
-      (step === "welcome_nurture" && time !== undefined)
+      (onApplication(step) && time !== undefined)
     ) {
       ctx.addIssue({
         code: "custom",

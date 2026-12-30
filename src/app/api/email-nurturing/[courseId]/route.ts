@@ -25,7 +25,8 @@ import {
   stages,
   validSchedule,
   validEmail,
-  isReceipt,
+  isDefaultReceipt,
+  receiptIssue,
   maxWelcomeDelay,
   onApplication,
   type Person,
@@ -340,6 +341,7 @@ const schema = z.discriminatedUnion("action", [
     due: z.iso.datetime().optional(),
     revision: z.uuid().nullable(),
     confirmed: z.literal(true),
+    receiptConfirmed: z.literal(true).optional(),
   }),
 ]);
 export async function POST(request: Request, ctx: Context) {
@@ -428,8 +430,8 @@ export async function POST(request: Request, ctx: Context) {
       return ok();
     }
     if (input.action === "save") {
-      if (input.schedule?.step === "welcome" && !isReceipt(input.content))
-        throw new Error("신청 완료 안내는 기본 문구만 저장할 수 있습니다.");
+      const issue = input.schedule?.step === "welcome" && receiptIssue(input.content);
+      if (issue) throw new Error(issue);
       const row = {
         content: input.content,
         ...(input.schedule ? { draft_schedule: input.schedule } : {}),
@@ -479,15 +481,18 @@ export async function POST(request: Request, ctx: Context) {
       return Response.json({ count: records.length });
     }
     const sample = aud.people.find((p) => p.eligible) || aud.people[0];
-    const preview = (content: Template["content"], step?: string) =>
-      renderMail(
+    const preview = (content: Template["content"], step?: string) => {
+      const issue = step === "welcome" && receiptIssue(content);
+      if (issue) throw new Error(issue);
+      return renderMail(
         content,
         course,
         config,
         sample?.username ?? "관리자",
         origin(),
-        step !== "welcome" || !isReceipt(content),
+        step !== "welcome",
       );
+    };
     if (input.action === "preview")
       return Response.json(await preview(input.content, input.step));
     const template = checked(
@@ -544,8 +549,11 @@ export async function POST(request: Request, ctx: Context) {
     if (nurture !== (input.step === "welcome_nurture") ||
         (nurture && input.delayMinutes !== template.draft_schedule.delayMinutes))
       throw new Error("웰컴 발송 지연 시간을 저장하고 다시 테스트하세요.");
-    if ((savedStep === "welcome") !== info || (info && !isReceipt(template.content)))
-      throw new Error("신청 완료 단계에는 기본 신청 완료 안내만 사용하세요.");
+    if ((savedStep === "welcome") !== info)
+      throw new Error("신청 완료 단계에 저장한 안내문을 선택하세요.");
+    const customReceipt = info && !isDefaultReceipt(template.content);
+    if (customReceipt && (!input.receiptConfirmed || !input.version))
+      throw new Error("최신 신청 완료 안내에 광고성 내용이 없는지 확인하세요.");
     const now = new Date().toISOString();
     const due = manual
       ? input.due || now
@@ -578,7 +586,7 @@ export async function POST(request: Request, ctx: Context) {
     const row = {
       course_id: courseId,
       template_id: template.id,
-      content: template.content,
+      content: customReceipt ? { ...template.content, receiptApproved: true } : template.content,
       step: manual ? "manual:" + input.requestId : input.step,
       recipient_filter: selected ? Object.fromEntries(targets.map(p => [p.email, true])) : null,
       days: manual || onApplication(input.step) ? null : input.days,

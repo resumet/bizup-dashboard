@@ -25,7 +25,10 @@ test("자동 발송 단계와 서울 기준 당일 시각을 검증한다", () =
     [entry("0"), entry("0")],
     [{ ...entry("0-pm"), time: "10:00" }],
     [{ ...entry("1"), enabled: true }],
-    [entry("welcome")],
+    [{ ...entry("welcome"), time: "12:00" }],
+    [{ ...entry("welcome"), days: 1 }],
+    [{ ...entry("welcome"), receiptConfirmed: true }],
+    [{ ...entry("welcome"), content: { ...welcome, receiptApproved: true } }],
     [{ ...entry("welcome_nurture"), time: "10:00" }],
     [{ ...entry("welcome_nurture"), days: 1 }],
     [{ ...entry("welcome_nurture"), delayMinutes: 1 }],
@@ -33,7 +36,13 @@ test("자동 발송 단계와 서울 기준 당일 시각을 검증한다", () =
   ]) {
     assert.equal(setupBatch.safeParse({ drafts }).success, false);
   }
-  assert.equal(setupBatch.safeParse({ drafts: [{ ...entry("welcome"), content: welcome }] }).success, false);
+  assert.equal(setupBatch.safeParse({ drafts: [{ ...entry("welcome"), content: welcome }] }).success, true);
+  for (const field of ["subject", "preview", "body"]) {
+    for (const value of ["쿠폰 할인", "(광고) 특가", "https://example.org/", "![사진]({{application_link}})"]) {
+      const content = { ...welcome, [field]: value };
+      assert.equal(setupBatch.safeParse({ drafts: [{ ...entry("welcome"), content }] }).success, false);
+    }
+  }
   const { schedule } = setupBatch.parse({ drafts: [entry("welcome_nurture")] }).drafts[0];
   assert.equal(schedule.delayMinutes, 10);
   for (const delayMinutes of [0, 10, 1440]) assert.ok(validSchedule({ ...schedule, delayMinutes }));
@@ -93,7 +102,8 @@ test("키 범위, 버전 충돌 시 일괄 롤백, 발송 설정 보존과 폐�
       ).rows,
       [{ step: "0" }, { step: "0-pm" }],
     );
-    await save(["welcome_nurture"]);
+    await save(["welcome", "welcome_nurture"]);
+    await assert.rejects(save(["3", "welcome"]), /draft conflict/);
     await assert.rejects(save(["3", "welcome_nurture"]), /draft conflict/);
     assert.equal((await db.query("select id from email_templates where draft_schedule->>'step'='3'")).rows.length, 0);
     assert.equal((await db.query("select id from email_campaigns where enabled")).rows.length, 0);

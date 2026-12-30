@@ -42,7 +42,13 @@ ${JSON.stringify({ drafts: [
 ## 단계 (한국 시간)
 ${stages.map((s, i) => s + " = " + stageName(s) + " · " + labels[i]).join("\n")}
 
-welcome은 신청 완료 안내 전용이며 읽기만 가능합니다. PATCH에서 제외하세요.
+welcome은 신청 즉시 발송하는 정보성 안내입니다. 제목·미리보기 문구·본문을 수정할 수 있습니다. 초안이 없으면 기본 안내문과 version=null을 반환합니다.
+신청 내역과 참여 방법만 작성하고, 링크는 {{group_chat_link}}와 {{application_link}}만 사용하세요. 사진·영상·홍보 문구는 웰컴에 넣으세요.
+발송 시각과 지연 시간은 지정할 수 없습니다. PATCH 예시 한 항목은 다음과 같습니다.
+${JSON.stringify({ step: "welcome", version: null, content: {
+  subject: "{{course_name}} 신청이 접수되었습니다", preview: "특강 일정과 참여 방법을 확인하세요.",
+  body: "{{name}}님, 신청이 완료되었습니다.\n{{webinar_date}} {{webinar_time}}에 만나요.\n[버튼:단톡방 입장]({{group_chat_link}})",
+} })}
 welcome_nurture는 광고 수신 동의자에게만 발송할 강사 소개 초안입니다. step, version, content만 보내세요.
 신청 후 지연 시간은 기본 10분입니다. 관리자가 설정한 지연 시간은 유지되며 AI는 변경할 수 없습니다.
 0과 0-pm은 당일 10:00과 19:00으로 고정됩니다. D-15부터 D-1은 days(1~365, 10과 12 제외)와 time(HH:mm)을 지정할 수 있습니다.
@@ -53,7 +59,7 @@ content는 subject(필수, 한 줄 200자), preview(빈 문자열 가능, 300자
 빈 링크 변수는 사용하지 마세요. **강조**, [문구](https://...), [버튼:문구](https://...)를 지원합니다.
 사진은 ![설명](https://example.org/photo.jpg)로, 영상은 공개 HTTPS 주소를 단독 줄에 넣으세요.
 유튜브 시작 시각(?t=90, ?t=1m30s, &start=90)을 유지합니다. MP4 단독 또는 유튜브 주소 뒤 공백과 MP4 주소를 한 줄에 넣을 수 있습니다.
-광고 표시와 수신거부 링크는 자동으로 들어갑니다. 원시 HTML을 넣지 마세요.
+광고성 단계의 제목에만 (광고)가 붙습니다. 모든 단계에 광고 이메일 수신거부 링크가 자동으로 들어갑니다. 원시 HTML을 넣지 마세요.
 
 ## 3. 검증
 성공 시 saved 단계 배열과 activated=false가 반환됩니다. GET으로 다시 읽어 저장 결과를 확인하세요.

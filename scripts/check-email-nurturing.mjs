@@ -85,7 +85,7 @@ try {
     const body = req.postDataJSON();
     if (body.action === "save") {
       if (body.schedule) {
-        const template = { id: "new-welcome", content: body.content, draft_schedule: body.schedule };
+        const template = { id: body.id || "new-welcome", content: body.content, draft_schedule: body.schedule };
         data.templates.unshift(template);
         return route.fulfill({ json: { id: template.id, template } });
       }
@@ -167,6 +167,25 @@ try {
   assert.ok(data.templates[0].content.body.includes("{{group_chat_link}}"));
   assert.equal(data.templates.find(t => t.id === "old").content.subject, "기존 소개");
   assert.equal(await button("단계 저장 및 활성화").isDisabled(), true);
+  await stages.getByText("즉시", {exact:true}).click();
+  assert.equal(await button("유튜브 영상 · MP4").count(), 0);
+  page.once("dialog", dialog => dialog.accept());
+  await button("기본 안내문 복원").click();
+  assert.equal(await page.getByLabel("제목", { exact: true }).inputValue(), "{{course_name}} 신청 완료");
+  await page.getByLabel("제목", { exact: true }).fill("무료특강 신청 안내");
+  await page.getByLabel("미리보기 문구").fill("강의 일정");
+  await page.getByLabel("이메일 본문").fill("https://example.org/offer");
+  assert.ok(await button("임시 저장").isDisabled());
+  await page.getByLabel("이메일 본문").fill("신청이 완료되었습니다.");
+  await button("신청 정보 링크").click();
+  await Promise.all([
+    page.waitForResponse(r => r.request().method() === "POST" && r.request().postDataJSON().action === "save"),
+    button("임시 저장").click(),
+  ]);
+  assert.equal(data.templates[0].id, "old");
+  assert.equal(data.templates[0].draft_schedule.step, "welcome");
+  assert.ok(data.templates[0].content.body.includes("{{application_link}}"));
+  assert.ok(await button("단계 저장 및 활성화").isDisabled());
   assert.equal(await stages.getByText(/^D-(10|12)$/).count(), 0);
   await page.getByText("D-Day 오전 10시", {exact:false}).click();
   await page.getByText(/2027-01-07 10:00/).waitFor();

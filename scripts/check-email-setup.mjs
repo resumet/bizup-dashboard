@@ -62,6 +62,10 @@ globalThis.fetch = async (url, init) => {
   if (path === "workspace_members") return Response.json([{ role }]);
   if (path === "email_templates" && u.searchParams.has("updated_at"))
     return Response.json([{ draft_schedule: { step: "welcome_nurture", delayMinutes: 25 } }]);
+  if (path === "email_templates") {
+    const receipt = saved?.p_drafts.find(d => d.schedule.step === "welcome");
+    if (receipt) return Response.json([{ draft_schedule: receipt.schedule, content: receipt.content, updated_at: new Date().toISOString() }]);
+  }
   if (["email_campaigns", "email_settings", "email_templates"].includes(path))
     return Response.json([]);
   if (path === "save_email_setup") {
@@ -209,15 +213,25 @@ try {
   await button("인증하고 초안 열기").click();
   await page.getByLabel("D-Day 오전 10시 제목").fill("테스트");
   await page.getByLabel("D-Day 오전 10시 본문").fill("테스트 내용");
-  assert.equal(await page.getByLabel("신청 완료 안내 제목").count(), 0);
+  assert.equal(await page.getByLabel("신청 완료 안내 발송 시각").count(), 0);
   await page.getByLabel("웰컴 제목").fill("강사 소개");
   await page.getByLabel("웰컴 미리보기 문구").fill("첫인사");
   await page.getByLabel("웰컴 본문").fill(nurture.content.body);
+  const receipt = { subject: "신청이 접수되었습니다", preview: "특강 참여 안내", body: "참여 방법입니다.\n[버튼:입장]({{group_chat_link}})" };
+  const title = page.getByLabel("신청 완료 안내 제목");
+  assert.equal(await title.inputValue(), stages[0].content.subject);
+  await title.fill(receipt.subject);
+  await page.getByLabel("신청 완료 안내 미리보기 문구").fill(receipt.preview);
+  await page.getByLabel("신청 완료 안내 본문").fill(receipt.body);
   await button("초안 저장").click();
+  await page.getByText(/신청 완료 안내.*저장됨/).waitFor();
+  assert.equal(await title.inputValue(), receipt.subject);
   await button("연동 종료").click();
   await page.getByText("연동이 종료되었습니다.").waitFor();
   assert.deepEqual(calls, ["POST", "GET", "PATCH", "GET", "DELETE"]);
-  assert.equal(saved.p_drafts.length, 2);
+  assert.equal(saved.p_drafts.length, 3);
+  assert.equal(saved.p_drafts[2].schedule.step, "welcome");
+  assert.deepEqual(saved.p_drafts[2].content, receipt);
   assert.equal(saved.p_drafts[1].schedule.step, "welcome_nurture");
   assert.deepEqual(saved.p_drafts[1].content, { subject: "강사 소개", preview: "첫인사", body: nurture.content.body });
   assert.equal(saved.p_drafts[0].content.subject, "테스트");

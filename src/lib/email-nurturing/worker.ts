@@ -1,6 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { type Campaign, type Settings, type Course, isReceipt, validEmail } from "./model";
+import { type Campaign, type Settings, type Course, approvedReceipt, validEmail } from "./model";
 import { capacity, origin, sendMail } from "./ses";
 import { renderMail } from "./render";
 
@@ -66,8 +66,8 @@ export async function dispatch(limit: number) {
       if (!c) return;
       let mail;
       try {
-        if (c.step === "welcome" && !isReceipt(c.content))
-          throw new Error("신청 완료 안내의 기본 문구를 확인하세요.");
+        if (c.step === "welcome" && !approvedReceipt(c.content))
+          throw new Error("신청 완료 안내의 정보성 문구를 확인하고 다시 승인하세요.");
         if (!validEmail(job.email)) throw new Error("신청자 정보 확인 필요");
         mail = await renderMail(
           c.content,

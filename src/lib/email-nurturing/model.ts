@@ -73,8 +73,20 @@ export const contentSchema = z.object({
   body: z.string().max(30000),
 });
 export type Content = z.infer<typeof contentSchema>;
-export function isReceipt(content: Content) {
+export function isDefaultReceipt(content: Content) {
   return content.subject === welcome.subject && content.preview === welcome.preview && content.body === welcome.body;
+}
+// These checks catch obvious mix-ups. An administrator still reviews the wording before activation.
+export function receiptIssue(content: Content) {
+  const text = [content.subject, content.preview, content.body].join("\n").normalize("NFKC");
+  if (/https?:|www\.|!\[|\{\{\s*unsubscribe_link\s*\}\}/i.test(text))
+    return "신청 완료 안내에는 단톡방과 신청 정보 링크 변수만 사용할 수 있습니다. 사진과 영상은 웰컴에 넣어 주세요.";
+  if (/\(광고\)|강사소개|쿠폰|할인|특가|구매유도|프로모션|지금구매|유료강의신청/.test(text.replace(/\s/g, "")))
+    return "신청 완료 안내에는 신청 내역과 참여 방법만 작성하세요. 강사 소개와 홍보 문구는 웰컴에 넣어 주세요.";
+  return "";
+}
+export function approvedReceipt(content: Content & { receiptApproved?: boolean }) {
+  return isDefaultReceipt(content) || (content.receiptApproved === true && !receiptIssue(content));
 }
 export type Course = {
   id: string;

@@ -12,7 +12,8 @@ import {
   stages,
   dayTime,
   onApplication,
-  isReceipt,
+  isDefaultReceipt,
+  receiptIssue,
   defaultWelcomeDelay,
   maxWelcomeDelay,
   stageName,
@@ -63,6 +64,7 @@ export function Composer({
     : draft || recipients ? undefined : d.templates.find(t => !t.draft_schedule);
   const [stage, setStage] = useState<string>(automatic ? latest?.draft_schedule?.step ?? "welcome" : "manual");
   const nurture = stage === "welcome_nurture";
+  const receipt = stage === "welcome";
   const [delay, setDelay] = useState(String(latest?.draft_schedule?.delayMinutes ?? defaultWelcomeDelay));
   const validDelay = !nurture || (delay !== "" && Number.isInteger(Number(delay)) &&
     Number(delay) >= 0 && Number(delay) <= maxWelcomeDelay);
@@ -113,17 +115,18 @@ export function Composer({
   }
   const linksChanged =
     chat !== d.settings.chat || application !== d.settings.application;
-  const legacy = d.templates.find(t => t.draft_schedule?.step === "welcome" && !isReceipt(t.content))
-    ?? d.campaigns.find(c => c.step === "welcome" && !isReceipt(c.content));
+  const legacy = d.templates.find(t => t.draft_schedule?.step === "welcome" && !isDefaultReceipt(t.content))
+    ?? d.campaigns.find(c => c.step === "welcome" && !isDefaultReceipt(c.content));
   const saved = d.templates.find((t) => t.id === id);
   const dirty =
     !saved || (nurture && (!validDelay || saved.draft_schedule?.delayMinutes !== Number(delay))) ||
     (["subject", "preview", "body"] as const).some(
       (k) => saved.content[k] !== content[k],
     );
+  const issue = receipt ? receiptIssue(content) : "";
   const [previewStatus, setPreviewStatus] = useState("");
   useEffect(() => {
-    if (preview || !content.subject.trim() || !content.body.trim()) return;
+    if (issue || preview || !content.subject.trim() || !content.body.trim()) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => void fetch("/api/email-nurturing/" + d.course.id, {
       method: "POST",
@@ -138,7 +141,7 @@ export function Composer({
       if (!controller.signal.aborted) setPreviewStatus(error.message);
     }), dirty ? 450 : 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [dirty, preview, content, d.course.id, stage]);
+  }, [dirty, preview, content, d.course.id, stage, issue]);
   function reset(value: Content, next = "") {
     setId(next);
     setContent(value);
@@ -280,7 +283,9 @@ export function Composer({
     if (
       !confirm(
         (automatic
-          ? nurture
+          ? receipt
+            ? "광고 수신 미동의자에게도 발송됩니다. 광고성 내용이 없는지 확인하셨나요?\n신청 완료 안내 자동 발송을 설정"
+            : nurture
             ? `신청 후 ${Number(delay).toLocaleString("ko-KR")}분에 광고 수신에 동의한 신규 신청자에게만 웰컴 이메일을 보내도록${active ? " 기존 대기 예약을 취소하고" : ""} 설정`
             : labels[stages.findIndex((s) => s === stage)] + " 자동 발송을 설정"
           : "발송 가능 " +
@@ -305,6 +310,7 @@ export function Composer({
         recipients: automatic ? undefined : targets.map((p) => p.email),
         revision: d.revision,
         confirmed: true,
+        receiptConfirmed: receipt || undefined,
       },
       automatic ? "자동 발송을 설정했습니다." : "발송 요청을 등록했습니다.",
     );
@@ -596,13 +602,15 @@ export function Composer({
               </option>
             ))}
           </select>}
-          {stage === "welcome" ? (
-            <div className="space-y-2">
-              <strong>{content.subject}</strong>
-              <p>{content.preview}</p>
-              <p className="whitespace-pre-wrap">{content.body}</p>
+          {receipt && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <p>광고 수신 미동의자에게도 발송됩니다. 신청 내역과 참여 방법만 작성하세요.</p>
+              <button type="button" disabled={isDefaultReceipt(content)}
+                onClick={() => { if (confirm("현재 편집 내용을 기본 안내문으로 바꾸시겠습니까? 임시 저장 전까지 저장본은 유지됩니다.")) reset(welcome, id); }}>
+                기본 안내문 복원
+              </button>
             </div>
-          ) : <>
+          )}
           <label>
             제목
             <input
@@ -624,7 +632,7 @@ export function Composer({
             />
           </label>
           <div className="flex flex-wrap gap-1">
-            {variables.map((v) => (
+            {variables.filter(v => !receipt || v !== "unsubscribe_link").map((v) => (
               <button key={v} onClick={() => insert("{{" + v + "}}")}>
                 {v}
               </button>
@@ -646,6 +654,9 @@ export function Composer({
               굵게
             </button>
             <button type="button" onClick={() => insert("[버튼:카카오톡 단톡방 입장]({{group_chat_link}})")}>단톡방 버튼</button>
+            {receipt ? (
+              <button type="button" onClick={() => insert("[신청 정보 확인]({{application_link}})")}>신청 정보 링크</button>
+            ) : <>
             {["링크", "버튼"].map((k) => (
               <button
                 key={k}
@@ -710,21 +721,25 @@ export function Composer({
                 }}
               />
             </label>
+            </>}
           </div>
           <textarea
             ref={body}
             rows={13}
-            placeholder="이메일 본문 · 이미지 붙여넣기(Ctrl+V)"
+            aria-label="이메일 본문"
+            placeholder={receipt ? "신청 내역과 참여 방법을 입력하세요." : "이메일 본문 · 이미지 붙여넣기(Ctrl+V)"}
             onPaste={event => {
               const images = Array.from(event.clipboardData.files).filter(file => file.type.startsWith("image/"));
               if (!images.length) return;
               event.preventDefault();
+              if (receipt) return toast("이미지는 웰컴 이메일에 넣어 주세요.", { tone: "info" });
               void insertImages(images);
             }}
             maxLength={30000}
             value={content.body}
             onChange={(e) => reset({ ...content, body: e.target.value }, id)}
           />
+          {!receipt && <>
           <p className="text-sm text-muted-foreground">메일 안에서 재생하려면 MP4 주소를 한 줄에 붙여넣거나 영상 삽입에서 유튜브 주소와 함께 입력하세요.</p>
           {videos.length > 0 && <div className="flex flex-wrap gap-2">
             {videos.map((item, index) => (
@@ -740,20 +755,15 @@ export function Composer({
             </DialogContent>
           </Dialog>
           </>}
-          {stage === "welcome" && (
-            <p>
-              동의 전에도 발송되는 정보성 단계입니다. 기본 신청 안내만 승인할 수
-              있습니다.{" "}
-              {!isReceipt(content) && <button onClick={() => reset(welcome)}>기본 안내를 새 초안으로 불러오기</button>}
-            </p>
-          )}
+          {issue && <p role="alert" className="text-sm text-red-600">{issue}</p>}
           <div className="flex flex-wrap gap-2">
-            <button disabled={!validDelay || (stage === "welcome" && !isReceipt(content))} onClick={() => save()}>임시 저장</button>
+            <button disabled={!validDelay || !!issue} onClick={() => save()}>임시 저장</button>
             <button disabled={!id || !validDelay || stage === "welcome"} onClick={() => save(true)}>
               복제
             </button>
             <button
               aria-pressed
+              disabled={!!issue}
               onClick={async () =>
                 show(await act({ action: "preview", content, step: stage }))
               }
@@ -794,7 +804,7 @@ export function Composer({
               )}
             </>
           ) : (
-            <p>{previewStatus || (content.subject.trim() && content.body.trim()
+            <p>{issue ? "안내 문구를 수정하면 미리보기가 표시됩니다." : previewStatus || (content.subject.trim() && content.body.trim()
               ? "미리보기를 불러오는 중…" : "제목과 본문을 입력하면 미리보기가 표시됩니다.")}</p>
           )}
           {nurture ? <p>신규 신청자별로 동의 및 차단 상태를 확인합니다.</p> : <p>
@@ -812,7 +822,7 @@ export function Composer({
             <p>변경한 링크를 저장한 뒤 미리보기를 다시 확인하세요.</p>
           )}
           <button
-            disabled={!d.configured || !preview || dirty || linksChanged || (stage === "welcome" && !isReceipt(content))}
+            disabled={!d.configured || !preview || dirty || linksChanged || !!issue}
             onClick={async () =>
               confirmTest(
                 !!(await act(
@@ -840,6 +850,7 @@ export function Composer({
           <button
             aria-pressed
             disabled={
+              !!issue ||
               !tested ||
               !d.live ||
               dirty ||

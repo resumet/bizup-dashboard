@@ -174,7 +174,7 @@ async function handle(request: Request) {
               ? undefined
               : (fixed ?? t?.draft_schedule.time.slice(0, 5) ?? "10:00"),
           version: t?.updated_at ?? null,
-          content: step === "welcome" ? welcome : t?.content ?? null,
+          content: t?.content ?? (step === "welcome" ? welcome : null),
         };
       }),
     });
@@ -186,7 +186,7 @@ async function handle(request: Request) {
   const parsed = setupBatch.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
     return reply(
-      { error: "입력값을 확인하세요.", issues: parsed.error.issues },
+      { error: parsed.error.issues.find(issue => issue.code === "custom")?.message ?? "입력값을 확인하세요.", issues: parsed.error.issues },
       400,
     );
   // Only the administrator sets the delay. save_email_setup checks the same version under lock.
@@ -207,7 +207,7 @@ async function handle(request: Request) {
         config,
         "신청자",
         origin(),
-        true,
+        draft.schedule.step !== "welcome",
       );
     } catch (error) {
       return reply(
