@@ -6,7 +6,7 @@ import { chatAudienceAlert } from "@/lib/ad-performance/chat-alert";
 import { ChatAudienceNotice } from "./chat-audience-notice";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AlertTriangle, ArrowLeft, BookOpenCheck, Copy, ExternalLink, Loader2, MoreHorizontal, Plus, Save, Settings2, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BookOpenCheck, ChevronDown, Copy, ExternalLink, FolderOpen, Loader2, MoreHorizontal, Plus, Save, Settings2, Trash2 } from "lucide-react";
 
 import { BackLink } from "@/components/layout/back-link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -71,11 +71,30 @@ function DashboardRow({ dashboard, busy, onDelete }: {
 export function AdPerformanceIndex({ initialData, returnCourseId }: { initialData: AdPerformanceIndexData; returnCourseId?: string }) {
   const router = useRouter();
   const [deletedIds, setDeletedIds] = useState<string[]>([]);
+  const [expanded, setExpanded] = useState(false);
+  const [completed, setCompleted] = useState<AdPerformanceDashboardSummary[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [completedError, setCompletedError] = useState("");
+  async function loadCompleted() {
+    if (loading) return;
+    setLoading(true);
+    setCompletedError("");
+    try {
+      const response = await fetch("/api/ad-performance/completed");
+      const result = await response.json() as { dashboards?: AdPerformanceDashboardSummary[]; message?: string };
+      if (!response.ok || !result.dashboards) throw new Error(result.message || "종료된 강의를 불러오지 못했습니다.");
+      setCompleted(result.dashboards);
+    } catch (caught) {
+      setCompletedError(caught instanceof Error ? caught.message : "종료된 강의를 불러오지 못했습니다.");
+    } finally {
+      setLoading(false);
+    }
+  }
   const dashboards = initialData.dashboards.filter(item => !deletedIds.includes(item.id));
   const groups = [
     { title: "강의 목록", items: dashboards.filter(item => item.course?.status !== "completed" && item.course?.status !== "preparing") },
     { title: "준비중 강의", items: dashboards.filter(item => item.course?.status === "preparing") },
-    { title: "종료된 강의", items: dashboards.filter(item => item.course?.status === "completed") },
+    { title: "종료된 강의", archived: true, items: (completed ?? []).filter(item => !deletedIds.includes(item.id)) },
   ];
   const [creating, setCreating] = useState(false);
   const [deletingId, setDeletingId] = useState("");
@@ -181,17 +200,39 @@ export function AdPerformanceIndex({ initialData, returnCourseId }: { initialDat
       <div className="mt-6 flex flex-wrap justify-end gap-2">
         {returnCourseId && <CourseHeaderActions courseId={returnCourseId} />}
         <OngoingUpdateButton disabled={Boolean(initialData.loadError)} />
-        <Button variant="outline" onClick={openSourceSettings}><Settings2 />원본 데이터 설정</Button>
-        <Button variant="outline" asChild><Link href="/services/ad-performance/creative/all">소재성과 전체보기</Link></Button>
-        <Button variant="outline" asChild><Link href="/services/ad-performance/bulk">일괄 보기</Link></Button>
+        <Button className="min-h-10 bg-violet-600 text-white hover:bg-violet-700" asChild>
+          <a href="https://drive.google.com/drive/folders/1ARpnsK7JnWgyP3rsLaX7htSFq6Zwzlqb" target="_blank" rel="noopener noreferrer"><FolderOpen />광고소재모음<ExternalLink /></a>
+        </Button>
         <Button className="min-h-10" disabled={creating || Boolean(initialData.loadError)} onClick={() => void createDashboard()}>{creating ? <Loader2 className="animate-spin" /> : <Plus />}대시보드 만들기</Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button className="min-h-10" variant="outline"><MoreHorizontal />더보기</Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem asChild><Link href="/services/ad-performance/creative/all">소재성과 전체보기</Link></DropdownMenuItem>
+            <DropdownMenuItem asChild><Link href="/services/ad-performance/bulk">일괄 보기</Link></DropdownMenuItem>
+            <DropdownMenuItem onSelect={openSourceSettings}><Settings2 />원본 데이터 설정</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       <div className="mt-8 space-y-8">
-        {dashboards.length ? groups.filter(group => group.items.length > 0).map(({ title, items }) => (
+        {groups.filter(group => group.archived || group.items.length > 0).map(({ title, items, archived }) => (
           <section key={title} aria-label={title} className="space-y-3">
-            <h2 className="text-xl font-semibold">{title} <span className="text-sm font-normal text-muted-foreground">({items.length.toLocaleString("ko-KR")})</span></h2>
-            <div className="rounded-xl border">
+            <h2 className="text-xl font-semibold">
+              {archived ? <button type="button" aria-expanded={expanded} className="flex w-full cursor-pointer items-center gap-2 rounded-xl border px-4 py-3 hover:bg-muted/50"
+                onClick={() => {
+                  setExpanded(!expanded);
+                  if (!expanded && !completed) void loadCompleted();
+                }}>
+                {title}
+                {completed && <span className="text-sm font-normal text-muted-foreground">({items.length.toLocaleString("ko-KR")})</span>}
+                <ChevronDown className={`ml-auto size-5 transition-transform ${expanded ? "rotate-180" : ""}`} />
+              </button> : <>{title} <span className="text-sm font-normal text-muted-foreground">({items.length.toLocaleString("ko-KR")})</span></>}
+            </h2>
+            {archived && expanded && !items.length && (
+              completedError ? <div role="alert" className="flex items-center gap-3 text-sm text-destructive">{completedError}<Button variant="outline" onClick={() => void loadCompleted()}>다시 시도</Button></div>
+              : <p role="status" className="text-sm text-muted-foreground">{loading ? "종료된 강의를 불러오는 중입니다." : "종료된 강의가 없습니다."}</p>
+            )}
+            {(!archived || expanded) && items.length > 0 && <div className="rounded-xl border">
               <Table aria-label={title}>
                 <TableHeader><TableRow>
                   {['강의명', '광고 시작 날짜', '누적 집행비', 'DB 총합', '단톡방 총합', '랜딩접수DB 단가'].map(label => <TableHead key={label}>{label}</TableHead>)}
@@ -201,9 +242,10 @@ export function AdPerformanceIndex({ initialData, returnCourseId }: { initialDat
                 <TableBody>{items.map(dashboard => <DashboardRow key={dashboard.id} dashboard={dashboard}
                   busy={deletingId === dashboard.id} onDelete={() => void deleteDashboard(dashboard)} />)}</TableBody>
               </Table>
-            </div>
+            </div>}
           </section>
-        )) : (
+        ))}
+        {!dashboards.length && completed && !groups.some(group => group.items.length) && (
           <Card><CardContent className="flex min-h-64 flex-col items-center justify-center text-center"><span className="mb-4 grid size-12 place-items-center rounded-full bg-primary/10 text-primary"><BookOpenCheck className="size-5" /></span><h3 className="font-semibold">아직 광고성과 대시보드가 없습니다</h3><p className="mt-2 max-w-md text-sm text-muted-foreground">대시보드를 만든 뒤 사전설정에서 강의와 광고 조건을 선택하세요.</p></CardContent></Card>
         )}
       </div>

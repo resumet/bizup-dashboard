@@ -105,15 +105,26 @@ function isMissingMigration(error: { code?: string } | null | undefined) {
   return Boolean(error && /PGRST20[45]|42P01/u.test(error.code ?? ""));
 }
 
-export async function loadAdPerformanceIndex(workspaceId: string): Promise<AdPerformanceIndexData> {
+export async function loadAdPerformanceIndex(workspaceId: string, scope: "current" | "completed" | "all" = "current"): Promise<AdPerformanceIndexData> {
   const admin = createAdminClient();
-  const [coursesResult, dashboardsResult, creative] = await Promise.all([
-    admin.from("courses").select("id,name,status,instructor_name,instructor_nickname,starts_at,free_webinar_at,free_kakao_room_1_link,free_kakao_room_2_link").eq("workspace_id", workspaceId).order("starts_at", { ascending: false }),
-    admin.from("ad_performance_dashboard_summaries").select("id,course_id,start_date,end_date,total_budget,updated_at,metric_count,spend,ad_leads,paid_landing_leads,organic_landing_leads,admin_cumulative_leads").eq("workspace_id", workspaceId).eq("service_scope", "bizup").order("updated_at", { ascending: false }),
-    loadCreativeData(workspaceId),
-  ]);
+  async function loadGroup() {
+    const query = admin.from("courses").select("id,name,status,instructor_name,instructor_nickname,starts_at,free_webinar_at,free_kakao_room_1_link,free_kakao_room_2_link").eq("workspace_id", workspaceId).order("starts_at", { ascending: false });
+    if (scope === "current") query.or("status.neq.completed,status.is.null");
+    if (scope === "completed") query.eq("status", "completed");
+    const coursesResult = await query;
+    if (coursesResult.error) throw new Error(`강의 목록 조회 실패: ${coursesResult.error.code}`);
+    const ids = coursesResult.data.map(course => course.id);
+    const summaries = admin.from("ad_performance_dashboard_summaries").select("id,course_id,start_date,end_date,total_budget,updated_at,metric_count,spend,ad_leads,paid_landing_leads,organic_landing_leads,admin_cumulative_leads").eq("workspace_id", workspaceId).eq("service_scope", "bizup").order("updated_at", { ascending: false });
+    if (scope === "current") {
+      // Newly created dashboards may not have a course yet.
+      if (ids.length) summaries.or(`course_id.is.null,course_id.in.(${ids.join(",")})`);
+      else summaries.is("course_id", null);
+    }
+    if (scope === "completed") summaries.in("course_id", ids);
+    return { coursesResult, dashboardsResult: await summaries };
+  }
+  const [{ coursesResult, dashboardsResult }, creative] = await Promise.all([loadGroup(), loadCreativeData(workspaceId)]);
   const creativeSource = { url: creative.url, webinarName: creative.webinarName, updatedAt: creative.updatedAt };
-  if (coursesResult.error) throw new Error(`강의 목록 조회 실패: ${coursesResult.error.code}`);
   if (isMissingMigration(dashboardsResult.error)) {
     return {
       courses: sortByNearestWebinar((coursesResult.data ?? []) as CourseRow[]).map(toCourse),

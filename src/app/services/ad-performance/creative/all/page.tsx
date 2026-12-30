@@ -17,7 +17,7 @@ export default async function AllCourseCreativePerformancePage() {
   const user = await getAuthenticatedUser(supabase);
   if (!user) redirect("/login");
   const membership = await requireCourseOperationsMembership(user.id);
-  const index = await loadAdPerformanceIndex(membership.workspace_id);
+  const index = await loadAdPerformanceIndex(membership.workspace_id, "all");
   const dashboards = index.dashboards.filter(item => item.course?.instructorNickname);
   const sources = await Promise.all(dashboards.map(async dashboard => {
     const period = courseCreativePeriod(dashboard.startDate, null, dashboard.course?.freeWebinarAt);
