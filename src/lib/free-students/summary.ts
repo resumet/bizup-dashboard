@@ -22,7 +22,7 @@ function ranked(counts: Map<string, number>) {
 
 function paidApplicantChannel(source: string, medium: string) {
   const path = source.replace(/\s/gu, "").toLowerCase();
-  const platform = ["그로스임팩트", "grossimpact", "퍼널", "자체광고", "광고"].includes(path)
+  const platform = ["그로스임팩트", "grossimpact", "퍼널", "자체광고", "광고", "bizupclass.net"].includes(path)
     ? medium.replace(/\s/gu, "").toLowerCase() : path;
   if (["google", "구글", "구글광고"].includes(platform)) return "구글";
   if (["meta", "메타", "메타광고"].includes(platform)) return "메타";
@@ -50,13 +50,20 @@ export function courseApplicantCounts(rows: readonly Pick<Applicant, "inflowPath
   return { paid, organic, topChannels: ranked(channels).slice(0, 2) };
 }
 
-export function summarizeApplicants(rows: readonly SummaryApplicant[], liveDay: string | null) {
+function pairLabel(row: SummaryApplicant) {
+  const path = String(row.inflowPath ?? "").trim() || "유입정보 없음";
+  const medium = String(row.mediaChannel ?? "").trim();
+  const channel = /^(meta|메타)$/iu.test(medium) ? "메타" : /^(google|구글)$/iu.test(medium) ? "구글" : medium;
+  return path + " · " + (channel || "미기재");
+}
+
+export function summarizeApplicants(rows: readonly SummaryApplicant[], liveDay: string | null, groupBy: "path" | "pair" = "path") {
   const paths = new Map<string, number>();
   const days = new Map<string, number>();
   if (liveDay && rows.length) days.set(liveDay, 0);
   let undated = 0;
   for (const row of rows) {
-    addCount(paths, inflowLabel(row));
+    addCount(paths, groupBy === "pair" ? pairLabel(row) : inflowLabel(row));
     const day = formatApplicantDateTime(row.appliedAt).slice(0, 10);
     if (day) addCount(days, day);
     else undated++;

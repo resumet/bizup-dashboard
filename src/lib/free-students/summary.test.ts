@@ -2,6 +2,33 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Applicant } from "./model";
 import { courseApplicantCounts, summarizeApplicants } from "./summary";
+import { combineApplicants, type LandingApplication } from "./landing-roster";
+
+test("무료 명단은 유입경로와 채널 쌍을 분리하고 미기재도 집계한다", () => {
+  const rows = ["릴스트리", "릴스트리", "유튜브", null].map(m => applicant("오가닉", m, null));
+  rows.push(applicant("제휴", "유튜브", null));
+  assert.deepEqual(Object.fromEntries(summarizeApplicants(rows, null, "pair").paths), {
+    "오가닉 · 릴스트리": 2, "오가닉 · 유튜브": 1, "오가닉 · 미기재": 1, "제휴 · 유튜브": 1,
+  });
+});
+
+test("국제번호가 같은 신청자는 전체에서 한 명으로 세고 .net 필터는 독립적으로 UTM을 보존한다", () => {
+  const base = { ...applicant("오가닉", "릴스트리", "2026-12-01"), phone: "010-1234-5678" };
+  const entry: LandingApplication = { applicant_name: "테스트", phone: "+82 10-1234-5678", applied_at: "2026-12-02",
+    variant: "domestic", source: "kakao", medium: "paid", campaign: "ownpaid", placement: "f8eeLc" };
+  const { all, net, tags } = combineApplicants([base], [entry, {...entry, phone: "01012345678"},
+    {...entry, phone:"01011112222", variant:"google", source:"google", placement:"google"}], "강의");
+  assert.equal(all.length, 2);
+  assert.equal(net.length, 2);
+  assert.equal(all[0].mediaChannel, "릴스트리");
+  assert.equal(net[0].mediaChannel, "카카오");
+  assert.match(tags.get(all[0])!, /channel=ownpaid · media=f8eeLc/);
+  assert.equal(courseApplicantCounts(all).paid.구글, 1);
+  assert.equal(combineApplicants([], [entry], "강의").all.length, 1);
+  const first = combineApplicants([base], [{...entry, applied_at:"2026-11-29"}], "강의").all[0];
+  assert.equal(first.inflowPath, "bizupclass.net");
+  assert.equal(base.inflowPath, "오가닉");
+});
 
 function applicant(inflowPath: string | null, mediaChannel: string | null, appliedAt: string | null): Applicant {
   return { title: null, username: "수강생", email: null, phone: null, appliedAt, inflowPath, mediaChannel,

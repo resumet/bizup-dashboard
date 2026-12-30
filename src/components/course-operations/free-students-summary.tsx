@@ -19,7 +19,7 @@ function CategoryCounts({ title, counts, total }: { title: string; counts: [stri
 }
 
 export function FreeStudentsSummary({ rows, liveDay }: { rows: Applicant[]; liveDay: string | null }) {
-  const summary = useMemo(() => summarizeApplicants(rows, liveDay), [rows, liveDay]);
+  const summary = useMemo(() => summarizeApplicants(rows, liveDay, "pair"), [rows, liveDay]);
   return <FreeApplicationSummary summary={summary} total={rows.length} liveDay={liveDay} />;
 }
 
@@ -74,12 +74,12 @@ export function FreeApplicationSummary({ summary, total, liveDay, campaign, chil
     <div className="min-w-0 space-y-3">{total ? chart : empty}{children}</div>
   </div>;
   return <section aria-labelledby={id} className="min-w-0 space-y-3">
-    <div className="flex items-baseline justify-between gap-3">
+    <div className="flex flex-wrap items-baseline gap-3">
       <Heading id={id} className="text-lg font-semibold">{title}</Heading>
-      <span className="text-sm tabular-nums text-muted-foreground">전체 {number.format(total)}명</span>
+      <span className="text-base font-semibold text-primary">전체 <strong className="text-3xl tabular-nums">{number.format(total)}</strong>명</span>
     </div>
     {total ? <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(13rem,1fr)_minmax(0,3fr)]">
-      <CategoryCounts title="유입경로별 인원" counts={paths} />{chart}
+      <CategoryCounts title="유입경로 · 매체/채널별 인원" counts={paths} />{chart}
     </div> : empty}
   </section>;
 }

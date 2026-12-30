@@ -7,7 +7,8 @@ import Link from "next/link";
 import { PaidRosterSummaryCards } from "@/components/jobs/paid-roster-summary-cards";
 import { CardContent } from "@/components/ui/card";
 import { CourseSummaryCard } from "@/components/course-operations/course-summary-card";
-import { loadFreeStudents } from "@/lib/free-students/server";
+import { loadFreeStudents, loadLandingApplications } from "@/lib/free-students/server";
+import { combineApplicants } from "@/lib/free-students/landing-roster";
 import { courseApplicantCounts } from "@/lib/free-students/summary";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadJobEnrollmentRows } from "@/lib/jobs/server";
@@ -38,17 +39,27 @@ import { createClient } from "@/lib/supabase/server";
 type ServerSupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
 async function FreeApplicantSummary({ courseId }: { courseId: string }) {
-  const snapshot = await loadFreeStudents(createAdminClient(), courseId).catch(() => undefined);
-  if (snapshot === undefined) {
+  const admin = createAdminClient();
+  const result = await Promise.all([loadFreeStudents(admin, courseId), loadLandingApplications(admin, courseId)]).catch(() => null);
+  if (!result) {
     return <p role="alert" className="text-sm text-destructive">무료강의 신청자 수를 불러오지 못했습니다.</p>;
   }
-  const { paid, organic, topChannels } = courseApplicantCounts(snapshot?.rows ?? []);
+  const { all } = combineApplicants(result[0]?.rows ?? [], result[1], "");
+  const { paid, organic, topChannels } = courseApplicantCounts(all);
   const cards = [
     { title: "메타/구글 신청자", total: paid.메타 + paid.구글, channels: Object.entries(paid) },
     { title: "오가닉 신청자", total: organic, channels: topChannels },
   ];
   return (
     <section aria-label="무료강의 신청자 요약" className="grid gap-3 @sm:grid-cols-2">
+      <div className="col-span-full">
+        <CourseSummaryCard title="전체 무료강의 신청자" courseId={courseId} target="free-students">
+          <CardContent className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold">전체 무료강의 신청자</span>
+            <span className="text-primary"><strong className="text-3xl tabular-nums">{all.length.toLocaleString("ko-KR")}</strong> 명</span>
+          </CardContent>
+        </CourseSummaryCard>
+      </div>
       {cards.map(({ title, total, channels }) => (
         <CourseSummaryCard key={title} title={title} courseId={courseId} target="ads">
           <CardContent>

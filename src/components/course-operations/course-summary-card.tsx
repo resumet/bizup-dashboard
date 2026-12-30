@@ -5,7 +5,7 @@ import { getCourseNavigationItems } from "@/lib/course-operations/course-menu";
 
 export function CourseSummaryCard({ courseId, target, title, children }: {
   courseId?: string;
-  target: "ads" | "orders";
+  target: "ads" | "orders" | "free-students";
   title: string;
   children: ReactNode;
 }) {
