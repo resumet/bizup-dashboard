@@ -63,18 +63,13 @@ export async function renderMail(
             const m = part.match(/^(!?)\[([^\]]*)\]\((https:\/\/[^\s)]+)\)$/);
             if (m?.[1]) {
               const src = link(m[3]);
-              if (
-                !src.startsWith(
-                  process.env.NEXT_PUBLIC_SUPABASE_URL +
-                    "/storage/v1/object/public/course-document-images/email/",
-                )
-              )
-                throw new Error("이메일 이미지 업로드를 사용하세요.");
+              // Render a public HTTPS image reference only. Never download external media on the server.
               return (
                 <img
                   key={j}
                   alt={m[2]}
                   src={src}
+                  referrerPolicy="no-referrer"
                   width="540"
                   style={{ width: "100%", maxWidth: 540, height: "auto" }}
                 />

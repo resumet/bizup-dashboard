@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { toast } from "@/components/ui/toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { emailVideo, mp4Url } from "@/lib/email-nurturing/video";
+import { emailVideo, mp4Url, youtubeStartSeconds } from "@/lib/email-nurturing/video";
 import type { Dashboard } from "@/lib/email-nurturing/dashboard";
 import {
   variables,
@@ -11,6 +11,10 @@ import {
   labels,
   stages,
   dayTime,
+  onApplication,
+  isReceipt,
+  defaultWelcomeDelay,
+  maxWelcomeDelay,
   stageName,
   dueAt,
   welcome,
@@ -24,9 +28,10 @@ import { Rows } from "./rows";
 type Video = NonNullable<ReturnType<typeof emailVideo>>;
 function VideoPlayer({ video }: { video: Video }) {
   if (video.mp4) return <video controls playsInline preload="metadata" className="aspect-video w-full rounded-md bg-black" src={video.mp4} poster={video.thumbnail || undefined} />;
+  const start = youtubeStartSeconds(video.href);
   return <iframe
     className="aspect-video w-full rounded-md"
-    src={`https://www.youtube-nocookie.com/embed/${video.videoId}`}
+    src={`https://www.youtube-nocookie.com/embed/${video.videoId}${start ? "?start=" + start : ""}`}
     title="유튜브 영상 재생"
     referrerPolicy="strict-origin-when-cross-origin"
     allow="encrypted-media; picture-in-picture; fullscreen"
@@ -57,6 +62,10 @@ export function Composer({
     ? d.templates.find(t => stages.some(step => step === t.draft_schedule?.step))
     : draft || recipients ? undefined : d.templates.find(t => !t.draft_schedule);
   const [stage, setStage] = useState<string>(automatic ? latest?.draft_schedule?.step ?? "welcome" : "manual");
+  const nurture = stage === "welcome_nurture";
+  const [delay, setDelay] = useState(String(latest?.draft_schedule?.delayMinutes ?? defaultWelcomeDelay));
+  const validDelay = !nurture || (delay !== "" && Number.isInteger(Number(delay)) &&
+    Number(delay) >= 0 && Number(delay) <= maxWelcomeDelay);
   const [days, setDays] = useState(String(latest?.draft_schedule?.days ?? 0)),
     [time, setTime] = useState(dayTime(stage) ?? latest?.draft_schedule?.time.slice(0, 5) ?? "10:00"),
     [due, schedule] = useState("");
@@ -104,9 +113,11 @@ export function Composer({
   }
   const linksChanged =
     chat !== d.settings.chat || application !== d.settings.application;
+  const legacy = d.templates.find(t => t.draft_schedule?.step === "welcome" && !isReceipt(t.content))
+    ?? d.campaigns.find(c => c.step === "welcome" && !isReceipt(c.content));
   const saved = d.templates.find((t) => t.id === id);
   const dirty =
-    !saved ||
+    !saved || (nurture && (!validDelay || saved.draft_schedule?.delayMinutes !== Number(delay))) ||
     (["subject", "preview", "body"] as const).some(
       (k) => saved.content[k] !== content[k],
     );
@@ -117,7 +128,7 @@ export function Composer({
     const timer = window.setTimeout(() => void fetch("/api/email-nurturing/" + d.course.id, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "preview", content }),
+      body: JSON.stringify({ action: "preview", content, step: stage }),
       signal: controller.signal,
     }).then(async response => {
       const result = await response.json();
@@ -127,7 +138,7 @@ export function Composer({
       if (!controller.signal.aborted) setPreviewStatus(error.message);
     }), dirty ? 450 : 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [dirty, preview, content, d.course.id]);
+  }, [dirty, preview, content, d.course.id, stage]);
   function reset(value: Content, next = "") {
     setId(next);
     setContent(value);
@@ -156,22 +167,23 @@ export function Composer({
     const template = d.templates.find(t => t.id === key);
     reset(next[key] ?? template?.content ?? empty, template?.draft_schedule ? "" : key);
   }
-  const [edits, setEdits] = useState<Record<string, {content: Content; days: string; time: string; id: string}>>({});
+  const [edits, setEdits] = useState<Record<string, {content: Content; days: string; time: string; delay: string; id: string}>>({});
   const active = d.campaigns.find(c => c.step === stage && c.enabled);
   const stageLabel = labels[stages.findIndex(s => s === stage)];
   const changed = saved ? dirty || saved.draft_schedule?.days !== Number(days) ||
     saved.draft_schedule?.time.slice(0, 5) !== time : Boolean(content.subject || content.body || content.preview ||
-      time !== (dayTime(stage) ?? "10:00") || Number(days) !== Number(stage === "welcome" ? 0 : stage));
+      time !== (dayTime(stage) ?? "10:00") || Number(days) !== Number(onApplication(stage) ? 0 : stage) || (nurture && delay !== String(defaultWelcomeDelay)));
   function selectStage(value: string) {
     if (value === stage) return;
     const cached = edits[value];
     const next = {...edits};
-    if (changed) next[stage] = {content, days, time, id};
+    if (changed) next[stage] = {content, days, time, delay, id};
     else delete next[stage];
     delete next[value];
     setEdits(next);
     setStage(value);
     if (cached) {
+      setDelay(cached.delay);
       setDays(cached.days);
       setTime(cached.time);
       reset(cached.content, cached.id);
@@ -179,14 +191,15 @@ export function Composer({
     }
     const draft = d.templates.find((t) => t.draft_schedule?.step === value);
     const fixed = dayTime(value);
+    const c = d.campaigns.find((x) => x.step === value);
+    setDelay(String(draft?.draft_schedule?.delayMinutes ?? c?.delay_minutes ?? defaultWelcomeDelay));
     if (draft?.draft_schedule) {
       setDays(fixed ? "0" : String(draft.draft_schedule.days));
       setTime(fixed ?? draft.draft_schedule.time.slice(0, 5));
       reset(draft.content, draft.id);
       return;
     }
-    const c = d.campaigns.find((x) => x.step === value);
-    setDays(fixed ? "0" : String(c?.days ?? (value === "welcome" ? 0 : Number(value))));
+    setDays(fixed ? "0" : String(c?.days ?? (onApplication(value) ? 0 : Number(value))));
     setTime(fixed || c?.at_time?.slice(0, 5) || "10:00");
     reset(
       c?.content ?? (value === "welcome" ? welcome : empty),
@@ -241,8 +254,9 @@ export function Composer({
         action: "save",
         content,
         id: clone ? undefined : id || undefined,
+        version: clone ? undefined : saved?.updated_at,
         schedule: automatic
-          ? { step: stage, days: Number(days), time: time + ":00" }
+          ? { step: stage, days: Number(days), time: time + ":00", ...(nurture && { delayMinutes: Number(delay) }) }
           : undefined,
       },
       "저장했습니다.",
@@ -266,7 +280,9 @@ export function Composer({
     if (
       !confirm(
         (automatic
-          ? labels[stages.findIndex((s) => s === stage)] + " 자동 발송을 설정"
+          ? nurture
+            ? `신청 후 ${Number(delay).toLocaleString("ko-KR")}분에 광고 수신에 동의한 신규 신청자에게만 웰컴 이메일을 보내도록${active ? " 기존 대기 예약을 취소하고" : ""} 설정`
+            : labels[stages.findIndex((s) => s === stage)] + " 자동 발송을 설정"
           : "발송 가능 " +
             eligible.toLocaleString("ko-KR") +
             "명에게 광고 이메일을 " +
@@ -278,9 +294,11 @@ export function Composer({
     const result = await act(
       {
         action: "approve",
+        version: saved?.updated_at,
         id,
         step: stage,
-        days: stage === "welcome" ? 0 : Number(days),
+        days: onApplication(stage) ? 0 : Number(days),
+        delayMinutes: nurture ? Number(delay) : undefined,
         time: time + ":00",
         due: due ? new Date(due + ":00+09:00").toISOString() : undefined,
         requestId: request.current,
@@ -519,10 +537,28 @@ export function Composer({
               <h2>{stageLabel}</h2>
               {active && <button onClick={() => void act({action:"disable", id:active.id}, "단계를 중지했습니다.")}>이 단계 끄기</button>}
             </div>
-            {active && <p>활성 일정 · {stage === "welcome" ? "신규 신청 시" : kst(dueAt(d.course.free_webinar_at, active.days!, active.at_time!)) || "일정 미정"}</p>}
+            {active && <p>활성 일정 · {stage === "welcome" ? "신규 신청 시" : nurture ? `신청 후 ${active.delay_minutes?.toLocaleString("ko-KR")}분` : kst(dueAt(d.course.free_webinar_at, active.days!, active.at_time!)) || "일정 미정"}</p>}
             {stage === "welcome" && <p>무료특강 신청 직후 발송</p>}
             {dayTime(stage) && <p>{kst(dueAt(d.course.free_webinar_at, 0, time)) || "웨비나 일정 미정"} (한국 시간)</p>}
-            {stage !== "welcome" && !dayTime(stage) && (
+            {nurture && (
+              <>
+                <label className="flex flex-wrap items-center gap-2">
+                  신청 완료 후
+                  <GroupedNumberInput aria-label="웰컴 발송 지연 시간" className="w-20 text-center"
+                    min={0} max={maxWelcomeDelay} value={delay}
+                    onValueChange={value => { setDelay(value); confirmTest(false); }} />
+                  분 뒤 발송
+                </label>
+                {!validDelay && <p role="alert">0~1,440분 사이의 정수를 입력하세요.</p>}
+                <p>활성화 이후 신청한 광고 수신 동의자에게만 발송합니다. 웨비나 시작 이후에는 발송하지 않습니다.</p>
+                {legacy && <button type="button" onClick={() => {
+                  if ((content.subject || content.preview || content.body) && !confirm("현재 편집 내용 대신 기존 신청 안내를 새 초안으로 불러올까요?")) return;
+                  reset(legacy.content);
+                  toast("기존 내용을 불러왔습니다. 확인 후 임시 저장하세요.", { tone: "info" });
+                }}>기존 신청 안내를 웰컴 초안으로 복사</button>}
+              </>
+            )}
+            {!onApplication(stage) && !dayTime(stage) && (
               <div className="flex flex-wrap items-center gap-2">
                 웨비나{" "}
                 <GroupedNumberInput
@@ -548,7 +584,7 @@ export function Composer({
               </div>
             )}
           </> : <h2>이메일 콘텐츠</h2>}
-          {automatic && <select
+          {automatic && stage !== "welcome" && <select
             aria-label="저장한 콘텐츠"
             value={id}
             onChange={(e) => load(e.target.value)}
@@ -560,6 +596,13 @@ export function Composer({
               </option>
             ))}
           </select>}
+          {stage === "welcome" ? (
+            <div className="space-y-2">
+              <strong>{content.subject}</strong>
+              <p>{content.preview}</p>
+              <p className="whitespace-pre-wrap">{content.body}</p>
+            </div>
+          ) : <>
           <label>
             제목
             <input
@@ -602,6 +645,7 @@ export function Composer({
             >
               굵게
             </button>
+            <button type="button" onClick={() => insert("[버튼:카카오톡 단톡방 입장]({{group_chat_link}})")}>단톡방 버튼</button>
             {["링크", "버튼"].map((k) => (
               <button
                 key={k}
@@ -695,22 +739,23 @@ export function Composer({
               {playing && <VideoPlayer video={playing} />}
             </DialogContent>
           </Dialog>
+          </>}
           {stage === "welcome" && (
             <p>
               동의 전에도 발송되는 정보성 단계입니다. 기본 신청 안내만 승인할 수
               있습니다.{" "}
-              <button onClick={() => reset(welcome)}>기본 안내 불러오기</button>
+              {!isReceipt(content) && <button onClick={() => reset(welcome)}>기본 안내를 새 초안으로 불러오기</button>}
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            <button onClick={() => save()}>임시 저장</button>
-            <button disabled={!id} onClick={() => save(true)}>
+            <button disabled={!validDelay || (stage === "welcome" && !isReceipt(content))} onClick={() => save()}>임시 저장</button>
+            <button disabled={!id || !validDelay || stage === "welcome"} onClick={() => save(true)}>
               복제
             </button>
             <button
               aria-pressed
               onClick={async () =>
-                show(await act({ action: "preview", content }))
+                show(await act({ action: "preview", content, step: stage }))
               }
             >
               미리보기
@@ -752,12 +797,12 @@ export function Composer({
             <p>{previewStatus || (content.subject.trim() && content.body.trim()
               ? "미리보기를 불러오는 중…" : "제목과 본문을 입력하면 미리보기가 표시됩니다.")}</p>
           )}
-          <p>
-            {automatic ? "광고 발송 가능" : "선택한 발송 대상"}{" "}
-            {eligible.toLocaleString("ko-KR")}명 · 제외{" "}
-            {(d.people.length - eligible).toLocaleString("ko-KR")}명
-          </p>
-          {!d.live && (
+          {nurture ? <p>신규 신청자별로 동의 및 차단 상태를 확인합니다.</p> : <p>
+            {stage === "welcome" ? "정보성 안내 가능" : automatic ? "광고 발송 가능" : "선택한 발송 대상"}{" "}
+            {(stage === "welcome" ? assumed : eligible).toLocaleString("ko-KR")}명 · 제외{" "}
+            {(d.people.length - (stage === "welcome" ? assumed : eligible)).toLocaleString("ko-KR")}명
+          </p>}
+          {!d.live && !onApplication(stage) && (
             <p>
               전원 동의 가정 시 예상 대상 {assumed.toLocaleString("ko-KR")}명 ·
               모의 계산
@@ -767,11 +812,11 @@ export function Composer({
             <p>변경한 링크를 저장한 뒤 미리보기를 다시 확인하세요.</p>
           )}
           <button
-            disabled={!d.configured || !preview || dirty || linksChanged}
+            disabled={!d.configured || !preview || dirty || linksChanged || (stage === "welcome" && !isReceipt(content))}
             onClick={async () =>
               confirmTest(
                 !!(await act(
-                  { action: "test", id },
+                  { action: "test", id, version: saved?.updated_at },
                   "테스트 이메일을 발송했습니다.",
                 )),
               )

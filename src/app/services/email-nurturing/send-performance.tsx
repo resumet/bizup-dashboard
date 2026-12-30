@@ -45,7 +45,7 @@ export function SendPerformance({
             campaign.step !== "welcome"
               ? campaign.content
               : undefined,
-          manual: campaign?.step.startsWith("manual:"),
+          kind: campaign?.step === "welcome_nurture" ? "웰컴" : campaign?.step.startsWith("manual:") ? "수동" : "자동",
           title: jobs[0].content_title || jobs[0].sent_subject || "제목 없음",
         };
       })
@@ -102,7 +102,7 @@ export function SendPerformance({
           return (
             <>
               <td className="whitespace-nowrap">{kst(r.latest)}</td>
-              <td>{r.manual ? "수동" : "자동"}</td>
+              <td>{r.kind}</td>
               <td>
                 <button
                   className="text-left"

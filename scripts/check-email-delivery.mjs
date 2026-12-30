@@ -22,6 +22,7 @@ Object.assign(process.env, {
   EMAIL_LIVE: "true",
   VERCEL_ENV: "production",
 });
+const nurture = process.argv.includes("--welcome");
 const total = Number(process.env.EMAIL_LOAD ? 3000 : 24);
 const db = new PGlite();
 const course = randomUUID(),
@@ -41,6 +42,8 @@ SESv2Client.prototype.send = async (command) => {
   if (email === "2@example.org")
     throw Object.assign(new Error(), { name: "TimeoutError" });
   assert.ok(!accepted.has(email));
+  assert.match(Content.Simple.Subject.Data, /^\(광고\) /);
+  assert.match(Content.Simple.Body.Html.Data, /광고 이메일 수신거부/);
   assert.ok(
     Content.Simple.Body.Html.Data.includes(
       "신청자" + email.split("@")[0] + "님",
@@ -134,11 +137,12 @@ try {
       "utf8",
     ),
   );
-  await db.exec(`insert into email_settings(course_id,chat) values('${course}','https://open.kakao.com/o/example');
+  await db.exec(await readFile("supabase/migrations/20261230152601_email_welcome_nurture.sql", "utf8"));
+  await db.exec(`insert into email_settings(course_id,chat,paused) values('${course}','https://open.kakao.com/o/example',${!nurture});
  insert into email_templates(id,course_id,content) values('${template}','${course}','{}');
  insert into email_consents(course_id,email,granted_at,source,version,recorded_by) select '${course}',i||'@example.org',now()-interval '5 minutes','fixture','v1',gen_random_uuid() from generate_series(1,${total}) i;
- insert into email_campaigns(id,course_id,template_id,content,step,due,approved_by)
- values('${campaign}','${course}','${template}','{"subject":"{{course_name}}","preview":"안내","body":"{{name}}님 [입장]({{group_chat_link}})"}','manual:1',now(),gen_random_uuid());`);
+ insert into email_campaigns(id,course_id,template_id,content,step,delay_minutes,activated,due,approved_by)
+ values('${campaign}','${course}','${template}','{"subject":"{{course_name}}","preview":"안내","body":"{{name}}님 [입장]({{group_chat_link}})"}',${nurture ? "'welcome_nurture',3,now()-interval '10 minutes',null" : "'manual:1',null,now(),now()"},gen_random_uuid());`);
   const { enqueue, dispatch } = require("../src/lib/email-nurturing/worker.ts");
   await enqueue();
   await enqueue();

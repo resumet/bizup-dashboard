@@ -7,6 +7,8 @@ import { isAccountDisabled } from "@/lib/admin/account-status";
 import { hasAdminAccess } from "@/lib/admin/access";
 import {
   dayTime,
+  defaultWelcomeDelay,
+  onApplication,
   stageName,
   stages,
   welcome,
@@ -163,15 +165,16 @@ async function handle(request: Request) {
             (row) => row.step === step && row.enabled,
           ),
           days:
-            fixed || step === "welcome"
+            fixed || onApplication(step)
               ? 0
               : (t?.draft_schedule.days ?? Number(step)),
+          delayMinutes: step === "welcome_nurture" ? t?.draft_schedule.delayMinutes ?? defaultWelcomeDelay : undefined,
           time:
-            step === "welcome"
+            onApplication(step)
               ? undefined
               : (fixed ?? t?.draft_schedule.time.slice(0, 5) ?? "10:00"),
           version: t?.updated_at ?? null,
-          content: t?.content ?? (step === "welcome" ? welcome : null),
+          content: step === "welcome" ? welcome : t?.content ?? null,
         };
       }),
     });
@@ -186,6 +189,16 @@ async function handle(request: Request) {
       { error: "입력값을 확인하세요.", issues: parsed.error.issues },
       400,
     );
+  // Only the administrator sets the delay. save_email_setup checks the same version under lock.
+  const nurture = parsed.data.drafts.find(d => d.schedule.step === "welcome_nurture");
+  if (nurture?.version) {
+    const current = await db.from("email_templates").select("draft_schedule")
+      .eq("course_id", id).eq("draft_schedule->>step", "welcome_nurture")
+      .eq("updated_at", nurture.version).maybeSingle();
+    if (current.error) throw current.error;
+    if (!current.data) return reply({ error: "초안이 변경되었습니다. 다시 조회하세요." }, 409);
+    nurture.schedule.delayMinutes = current.data.draft_schedule.delayMinutes ?? defaultWelcomeDelay;
+  }
   for (const draft of parsed.data.drafts) {
     try {
       await renderMail(
@@ -194,7 +207,7 @@ async function handle(request: Request) {
         config,
         "신청자",
         origin(),
-        draft.schedule.step !== "welcome",
+        true,
       );
     } catch (error) {
       return reply(

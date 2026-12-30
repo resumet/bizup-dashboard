@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { conversions, engagement, deliveryRates, sendKey } from "./analytics";
 import { fill, dueAt, welcome, type Job } from "./model";
-import { emailVideo } from "./video";
+import { emailVideo, youtubeStartSeconds } from "./video";
 
 test("MP4 본문 재생과 별도 링크를 제공하고 재생 요청은 클릭으로 집계하지 않는다", { skip: process.execArgv.includes("--conditions=react-server") }, async () => {
   const { renderMail } = await import("./render");
@@ -21,6 +21,21 @@ test("MP4 본문 재생과 별도 링크를 제공하고 재생 요청은 클릭
   assert.match(sent.html, /<\/video>\s*<a [^>]*click\/0/);
   assert.match(sent.text, /브라우저에서 영상 보기/);
   assert.doesNotMatch(sent.html, /autoplay/i);
+});
+
+test("웰컴의 타임스탬프와 외부 사진, 단톡방, 광고 표시, 클릭 추적", { skip: process.execArgv.includes("--conditions=react-server") }, async () => {
+  const { renderMail } = await import("./render");
+  const video = "https://youtu.be/abcdefghijk?t=1m25s";
+  assert.equal(youtubeStartSeconds(video), 85);
+  assert.equal(youtubeStartSeconds("https://www.youtube.com/watch?v=abcdefghijk&start=42"), 42);
+  const mail = await renderMail({
+    subject: "{{name}}님 환영합니다", preview: "{{instructor_name}} 강사 소개",
+    body: ["![강사](https://images.example.org/teacher.jpg)", video, "[버튼:단톡방 입장]({{group_chat_link}})"].join("\n"),
+  }, course, settings, "테스트", "https://example.org", true, "test");
+  assert.equal(mail.subject, "(광고) 테스트님 환영합니다");
+  assert.ok(mail.html.includes("https://images.example.org/teacher.jpg"));
+  assert.ok(mail.html.includes("광고 이메일 수신거부"));
+  assert.deepEqual(mail.links, [video, settings.chat]);
 });
 
 test("단독 유튜브 영상 주소만 카드로 변환한다", () => {

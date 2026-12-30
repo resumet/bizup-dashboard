@@ -258,14 +258,14 @@ createServer(async (req, res) => {
     if (!c) return json({}, 404);
     if (!models.has(c.id)) models.set(c.id, sample(c));
     const d = models.get(c.id);
-    const render = (content, p = d.people[0]) =>
+    const render = (content, p = d.people[0], step) =>
       renderMail(
         content,
         d.course,
         d.settings,
         p.username,
         "https://example.invalid",
-        content.subject !== welcome.subject,
+        step !== "welcome",
       );
     if (req.method === "GET") {
       const job = d.jobs.find((j) => j.id === url.searchParams.get("job"));
@@ -277,6 +277,7 @@ createServer(async (req, res) => {
               await render(
                 d.campaigns.find((a) => a.id === job.campaign_id).content,
                 d.people.find((p) => p.email === job.email),
+                d.campaigns.find((a) => a.id === job.campaign_id).step,
               )
             ).text,
         });
@@ -309,7 +310,7 @@ createServer(async (req, res) => {
       return json({ url: base + key });
     }
     const b = await request.json();
-    if (b.action === "preview") return json(await render(b.content));
+    if (b.action === "preview") return json(await render(b.content, undefined, b.step));
     if (b.action === "save") {
       const t = d.templates.find((t) => t.id === b.id) ?? { id: randomUUID() };
       t.content = b.content;
@@ -329,14 +330,16 @@ createServer(async (req, res) => {
           Object.assign(p, { eligible: true, consent: true, reason: "" });
     if (b.action === "disable")
       d.campaigns.find((a) => a.id === b.id).enabled = false;
-    if (b.action === "test")
-      await render(d.templates.find((t) => t.id === b.id).content);
+    if (b.action === "test") {
+      const draft = d.templates.find((t) => t.id === b.id);
+      await render(draft.content, undefined, draft.draft_schedule?.step);
+    }
     if (b.action === "approve") {
       const manual = b.step === "manual",
         t = d.templates.find((t) => t.id === b.id);
       const due = manual
         ? b.due || time()
-        : b.step === "welcome"
+        : b.step === "welcome" || b.step === "welcome_nurture"
           ? null
           : dueAt(d.course.free_webinar_at, b.days, b.time);
       const campaign = {
@@ -345,8 +348,9 @@ createServer(async (req, res) => {
         content: t.content,
         template_id: t.id,
         enabled: true,
-        days: manual || b.step === "welcome" ? null : b.days,
-        at_time: b.time,
+        days: manual || b.step === "welcome" || b.step === "welcome_nurture" ? null : b.days,
+        delay_minutes: b.delayMinutes,
+        at_time: b.step === "welcome_nurture" ? null : b.time,
         due,
         activated: time(),
       };

@@ -4,12 +4,13 @@ import {
   dayTime,
   stages,
   validSchedule,
-  welcome,
+  defaultWelcomeDelay,
+  onApplication,
 } from "./model";
 
 const entry = z
   .object({
-    step: z.enum(stages),
+    step: z.enum(stages).exclude(["welcome"]),
     version: z.iso.datetime({ offset: true }).nullable(),
     time: z
       .string()
@@ -23,17 +24,17 @@ const entry = z
     const fixed = dayTime(step);
     const schedule = {
       step,
-      days: days ?? (fixed || step === "welcome" ? 0 : Number(step)),
+      days: days ?? (fixed || onApplication(step) ? 0 : Number(step)),
+      ...(step === "welcome_nurture" ? { delayMinutes: defaultWelcomeDelay } : {}),
       time: (time ?? fixed ?? "10:00") + ":00",
     };
     if (
       !validSchedule(schedule) ||
-      (step === "welcome" &&
-        (time || JSON.stringify(content) !== JSON.stringify(welcome)))
+      (step === "welcome_nurture" && time !== undefined)
     ) {
       ctx.addIssue({
         code: "custom",
-        message: "단계별 날짜·시간 또는 신청 완료 기본 문구를 확인하세요.",
+        message: "단계별 날짜와 시간을 확인하세요.",
       });
       return z.NEVER;
     }

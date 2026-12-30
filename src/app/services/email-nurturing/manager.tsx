@@ -574,7 +574,7 @@ function History({
           return (
             <div key={c.id} className="flex flex-wrap items-center gap-3 py-2">
               {c.content.subject} ·{" "}
-              {c.days !== null
+              {c.step === "welcome_nurture" ? `웰컴 · 신청 후 ${c.delay_minutes?.toLocaleString("ko-KR")}분` : c.days !== null
                 ? kst(dueAt(d.course.free_webinar_at, c.days, c.at_time!))
                 : kst(c.due) || "신청 즉시"}{" "}
               · {stats.click.rate}%{" "}

@@ -25,7 +25,9 @@ import {
   stages,
   validSchedule,
   validEmail,
-  welcome,
+  isReceipt,
+  maxWelcomeDelay,
+  onApplication,
   type Person,
   type Settings,
   type Reaction,
@@ -217,7 +219,7 @@ export async function GET(request: Request, ctx: Context) {
         all<Template>((a, b) =>
           admin
             .from("email_templates")
-            .select("id,content,tested,draft_schedule")
+            .select("id,content,tested,draft_schedule,updated_at")
             .eq("course_id", courseId)
             .order("updated_at", { ascending: false })
             .order("id")
@@ -226,7 +228,7 @@ export async function GET(request: Request, ctx: Context) {
         all<Campaign>((a, b) =>
           admin
             .from("email_campaigns")
-            .select("id,step,content,template_id,days,at_time,due,enabled,activated")
+            .select("id,step,content,template_id,days,at_time,delay_minutes,due,enabled,activated")
             .eq("course_id", courseId)
             .order("id")
             .range(a, b),
@@ -290,6 +292,7 @@ export async function GET(request: Request, ctx: Context) {
     return failure(e);
   }
 }
+const delay = z.number().int().min(0).max(maxWelcomeDelay).optional();
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("issue-ai-link") }),
   z.object({ action: z.literal("revoke-ai-link") }),
@@ -307,13 +310,15 @@ const schema = z.discriminatedUnion("action", [
         step: z.enum(stages),
         days: z.number().int().min(0).max(365),
         time: z.iso.time(),
+        delayMinutes: delay,
       })
       .optional(),
     id: z.uuid().optional(),
+    version: z.iso.datetime({ offset: true }).optional(),
     content: contentSchema,
   }),
-  z.object({ action: z.literal("preview"), content: contentSchema }),
-  z.object({ action: z.literal("test"), id: z.uuid() }),
+  z.object({ action: z.literal("preview"), step: z.enum([...stages, "manual"]).optional(), content: contentSchema }),
+  z.object({ action: z.literal("test"), id: z.uuid(), version: z.iso.datetime({ offset: true }).optional() }),
   z.object({ action: z.literal("disable"), id: z.uuid() }),
   z.object({
     action: z.literal("consent"),
@@ -324,12 +329,14 @@ const schema = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("approve"),
+    version: z.iso.datetime({ offset: true }).optional(),
     id: z.uuid(),
     requestId: z.uuid(),
     recipients: z.array(z.string().trim().toLowerCase().max(320)).min(1).max(30000).optional(),
     step: z.enum([...stages, "manual"]),
     days: z.number().int().min(0).max(365),
     time: z.iso.time(),
+    delayMinutes: delay,
     due: z.iso.datetime().optional(),
     revision: z.uuid().nullable(),
     confirmed: z.literal(true),
@@ -421,6 +428,8 @@ export async function POST(request: Request, ctx: Context) {
       return ok();
     }
     if (input.action === "save") {
+      if (input.schedule?.step === "welcome" && !isReceipt(input.content))
+        throw new Error("신청 완료 안내는 기본 문구만 저장할 수 있습니다.");
       const row = {
         content: input.content,
         ...(input.schedule ? { draft_schedule: input.schedule } : {}),
@@ -428,16 +437,12 @@ export async function POST(request: Request, ctx: Context) {
         updated_at: new Date().toISOString(),
       };
       const table = admin.from("email_templates");
-      const result = checked(
-        await (
-          input.id
-            ? table.update(row).eq("id", input.id).eq("course_id", courseId)
-            : table.insert({ ...row, course_id: courseId })
-        )
-          .select("id,content,tested,draft_schedule")
-          .single(),
-      );
-      if (!result) throw new Error("저장한 이메일 콘텐츠를 확인하지 못했습니다.");
+      const write = input.id
+        ? table.update(row).eq("id", input.id).eq("course_id", courseId)
+        : table.insert({ ...row, course_id: courseId });
+      if (input.id && input.version) write.eq("updated_at", input.version);
+      const result = checked(await write.select("id,content,tested,draft_schedule,updated_at").maybeSingle());
+      if (!result) throw new FreeStudentsError("초안이 변경되었습니다. 새로고침 후 확인하세요.", 409);
       return Response.json({ id: result.id, template: result });
     }
     const config = await settings(auth);
@@ -474,19 +479,17 @@ export async function POST(request: Request, ctx: Context) {
       return Response.json({ count: records.length });
     }
     const sample = aud.people.find((p) => p.eligible) || aud.people[0];
-    const preview = (content: Template["content"]) =>
+    const preview = (content: Template["content"], step?: string) =>
       renderMail(
         content,
         course,
         config,
         sample?.username ?? "관리자",
         origin(),
-        content.subject !== welcome.subject ||
-          content.body !== welcome.body ||
-          content.preview !== welcome.preview,
+        step !== "welcome" || !isReceipt(content),
       );
     if (input.action === "preview")
-      return Response.json(await preview(input.content));
+      return Response.json(await preview(input.content, input.step));
     const template = checked(
       await admin
         .from("email_templates")
@@ -495,11 +498,16 @@ export async function POST(request: Request, ctx: Context) {
         .eq("course_id", courseId)
         .single(),
     )!;
-    const mail = await preview(template.content);
+    if (input.version && template.updated_at !== input.version)
+      throw new FreeStudentsError("초안이 변경되었습니다. 새로고침 후 확인하세요.", 409);
+    const savedStep = template.draft_schedule?.step;
+    const mail = await preview(template.content, savedStep);
+    const nurture = savedStep === "welcome_nurture";
     const hash = createHash("sha256")
       .update(
         JSON.stringify([
           template.content,
+          ...(nurture ? [savedStep, template.draft_schedule.delayMinutes] : []),
           config.chat,
           config.application,
           course.name,
@@ -533,12 +541,15 @@ export async function POST(request: Request, ctx: Context) {
       throw new Error("현재 설정으로 테스트 이메일을 먼저 보내세요.");
     const manual = input.step === "manual",
       info = input.step === "welcome";
-    if (info !== !mail.subject.startsWith("(광고) "))
+    if (nurture !== (input.step === "welcome_nurture") ||
+        (nurture && input.delayMinutes !== template.draft_schedule.delayMinutes))
+      throw new Error("웰컴 발송 지연 시간을 저장하고 다시 테스트하세요.");
+    if ((savedStep === "welcome") !== info || (info && !isReceipt(template.content)))
       throw new Error("신청 완료 단계에는 기본 신청 완료 안내만 사용하세요.");
     const now = new Date().toISOString();
     const due = manual
       ? input.due || now
-      : info
+      : onApplication(input.step)
         ? now
         : dueAt(course.free_webinar_at, input.days, input.time);
     if (
@@ -555,7 +566,7 @@ export async function POST(request: Request, ctx: Context) {
     if (manual && !targets.length)
       throw new Error("발송 가능한 신청자가 없습니다.");
     if (
-      template.content.body.includes("{{name}}") &&
+      !onApplication(input.step) && template.content.body.includes("{{name}}") &&
       targets.some((p) => !p.username?.trim())
     )
       throw new Error("이름이 없는 신청자가 있습니다.");
@@ -570,8 +581,9 @@ export async function POST(request: Request, ctx: Context) {
       content: template.content,
       step: manual ? "manual:" + input.requestId : input.step,
       recipient_filter: selected ? Object.fromEntries(targets.map(p => [p.email, true])) : null,
-      days: manual || info ? null : input.days,
-      at_time: manual || info ? null : input.time,
+      days: manual || onApplication(input.step) ? null : input.days,
+      at_time: manual || onApplication(input.step) ? null : input.time,
+      ...(nurture ? { delay_minutes: input.delayMinutes } : {}),
       due: manual ? due : null,
       activated: now,
       approved_by: user.id,

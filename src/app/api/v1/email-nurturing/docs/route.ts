@@ -21,25 +21,38 @@ ${endpoint}
 
 ## 1. GET
 위 주소에 GET으로 요청합니다. course(강사, 강의명, 기수, 웨비나 시각), links, paused, expires, stages를 확인하세요.
-stages의 각 항목은 step, label, purpose, enabled, days, time, version, content를 제공합니다.
+stages의 각 항목은 step, label, purpose, enabled, days, time, version, content를 제공합니다. welcome_nurture에는 time 대신 delayMinutes가 있습니다.
 enabled는 현재 발송 설정이고 content는 편집용 초안입니다. 기존 문구는 사용자가 변경을 요청한 경우만 수정하세요.
 
 ## 2. PATCH
 같은 주소로 Content-Type: application/json 및 인증 헤더와 함께 변경할 단계만 한 번에 보냅니다.
 각 단계의 version에는 GET으로 받은 값을 그대로 사용합니다. 새 초안은 null입니다.
 예시
-${JSON.stringify({ drafts: ["0", "0-pm"].map((step, i) => ({ step, version: null, content: { subject: i ? "오늘 저녁 {{course_name}}에서 만나요" : "오늘 {{course_name}} 안내", preview: "{{webinar_time}} 시작합니다.", body: "{{name}}님, {{webinar_date}} {{webinar_time}}에 만나요.\\n[버튼:단톡방 입장]({{group_chat_link}})" } })) }, null, 2).replaceAll("\\\\n", "\\n")}
+${JSON.stringify({ drafts: [
+  { step: "welcome_nurture", version: null, content: {
+    subject: "{{name}}님, 첫인사를 드립니다", preview: "무료특강에서 함께할 내용을 영상으로 만나 보세요.",
+    body: "![강사 소개](https://example.org/teacher.jpg)\nhttps://youtu.be/abcdefghijk?t=90\n[버튼:단톡방 입장]({{group_chat_link}})",
+  } },
+  ...["0", "0-pm"].map((step, i) => ({ step, version: null, content: {
+    subject: i ? "오늘 저녁 {{course_name}}에서 만나요" : "오늘 {{course_name}} 안내",
+    preview: "{{webinar_time}} 시작합니다.", body: "{{name}}님, {{webinar_date}} {{webinar_time}}에 만나요.",
+  } })),
+] }, null, 2)}
 
 ## 단계 (한국 시간)
 ${stages.map((s, i) => s + " = " + stageName(s) + " · " + labels[i]).join("\n")}
 
-welcome은 GET에서 제공한 기본 문구 그대로만 허용됩니다. time은 보내지 마세요.
-0과 0-pm은 당일 10:00과 19:00으로 고정됩니다. 다른 단계는 days(1~365, 10과 12 제외)와 time(HH:mm)을 지정할 수 있습니다.
+welcome은 신청 완료 안내 전용이며 읽기만 가능합니다. PATCH에서 제외하세요.
+welcome_nurture는 광고 수신 동의자에게만 발송할 강사 소개 초안입니다. step, version, content만 보내세요.
+신청 후 지연 시간은 기본 10분입니다. 관리자가 설정한 지연 시간은 유지되며 AI는 변경할 수 없습니다.
+0과 0-pm은 당일 10:00과 19:00으로 고정됩니다. D-15부터 D-1은 days(1~365, 10과 12 제외)와 time(HH:mm)을 지정할 수 있습니다.
 생략 시 단계 번호만큼 이전 날짜, 10:00이 적용됩니다. 기존 시간을 유지하려면 GET 결과의 days와 time을 포함하세요.
 실제 발송은 웨비나 시작 전까지만 가능합니다. 이미 지난 시각과 웨비나 이후 단계는 사용자에게 알려 주세요.
 content는 subject(필수, 한 줄 200자), preview(빈 문자열 가능, 300자), body(필수, 30,000자)를 모두 포함합니다.
 변수 ${variables.map((v) => "{{" + v + "}}").join(", ")}
 빈 링크 변수는 사용하지 마세요. **강조**, [문구](https://...), [버튼:문구](https://...)를 지원합니다.
+사진은 ![설명](https://example.org/photo.jpg)로, 영상은 공개 HTTPS 주소를 단독 줄에 넣으세요.
+유튜브 시작 시각(?t=90, ?t=1m30s, &start=90)을 유지합니다. MP4 단독 또는 유튜브 주소 뒤 공백과 MP4 주소를 한 줄에 넣을 수 있습니다.
 광고 표시와 수신거부 링크는 자동으로 들어갑니다. 원시 HTML을 넣지 마세요.
 
 ## 3. 검증

@@ -38,7 +38,10 @@ try {
         consent: true,
       },
     ],
-    templates: [],
+    templates: [{
+      id: "old", draft_schedule: { step: "welcome", days: 0, time: "10:00:00" },
+      content: { subject: "기존 소개", preview: "소개 문구", body: "옛 본문" },
+    }],
     campaigns: [],
     jobs: [
       {
@@ -81,6 +84,11 @@ try {
     if (req.method() === "GET") return route.fulfill({ json: data });
     const body = req.postDataJSON();
     if (body.action === "save") {
+      if (body.schedule) {
+        const template = { id: "new-welcome", content: body.content, draft_schedule: body.schedule };
+        data.templates.unshift(template);
+        return route.fulfill({ json: { id: template.id, template } });
+      }
       data.templates.push({ id: "draft", content: body.content });
       return route.fulfill({ json: { id: "draft" } });
     }
@@ -139,7 +147,26 @@ try {
   assert.ok(await button("즉시 발송").isDisabled());
   await button("자동 발송").click();
   const stages = page.getByRole("navigation",{name:"자동 발송 일정"});
-  assert.equal(await stages.getByRole("button").count(), 8);
+  assert.equal(await stages.getByRole("button").count(), 9);
+  await stages.getByText("웰컴", {exact:true}).click();
+  const delay = page.getByLabel("웰컴 발송 지연 시간");
+  assert.equal(await delay.inputValue(), "10");
+  await button("기존 신청 안내를 웰컴 초안으로 복사").click();
+  assert.equal(await page.locator("textarea").inputValue(), "옛 본문");
+  await delay.fill("1200");
+  assert.equal(await delay.inputValue(), "1,200");
+  await stages.getByText("즉시", {exact:true}).click();
+  await stages.getByText("웰컴", {exact:true}).click();
+  assert.equal(await delay.inputValue(), "1,200");
+  await page.getByLabel("제목", { exact: true }).fill("웰컴 제목");
+  await button("단톡방 버튼").click();
+  await button("임시 저장").click();
+  await page.getByRole("option", { name: "웰컴 제목" }).waitFor({state:"attached"});
+  assert.equal(data.templates[0].draft_schedule.delayMinutes, 1200);
+  assert.equal(data.templates[0].draft_schedule.step, "welcome_nurture");
+  assert.ok(data.templates[0].content.body.includes("{{group_chat_link}}"));
+  assert.equal(data.templates.find(t => t.id === "old").content.subject, "기존 소개");
+  assert.equal(await button("단계 저장 및 활성화").isDisabled(), true);
   assert.equal(await stages.getByText(/^D-(10|12)$/).count(), 0);
   await page.getByText("D-Day 오전 10시", {exact:false}).click();
   await page.getByText(/2027-01-07 10:00/).waitFor();

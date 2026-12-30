@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { setupBatch } from "./setup";
-import { dueAt, stages, welcome } from "./model";
+import { dueAt, stages, welcome, validSchedule } from "./model";
 
 const entry = (step: string) => ({
   step,
@@ -11,7 +11,7 @@ const entry = (step: string) => ({
   content: { subject: step, preview: "", body: "안녕하세요" },
 });
 test("자동 발송 단계와 서울 기준 당일 시각을 검증한다", () => {
-  assert.deepEqual(stages, ["welcome", "15", "7", "5", "3", "1", "0", "0-pm"]);
+  assert.deepEqual(stages, ["welcome", "welcome_nurture", "15", "7", "5", "3", "1", "0", "0-pm"]);
   const { drafts } = setupBatch.parse({ drafts: [entry("0"), entry("0-pm")] });
   assert.deepEqual(
     drafts.map(({ schedule: s }) =>
@@ -26,14 +26,18 @@ test("자동 발송 단계와 서울 기준 당일 시각을 검증한다", () =
     [{ ...entry("0-pm"), time: "10:00" }],
     [{ ...entry("1"), enabled: true }],
     [entry("welcome")],
+    [{ ...entry("welcome_nurture"), time: "10:00" }],
+    [{ ...entry("welcome_nurture"), days: 1 }],
+    [{ ...entry("welcome_nurture"), delayMinutes: 1 }],
+    [{ ...entry("welcome_nurture"), enabled: true }],
   ]) {
     assert.equal(setupBatch.safeParse({ drafts }).success, false);
   }
-  assert.ok(
-    setupBatch.safeParse({
-      drafts: [{ ...entry("welcome"), content: welcome }],
-    }).success,
-  );
+  assert.equal(setupBatch.safeParse({ drafts: [{ ...entry("welcome"), content: welcome }] }).success, false);
+  const { schedule } = setupBatch.parse({ drafts: [entry("welcome_nurture")] }).drafts[0];
+  assert.equal(schedule.delayMinutes, 10);
+  for (const delayMinutes of [0, 10, 1440]) assert.ok(validSchedule({ ...schedule, delayMinutes }));
+  for (const delayMinutes of [-1, 1.1, 1441, undefined]) assert.ok(!validSchedule({ ...schedule, delayMinutes }));
 });
 
 test("키 범위, 버전 충돌 시 일괄 롤백, 발송 설정 보존과 폐기 확인", async () => {
@@ -89,6 +93,10 @@ test("키 범위, 버전 충돌 시 일괄 롤백, 발송 설정 보존과 폐�
       ).rows,
       [{ step: "0" }, { step: "0-pm" }],
     );
+    await save(["welcome_nurture"]);
+    await assert.rejects(save(["3", "welcome_nurture"]), /draft conflict/);
+    assert.equal((await db.query("select id from email_templates where draft_schedule->>'step'='3'")).rows.length, 0);
+    assert.equal((await db.query("select id from email_campaigns where enabled")).rows.length, 0);
     await db.exec("delete from email_setup_keys");
     await assert.rejects(save(["1"]), /invalid key/);
   } finally {

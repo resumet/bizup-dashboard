@@ -60,6 +60,8 @@ globalThis.fetch = async (url, init) => {
       free_kakao_room_1_link: "https://example.org/chat",
     });
   if (path === "workspace_members") return Response.json([{ role }]);
+  if (path === "email_templates" && u.searchParams.has("updated_at"))
+    return Response.json([{ draft_schedule: { step: "welcome_nurture", delayMinutes: 25 } }]);
   if (["email_campaigns", "email_settings", "email_templates"].includes(path))
     return Response.json([]);
   if (path === "save_email_setup") {
@@ -116,7 +118,11 @@ assert.equal(
 );
 const view = await GET(new Request(base, { headers }));
 assert.equal(view.status, 200);
-assert.equal((await view.json()).stages.length, 8);
+const { stages } = await view.json();
+assert.equal(stages.length, 9);
+assert.equal(stages[1].step, "welcome_nurture");
+assert.equal(stages[1].delayMinutes, 10);
+assert.equal(stages[1].enabled, false);
 const text = await docs.GET(new Request(base + "/docs")).text();
 const sample = JSON.parse(
   text.slice(text.indexOf("{\n"), text.indexOf("## 단계")),
@@ -126,8 +132,15 @@ assert.equal(saved.p_course, id);
 assert.equal(saved.p_hash, hash);
 assert.deepEqual(
   saved.p_drafts.map((d) => d.schedule.time),
-  ["10:00:00", "19:00:00"],
+  ["10:00:00", "10:00:00", "19:00:00"],
 );
+assert.equal(saved.p_drafts[0].schedule.delayMinutes, 10);
+const nurture = sample.drafts[0];
+assert.equal((await write({ drafts: [{ ...nurture, version: new Date().toISOString() }] })).status, 200);
+assert.equal(saved.p_drafts[0].schedule.delayMinutes, 25);
+for (const patch of [{ step: "welcome" }, { delayMinutes: 0 }, { action: "test" }, { enabled: true }]) {
+  assert.equal((await write({ drafts: [{ ...nurture, ...patch }] })).status, 400);
+}
 assert.equal((await write({ ...sample, activate: true })).status, 400);
 role = "user";
 assert.equal((await write(sample)).status, 401);
@@ -196,11 +209,17 @@ try {
   await button("인증하고 초안 열기").click();
   await page.getByLabel("D-Day 오전 10시 제목").fill("테스트");
   await page.getByLabel("D-Day 오전 10시 본문").fill("테스트 내용");
+  assert.equal(await page.getByLabel("신청 완료 안내 제목").count(), 0);
+  await page.getByLabel("웰컴 제목").fill("강사 소개");
+  await page.getByLabel("웰컴 미리보기 문구").fill("첫인사");
+  await page.getByLabel("웰컴 본문").fill(nurture.content.body);
   await button("초안 저장").click();
   await button("연동 종료").click();
   await page.getByText("연동이 종료되었습니다.").waitFor();
   assert.deepEqual(calls, ["POST", "GET", "PATCH", "GET", "DELETE"]);
-  assert.equal(saved.p_drafts.length, 1);
+  assert.equal(saved.p_drafts.length, 2);
+  assert.equal(saved.p_drafts[1].schedule.step, "welcome_nurture");
+  assert.deepEqual(saved.p_drafts[1].content, { subject: "강사 소개", preview: "첫인사", body: nurture.content.body });
   assert.equal(saved.p_drafts[0].content.subject, "테스트");
   console.log(
     "PASS browser ticket exchange, cookie, edit, save and disconnect",

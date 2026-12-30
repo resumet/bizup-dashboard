@@ -13,6 +13,7 @@ export const variables = [
 ] as const;
 export const stages = [
   "welcome",
+  "welcome_nurture",
   "15",
   "7",
   "5",
@@ -23,6 +24,7 @@ export const stages = [
 ] as const;
 export const labels = [
   "신청 완료 안내",
+  "강사 소개 및 첫인사",
   "무료특강 시작 안내",
   "실습 및 참여 유도",
   "실제 사례",
@@ -31,16 +33,27 @@ export const labels = [
   "당일 오전 안내",
   "당일 저녁 안내",
 ];
+export const defaultWelcomeDelay = 10;
+export const maxWelcomeDelay = 1440;
+export function onApplication(step: string) {
+  return step === "welcome" || step === "welcome_nurture";
+}
 export function dayTime(step: string) {
   return step === "0" ? "10:00" : step === "0-pm" ? "19:00" : null;
 }
 export function stageName(step: string, days?: number | null) {
   if (step === "welcome") return "즉시";
+  if (step === "welcome_nurture") return "웰컴";
   if (step === "0") return "D-Day 오전 10시";
   if (step === "0-pm") return "D-Day 오후 7시";
   return "D-" + (days ?? step);
 }
-export function validSchedule({step, days, time}: {step:string; days:number; time:string}) {
+export type Schedule = { step: string; days: number; time: string; delayMinutes?: number };
+export function validSchedule({ step, days, time, delayMinutes }: Schedule) {
+  if (step === "welcome_nurture")
+    return days === 0 && delayMinutes !== undefined && Number.isInteger(delayMinutes)
+      && delayMinutes >= 0 && delayMinutes <= maxWelcomeDelay;
+  if (delayMinutes !== undefined) return false;
   const at = dayTime(step);
   if (at) return days === 0 && (time === at || time === at + ":00");
   if (step === "welcome") return days === 0;
@@ -60,6 +73,9 @@ export const contentSchema = z.object({
   body: z.string().max(30000),
 });
 export type Content = z.infer<typeof contentSchema>;
+export function isReceipt(content: Content) {
+  return content.subject === welcome.subject && content.preview === welcome.preview && content.body === welcome.body;
+}
 export type Course = {
   id: string;
   name: string;
@@ -89,7 +105,8 @@ export type Template = {
   id: string;
   content: Content;
   tested: string | null;
-  draft_schedule?: { step: string; days: number; time: string } | null;
+  draft_schedule?: Schedule | null;
+  updated_at?: string;
 };
 export type Campaign = {
   id: string;
@@ -98,6 +115,7 @@ export type Campaign = {
   template_id: string;
   days: number | null;
   at_time: string | null;
+  delay_minutes?: number | null;
   due: string | null;
   enabled: boolean;
   activated: string;

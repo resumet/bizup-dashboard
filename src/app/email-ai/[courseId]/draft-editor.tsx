@@ -17,6 +17,7 @@ type Stage = {
   purpose: string;
   days: number;
   time?: string;
+  delayMinutes?: number;
   version: string | null;
   content: Content | null;
   enabled: boolean;
@@ -204,7 +205,9 @@ export function DraftEditor({ courseId }: { courseId: string }) {
               ) : (
                 <>
                   <p className="text-sm text-muted-foreground">{s.purpose}</p>
-                  {!dayTime(s.step) && (
+                  {s.step === "welcome_nurture" ? (
+                    <p className="text-sm">신청 후 {s.delayMinutes?.toLocaleString("ko-KR")}분 · 지연 시간은 관리자 화면에서 변경합니다.</p>
+                  ) : !dayTime(s.step) && (
                     <label className="flex items-center gap-2 text-sm">
                       발송 시각
                       <Input
@@ -215,6 +218,12 @@ export function DraftEditor({ courseId }: { courseId: string }) {
                         onChange={(e) => patch({ time: e.target.value })}
                       />
                     </label>
+                  )}
+                  {s.step === "welcome_nurture" && (
+                    <p className="text-sm text-muted-foreground">
+                      사진은 ![설명](https://...) 형식으로, 유튜브 또는 MP4 주소는 한 줄에 하나씩 입력하세요.
+                      {" [버튼:단톡방 입장]({{group_chat_link}})"}
+                    </p>
                   )}
                   {(["subject", "preview", "body"] as const).map((key) => {
                     const label = {

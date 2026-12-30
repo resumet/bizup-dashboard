@@ -1,0 +1,122 @@
+// Standalone smoke test. All I/O is replaced before the admin route is loaded.
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+require("tsx/cjs");
+function stub(path, exports) {
+  require.cache[require.resolve(path)] = { loaded: true, exports };
+}
+globalThis.fetch = async () => { throw Error("Unexpected external request"); };
+stub("server-only", {});
+stub("workflow/api", { start: assert.fail });
+stub("../src/workflows/email-nurturing.ts", { emailNurturing: assert.fail });
+const courseId = randomUUID();
+const user = { id: randomUUID(), email: "admin@example.invalid" };
+const course = {
+  id: courseId, workspace_id: randomUUID(), name: "특강", instructor_name: "강사",
+  free_webinar_at: new Date(Date.now() + 86400000).toISOString(),
+};
+const settings = { paused: true, chat: "https://example.org/chat", application: "https://example.org/info" };
+const templates = [];
+const campaigns = [];
+const samples = [];
+let live = false;
+stub("../src/lib/email-nurturing/ses.ts", {
+  origin: () => "https://example.invalid",
+  live: () => live,
+  configured: () => true,
+  sendMail: async (to, mail) => {
+    assert.equal(to, user.email);
+    samples.push(mail);
+  },
+});
+const admin = {
+  auth: { admin: { getUserById: async () => ({ data: { user: { ...user, email_confirmed_at: "verified" } } }) } },
+  from(table) {
+    const rows = {
+      workspace_members: [{ role: "admin" }],
+      email_settings: [settings],
+      email_consents: [],
+      email_suppressions: [],
+      email_templates: templates,
+      email_campaigns: campaigns,
+    }[table];
+    assert.ok(rows);
+    let matches = rows, change;
+    return {
+      select() { return this; },
+      order() { return this; },
+      eq(key, value) {
+        if (table === "email_templates") matches = matches.filter(row => row[key] === value);
+        return this;
+      },
+      range() { return { data: matches }; },
+      insert(row) {
+        assert.equal(table, "email_templates");
+        const next = { ...row, id: randomUUID() };
+        templates.push(next);
+        matches = [next];
+        return this;
+      },
+      update(row) { change = row; return this; },
+      upsert(row) {
+        if (table === "email_campaigns") campaigns.push(structuredClone(row));
+        return { data: null };
+      },
+      single() {
+        if (change && matches.length) Object.assign(matches[0], change);
+        return { data: structuredClone(matches[0] || null) };
+      },
+      maybeSingle() { return this.single(); },
+    };
+  },
+};
+stub("../src/lib/free-students/server.ts", {
+  FreeStudentsError: class extends Error {
+    constructor(message, status) { super(message); this.status = status; }
+  },
+  authorizeFreeStudents: async () => ({ admin, course, user }),
+  loadFreeStudents: async () => null,
+});
+const { POST } = require("../src/app/api/email-nurturing/[courseId]/route.ts");
+async function post(body, status = 200) {
+  const response = await POST(new Request("https://example.invalid/api/email-nurturing/" + courseId, {
+    method: "POST", headers: { origin: "https://example.invalid", "content-type": "application/json" },
+    body: JSON.stringify(body),
+  }), { params: Promise.resolve({ courseId }) });
+  const json = await response.json();
+  assert.equal(response.status, status, JSON.stringify(json));
+  return json;
+}
+const schedule = { step: "welcome_nurture", delayMinutes: 25, days: 0, time: "10:00:00" };
+const content = { subject: "환영합니다", preview: "강사 소개", body: "{{name}}님 [버튼:단톡방]({{group_chat_link}})" };
+const save = { action: "save", schedule, content };
+await post({ ...save, schedule: { step: "welcome", days: 0, time: "10:00:00" } }, 400);
+const { id, template } = await post(save);
+const { welcome } = require("../src/lib/email-nurturing/model.ts");
+const receipt = await post({ action: "preview", content: welcome, step: "welcome" });
+assert.ok(!receipt.subject.startsWith("(광고)"));
+const promotion = await post({ action: "preview", content: welcome, step: "welcome_nurture" });
+assert.ok(promotion.subject.startsWith("(광고)"));
+assert.equal(samples.length, 0);
+const approve = { action: "approve", id, version: template.updated_at, ...schedule, confirmed: true, requestId: randomUUID(), revision: null };
+await post(approve, 400);
+live = true;
+await post(approve, 400);
+await post({ action: "test", id, version: template.updated_at });
+assert.equal(samples.length, 1);
+assert.equal(samples[0].subject, "(광고) 환영합니다");
+await post({ ...approve, delayMinutes: 1 }, 400);
+assert.equal(campaigns.length, 0);
+await post(approve);
+assert.equal(campaigns.length, 1);
+assert.equal(campaigns[0].delay_minutes, 25);
+assert.equal(campaigns[0].step, "welcome_nurture");
+for (const field of ["days", "at_time", "due"]) assert.equal(campaigns[0][field], null);
+assert.equal(settings.paused, true);
+await post({ ...save, id, version: template.updated_at, content: { ...content, subject: "수정 초안" } });
+await post(approve, 409);
+assert.equal(campaigns[0].content.subject, "환영합니다");
+assert.equal(campaigns.length, 1);
+console.log("관리자 모의 테스트, 지연 변경·이전 버전 차단, 승인본 보존 확인");
