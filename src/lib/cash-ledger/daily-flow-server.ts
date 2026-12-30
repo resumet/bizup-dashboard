@@ -10,6 +10,7 @@ import {
   dates,
   shift,
   type AdPlan,
+  type CashEvent,
   type LedgerDay,
   type SettlementDay,
 } from "./daily-flow";
@@ -44,62 +45,83 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
       ...dates(from, shift(settlementPeriods(month)!.next + "-01", -1)),
     );
   const db = createAdminClient();
-  const [settings, entries, courses, dashboards, events, reports, holidays] =
-    await Promise.all([
+  const [
+    settings,
+    entries,
+    courses,
+    dashboards,
+    events,
+    reports,
+    holidays,
+    cashEvents,
+  ] = await Promise.all([
+    db
+      .from("cash_ledger_settings")
+      .select("start_date,opening_balance")
+      .eq("workspace_id", ws)
+      .maybeSingle(),
+    pages((a, b) =>
       db
-        .from("cash_ledger_settings")
-        .select("start_date,opening_balance")
+        .from("cash_ledger_entries")
+        .select("entry_date,kind,amount")
         .eq("workspace_id", ws)
-        .maybeSingle(),
-      pages((a, b) =>
-        db
-          .from("cash_ledger_entries")
-          .select("entry_date,kind,amount")
-          .eq("workspace_id", ws)
-          .lte("entry_date", today)
-          .order("id")
-          .range(a, b),
-      ),
-      pages((a, b) =>
-        db
-          .from("courses")
-          .select("id,name,instructor_name,cohort,free_webinar_at,status")
-          .eq("workspace_id", ws)
-          .order("id")
-          .range(a, b),
-      ),
-      pages((a, b) =>
-        db
-          .from("ad_performance_dashboard_summaries")
-          .select("id,course_id,start_date,end_date,total_budget")
-          .eq("workspace_id", ws)
-          .eq("service_scope", "bizup")
-          .lte("start_date", until)
-          .order("id")
-          .range(a, b),
-      ),
-      pages((a, b) =>
-        db
-          .from("shared_calendar_events")
-          .select(
-            "event_date,title,meeting_type:shared_calendar_meeting_types!shared_calendar_events_meeting_type_id_workspace_id_fkey(name)",
-          )
-          .eq("workspace_id", ws)
-          .gte("event_date", from)
-          .lte("event_date", until)
-          .order("id")
-          .range(a, b),
-      ),
-      pages((a, b) =>
-        db
-          .from("business_trip_reports")
-          .select("document->>from,document->>until")
-          .eq("workspace_id", ws)
-          .order("id")
-          .range(a, b),
-      ),
-      koreanHolidaysForDates(days),
-    ]);
+        .lte("entry_date", today)
+        .order("id")
+        .range(a, b),
+    ),
+    pages((a, b) =>
+      db
+        .from("courses")
+        .select("id,name,instructor_name,cohort,free_webinar_at,status")
+        .eq("workspace_id", ws)
+        .order("id")
+        .range(a, b),
+    ),
+    pages((a, b) =>
+      db
+        .from("ad_performance_dashboard_summaries")
+        .select("id,course_id,start_date,end_date,total_budget")
+        .eq("workspace_id", ws)
+        .eq("service_scope", "bizup")
+        .lte("start_date", until)
+        .order("id")
+        .range(a, b),
+    ),
+    pages((a, b) =>
+      db
+        .from("shared_calendar_events")
+        .select(
+          "event_date,title,meeting_type:shared_calendar_meeting_types!shared_calendar_events_meeting_type_id_workspace_id_fkey(name)",
+        )
+        .eq("workspace_id", ws)
+        .gte("event_date", from)
+        .lte("event_date", until)
+        .order("id")
+        .range(a, b),
+    ),
+    pages((a, b) =>
+      db
+        .from("business_trip_reports")
+        .select("document->>from,document->>until")
+        .eq("workspace_id", ws)
+        .order("id")
+        .range(a, b),
+    ),
+    koreanHolidaysForDates(days),
+    pages<CashEvent>((a, b) =>
+      db
+        .from("cash_flow_events")
+        .select(
+          "id,kind,event_date,amount,party,loan_id,paid,recorded_at,ledger_net",
+        )
+        .eq("workspace_id", ws)
+        .order("event_date")
+        .order("recorded_at")
+        .order("id")
+        .range(a, b)
+        .returns<CashEvent[]>(),
+    ),
+  ]);
   if (settings.error) throw settings.error;
   const opening = settings.data
     ? {
@@ -165,6 +187,7 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
           .range(a, b),
       );
       for (const m of metrics) {
+        if (m.google_spend == null && m.meta_spend == null) continue;
         const plan = plans.get(m.dashboard_id)!;
         plan.spend[m.metric_date] = Math.round(
           Number(m.google_spend) + Number(m.meta_spend),
@@ -182,9 +205,10 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
         payout: future ? totals.unpaid : totals.total,
         missing: payouts.filter((p) => p.amount == null && (!future || !p.paid))
           .length,
-        estimated:
-          !!nova?.calculated ||
-          payouts.some((p) => !p.confirmed && (!future || !p.paid)),
+        incomeEstimated: !!nova?.calculated,
+        payoutEstimated: payouts.some(
+          (p) => !p.confirmed && (!future || !p.paid),
+        ),
       };
     }),
   ]);
@@ -198,6 +222,7 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
     webinars,
     trips: [...trips],
     settlements,
+    events: cashEvents,
   });
   const currentBalance = rows.find((row) => row.day === today)?.booked ?? null;
   return {
@@ -206,6 +231,7 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
     month,
     through,
     currentBalance,
+    cashEvents,
     lastEntry: Object.keys(ledger).sort().at(-1) ?? opening?.day ?? null,
   };
 }

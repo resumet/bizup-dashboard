@@ -4,6 +4,8 @@ import {
   dailyFlow,
   forecast,
   adSchedule,
+  loanBalances,
+  type CashEvent,
   dates,
   type FlowInput,
 } from "./daily-flow";
@@ -25,10 +27,83 @@ const input: FlowInput = {
       income: 3000000,
       payout: 2000000,
       missing: 0,
-      estimated: true,
+      incomeEstimated: true,
+      payoutEstimated: true,
     },
   },
 };
+test("오늘 실적이 없을 때만 오늘부터 배분하고 등록한 0원은 유지", () => {
+  const plan = {
+    name: "강의",
+    start: input.today,
+    end: "2026-12-31",
+    budget: 105,
+    spend: {},
+  };
+  const rows = dailyFlow({ ...input, ads: [plan] });
+  assert.equal(rows[0].ad, 53);
+  assert.equal(rows[0].ads[0].estimated, true);
+  assert.equal(rows[1].ad, 52);
+  const recorded = dailyFlow({
+    ...input,
+    ads: [{ ...plan, spend: { [input.today]: 0 } }],
+  });
+  assert.equal(recorded[0].ads[0].estimated, false);
+  assert.equal(recorded[1].ad, 105);
+});
+test("잔액 저장 이전 입출금은 중복되지 않고 저장 후 거래와 상환 계획만 반영", () => {
+  const loan: CashEvent = {
+    kind: "loan",
+    event_date: input.today,
+    id: "a",
+    loan_id: null,
+    party: "차입처",
+    amount: 500000,
+    recorded_at: "01",
+    ledger_net: 0,
+    paid: false,
+  };
+  const snapshot: CashEvent = {
+    ...loan,
+    id: "b",
+    kind: "balance",
+    amount: 2000000,
+    ledger_net: -50000,
+    recorded_at: "02",
+  };
+  const repayment: CashEvent = {
+    ...loan,
+    id: "c",
+    loan_id: "a",
+    kind: "repayment",
+    party: "수취인",
+    event_date: "2027-01-15",
+    amount: 100000,
+    recorded_at: "03",
+  };
+  const events = [
+    loan,
+    snapshot,
+    repayment,
+    { ...loan, id: "d", amount: 200000, recorded_at: "04" },
+  ];
+  const rows = dailyFlow({ ...input, events });
+  assert.equal(rows[0].booked, 2200000);
+  assert.equal(rows[0].borrowed, 700000);
+  assert.equal(rows.at(-1)?.net, 800000);
+  assert.equal(loanBalances(events)[0].available, 400000);
+  assert.equal(loanBalances(events)[0].remaining, 500000);
+  const paid = events.map((e) => (e.id === "c" ? { ...e, paid: true } : e));
+  assert.equal(loanBalances(paid)[0].remaining, 400000);
+  assert.equal(
+    dailyFlow({ ...input, today: "2027-01-15", events: paid }).at(-1)?.booked,
+    2100000,
+  );
+  assert.equal(
+    dailyFlow({ ...input, today: "2027-01-15", events }).at(-1)?.booked,
+    2200000,
+  );
+});
 test("장부에 당일 추정 비용을 다시 차감하지 않고 주말·공휴일과 겹친 일정은 날짜별 한 번 계산", () => {
   const rows = dailyFlow(input);
   assert.equal(rows[0].booked, 1250000);
@@ -73,7 +148,8 @@ test("정산 미산정 시 잠정 수치 표시, 잔액 미설정 시 예상 잔
           income: null,
           payout: 300000,
           missing: 1,
-          estimated: true,
+          incomeEstimated: false,
+          payoutEstimated: true,
         },
       },
     }),

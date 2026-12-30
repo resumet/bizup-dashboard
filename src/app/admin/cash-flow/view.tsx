@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { Funding, useFunding } from "./funding";
 import { ChevronLeft, ChevronRight, ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
@@ -19,11 +20,17 @@ export function FlowView({
   through,
   month,
   currentBalance,
+  cashEvents,
   lastEntry,
   rows,
   max,
 }: Props) {
   const [raw, setRaw] = useState("");
+  const { save, busy } = useFunding();
+  const snapshot = cashEvents.filter((e) => e.kind === "balance").at(-1);
+  const pending = cashEvents
+    .filter((e) => e.kind === "repayment" && !e.paid && e.event_date <= today)
+    .reduce((s, e) => s + e.amount, 0);
   const override = raw !== "" && Number.isSafeInteger(Number(raw));
   const balance = override ? Number(raw) : currentBalance;
   const { balances, required, incomplete } = forecast(
@@ -31,6 +38,7 @@ export function FlowView({
     today,
     through,
     balance,
+    pending,
   );
   const margin = balance == null ? null : balance - required;
   const due = rows.find((r) => r.day === through)!.due!;
@@ -38,7 +46,16 @@ export function FlowView({
   const prev = shift(month + "-01", -1).slice(0, 7);
   const next = shift(visible[visible.length - 1].day, 1).slice(0, 7);
   const sum = (
-    key: "income" | "payout" | "meals" | "dinner" | "trip" | "ad" | "net",
+    key:
+      | "income"
+      | "payout"
+      | "borrowed"
+      | "repaid"
+      | "meals"
+      | "dinner"
+      | "trip"
+      | "ad"
+      | "net",
   ) => visible.reduce((s, r) => s + r[key], 0);
   return (
     <main className="mx-auto max-w-[1750px] space-y-5 p-4 tabular-nums lg:p-8">
@@ -57,24 +74,58 @@ export function FlowView({
       </header>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4 [&>section]:space-y-2 [&>section]:rounded-2xl [&>section]:border [&>section]:p-5 [&_h2]:text-sm [&_h2]:font-semibold [&_strong]:block [&_strong]:text-2xl [&_p]:text-xs">
         <section>
-          <h2>현재 잔액 · {override ? "직접 입력" : "장부 기준"}</h2>
+          <h2>
+            현재 잔액 ·{" "}
+            {override ? "입력 중" : snapshot ? "통장 기준" : "장부 기준"}
+          </h2>
           <strong>{won(balance)}</strong>
           <p className="text-muted-foreground">
-            장부 최종 기록 {lastEntry ?? "없음"} · 은행 미연동
+            {snapshot
+              ? "기준 잔액 " +
+                snapshot.event_date +
+                " · " +
+                won(snapshot.amount)
+              : "장부 최종 기록 " + (lastEntry ?? "없음")}{" "}
+            · 은행 미연동
           </p>
-          <GroupedNumberInput
-            aria-label="현재 잔액 직접 입력"
-            value={raw}
-            onValueChange={setRaw}
-            placeholder="실제 잔액 입력 (저장 안 함)"
-            className="h-8 text-sm"
-          />
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (
+                override &&
+                confirm(
+                  today +
+                    " 통장 잔액을 " +
+                    won(Number(raw)) +
+                    "으로 설정할까요? 오늘까지의 입출금을 포함한 금액을 입력해 주세요.",
+                )
+              )
+                save({ kind: "balance", amount: Number(raw) }, () =>
+                  setRaw(""),
+                );
+            }}
+          >
+            <GroupedNumberInput
+              required
+              aria-label="현재 잔액 직접 입력"
+              value={raw}
+              onValueChange={setRaw}
+              placeholder="오늘 통장 잔액"
+              className="h-8 min-w-0 text-sm"
+            />
+            <Button size="sm" disabled={!override || busy}>
+              잔액 저장
+            </Button>
+          </form>
         </section>
         <section>
           <h2>다음 달 강사료 · {through}</h2>
-          <strong>{won(due.payout)}</strong>
+          <strong className={due.payoutEstimated ? "bg-yellow-50" : ""}>
+            {won(due.payout)}
+          </strong>
           <p className="text-muted-foreground">
-            미지급 기준{due.estimated ? " · 예상 포함" : ""}
+            미지급 기준{due.payoutEstimated ? " · 예상 포함" : ""}
             {due.missing ? " · 미산정 " + fmt(due.missing) + "건 제외" : ""}
           </p>
           <Link
@@ -82,12 +133,20 @@ export function FlowView({
             className="inline-flex items-center gap-1 text-sm text-blue-700 hover:underline"
             href={monthPath + "?month=" + through.slice(0, 7)}
           >
-            노바 입금 {won(due.income)} <ArrowUpRight className="size-4" />
+            노바 입금{" "}
+            <span className={due.incomeEstimated ? "bg-yellow-50" : ""}>
+              {won(due.income)}
+            </span>{" "}
+            <ArrowUpRight className="size-4" />
           </Link>
         </section>
         <section className="bg-slate-900 text-white">
           <h2>{through}까지 최소 필요 잔액</h2>
-          <strong>{won(required)}</strong>
+          <strong>
+            <span className="rounded bg-yellow-50 px-1 text-slate-900">
+              {won(required)}
+            </span>
+          </strong>
           <p className="text-slate-300">
             내일부터 15일까지 일별 누적 부족액의 최댓값
           </p>
@@ -101,12 +160,17 @@ export function FlowView({
           </h2>
           <strong
             className={
-              margin != null && margin < 0 ? "text-red-600" : "text-emerald-700"
+              margin != null && margin < 0
+                ? "bg-yellow-50 text-red-600"
+                : "bg-yellow-50 text-emerald-700"
             }
           >
             {won(margin == null ? null : Math.abs(margin))}
           </strong>
-          <p>다음 달 15일 예상 잔액 {won(balances.get(through))}</p>
+          <p>
+            다음 달 15일 예상 잔액{" "}
+            <span className="bg-yellow-50">{won(balances.get(through))}</span>
+          </p>
           <Link
             className="inline-block text-sm text-blue-700 hover:underline"
             href={href(through.slice(0, 7))}
@@ -116,6 +180,12 @@ export function FlowView({
           </Link>
         </section>
       </div>
+      <Funding events={cashEvents} today={today} />
+      {pending > 0 && (
+        <p className="text-sm text-amber-800">
+          오늘까지 상환 확인이 필요한 {won(pending)}을 필요 잔액에 포함했습니다.
+        </p>
+      )}
       {incomplete && (
         <p
           role="status"
@@ -150,7 +220,7 @@ export function FlowView({
             </Button>
           </div>
           <span className="text-xs text-muted-foreground">
-            오늘까지는 장부 잔액 · 내일부터는 예상 잔액 · 단위 원
+            <span className="bg-yellow-50 px-2 py-1">예상 금액</span> · 단위 원
           </span>
         </div>
         <div className="max-h-[65vh] overflow-auto">
@@ -160,6 +230,8 @@ export function FlowView({
                 <th className="text-left">날짜</th>
                 <th>노바 입금</th>
                 <th>강사료</th>
+                <th>차입</th>
+                <th>상환</th>
                 <th>광고비</th>
                 <th>점심·커피</th>
                 <th>저녁</th>
@@ -182,7 +254,7 @@ export function FlowView({
                     className={
                       "border-t align-top hover:bg-slate-50 " +
                       (r.day === today
-                        ? "bg-amber-50"
+                        ? "ring-1 ring-inset ring-blue-300"
                         : r.due
                           ? "bg-blue-50"
                           : "")
@@ -203,10 +275,18 @@ export function FlowView({
                         </Link>
                       )}
                     </td>
-                    <td className="text-blue-700">
+                    <td
+                      className={
+                        r.due?.incomeEstimated
+                          ? "text-blue-700 bg-yellow-50"
+                          : "text-blue-700"
+                      }
+                    >
                       {r.due ? fmt(r.due.income) : "—"}
                     </td>
-                    <td>
+                    <td
+                      className={r.due?.payoutEstimated ? "bg-yellow-50" : ""}
+                    >
                       {r.due ? fmt(r.payout) : "—"}
                       {r.unknown && (
                         <div className="text-xs text-amber-700">
@@ -214,7 +294,15 @@ export function FlowView({
                         </div>
                       )}
                     </td>
-                    <td>
+                    <td>{cell(r.borrowed)}</td>
+                    <td className={r.planned ? "bg-yellow-50" : ""}>
+                      {cell(r.repaid)}
+                    </td>
+                    <td
+                      className={
+                        r.ads.some((a) => a.estimated) ? "bg-yellow-50" : ""
+                      }
+                    >
                       {r.ads.length ? (
                         <details>
                           <summary className="cursor-pointer text-right underline decoration-dotted underline-offset-4">
@@ -222,10 +310,13 @@ export function FlowView({
                           </summary>
                           {r.ads.map((a, i) => (
                             <div
-                              className="mt-2 max-w-64 whitespace-normal text-xs"
+                              className={
+                                "mt-2 max-w-64 whitespace-normal text-xs " +
+                                (a.estimated ? "bg-yellow-50" : "bg-background")
+                              }
                               key={i}
                             >
-                              {a.name}
+                              {a.name} {a.estimated ? "(예상)" : ""}
                               <b className="block">{won(a.amount)}</b>
                             </div>
                           ))}
@@ -234,11 +325,21 @@ export function FlowView({
                         "—"
                       )}
                     </td>
-                    <td>{cell(r.meals)}</td>
-                    <td>{cell(r.dinner)}</td>
-                    <td>{cell(r.trip)}</td>
+                    <td className={r.meals ? "bg-yellow-50" : ""}>
+                      {cell(r.meals)}
+                    </td>
+                    <td className={r.dinner ? "bg-yellow-50" : ""}>
+                      {cell(r.dinner)}
+                    </td>
+                    <td className={r.trip ? "bg-yellow-50" : ""}>
+                      {cell(r.trip)}
+                    </td>
                     <td
-                      className={r.net < 0 ? "text-red-600" : "text-blue-700"}
+                      className={
+                        r.net < 0
+                          ? "bg-yellow-50 text-red-600"
+                          : "bg-yellow-50 text-blue-700"
+                      }
                     >
                       {fmt(r.net)}
                     </td>
@@ -248,6 +349,7 @@ export function FlowView({
                     <td
                       className={
                         "font-semibold " +
+                        (r.day > today ? "bg-yellow-50 " : "") +
                         (end != null && end < 0 ? "text-red-600" : "")
                       }
                     >
@@ -264,6 +366,8 @@ export function FlowView({
                   [
                     "income",
                     "payout",
+                    "borrowed",
+                    "repaid",
                     "ad",
                     "meals",
                     "dinner",
@@ -271,7 +375,24 @@ export function FlowView({
                     "net",
                   ] as const
                 ).map((k) => (
-                  <td key={k}>
+                  <td
+                    key={k}
+                    className={
+                      visible.some((r) =>
+                        k === "ad"
+                          ? r.ads.some((a) => a.estimated)
+                          : k === "repaid"
+                            ? r.planned
+                            : k === "income" || k === "payout"
+                              ? k === "income"
+                                ? r.due?.incomeEstimated
+                                : r.due?.payoutEstimated
+                              : k !== "borrowed" && r[k] !== 0,
+                      )
+                        ? "bg-yellow-50"
+                        : ""
+                    }
+                  >
                     {k === "income" &&
                     visible.some((r) => r.due?.income === null)
                       ? "—"
@@ -286,8 +407,8 @@ export function FlowView({
       </section>
       <div className="space-y-1 text-sm leading-6 text-muted-foreground">
         <p>
-          광고비 금액을 누르면 강의별 내역이 열립니다. 오늘까지는 내부광고의
-          메타·구글 집행액을, 이후에는 남은 예산을 광고 종료일(미설정 시
+          광고비 금액을 누르면 강의별 내역이 열립니다. 오늘 집행액이 없으면
+          오늘부터, 등록되면 내일부터 남은 예산을 광고 종료일(미설정 시
           웨비나일)까지 균등 배분합니다.
         </p>
         <p>
@@ -296,9 +417,10 @@ export function FlowView({
           유형과 출장보고서 기간을 합쳐 하루 한 번 계산합니다.
         </p>
         <p>
-          현재 잔액은 오늘 마감 기준입니다. 오늘까지의 예상 순증감은 장부에 중복
-          반영하지 않습니다. 이후 잔액에는 표의 항목만 반영하며 미산정 금액은
-          제외합니다.
+          현재 잔액은 오늘 마감 기준입니다. 통장 잔액 저장 후 새로 기록한
+          입출금과 차입·상환 완료분을 더하거나 뺍니다. 차입·상환은 장부에 중복
+          등록하지 마세요. 오늘까지의 예상 순증감은 장부에 중복 반영하지
+          않습니다. 이후 잔액에는 표의 항목만 반영하며 미산정 금액은 제외합니다.
         </p>
       </div>
     </main>

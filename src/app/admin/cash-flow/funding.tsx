@@ -1,0 +1,223 @@
+"use client";
+import { useState, useTransition } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
+import { toast } from "@/components/ui/toast";
+import {
+  loanBalances,
+  type CashEvent,
+  shift,
+} from "@/lib/cash-ledger/daily-flow";
+import { saveCashEvent } from "./actions";
+
+const won = (v: number) => v.toLocaleString("ko-KR") + "원";
+export function useFunding() {
+  const [busy, start] = useTransition();
+  function save(item: Parameters<typeof saveCashEvent>[0], after?: () => void) {
+    start(async () => {
+      try {
+        const error = await saveCashEvent(item);
+        if (error) return toast(error, { tone: "error" });
+        toast("저장했습니다.");
+        after?.();
+      } catch {
+        toast("처리 결과를 확인할 수 없습니다. 새로고침 후 확인해 주세요.", {
+          tone: "error",
+        });
+      }
+    });
+  }
+  return { busy, save };
+}
+export function Funding({
+  events,
+  today,
+}: {
+  events: CashEvent[];
+  today: string;
+}) {
+  const { busy, save } = useFunding();
+  const loans = loanBalances(events);
+  const [active, setActive] = useState("");
+  const [amount, setAmount] = useState("");
+  const [party, setParty] = useState("");
+  const loan = loans.find((l) => l.id === active);
+  const month = today.slice(0, 7);
+  const dueMonth =
+    today <= month + "-15" ? month : shift(month + "-15", 31).slice(0, 7);
+  const total = loans.reduce((s, l) => s + l.remaining, 0);
+  const planned = loans.reduce((s, l) => s + l.scheduled, 0);
+  function open(id: string) {
+    const selected = loans.find((l) => l.id === id);
+    setActive(id);
+    setAmount(selected ? String(selected.available) : "");
+    setParty(selected?.party ?? "");
+  }
+  return (
+    <section className="rounded-2xl border bg-background p-4 text-sm">
+      <div className="flex flex-wrap items-center gap-4">
+        <h2 className="font-semibold">차입금</h2>
+        <span>
+          미상환 <b>{won(total)}</b>
+        </span>
+        <span>
+          상환 예정 <b className="bg-yellow-50 px-1">{won(planned)}</b>
+        </span>
+        <Button size="sm" className="ml-auto" onClick={() => open("new")}>
+          차입금 등록
+        </Button>
+      </div>
+      {active && (
+        <form
+          key={active}
+          className="mt-4 flex flex-wrap items-end gap-3 rounded-xl bg-muted/40 p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const date = String(new FormData(e.currentTarget).get("date"));
+            const fields = { party, amount: Number(amount) };
+            save(
+              loan
+                ? {
+                    kind: "repayment",
+                    loan: loan.id,
+                    date: date + "-15",
+                    ...fields,
+                  }
+                : { kind: "loan", date, ...fields },
+              () => open(""),
+            );
+          }}
+        >
+          <label className="space-y-1">
+            {loan ? "상환월 · 15일" : "차입일"}
+            <Input
+              name="date"
+              type={loan ? "month" : "date"}
+              required
+              defaultValue={loan ? dueMonth : today}
+              max={loan ? undefined : today}
+              min={loan?.event_date.slice(0, 7)}
+            />
+          </label>
+          <label className="space-y-1">
+            {loan ? "상환받는 사람 또는 업체" : "빌려준 사람 또는 업체"}
+            <Input
+              required
+              maxLength={120}
+              value={party}
+              onChange={(e) => setParty(e.target.value)}
+            />
+          </label>
+          <label className="space-y-1">
+            {loan ? "상환액" : "차입액"}
+            <GroupedNumberInput
+              required
+              min={1}
+              max={loan?.available ?? 1000000000000}
+              value={amount}
+              onValueChange={setAmount}
+            />
+          </label>
+          <Button disabled={busy}>
+            {loan ? "상환 계획 저장" : "차입 저장"}
+          </Button>
+          <Button
+            variant="outline"
+            type="button"
+            disabled={busy}
+            onClick={() => open("")}
+          >
+            취소
+          </Button>
+          <p className="w-full text-xs text-muted-foreground">
+            {loan
+              ? `${loan.party} 차입금 중 ${won(loan.available)}까지 지정할 수 있습니다. 나눠 갚을 때는 월별로 추가하세요. 실제 이체 후 상환 완료를 눌러 주세요.`
+              : "입출금 장부와 별도로 잔액에 반영됩니다. 이미 포함된 차입금은 등록 후 오늘 통장 잔액을 다시 저장하세요."}
+          </p>
+        </form>
+      )}
+      {loans.map((l) => (
+        <div key={l.id} className="mt-3 border-t pt-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <b>{l.party}</b>
+            <span>
+              {l.event_date} 차입 {won(l.amount)}
+            </span>
+            <span>상환 완료 {won(l.paidAmount)}</span>
+            <span>잔여 원금 {won(l.remaining)}</span>
+            {l.available > 0 && (
+              <Button
+                className="ml-auto"
+                variant="outline"
+                size="sm"
+                onClick={() => open(l.id)}
+              >
+                15일 상환 계획
+              </Button>
+            )}
+          </div>
+          {l.records.map((r) => (
+            <div
+              className="mt-2 flex flex-wrap items-center gap-3 pl-3"
+              key={r.id}
+            >
+              <span>
+                {r.event_date} → {r.party}
+              </span>
+              <b className={r.paid ? "" : "bg-yellow-50 px-1"}>
+                {won(r.amount)}
+              </b>
+              <span
+                className={
+                  r.paid
+                    ? "text-emerald-700"
+                    : r.event_date <= today
+                      ? "text-red-700"
+                      : "text-muted-foreground"
+                }
+              >
+                {r.paid
+                  ? "상환 완료"
+                  : r.event_date <= today
+                    ? "상환 확인 필요"
+                    : "상환 예정"}
+              </span>
+              {!r.paid && (
+                <div className="ml-auto flex gap-2">
+                  {r.event_date <= today && (
+                    <Button
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => {
+                        if (
+                          confirm(
+                            `${r.party}에게 ${won(r.amount)}을 이체하셨나요? 완료로 기록하면 잔액에 반영됩니다.`,
+                          )
+                        )
+                          save({ kind: "complete", id: r.id });
+                      }}
+                    >
+                      상환 완료
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      if (confirm("이 상환 계획을 취소할까요?"))
+                        save({ kind: "cancel", id: r.id }, () => open(""));
+                    }}
+                  >
+                    계획 취소
+                  </Button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      ))}
+    </section>
+  );
+}

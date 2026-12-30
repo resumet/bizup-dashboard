@@ -1,0 +1,78 @@
+"use server";
+import { z } from "zod";
+import { revalidatePath } from "next/cache";
+import { getAuthenticatedUser } from "@/lib/supabase/auth";
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { requireCourseOperationsMembership } from "@/lib/course-operations/server";
+import { hasAdminAccess } from "@/lib/admin/access";
+import { toKoreaDate } from "@/lib/course-operations/schedule";
+import { MAX_AMOUNT } from "@/lib/cash-ledger/model";
+
+const value = z.number().int().min(-MAX_AMOUNT).max(MAX_AMOUNT);
+const party = z.string().trim().min(1).max(120);
+const uuid = z.string().uuid();
+const schema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("balance"), amount: value }),
+  z.object({
+    kind: z.literal("loan"),
+    party,
+    amount: value.positive(),
+    date: z.iso.date(),
+  }),
+  z.object({
+    kind: z.literal("repayment"),
+    party,
+    amount: value.positive(),
+    date: z.iso.date().refine((d) => d.endsWith("-15")),
+    loan: uuid,
+  }),
+  z.object({ kind: z.literal("complete"), id: uuid }),
+  z.object({ kind: z.literal("cancel"), id: uuid }),
+]);
+export async function saveCashEvent(input: z.infer<typeof schema>) {
+  const user = await getAuthenticatedUser(await createClient());
+  if (!user) return "로그인이 필요합니다.";
+  const membership = await requireCourseOperationsMembership(user.id);
+  if (!hasAdminAccess(user.email, membership.role))
+    return "관리자만 변경할 수 있습니다.";
+  const result = schema.safeParse(input);
+  if (!result.success) return "날짜, 상대방과 금액을 확인해 주세요.";
+  const item = result.data;
+  const ws = membership.workspace_id;
+  const db = createAdminClient().from("cash_flow_events");
+  const today = toKoreaDate(new Date().toISOString());
+  if (item.kind === "complete" || item.kind === "cancel") {
+    const query =
+      item.kind === "complete"
+        ? db.update({ paid: true, paid_by: user.id }).lte("event_date", today)
+        : db.delete();
+    const { data, error } = await query
+      .eq("workspace_id", ws)
+      .eq("kind", "repayment")
+      .eq("id", item.id)
+      .eq("paid", false)
+      .select("id")
+      .maybeSingle();
+    if (error || !data)
+      return "상환일 또는 처리 상태가 변경되었습니다. 새로고침 후 확인해 주세요.";
+  } else {
+    if (item.kind === "loan" && item.date > today)
+      return "차입일은 오늘까지 입력할 수 있습니다.";
+    const { error } = await db.insert({
+      workspace_id: ws,
+      created_by: user.id,
+      kind: item.kind,
+      amount: item.amount,
+      event_date: item.kind === "balance" ? today : item.date,
+      party: item.kind === "balance" ? "" : item.party,
+      loan_id: item.kind === "repayment" ? item.loan : null,
+    });
+    if (error)
+      return item.kind === "repayment"
+        ? "차입일과 상환 계획을 제외한 잔여 원금을 확인해 주세요."
+        : "저장하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+  }
+  revalidatePath("/admin/cash-flow");
+  return null;
+}
