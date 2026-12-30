@@ -37,13 +37,14 @@ const loadCourseGroupRows = unstable_cache(async (workspaceId: string, status: C
   const courses = [];
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await admin.from("courses")
-      .select("id,status,name,instructor_name,banner_image_path,free_webinar_at,starts_at,updated_at,cohort,required_tasks,landing_page_link,landing_page_qr_link,basic_payment_page_link,payment_link")
+      .select("id,status,name,instructor_name,instructor_settled,banner_image_path,free_webinar_at,starts_at,updated_at,cohort,required_tasks,landing_page_link,landing_page_qr_link,basic_payment_page_link,payment_link")
       .eq("workspace_id", workspaceId).eq("status", status)
       .order("updated_at", { ascending: false }).order("id").range(offset, offset + pageSize - 1);
     if (error) throw new Error(`강의 목록 조회 실패 (${error.code}): ${error.message}`);
     for (const row of data) {
       courses.push({
         id: row.id, status, name: row.name, instructor_name: row.instructor_name, cohort: row.cohort,
+        instructor_settled: row.instructor_settled,
         banner_image_path: row.banner_image_path, free_webinar_at: row.free_webinar_at,
         starts_at: row.starts_at, updated_at: row.updated_at,
         required_tasks: normalizeRequiredTasks(row.required_tasks),
@@ -52,7 +53,7 @@ const loadCourseGroupRows = unstable_cache(async (workspaceId: string, status: C
     }
     if (data.length < pageSize) return courses;
   }
-}, [COURSE_OPERATIONS_LIST_CACHE_TAG, "group-rows"], cacheOptions);
+}, [COURSE_OPERATIONS_LIST_CACHE_TAG, "group-rows-v2"], cacheOptions);
 
 // `unstable_cache` serializes its return value between requests. Store plain
 // rows here (rather than a Map), then rebuild the lookup map per request.

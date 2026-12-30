@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "@/components/ui/toast";
 import { CourseSettlementCheckbox } from "./course-settlement-checkbox";
 
@@ -16,6 +17,7 @@ export function CoursePayoutStatus({
   children: ReactNode;
 }) {
   const [paid, setPaid] = useState(settled);
+  const router = useRouter();
   const [saving, setSaving] = useState(false);
   async function change(next: boolean) {
     if (
@@ -44,6 +46,7 @@ export function CoursePayoutStatus({
         );
       setPaid(next);
       toast("저장했습니다.");
+      router.refresh();
     } catch (error) {
       toast(
         error instanceof Error

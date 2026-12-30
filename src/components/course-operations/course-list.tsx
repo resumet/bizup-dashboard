@@ -61,9 +61,14 @@ function CourseSectionHeading({ title, count }: { title: string; count: number }
 }
 
 function CourseMetadata({ course, today }: { course: CourseListItem; today: string }) {
-  return <p className="text-xs text-muted-foreground">
-    {course.instructor_name || "강사 미지정"} | {formatDashboardCohort(course.cohort)} | {formatWebinarCountdownLabel(course.free_webinar_at, today) || "일정 미정"}
-  </p>;
+  return <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+    <span>{course.instructor_name || "강사 미지정"} | {formatDashboardCohort(course.cohort)} | {formatWebinarCountdownLabel(course.free_webinar_at, today) || "일정 미정"}</span>
+    {course.instructor_settled && (
+      <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
+        강의료 정산완료
+      </Badge>
+    )}
+  </div>;
 }
 
 function CoursePageLinkCount({ filled }: { filled: number }) {
