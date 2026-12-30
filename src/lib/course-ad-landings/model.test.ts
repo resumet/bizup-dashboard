@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attribution, isLandingImageUrl, paidLinkQuery, landingTrackingQuery } from "./model";
+import { attribution, freeChatUrl, isLandingImageUrl, paidLinkQuery, landingTrackingQuery } from "./model";
+
+test("신청 완료 시 무료 단톡방 1을 우선하고 잘못된 링크는 건너뛴다", () => {
+  const first = "https://open.kakao.com/o/example";
+  const second = "https://bizup.im/example";
+  assert.equal(freeChatUrl(first, second), first);
+  assert.equal(freeChatUrl(null, second), second);
+  assert.equal(freeChatUrl("https://open.kakao.com.example.org/o/chat", second), second);
+  assert.equal(freeChatUrl("javascript:alert(1)", "", null), "");
+});
 
 test("비즈업 공통 유료 매체 코드를 정확히 생성하고 강의 랜딩에 귀속한다", () => {
   for (const [variant, source, code] of [

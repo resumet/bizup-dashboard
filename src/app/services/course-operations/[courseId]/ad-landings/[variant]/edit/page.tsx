@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { salesContext } from "@/lib/post-sales/server";
-import { isVariant, variantLabel } from "@/lib/course-ad-landings/model";
+import { freeChatUrl, isVariant, variantLabel } from "@/lib/course-ad-landings/model";
 import { kakaoReady } from "@/lib/course-ad-landings/server";
 import { AdLandingEditor } from "@/components/course-operations/ad-landing-editor";
 
@@ -15,6 +15,7 @@ export default async function EditAdLanding({params}:{params:Promise<{courseId:s
   return <main className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-6 lg:h-[calc(100dvh-4rem)]">
     <Link href={`/services/course-operations/${courseId}/ad-landings`} className="text-sm underline">광고 랜딩·신청자 목록</Link>
     <h1 className="text-2xl font-semibold">{course.name} · {variantLabel[variant]} 랜딩 제작</h1>
-    <AdLandingEditor {...{courseId,variant}} name={course.name} landing={data || undefined} ready={kakaoReady()} />
+    <AdLandingEditor {...{courseId,variant}} name={course.name} landing={data || undefined} ready={kakaoReady()}
+      previewChat={freeChatUrl(course.free_kakao_room_1_link, course.free_kakao_room_2_link)} />
   </main>;
 }

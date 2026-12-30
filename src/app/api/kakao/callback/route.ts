@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { attribution, consentVersion, landingPath, landingTrackingQuery, paidChannel } from "@/lib/course-ad-landings/model";
+import { attribution, consentVersion, freeChatUrl, landingPath, landingTrackingQuery, paidChannel } from "@/lib/course-ad-landings/model";
 import { callbackPath, cookieName, kakaoApplicant, readIntent } from "@/lib/course-ad-landings/oauth";
 import { landingOrigin, publicLanding } from "@/lib/course-ad-landings/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -16,13 +16,15 @@ export async function GET(request: NextRequest) {
   if (intent.campaign === paidChannel) url.search = tracking.toString();
   const ad = attribution(intent.variant, url.searchParams);
   let result = "cancelled";
+  let chat = "";
   const code = query.get("code");
   if (code && !query.has("error")) {
     try {
       const open = await publicLanding(intent.courseId, intent.variant);
       const profile = open && await kakaoApplicant(code, origin);
       if (profile) {
-        const { error } = await createAdminClient().from("course_ad_applications").upsert({
+        const admin = createAdminClient();
+        const { error } = await admin.from("course_ad_applications").upsert({
           ...profile, course_id: intent.courseId, variant: intent.variant, source: ad.source, medium: ad.medium,
           campaign: ad.campaign, placement: ad.placement, marketing_consent: intent.marketing, consent_version: consentVersion,
         }, { onConflict: "course_id,kakao_id", ignoreDuplicates: true });
@@ -30,8 +32,19 @@ export async function GET(request: NextRequest) {
       } else result = "missing";
     } catch { result = "failed"; }
   }
+  if (result === "complete") {
+    url.searchParams.set("applied", "1");
+    // A missing chat link must not turn a saved application into a failure.
+    try {
+      const { data } = await createAdminClient().from("courses").select("free_kakao_room_1_link,free_kakao_room_2_link")
+        .eq("id", intent.courseId).maybeSingle();
+      chat = freeChatUrl(data?.free_kakao_room_1_link, data?.free_kakao_room_2_link);
+    } catch { chat = ""; }
+  }
   const response = NextResponse.redirect(url, 303);
-  response.cookies.set("course_ad_result", result, { path: url.pathname, httpOnly: true, secure: true, sameSite: "lax", maxAge: 30 });
+  const options = { path: url.pathname, httpOnly: true, secure: true, sameSite: "lax" } as const;
+  response.cookies.set("course_ad_result", result, { ...options, maxAge: result === "complete" ? 600 : 30 });
+  response.cookies.set("course_ad_chat", chat, { ...options, maxAge: chat ? 600 : 0 });
   response.cookies.set(cookieName, "", { path: callbackPath, maxAge: 0 });
   response.headers.set("Cache-Control", "no-store");
   response.headers.set("Referrer-Policy", "no-referrer");

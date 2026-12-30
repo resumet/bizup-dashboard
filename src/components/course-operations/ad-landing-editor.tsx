@@ -8,7 +8,7 @@ import { toast } from "@/components/ui/toast";
 import { AdLandingContent } from "./ad-landing-content";
 import type { Landing, Variant } from "@/lib/course-ad-landings/model";
 
-export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:string;variant:Variant;name:string;landing?:Landing;ready:boolean}) {
+export function AdLandingEditor({courseId,variant,name,landing,ready,previewChat}:{courseId:string;variant:Variant;name:string;landing?:Landing;ready:boolean;previewChat:string}) {
   const [images,setImages] = useState<string[]>(landing ? [landing.image_url,...landing.additional_images] : []);
   const [notice,setNotice] = useState(landing?.notice || "");
   const [published,setPublished] = useState(landing?.published || false);
@@ -200,7 +200,7 @@ export function AdLandingEditor({courseId,variant,name,landing,ready}:{courseId:
       <Button type="button" disabled={busy || progress !== null || !images.length} onClick={()=>void save()}>{busy ? "처리 중" : "저장"}</Button>
     </fieldset>
     <section className="flex min-h-0 flex-col gap-2 lg:h-full"><h2 className="text-lg font-semibold">미리보기</h2><div ref={preview} tabIndex={0} role="region" aria-label="랜딩페이지 미리보기" className="min-h-0 overflow-hidden rounded-xl border lg:overflow-y-auto lg:overscroll-contain">
-      <AdLandingContent {...{name,images,notice,ready,selectedImage}} />
+      <AdLandingContent {...{name,images,notice,ready,selectedImage,previewChat}} />
     </div></section>
   </div>;
 }

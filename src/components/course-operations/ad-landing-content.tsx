@@ -1,9 +1,11 @@
 /* eslint-disable @next/next/no-img-element -- Operator-uploaded artwork keeps its original aspect ratio. */
 import { CompanyFooter } from "./company-footer";
+import { TestApplication } from "./ad-landing-completion";
 import { Button } from "@/components/ui/button";
 import { marketingText } from "@/lib/course-ad-landings/model";
 
-export function AdLandingContent({name,images,notice,ready,action,selectedImage}:{
+export function AdLandingContent({name,images,notice,ready,action,selectedImage,previewChat}:{
+  previewChat?: string;
   name:string; images:string[]; notice:string; ready:boolean; action?:string; selectedImage?:string | null;
 }) {
   return <article className="mx-auto w-full max-w-2xl bg-background">
@@ -14,6 +16,7 @@ export function AdLandingContent({name,images,notice,ready,action,selectedImage}
     <form method="post" action={action} className="space-y-3 border-t p-5">
       {ready && <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="marketing" disabled={!action} className="mt-1"/>{marketingText}</label>}
       <Button type="submit" disabled={!action || !ready} className="w-full bg-[#fee500] text-black hover:bg-[#f5db00]">{ready ? "카카오톡으로 신청하기" : "카카오 신청 준비 중"}</Button>
+      {previewChat !== undefined && <div id="test-application"><TestApplication name={name} chat={previewChat} /></div>}
     </form>
     <div className="space-y-5 border-t px-5 py-6 text-sm leading-6 text-muted-foreground">
       <section className="space-y-2">
