@@ -19,7 +19,7 @@ export function useFunding() {
       try {
         const error = await saveCashEvent(item);
         if (error) return toast(error, { tone: "error" });
-        toast("저장했습니다.");
+        toast(item.kind === "removeItem" ? "삭제했습니다." : "저장했습니다.");
         after?.();
       } catch {
         toast("처리 결과를 확인할 수 없습니다. 새로고침 후 확인해 주세요.", {
@@ -91,11 +91,27 @@ export function Funding({
                     date: date + "-15",
                     ...fields,
                   }
-                : { kind: "loan", date, ...fields },
+                : {
+                    kind: "loan",
+                    date,
+                    name: String(new FormData(e.currentTarget).get("name")),
+                    ...fields,
+                  },
               () => open(""),
             );
           }}
         >
+          {!loan && (
+            <label className="space-y-1">
+              항목명
+              <Input
+                name="name"
+                required
+                maxLength={120}
+                placeholder="예: 1월 광고비"
+              />
+            </label>
+          )}
           <label className="space-y-1">
             {loan ? "상환월 · 15일" : "차입일"}
             <Input
@@ -147,7 +163,8 @@ export function Funding({
       {loans.map((l) => (
         <div key={l.id} className="mt-3 border-t pt-3">
           <div className="flex flex-wrap items-center gap-3">
-            <b>{l.party}</b>
+            <b>{l.item_name || "항목명 미입력"}</b>
+            <span>차입처 {l.party}</span>
             <span>
               {l.event_date} 차입 {won(l.amount)}
             </span>
@@ -189,6 +206,7 @@ export function Funding({
                     id: editing.id,
                     revision: editing.revision,
                     party: String(form.get("party")),
+                    name: String(form.get("name")),
                     date: String(form.get("date")),
                     amount: Number(form.get("amount")),
                   },
@@ -196,6 +214,15 @@ export function Funding({
                 );
               }}
             >
+              <label className="space-y-1">
+                항목명
+                <Input
+                  name="name"
+                  required
+                  maxLength={120}
+                  defaultValue={editing.item_name}
+                />
+              </label>
               <label className="space-y-1">
                 차입일
                 <Input

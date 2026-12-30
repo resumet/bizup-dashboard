@@ -14,7 +14,24 @@ const party = z.string().trim().min(1).max(120);
 const uuid = z.string().uuid();
 const schema = z.discriminatedUnion("kind", [
   z.object({
+    kind: z.literal("saveItem"),
+    category: z.enum(["google", "meta", "expense"]),
+    date: z.iso.date(),
+    courseId: uuid.nullable(),
+    name: z.string().trim().max(120),
+    amount: value.positive(),
+    existing: z
+      .object({ id: uuid, revision: z.number().int().positive() })
+      .optional(),
+  }),
+  z.object({
+    kind: z.literal("removeItem"),
+    id: uuid,
+    revision: z.number().int().positive(),
+  }),
+  z.object({
     kind: z.literal("editLoan"),
+    name: party,
     id: uuid,
     revision: z.number().int().positive(),
     party,
@@ -24,6 +41,7 @@ const schema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("balance"), amount: value }),
   z.object({
     kind: z.literal("loan"),
+    name: party,
     party,
     amount: value.positive(),
     date: z.iso.date(),
@@ -50,11 +68,74 @@ export async function saveCashEvent(input: z.infer<typeof schema>) {
   const ws = membership.workspace_id;
   const db = createAdminClient().from("cash_flow_events");
   const today = toKoreaDate(new Date().toISOString());
-  if (item.kind === "editLoan") {
+  if (item.kind === "saveItem" || item.kind === "removeItem") {
+    const admin = createAdminClient();
+    const items = admin.from("cash_flow_items");
+    if (item.kind === "removeItem") {
+      const { data, error } = await items
+        .delete()
+        .eq("workspace_id", ws)
+        .eq("id", item.id)
+        .eq("revision", item.revision)
+        .select("id")
+        .maybeSingle();
+      if (error || !data)
+        return "내역이 변경되었거나 삭제할 수 없습니다. 새로고침 후 확인해 주세요.";
+    } else {
+      if (item.category === "expense") {
+        if (!item.name || item.courseId !== null)
+          return "예상 지출 항목명을 입력해 주세요.";
+      } else {
+        if (!item.courseId) return "광고 강의를 확인해 주세요.";
+        if (!item.existing) {
+          const { data, error } = await admin
+            .from("ad_performance_dashboard_summaries")
+            .select("id")
+            .eq("workspace_id", ws)
+            .eq("service_scope", "bizup")
+            .eq("course_id", item.courseId)
+            .lte("start_date", item.date)
+            .maybeSingle();
+          if (error || !data)
+            return "내부광고 강의와 광고 시작일을 확인해 주세요.";
+        }
+      }
+      const fields = { amount: item.amount, item_name: item.name };
+      if (item.existing) {
+        let q = items
+          .update({
+            ...fields,
+            revision: item.existing.revision + 1,
+            edited_by: user.id,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("workspace_id", ws)
+          .eq("id", item.existing.id)
+          .eq("revision", item.existing.revision)
+          .eq("event_date", item.date)
+          .eq("kind", item.category);
+        if (item.courseId) q = q.eq("course_id", item.courseId);
+        const { data, error } = await q.select("id").maybeSingle();
+        if (error || !data)
+          return "내역이 변경되었거나 수정할 수 없습니다. 새로고침 후 확인해 주세요.";
+      } else {
+        const { error } = await items.insert({
+          ...fields,
+          workspace_id: ws,
+          course_id: item.courseId,
+          event_date: item.date,
+          kind: item.category,
+          created_by: user.id,
+        });
+        if (error) return "지출 내역을 저장하지 못했습니다.";
+      }
+    }
+  } else if (item.kind === "editLoan") {
     if (item.date > today) return "차입일은 오늘까지 입력할 수 있습니다.";
     const { data, error } = await db
       .update({
         party: item.party,
+        item_name: item.name,
         amount: item.amount,
         event_date: item.date,
         edited_by: user.id,
@@ -97,6 +178,7 @@ export async function saveCashEvent(input: z.infer<typeof schema>) {
       amount: item.amount,
       event_date: item.kind === "balance" ? today : item.date,
       party: item.kind === "balance" ? "" : item.party,
+      item_name: item.kind === "loan" ? item.name : "",
       loan_id: item.kind === "repayment" ? item.loan : null,
     });
     if (error)

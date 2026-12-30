@@ -12,7 +12,7 @@ import { downloadResponseFile } from "@/lib/download-file";
 type RosterCourse = { id: string; name: string; cohort: string | null; instructorName: string; count: number; showInitially: boolean };
 type RosterOptions = { instructorName: string; courses: RosterCourse[] };
 type PaidSelection = "includePaid" | "excludePaid";
-const CALL_SALES_COST_PER_PERSON = 850;
+import { CALL_SALES_COST_PER_PERSON } from "@/lib/cash-ledger/daily-flow";
 
 function courseLabel(course: RosterCourse) {
   const cohort = course.cohort && formatDashboardCohort(course.cohort);

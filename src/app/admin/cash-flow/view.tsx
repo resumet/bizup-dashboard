@@ -1,6 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { ItemDialog } from "./day-items";
+import type { FlowItem } from "@/lib/cash-ledger/daily-flow";
 import { Funding, useFunding } from "./funding";
 import { ChevronLeft, ChevronRight, ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -26,6 +28,11 @@ export function FlowView({
   max,
 }: Props) {
   const [raw, setRaw] = useState("");
+  const [selected, setSelected] = useState<{
+    day: string;
+    category: FlowItem["kind"];
+  } | null>(null);
+  const selectedRow = rows.find((r) => r.day === selected?.day);
   const { save, busy } = useFunding();
   const snapshot = cashEvents.filter((e) => e.kind === "balance").at(-1);
   const pending = cashEvents
@@ -54,7 +61,13 @@ export function FlowView({
       | "meals"
       | "dinner"
       | "trip"
-      | "ad"
+      | "google"
+      | "meta"
+      | "personal"
+      | "bankAd"
+      | "extra"
+      | "calls"
+      | "rent"
       | "net",
   ) => visible.reduce((s, r) => s + r[key], 0);
   return (
@@ -224,7 +237,7 @@ export function FlowView({
           </span>
         </div>
         <div className="max-h-[65vh] overflow-auto">
-          <table className="w-full whitespace-nowrap text-right text-sm [&_td]:px-4 [&_td]:py-3 [&_th]:px-4 [&_th]:py-3">
+          <table className="w-full whitespace-nowrap text-right text-sm [&_td]:px-3 [&_td]:py-3 [&_th]:px-3 [&_th]:py-3 [&_tr>:first-child]:sticky [&_tr>:first-child]:left-0 [&_tr>:first-child]:bg-slate-100 [&_tr>:first-child]:text-slate-900">
             <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700">
               <tr>
                 <th className="text-left">날짜</th>
@@ -232,7 +245,13 @@ export function FlowView({
                 <th>강사료</th>
                 <th>차입</th>
                 <th>상환</th>
-                <th>광고비</th>
+                <th>구글 광고비</th>
+                <th>메타 광고비</th>
+                <th>개인카드</th>
+                <th>통장 광고비</th>
+                <th>콜세일즈</th>
+                <th>임대료</th>
+                <th>추가 지출</th>
                 <th>점심·커피</th>
                 <th>저녁</th>
                 <th>출장비</th>
@@ -262,8 +281,16 @@ export function FlowView({
                     key={r.day}
                   >
                     <td className="text-left font-medium">
-                      {r.day.slice(5).replace("-", "/")} (
-                      {"일월화수목금토"[r.weekday]}){" "}
+                      <button
+                        className="cursor-pointer underline underline-offset-4"
+                        title="예상 지출 입력"
+                        onClick={() =>
+                          setSelected({ day: r.day, category: "expense" })
+                        }
+                      >
+                        {r.day.slice(5).replace("-", "/")} (
+                        {"일월화수목금토"[r.weekday]})
+                      </button>{" "}
                       {r.day === today ? "오늘" : ""}
                       {r.due && (
                         <Link
@@ -298,32 +325,87 @@ export function FlowView({
                     <td className={r.planned ? "bg-yellow-50" : ""}>
                       {cell(r.repaid)}
                     </td>
+                    {(["google", "meta"] as const).map((category) => {
+                      const card = r.ads.reduce(
+                        (s, a) =>
+                          s +
+                          (category === "google" ? a.googleCard : a.metaCard),
+                        0,
+                      );
+                      return (
+                        <td
+                          key={category}
+                          className={
+                            r.ads.some((a) => a.estimated) ? "bg-yellow-50" : ""
+                          }
+                        >
+                          {r.ads.length ? (
+                            <button
+                              className="cursor-pointer text-right underline decoration-dotted underline-offset-4"
+                              title="강의별 개인카드 납부 관리"
+                              onClick={() =>
+                                setSelected({ day: r.day, category })
+                              }
+                            >
+                              {r.ads.some((a) => a.known)
+                                ? fmt(r[category])
+                                : "미집계"}
+                              {card > 0 && (
+                                <span className="mt-1 block text-xs text-violet-700">
+                                  카드 {fmt(card)}
+                                </span>
+                              )}
+                            </button>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                      );
+                    })}
+                    <td className="text-violet-700">{cell(r.personal)}</td>
                     <td
                       className={
                         r.ads.some((a) => a.estimated) ? "bg-yellow-50" : ""
                       }
                     >
-                      {r.ads.length ? (
-                        <details>
-                          <summary className="cursor-pointer text-right underline decoration-dotted underline-offset-4">
-                            {fmt(r.ad)}
-                          </summary>
-                          {r.ads.map((a, i) => (
-                            <div
-                              className={
-                                "mt-2 max-w-64 whitespace-normal text-xs " +
-                                (a.estimated ? "bg-yellow-50" : "bg-background")
-                              }
-                              key={i}
-                            >
-                              {a.name} {a.estimated ? "(예상)" : ""}
-                              <b className="block">{won(a.amount)}</b>
-                            </div>
-                          ))}
-                        </details>
-                      ) : (
-                        "—"
-                      )}
+                      {r.ads.length ? fmt(r.bankAd) : "—"}
+                    </td>
+                    {(["calls", "rent"] as const).map((key) => {
+                      const details = r.automatic.filter((a) => a.kind === key);
+                      return (
+                        <td
+                          key={key}
+                          className={details.length ? "bg-yellow-50" : ""}
+                        >
+                          {details.length ? (
+                            <details>
+                              <summary className="cursor-pointer">
+                                {r[key] ? fmt(r[key]) : "미산정"}
+                              </summary>
+                              {details.map((a, i) => (
+                                <p
+                                  className="mt-2 max-w-48 whitespace-normal text-xs"
+                                  key={i}
+                                >
+                                  {a.name} · {a.note} · {won(a.amount)}
+                                </p>
+                              ))}
+                            </details>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                      );
+                    })}
+                    <td className={r.extra ? "bg-yellow-50" : ""}>
+                      <button
+                        className="cursor-pointer text-blue-700"
+                        onClick={() =>
+                          setSelected({ day: r.day, category: "expense" })
+                        }
+                      >
+                        {r.extra ? fmt(r.extra) : "+ 입력"}
+                      </button>
                     </td>
                     <td className={r.meals ? "bg-yellow-50" : ""}>
                       {cell(r.meals)}
@@ -368,7 +450,13 @@ export function FlowView({
                     "payout",
                     "borrowed",
                     "repaid",
-                    "ad",
+                    "google",
+                    "meta",
+                    "personal",
+                    "bankAd",
+                    "calls",
+                    "rent",
+                    "extra",
                     "meals",
                     "dinner",
                     "trip",
@@ -379,7 +467,7 @@ export function FlowView({
                     key={k}
                     className={
                       visible.some((r) =>
-                        k === "ad"
+                        k === "google" || k === "meta" || k === "bankAd"
                           ? r.ads.some((a) => a.estimated)
                           : k === "repaid"
                             ? r.planned
@@ -387,7 +475,9 @@ export function FlowView({
                               ? k === "income"
                                 ? r.due?.incomeEstimated
                                 : r.due?.payoutEstimated
-                              : k !== "borrowed" && r[k] !== 0,
+                              : k !== "borrowed" &&
+                                k !== "personal" &&
+                                r[k] !== 0,
                       )
                         ? "bg-yellow-50"
                         : ""
@@ -405,11 +495,26 @@ export function FlowView({
           </table>
         </div>
       </section>
+      {selected && selectedRow && (
+        <ItemDialog
+          row={selectedRow}
+          category={selected.category}
+          close={() => setSelected(null)}
+        />
+      )}
       <div className="space-y-1 text-sm leading-6 text-muted-foreground">
+        <p>
+          날짜를 누르면 추가 지출을 입력할 수 있습니다. 콜세일즈는 웨비나 전날에
+          등록 비용을 우선 적용하고, 없으면 현재 명단의 유효 전화번호 수로
+          계산합니다. 월세는 최근 장부의 납부일과 금액을 매월 반복하고 일회성
+          임대료는 해당 월에만 표시합니다.
+        </p>
         <p>
           광고비 금액을 누르면 강의별 내역이 열립니다. 오늘 집행액이 없으면
           오늘부터, 등록되면 내일부터 남은 예산을 광고 종료일(미설정 시
-          웨비나일)까지 균등 배분합니다.
+          웨비나일)까지 균등 배분합니다. 구글·메타 비율은 강의별 누적 집행
+          비율이며, 실적이 없으면 절반씩 나눕니다. 개인카드 납부액은 통장
+          광고비에서만 제외합니다.
         </p>
         <p>
           주말·공휴일을 제외한 점심과 커피는 하루 100,000원, 웨비나 저녁과

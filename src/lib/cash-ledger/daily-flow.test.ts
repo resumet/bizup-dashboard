@@ -4,6 +4,8 @@ import {
   dailyFlow,
   forecast,
   adSchedule,
+  rentalSchedule,
+  type FlowItem,
   loanBalances,
   type CashEvent,
   dates,
@@ -32,8 +34,86 @@ const input: FlowInput = {
     },
   },
 };
+test("매체별 카드 여러 건을 해당 강의 한도까지만 차감하고 별도 지출과 자동 비용을 예측에 반영", () => {
+  const card: FlowItem = {
+    event_date: "2026-12-31",
+    course_id: "a",
+    kind: "google",
+    id: "one",
+    amount: 40,
+    revision: 1,
+    item_name: "",
+  };
+  const items: FlowItem[] = [
+    card,
+    { ...card, id: "two", amount: 50 },
+    { ...card, id: "three", kind: "meta", amount: 10 },
+    {
+      ...card,
+      id: "four",
+      kind: "expense",
+      course_id: null,
+      item_name: "식자재",
+      amount: 35000,
+    },
+  ];
+  const plan = {
+    courseId: "a",
+    name: "A",
+    start: input.today,
+    end: "2026-12-31",
+    budget: 200,
+    google: { [input.today]: 70 },
+    spend: { [input.today]: 100 },
+  };
+  const rows = dailyFlow({
+    ...input,
+    items,
+    ads: [plan, { ...plan, courseId: "b" }],
+    automatic: {
+      "2026-12-31": [
+        { kind: "calls", amount: 850, name: "A", note: "" },
+        { kind: "rent", amount: 20000, name: "월세", note: "" },
+      ],
+    },
+  });
+  assert.equal(rows[0].google, 140);
+  assert.equal(rows[1].google, 140);
+  assert.equal(rows[1].meta, 60);
+  assert.equal(rows[1].personal, 100);
+  assert.equal(rows[1].bankAd, 120);
+  assert.equal(rows[1].net, -155970);
+  assert.equal(
+    forecast(rows, input.today, "2026-12-31", 200000).balances.get(
+      "2026-12-31",
+    ),
+    44030,
+  );
+});
+test("최근 월세는 월말 보정하고 일회성 임대료와 실제 납부 기록은 중복하지 않는다", () => {
+  const rent = {
+    entry_date: "2026-12-31",
+    kind: "expense",
+    title: "스튜디오 월세",
+    amount: 100,
+  };
+  const schedule = rentalSchedule(
+    dates("2026-12-01", "2027-02-28"),
+    [
+      rent,
+      { ...rent, title: "강의장 임대료" },
+      { ...rent, entry_date: "2027-01-31", amount: 125 },
+    ],
+    [],
+  );
+  assert.equal(schedule["2026-12-31"].length, 2);
+  assert.equal(schedule["2027-01-31"].length, 1);
+  assert.equal(schedule["2027-02-28"][0].amount, 125);
+});
 test("오늘 실적이 없을 때만 오늘부터 배분하고 등록한 0원은 유지", () => {
   const plan = {
+    courseId: "a",
+    google: {},
     name: "강의",
     start: input.today,
     end: "2026-12-31",
@@ -53,6 +133,7 @@ test("오늘 실적이 없을 때만 오늘부터 배분하고 등록한 0원은
 });
 test("잔액 저장 이전 입출금은 중복되지 않고 저장 후 거래와 상환 계획만 반영", () => {
   const loan: CashEvent = {
+    item_name: "차입 항목",
     revision: 1,
     kind: "loan",
     event_date: input.today,
@@ -137,6 +218,8 @@ test("장부에 당일 추정 비용을 다시 차감하지 않고 주말·공�
 });
 test("광고 시작 전 제외, 당일까지 실제 집행, 잔여예산은 종료일까지 원 단위 배분", () => {
   const plan = {
+    courseId: "b",
+    google: {},
     name: "강의",
     start: "2026-12-30",
     end: "2027-01-02",

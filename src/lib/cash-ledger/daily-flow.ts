@@ -11,11 +11,22 @@ export function dates(from: string, until: string) {
   return result;
 }
 export type AdPlan = {
+  courseId: string;
+  google: Record<string, number>;
   name: string;
   start: string;
   end: string;
   budget: number;
   spend: Record<string, number>;
+};
+export type FlowItem = {
+  id: string;
+  revision: number;
+  event_date: string;
+  course_id: string | null;
+  kind: "expense" | "google" | "meta";
+  item_name: string;
+  amount: number;
 };
 export function adSchedule(plan: AdPlan, today: string, until: string) {
   const amounts: Record<string, number> = {};
@@ -50,6 +61,7 @@ export type SettlementDay = {
 };
 export type LedgerDay = { income: number; expense: number };
 export type CashEvent = {
+  item_name: string;
   id: string;
   revision: number;
   kind: "balance" | "loan" | "repayment";
@@ -86,6 +98,7 @@ export function loanBalances(events: CashEvent[]) {
     });
 }
 export type FlowInput = {
+  automatic?: Record<string, AutoExpense[]>;
   today: string;
   days: string[];
   opening: { day: string; amount: number } | null;
@@ -96,14 +109,108 @@ export type FlowInput = {
   trips: string[];
   settlements: Record<string, SettlementDay>;
   events?: CashEvent[];
+  items?: FlowItem[];
 };
+export const CALL_SALES_COST_PER_PERSON = 850;
+export type AutoExpense = {
+  name: string;
+  amount: number;
+  kind: "calls" | "rent";
+  note: string;
+};
+export function rentalSchedule(
+  days: string[],
+  entries: {
+    entry_date: string;
+    kind: string;
+    title: string;
+    amount: number;
+  }[],
+  items: FlowItem[],
+) {
+  const charges: Record<string, AutoExpense[]> = {};
+  const groups = new Map<string, typeof entries>();
+  const clean = (s: string) => s.replace(/\s/g, "").replace(/월세|임대료/g, "");
+  for (const entry of entries) {
+    if (entry.kind !== "expense" || !/(월세|임대료)/.test(entry.title))
+      continue;
+    const key = clean(entry.title);
+    const list = groups.get(key) ?? [];
+    list.push(entry);
+    groups.set(key, list);
+  }
+  for (const [key, list] of groups) {
+    list.sort((a, b) => a.entry_date.localeCompare(b.entry_date));
+    for (const month of new Set(days.map((d) => d.slice(0, 7)))) {
+      const actual = list.filter((e) => e.entry_date.startsWith(month));
+      const last = list
+        .filter(
+          (e) => e.entry_date.slice(0, 7) < month && e.title.includes("월세"),
+        )
+        .at(-1);
+      const end = new Date(
+        Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0),
+      ).getUTCDate();
+      const due = actual.length
+        ? actual
+        : last
+          ? [
+              {
+                ...last,
+                entry_date:
+                  month +
+                  "-" +
+                  String(
+                    Math.min(end, Number(last.entry_date.slice(-2))),
+                  ).padStart(2, "0"),
+              },
+            ]
+          : [];
+      for (const row of due) {
+        if (
+          items.some(
+            (i) =>
+              i.kind === "expense" &&
+              i.event_date.startsWith(month) &&
+              /월세|임대료/.test(i.item_name) &&
+              clean(i.item_name) === key,
+          )
+        )
+          continue;
+        (charges[row.entry_date] ??= []).push({
+          name: row.title,
+          amount: Number(row.amount),
+          kind: "rent",
+          note: actual.length ? "입출금 장부" : "최근 월세 기준",
+        });
+      }
+    }
+  }
+  return charges;
+}
 export function dailyFlow(input: FlowInput) {
   const { today, days, ledger, opening } = input;
-  const plans = input.ads.map((plan) => ({
-    name: plan.name,
-    spend: plan.spend,
-    amounts: adSchedule(plan, today, days[days.length - 1]),
-  }));
+  const plans = input.ads.map((plan) => {
+    const amounts = adSchedule(plan, today, days[days.length - 1]);
+    let spent = 0,
+      google = 0;
+    for (const [day, amount] of Object.entries(plan.spend)) {
+      if (day < plan.start || day > today) continue;
+      spent += amount;
+      google += plan.google[day] ?? 0;
+    }
+    return {
+      ...plan,
+      amounts,
+      ratio: spent > 0 ? Math.max(0, Math.min(1, google / spent)) : 0.5,
+    };
+  });
+  const byDay = new Map<string, FlowItem[]>();
+  for (const item of input.items ?? []) {
+    const group = byDay.get(item.event_date) ?? [];
+    group.push(item);
+    byDay.set(item.event_date, group);
+  }
   let balance = opening ? opening.amount : null;
   const events = input.events ?? [];
   const bookedDays = [
@@ -123,18 +230,61 @@ export function dailyFlow(input: FlowInput) {
       weekday > 0 && weekday < 6 && !input.holidays.includes(day) ? 100000 : 0;
     const dinner = input.webinars.includes(day) ? 50000 : 0;
     const trip = input.trips.includes(day) ? 50000 : 0;
-    const ads = plans.flatMap((plan) =>
-      Object.hasOwn(plan.amounts, day)
-        ? [
-            {
-              name: plan.name,
-              amount: plan.amounts[day],
-              estimated: day > today || !Object.hasOwn(plan.spend, day),
-            },
-          ]
-        : [],
-    );
+    const details = byDay.get(day) ?? [];
+    const expenses = details.filter((e) => e.kind === "expense");
+    const automatic = input.automatic?.[day] ?? [];
+    const calls = automatic
+      .filter((e) => e.kind === "calls")
+      .reduce((s, e) => s + e.amount, 0);
+    const rent = automatic
+      .filter((e) => e.kind === "rent")
+      .reduce((s, e) => s + e.amount, 0);
+    const extra = expenses.reduce((s, e) => s + e.amount, 0);
+    const ads = plans.flatMap((plan) => {
+      const cards = details.filter((i) => i.course_id === plan.courseId);
+      const known = Object.hasOwn(plan.amounts, day);
+      if (
+        !known &&
+        !cards.length &&
+        !(day >= plan.start && day <= plan.end && day <= today)
+      )
+        return [];
+      const amount = plan.amounts[day] ?? 0;
+      const estimated =
+        known && (day > today || !Object.hasOwn(plan.spend, day));
+      const google = estimated
+        ? Math.round(amount * plan.ratio)
+        : (plan.google[day] ?? 0);
+      const meta = amount - google;
+      const paid = (channel: "google" | "meta") =>
+        cards.reduce((s, i) => s + (i.kind === channel ? i.amount : 0), 0);
+      const googleCard = paid("google"),
+        metaCard = paid("meta");
+      // Never offset another platform's or course's spend with a card payment.
+      const offset =
+        Math.min(googleCard, Math.max(0, google)) +
+        Math.min(metaCard, Math.max(0, meta));
+      return [
+        {
+          name: plan.name,
+          courseId: plan.courseId,
+          amount,
+          estimated,
+          known,
+          google,
+          meta,
+          googleCard,
+          metaCard,
+          offset,
+          cards,
+        },
+      ];
+    });
     const ad = ads.reduce((sum, x) => sum + x.amount, 0);
+    const google = ads.reduce((s, a) => s + a.google, 0);
+    const meta = ad - google;
+    const personal = ads.reduce((s, a) => s + a.googleCard + a.metaCard, 0);
+    const bankAd = ad - ads.reduce((s, a) => s + a.offset, 0);
     const due = input.settlements[day];
     const payout = due?.payout ?? 0;
     const income = due?.income ?? 0;
@@ -150,7 +300,17 @@ export function dailyFlow(input: FlowInput) {
     );
     const planned = items.some((e) => e.kind === "repayment" && !e.paid);
     const net =
-      income + borrowed - repaid - payout - ad - meals - dinner - trip;
+      income +
+      borrowed -
+      repaid -
+      payout -
+      bankAd -
+      meals -
+      dinner -
+      trip -
+      extra -
+      calls -
+      rent;
     const actual = ledger[day];
     while (cursor < bookedDays.length && bookedDays[cursor] <= day) {
       const date = bookedDays[cursor++];
@@ -178,6 +338,15 @@ export function dailyFlow(input: FlowInput) {
       dinner,
       trip,
       ad,
+      google,
+      meta,
+      personal,
+      bankAd,
+      extra,
+      expenses,
+      automatic,
+      calls,
+      rent,
       borrowed,
       repaid,
       planned,

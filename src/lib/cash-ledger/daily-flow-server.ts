@@ -1,4 +1,5 @@
 import "server-only";
+import { normalizeOrderStudentPhone } from "@/lib/course-orders/student-roster";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { toKoreaDate } from "@/lib/course-operations/schedule";
 import { sortByNearestWebinar } from "@/lib/course-operations/webinar-proximity";
@@ -10,7 +11,10 @@ import {
   dates,
   shift,
   type AdPlan,
+  rentalSchedule,
+  CALL_SALES_COST_PER_PERSON,
   type CashEvent,
+  type FlowItem,
   type LedgerDay,
   type SettlementDay,
 } from "./daily-flow";
@@ -54,6 +58,7 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
     reports,
     holidays,
     cashEvents,
+    items,
   ] = await Promise.all([
     db
       .from("cash_ledger_settings")
@@ -63,7 +68,7 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
     pages((a, b) =>
       db
         .from("cash_ledger_entries")
-        .select("entry_date,kind,amount")
+        .select("entry_date,kind,amount,title")
         .eq("workspace_id", ws)
         .lte("entry_date", today)
         .order("id")
@@ -112,7 +117,7 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
       db
         .from("cash_flow_events")
         .select(
-          "id,revision,kind,event_date,amount,party,loan_id,paid,recorded_at,ledger_net",
+          "id,revision,kind,event_date,amount,party,item_name,loan_id,paid,recorded_at,ledger_net",
         )
         .eq("workspace_id", ws)
         .order("event_date")
@@ -120,6 +125,18 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
         .order("id")
         .range(a, b)
         .returns<CashEvent[]>(),
+    ),
+    pages<FlowItem>((a, b) =>
+      db
+        .from("cash_flow_items")
+        .select("id,revision,event_date,course_id,kind,item_name,amount")
+        .eq("workspace_id", ws)
+        .gte("event_date", from)
+        .lte("event_date", until)
+        .order("created_at")
+        .order("id")
+        .range(a, b)
+        .returns<FlowItem[]>(),
     ),
   ]);
   if (settings.error) throw settings.error;
@@ -162,6 +179,8 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
     const end =
       d.end_date || (c.free_webinar_at ? toKoreaDate(c.free_webinar_at) : "");
     plans.set(d.id, {
+      courseId: c.id,
+      google: {},
       name: [c.instructor_name, c.name, c.cohort ? c.cohort + "기" : ""]
         .filter(Boolean)
         .join(" · "),
@@ -172,8 +191,74 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
     });
   }
   const settlements: Record<string, SettlementDay> = {};
+  const automatic = rentalSchedule(days, entries, items);
+  const eligible = sortByNearestWebinar(courses).filter(
+    (c) =>
+      c.free_webinar_at &&
+      !["canceled", "on_hold"].includes(c.status) &&
+      days.includes(shift(toKoreaDate(c.free_webinar_at), -1)),
+  );
   const months = [...new Set(days.map((day) => day.slice(0, 7)))];
   await Promise.all([
+    (async () => {
+      if (!eligible.length) return;
+      const costs = await pages((a, b) =>
+        db
+          .from("course_costs")
+          .select("course_id,name,gross_amount")
+          .in(
+            "course_id",
+            eligible.map((c) => c.id),
+          )
+          .is("deleted_at", null)
+          .neq("status", "CANCELED")
+          .order("id")
+          .range(a, b),
+      );
+      const charges = await Promise.all(
+        eligible.map(async (c) => {
+          const day = shift(toKoreaDate(c.free_webinar_at), -1);
+          const name = c.instructor_name + " · " + c.name;
+          const saved = costs.filter(
+            (x) =>
+              x.course_id === c.id &&
+              x.name.replace(/\s/g, "").includes("콜세일즈"),
+          );
+          if (saved.length)
+            return {
+              day,
+              name,
+              note: "등록 비용",
+              amount: saved.reduce((s, x) => s + Number(x.gross_amount), 0),
+            };
+          const { data, error } = await db
+            .from("course_free_students")
+            .select("rows")
+            .eq("course_id", c.id)
+            .maybeSingle();
+          if (error) throw error;
+          const count = new Set(
+            (data?.rows ?? [])
+              .map((r: { phone?: string }) =>
+                normalizeOrderStudentPhone(String(r.phone ?? "")),
+              )
+              .filter(Boolean),
+          ).size;
+          return {
+            day,
+            name,
+            note:
+              count.toLocaleString("ko-KR") +
+              "명 × " +
+              CALL_SALES_COST_PER_PERSON.toLocaleString("ko-KR") +
+              "원",
+            amount: count * CALL_SALES_COST_PER_PERSON,
+          };
+        }),
+      );
+      for (const { day, ...charge } of charges)
+        (automatic[day] ??= []).push({ ...charge, kind: "calls" });
+    })(),
     (async () => {
       if (!plans.size) return;
       const metrics = await pages((a, b) =>
@@ -189,6 +274,7 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
       for (const m of metrics) {
         if (m.google_spend == null && m.meta_spend == null) continue;
         const plan = plans.get(m.dashboard_id)!;
+        plan.google[m.metric_date] = Math.round(Number(m.google_spend));
         plan.spend[m.metric_date] = Math.round(
           Number(m.google_spend) + Number(m.meta_spend),
         );
@@ -212,12 +298,30 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
       };
     }),
   ]);
+  const adPlans = [...plans.values()];
+  for (const c of sortByNearestWebinar(courses)) {
+    if (
+      items.some((i) => i.course_id === c.id) &&
+      !adPlans.some((p) => p.courseId === c.id)
+    )
+      adPlans.push({
+        courseId: c.id,
+        name: c.instructor_name + " · " + c.name,
+        start: "",
+        end: "",
+        budget: 0,
+        google: {},
+        spend: {},
+      });
+  }
   const rows = dailyFlow({
     days,
     today,
     ledger,
     opening,
-    ads: [...plans.values()],
+    ads: adPlans,
+    items,
+    automatic,
     holidays: Object.keys(holidays),
     webinars,
     trips: [...trips],
