@@ -21,6 +21,7 @@ export function useFunding() {
         if (error) return toast(error, { tone: "error" });
         toast(
           item.kind === "removeItem" ||
+            item.kind === "removeRecurring" ||
             item.kind === "removeAdvance" ||
             item.kind === "removeLoan"
             ? "삭제했습니다."

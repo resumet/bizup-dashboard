@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ItemDialog } from "./day-items";
 import type { FlowItem } from "@/lib/cash-ledger/daily-flow";
 import { AdCard } from "./ad-card";
+import { RecurringExpenses } from "./recurring-expenses";
 import { Funding, useFunding } from "./funding";
 import { ChevronLeft, ChevronRight, ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ export function FlowView({
   through,
   month,
   currentBalance,
+  recurringExpenses,
   cashEvents,
   cardRecords,
   lastEntry,
@@ -72,6 +74,7 @@ export function FlowView({
       | "extra"
       | "calls"
       | "rent"
+      | "recurring"
       | "net",
   ) => visible.reduce((s, r) => s + r[key], 0);
   return (
@@ -202,6 +205,12 @@ export function FlowView({
         current={rows.find((r) => r.day === today)!}
       />
       <Funding events={cashEvents} today={today} />
+      <RecurringExpenses
+        rules={recurringExpenses}
+        today={today}
+        month={month}
+        total={sum("recurring")}
+      />
       {pending > 0 && (
         <p className="text-sm text-amber-800">
           오늘까지 상환 확인이 필요한 {won(pending)}을 필요 잔액에 포함했습니다.
@@ -261,6 +270,7 @@ export function FlowView({
                 <th>통장 광고비</th>
                 <th>콜세일즈</th>
                 <th>임대료</th>
+                <th>정기 지출</th>
                 <th>추가 지출</th>
                 <th>점심·커피</th>
                 <th>저녁</th>
@@ -391,7 +401,7 @@ export function FlowView({
                     >
                       {r.ads.length && !r.cardActive ? fmt(r.bankAd) : "—"}
                     </td>
-                    {(["calls", "rent"] as const).map((key) => {
+                    {(["calls", "rent", "recurring"] as const).map((key) => {
                       const details = r.automatic.filter((a) => a.kind === key);
                       return (
                         <td
@@ -479,6 +489,7 @@ export function FlowView({
                     "bankAd",
                     "calls",
                     "rent",
+                    "recurring",
                     "extra",
                     "meals",
                     "dinner",

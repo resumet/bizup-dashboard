@@ -8,11 +8,28 @@ import { requireCourseOperationsMembership } from "@/lib/course-operations/serve
 import { hasAdminAccess } from "@/lib/admin/access";
 import { toKoreaDate } from "@/lib/course-operations/schedule";
 import { MAX_AMOUNT } from "@/lib/cash-ledger/model";
+import { frequencies } from "@/lib/cash-ledger/daily-flow";
 
 const value = z.number().int().min(-MAX_AMOUNT).max(MAX_AMOUNT);
 const party = z.string().trim().min(1).max(120);
 const uuid = z.string().uuid();
 const schema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("saveRecurring"),
+    name: party,
+    amount: value.positive(),
+    frequency: z.enum(frequencies),
+    start: z.iso.date(),
+    end: z.iso.date().nullable(),
+    existing: z
+      .object({ id: uuid, revision: z.number().int().positive() })
+      .optional(),
+  }),
+  z.object({
+    kind: z.literal("removeRecurring"),
+    id: uuid,
+    revision: z.number().int().positive(),
+  }),
   z.object({
     kind: z.literal("cardStart"),
     date: z.iso.date(),
@@ -94,6 +111,47 @@ export async function saveCashEvent(input: z.infer<typeof schema>) {
   const ws = membership.workspace_id;
   const db = createAdminClient().from("cash_flow_events");
   const today = toKoreaDate(new Date().toISOString());
+  if (item.kind === "saveRecurring" || item.kind === "removeRecurring") {
+    const table = createAdminClient().from("cash_flow_recurring_expenses");
+    if (item.kind === "removeRecurring") {
+      const { data, error } = await table
+        .delete()
+        .eq("workspace_id", ws)
+        .eq("id", item.id)
+        .eq("revision", item.revision)
+        .select("id")
+        .maybeSingle();
+      if (error || !data)
+        return "정기 지출을 삭제하지 못했습니다. 새로고침 후 확인해 주세요.";
+    } else {
+      if (item.end && item.end < item.start)
+        return "종료일은 시작일보다 빠를 수 없습니다.";
+      const fields = {
+        item_name: item.name,
+        amount: item.amount,
+        frequency: item.frequency,
+        start_date: item.start,
+        end_date: item.end,
+      };
+      const query = item.existing
+        ? table
+            .update({
+              ...fields,
+              revision: item.existing.revision + 1,
+              updated_by: user.id,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("workspace_id", ws)
+            .eq("id", item.existing.id)
+            .eq("revision", item.existing.revision)
+        : table.insert({ ...fields, workspace_id: ws, created_by: user.id });
+      const { data, error } = await query.select("id").maybeSingle();
+      if (error || !data)
+        return "정기 지출을 저장하지 못했습니다. 새로고침 후 확인해 주세요.";
+    }
+    revalidatePath("/admin/cash-flow");
+    return null;
+  }
   if (
     item.kind === "cardStart" ||
     item.kind === "ownerAdvance" ||

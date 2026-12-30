@@ -16,6 +16,7 @@ import {
   type CashEvent,
   type CardRecord,
   type FlowItem,
+  type RecurringExpense,
   type LedgerDay,
   type SettlementDay,
 } from "./daily-flow";
@@ -61,6 +62,7 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
     cashEvents,
     cardRecords,
     items,
+    recurringExpenses,
   ] = await Promise.all([
     db
       .from("cash_ledger_settings")
@@ -152,6 +154,16 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
         .range(a, b)
         .returns<FlowItem[]>(),
     ),
+    pages<RecurringExpense>((a, b) =>
+      db
+        .from("cash_flow_recurring_expenses")
+        .select("id,revision,item_name,amount,frequency,start_date,end_date")
+        .eq("workspace_id", ws)
+        .order("start_date")
+        .order("id")
+        .range(a, b)
+        .returns<RecurringExpense[]>(),
+    ),
   ]);
   if (settings.error) throw settings.error;
   const opening = settings.data
@@ -205,7 +217,7 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
     });
   }
   const settlements: Record<string, SettlementDay> = {};
-  const automatic = rentalSchedule(days, entries, items);
+  const automatic = rentalSchedule(days, entries, items, recurringExpenses);
   const eligible = sortByNearestWebinar(courses).filter(
     (c) =>
       c.free_webinar_at &&
@@ -334,6 +346,7 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
     month,
     through,
     currentBalance,
+    recurringExpenses,
     cardRecords,
     cashEvents,
     lastEntry: Object.keys(ledger).sort().at(-1) ?? opening?.day ?? null,
