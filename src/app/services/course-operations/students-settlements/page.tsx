@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
+import { hasAdminAccess } from "@/lib/admin/access";
 import { ArrowLeft } from "lucide-react";
 
 import { StudentSettlementOverview } from "@/components/course-operations/student-settlement-overview";
@@ -34,7 +36,7 @@ export default async function StudentSettlementsPage() {
   return (
     <main className="min-h-screen">
       <header className="border-b bg-background">
-        <div className="mx-auto flex min-h-18 max-w-[1900px] items-center px-5 py-3 lg:px-8">
+        <div className="mx-auto flex min-h-18 max-w-[1900px] flex-wrap items-center gap-y-2 px-5 py-3 lg:px-8">
           <Button variant="ghost" size="sm" asChild>
             <BackLink href="/work">
               <ArrowLeft />뒤로가기
@@ -42,7 +44,14 @@ export default async function StudentSettlementsPage() {
           </Button>
           <div className="mx-3 h-5 w-px bg-border" />
           <span className="min-w-0 flex-1 font-semibold">수강생관리 및 정산</span>
-          <div className="ml-auto shrink-0 pl-3"><StudentComparisonDialog /></div>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {hasAdminAccess(user.email, membership.role) && (
+              <Button asChild variant="outline">
+                <Link prefetch={false} href="/services/course-operations/students-settlements/monthly">월별 통합정산</Link>
+              </Button>
+            )}
+            <StudentComparisonDialog />
+          </div>
         </div>
       </header>
 
