@@ -50,6 +50,12 @@ const schema = z.discriminatedUnion("kind", [
     revision: z.number().int().positive(),
   }),
   z.object({
+    kind: z.literal("removeLoan"),
+    id: uuid,
+    revision: z.number().int().positive(),
+    records: z.record(uuid, z.boolean()),
+  }),
+  z.object({
     kind: z.literal("editLoan"),
     name: party,
     id: uuid,
@@ -180,6 +186,20 @@ export async function saveCashEvent(input: z.infer<typeof schema>) {
         if (error) return "지출 내역을 저장하지 못했습니다.";
       }
     }
+  } else if (item.kind === "removeLoan") {
+    const { data, error } = await createAdminClient().rpc(
+      "remove_cash_flow_loan",
+      {
+        p_workspace: ws,
+        p_id: item.id,
+        p_revision: item.revision,
+        p_records: item.records,
+      },
+    );
+    if (error)
+      return "차입금을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+    if (!data)
+      return "차입금 또는 상환 내역이 변경되었습니다. 새로고침 후 확인해 주세요.";
   } else if (item.kind === "editLoan") {
     if (item.date > today) return "차입일은 오늘까지 입력할 수 있습니다.";
     const { data, error } = await db

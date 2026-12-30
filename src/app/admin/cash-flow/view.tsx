@@ -244,7 +244,7 @@ export function FlowView({
             <span className="bg-yellow-50 px-2 py-1">예상 금액</span> · 단위 원
           </span>
         </div>
-        <div className="max-h-[65vh] overflow-auto">
+        <div className="overflow-x-auto">
           <table className="w-full whitespace-nowrap text-right text-sm [&_td]:px-2 [&_td]:py-3 [&_th]:px-2 [&_th]:py-3 [&_tr>:first-child]:sticky [&_tr>:first-child]:left-0 [&_tr>:first-child]:bg-slate-100 [&_tr>:first-child]:text-slate-900">
             <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700">
               <tr>
