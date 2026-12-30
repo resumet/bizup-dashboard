@@ -252,17 +252,19 @@ export function TripDocumentEditor({
                   {label}
                   <Input
                     type={
-                      ["from", "until", "writtenOn"].includes(key)
+                      ["from", "until"].includes(key)
                         ? "date"
                         : "text"
                     }
-                    required={key !== "companions"}
+                    readOnly={key === "writtenOn"}
+                    className={key === "writtenOn" ? "bg-muted" : undefined}
+                    required={key !== "companions" && key !== "writtenOn"}
                     min={key === "until" ? overview.from : undefined}
                     maxLength={
                       key === "name" ? 100 : key === "companions" ? 400 : 200
                     }
                     value={overview[key]}
-                    onChange={(e) => field(key, e.target.value)}
+                    onChange={key === "writtenOn" ? undefined : (e) => field(key, e.target.value)}
                   />
                 </label>
               ))}

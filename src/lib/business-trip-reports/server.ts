@@ -14,6 +14,7 @@ import { BUSINESS_TRIP_REPORT_BUCKET, validateBusinessTripFile } from "./file";
 import {
   canManageBusinessTripReport,
   canSetBusinessTripPaymentStatus,
+  datedTripDocument,
 } from "./model";
 import type { BusinessTripDashboardSummary, BusinessTripReport } from "./types";
 
@@ -252,7 +253,7 @@ export async function createBusinessTripReport(
   const { data, error } = await context.admin
     .from("business_trip_reports")
     .insert({
-      id, document: input.document,
+      id, document: datedTripDocument(input.document, now),
       workspace_id: context.workspaceId,
       author_id: context.user.id,
       author_name: authorName(context),
@@ -265,7 +266,8 @@ export async function createBusinessTripReport(
     .single();
   if (error?.code === "23505" && input.draftId) {
     const existing = await reportRow(context, id);
-    if (existing.author_id === context.user.id && isDeepStrictEqual(existing.document, input.document)
+    const retryDocument = datedTripDocument(input.document, existing.created_at, existing.document);
+    if (existing.author_id === context.user.id && isDeepStrictEqual(existing.document, retryDocument)
       && existing.title === input.title && Number(existing.final_cost) === input.finalCost && existing.payment_completed === input.paymentCompleted) {
       if (input.document) await removeReceipts(context, id, null, input.document, input.discardedReceiptImages);
       return normalizeReport(context, existing);
@@ -302,7 +304,7 @@ export async function updateBusinessTripReport(
   const { data, error } = await context.admin
     .from("business_trip_reports")
     .update({
-      document: input.document,
+      document: datedTripDocument(input.document, current.created_at, current.document),
       title: input.title,
       final_cost: input.finalCost,
       payment_completed: input.paymentCompleted,

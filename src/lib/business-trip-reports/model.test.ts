@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   canManageBusinessTripReport,
   canSetBusinessTripPaymentStatus,
+  datedTripDocument,
   saveBusinessTripReportSchema,
 } from "./model";
 import { BUSINESS_TRIP_REPORT_MAX_BYTES, validateBusinessTripFile } from "./file";
@@ -17,6 +18,17 @@ test("보고서 재시도에서 사용하지 않는 본인 임시 영수증과 �
   const receipt = (image: string) => ({ label: "영수증", image });
   assert.deepEqual(unusedReceiptImages(actor, [receipt(removed), receipt(removed), receipt(kept)], [receipt(kept)],
     [abandoned, abandoned, kept, foreign, `${actor}/../foreign`]), [removed, abandoned]);
+});
+
+test("작성일은 한국 시간 기준 저장 당일로 고정하고 수정과 재시도에서는 원본을 유지한다", () => {
+  const doc = tripDocumentSchema.parse({
+    name: "직원", writtenOn: "2020-01-01", destination: "서울", companions: "",
+    from: "2026-12-04", until: "2026-12-05", instructor: "강사", purpose: "강사미팅", otherPurpose: "", receipts: [],
+  });
+  const saved = datedTripDocument(doc, "2026-12-29T15:00:00Z");
+  assert.deepEqual(saved, { ...doc, writtenOn: "2026-12-30" });
+  assert.deepEqual(datedTripDocument(doc, "2027-01-01T00:00:00Z", saved), saved);
+  assert.equal(datedTripDocument(undefined, "2027-01-01T00:00:00Z", saved), undefined);
 });
 
 test("출장개요에 항목별 원화 금액을 합산하고, 과거 보고서는 저장된 총액을 표시한다", () => {

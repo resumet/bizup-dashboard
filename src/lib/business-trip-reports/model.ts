@@ -1,8 +1,12 @@
 import { z } from "zod";
-import { tripByline, tripDocumentSchema, validReceiptKey } from "./document";
+import { tripByline, tripDocumentSchema, validReceiptKey, type TripDocument } from "./document";
 import { toKoreaDate } from "@/lib/course-operations/schedule";
 import type { BusinessTripReport } from "./types";
 import { BUSINESS_TRIP_REPORT_MAX_BYTES } from "./file";
+
+export function datedTripDocument(doc: TripDocument | undefined, createdAt: string, original?: TripDocument | null) {
+  return doc && { ...doc, writtenOn: original?.writtenOn ?? toKoreaDate(createdAt) };
+}
 
 export function savedTripByline(report: BusinessTripReport) {
   const doc = report.document;
