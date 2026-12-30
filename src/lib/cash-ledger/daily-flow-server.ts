@@ -11,7 +11,7 @@ import {
   dates,
   shift,
   type AdPlan,
-  rentalSchedule,
+  recurringSchedule,
   CALL_SALES_COST_PER_PERSON,
   type CashEvent,
   type CardRecord,
@@ -72,7 +72,7 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
     pages((a, b) =>
       db
         .from("cash_ledger_entries")
-        .select("entry_date,kind,amount,title")
+        .select("entry_date,kind,amount")
         .eq("workspace_id", ws)
         .lte("entry_date", today)
         .order("id")
@@ -217,7 +217,7 @@ export async function loadDailyFlow(ws: string, today: string, month: string) {
     });
   }
   const settlements: Record<string, SettlementDay> = {};
-  const automatic = rentalSchedule(days, entries, items, recurringExpenses);
+  const automatic = recurringSchedule(days, items, recurringExpenses);
   const eligible = sortByNearestWebinar(courses).filter(
     (c) =>
       c.free_webinar_at &&

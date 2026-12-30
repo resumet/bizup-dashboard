@@ -124,7 +124,7 @@ export const CALL_SALES_COST_PER_PERSON = 850;
 export type AutoExpense = {
   name: string;
   amount: number;
-  kind: "calls" | "rent" | "recurring";
+  kind: "calls" | "recurring";
   note: string;
 };
 export const frequencies = [
@@ -166,53 +166,16 @@ export function isExpenseDue(rule: RecurringExpense, day: string) {
   const target = rule.start_date.slice(-2);
   return day.slice(-2) === target || (last && day.slice(-2) < target);
 }
-export function rentalSchedule(
+export function recurringSchedule(
   days: string[],
-  entries: {
-    entry_date: string;
-    kind: string;
-    title: string;
-    amount: number;
-  }[],
   items: FlowItem[],
   rules: RecurringExpense[] = [],
 ) {
   const charges: Record<string, AutoExpense[]> = {};
-  const groups = new Map<string, typeof entries>();
-  const clean = (s: string) => s.replace(/\s/g, "").replace(/월세|임대료/g, "");
-  const rentStarts = new Map<string, string>();
   for (const rule of rules) {
-    const rent = /월세|임대료/.test(rule.item_name);
-    // Once a rent rule takes over, its end date must stop the historical estimate too.
-    if (rent) {
-      const key = clean(rule.item_name);
-      const month = rule.start_date.slice(0, 7);
-      if (month < (rentStarts.get(key) ?? "9999-99"))
-        rentStarts.set(key, month);
-    }
     for (const day of days) {
       if (!isExpenseDue(rule, day)) continue;
-      const month = day.slice(0, 7);
-      if (rent) {
-        const key = clean(rule.item_name);
-        if (
-          entries.some(
-            (e) =>
-              e.kind === "expense" &&
-              e.entry_date.startsWith(month) &&
-              /월세|임대료/.test(e.title) &&
-              clean(e.title) === key,
-          ) ||
-          items.some(
-            (i) =>
-              i.kind === "expense" &&
-              i.event_date.startsWith(month) &&
-              /월세|임대료/.test(i.item_name) &&
-              clean(i.item_name) === key,
-          )
-        )
-          continue;
-      } else if (
+      if (
         items.some(
           (i) =>
             i.kind === "expense" &&
@@ -228,63 +191,6 @@ export function rentalSchedule(
         amount: rule.amount,
         note: frequencyLabels[rule.frequency],
       });
-    }
-  }
-  for (const entry of entries) {
-    if (entry.kind !== "expense" || !/(월세|임대료)/.test(entry.title))
-      continue;
-    const key = clean(entry.title);
-    const list = groups.get(key) ?? [];
-    list.push(entry);
-    groups.set(key, list);
-  }
-  for (const [key, list] of groups) {
-    list.sort((a, b) => a.entry_date.localeCompare(b.entry_date));
-    for (const month of new Set(days.map((d) => d.slice(0, 7)))) {
-      const actual = list.filter((e) => e.entry_date.startsWith(month));
-      if (!actual.length && month >= (rentStarts.get(key) ?? "9999-99"))
-        continue;
-      const last = list
-        .filter(
-          (e) => e.entry_date.slice(0, 7) < month && e.title.includes("월세"),
-        )
-        .at(-1);
-      const end = new Date(
-        Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0),
-      ).getUTCDate();
-      const due = actual.length
-        ? actual
-        : last
-          ? [
-              {
-                ...last,
-                entry_date:
-                  month +
-                  "-" +
-                  String(
-                    Math.min(end, Number(last.entry_date.slice(-2))),
-                  ).padStart(2, "0"),
-              },
-            ]
-          : [];
-      for (const row of due) {
-        if (
-          items.some(
-            (i) =>
-              i.kind === "expense" &&
-              i.event_date.startsWith(month) &&
-              /월세|임대료/.test(i.item_name) &&
-              clean(i.item_name) === key,
-          )
-        )
-          continue;
-        (charges[row.entry_date] ??= []).push({
-          name: row.title,
-          amount: Number(row.amount),
-          kind: "rent",
-          note: actual.length ? "입출금 장부" : "최근 월세 기준",
-        });
-      }
     }
   }
   return charges;
@@ -366,9 +272,6 @@ export function dailyFlow(input: FlowInput) {
     const calls = automatic
       .filter((e) => e.kind === "calls")
       .reduce((s, e) => s + e.amount, 0);
-    const rent = automatic
-      .filter((e) => e.kind === "rent")
-      .reduce((s, e) => s + e.amount, 0);
     const recurring = automatic
       .filter((e) => e.kind === "recurring")
       .reduce((s, e) => s + e.amount, 0);
@@ -436,8 +339,7 @@ export function dailyFlow(input: FlowInput) {
       trip -
       extra -
       recurring -
-      calls -
-      rent;
+      calls;
     const actual = ledger[day];
     while (cursor < bookedDays.length && bookedDays[cursor] <= day) {
       const date = bookedDays[cursor++];
@@ -484,7 +386,6 @@ export function dailyFlow(input: FlowInput) {
       expenses,
       automatic,
       calls,
-      rent,
       borrowed,
       repaid,
       planned,

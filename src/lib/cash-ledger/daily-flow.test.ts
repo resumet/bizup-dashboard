@@ -4,7 +4,7 @@ import {
   dailyFlow,
   forecast,
   adSchedule,
-  rentalSchedule,
+  recurringSchedule,
   isExpenseDue,
   type RecurringExpense,
   type FlowItem,
@@ -74,7 +74,7 @@ test("카드 시작일부터 모든 강의의 광고비를 누적하고 통장�
     automatic: {
       "2026-12-31": [
         { kind: "calls", amount: 850, name: "A", note: "" },
-        { kind: "rent", amount: 20000, name: "월세", note: "" },
+        { kind: "recurring", amount: 20000, name: "월세", note: "" },
       ],
     },
   });
@@ -131,9 +131,8 @@ test("월말과 윤년, 종료일을 포함한 정기 지출 주기", () => {
   );
 });
 test("같은 날 정기 지출을 합산하고 예상 잔액과 필요 자금에 반영", () => {
-  const automatic = rentalSchedule(
+  const automatic = recurringSchedule(
     input.days,
-    [],
     [],
     [
       recurringRule,
@@ -151,34 +150,21 @@ test("같은 날 정기 지출을 합산하고 예상 잔액과 필요 자금에
     base.balances.get("2026-12-31")! - 35000,
   );
 });
-test("등록한 월세가 자동 예상보다 우선하고 실지급과 중복되지 않는다", () => {
-  const rent = { ...recurringRule, item_name: "사무실 임대료" };
-  const prev = {
-    entry_date: "2026-11-30",
-    title: "사무실 월세",
+test("임대료는 정기 지출로 등록했을 때만 한 번 계산한다", () => {
+  const rule = { ...recurringRule, item_name: "사무실 임대료" };
+  assert.deepEqual(recurringSchedule(input.days, [], []), {});
+  const automatic = recurringSchedule(input.days, [], [rule]);
+  assert.equal(dailyFlow({ ...input, automatic })[1].recurring, rule.amount);
+  const item: FlowItem = {
+    id: "i",
+    revision: 1,
+    course_id: null,
     kind: "expense",
-    amount: 12000,
+    event_date: rule.start_date,
+    item_name: rule.item_name,
+    amount: rule.amount,
   };
-  const days = dates("2026-12-01", "2026-12-31");
-  const plan = rentalSchedule(days, [prev], [], [rent]);
-  assert.deepEqual(Object.keys(plan), ["2026-12-31"]);
-  assert.equal(plan["2026-12-31"][0].amount, 30000);
-  assert.deepEqual(
-    rentalSchedule(
-      ["2027-01-30"],
-      [prev],
-      [],
-      [{ ...rent, end_date: "2026-12-31" }],
-    ),
-    {},
-  );
-  const actual = rentalSchedule(
-    days,
-    [prev, { ...prev, entry_date: "2026-12-27" }],
-    [],
-    [rent],
-  );
-  assert.deepEqual(Object.keys(actual), ["2026-12-27"]);
+  assert.deepEqual(recurringSchedule(input.days, [item], [rule]), {});
 });
 test("카드 시작일 전 선입금은 이월하고 미래 입금은 예정일부터 차감한다", () => {
   const record = { revision: 1, recorded_at: "01" };
@@ -253,26 +239,6 @@ test("조회 월 이전 사용액과 대표 입금을 이월하고 같은 날 �
   assert.equal(rows[0].cardOutstanding, -20);
   assert.equal(rows[1].cardOutstanding, 60);
   assert.equal(rows[1].ownerTotal, 140);
-});
-test("최근 월세는 월말 보정하고 일회성 임대료와 실제 납부 기록은 중복하지 않는다", () => {
-  const rent = {
-    entry_date: "2026-12-31",
-    kind: "expense",
-    title: "스튜디오 월세",
-    amount: 100,
-  };
-  const schedule = rentalSchedule(
-    dates("2026-12-01", "2027-02-28"),
-    [
-      rent,
-      { ...rent, title: "강의장 임대료" },
-      { ...rent, entry_date: "2027-01-31", amount: 125 },
-    ],
-    [],
-  );
-  assert.equal(schedule["2026-12-31"].length, 2);
-  assert.equal(schedule["2027-01-31"].length, 1);
-  assert.equal(schedule["2027-02-28"][0].amount, 125);
 });
 test("오늘 실적이 없을 때만 오늘부터 배분하고 등록한 0원은 유지", () => {
   const plan = {

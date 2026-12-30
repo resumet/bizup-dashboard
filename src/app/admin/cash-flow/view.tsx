@@ -73,7 +73,6 @@ export function FlowView({
       | "bankAd"
       | "extra"
       | "calls"
-      | "rent"
       | "recurring"
       | "net",
   ) => visible.reduce((s, r) => s + r[key], 0);
@@ -269,7 +268,6 @@ export function FlowView({
                 <th>미정산 잔액</th>
                 <th>통장 광고비</th>
                 <th>콜세일즈</th>
-                <th>임대료</th>
                 <th>정기 지출</th>
                 <th>추가 지출</th>
                 <th>점심·커피</th>
@@ -401,7 +399,7 @@ export function FlowView({
                     >
                       {r.ads.length && !r.cardActive ? fmt(r.bankAd) : "—"}
                     </td>
-                    {(["calls", "rent", "recurring"] as const).map((key) => {
+                    {(["calls", "recurring"] as const).map((key) => {
                       const details = r.automatic.filter((a) => a.kind === key);
                       return (
                         <td
@@ -488,7 +486,6 @@ export function FlowView({
                     "cardOutstanding",
                     "bankAd",
                     "calls",
-                    "rent",
                     "recurring",
                     "extra",
                     "meals",
@@ -549,8 +546,7 @@ export function FlowView({
         <p>
           날짜를 누르면 추가 지출을 입력할 수 있습니다. 콜세일즈는 웨비나 전날에
           등록 비용을 우선 적용하고, 없으면 현재 명단의 유효 전화번호 수로
-          계산합니다. 월세는 최근 장부의 납부일과 금액을 매월 반복하고 일회성
-          임대료는 해당 월에만 표시합니다.
+          계산합니다.
         </p>
         <p>
           광고비 금액을 누르면 강의별 내역이 열립니다. 오늘 집행액이 없으면
