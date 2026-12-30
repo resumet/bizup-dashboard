@@ -35,6 +35,20 @@ import {
 } from "@/lib/course-operations/server";
 import { getCurrentUser } from "@/lib/supabase/current-user";
 import { createClient } from "@/lib/supabase/server";
+import { paidPeriod } from "@/lib/course-operations/paid-period";
+import { CoursePayoutStatus } from "@/components/course-operations/course-payout-status";
+import { instructorAmount } from "@/lib/course-settlements/monthly-flow-server";
+
+async function InstructorFee({courseId,workspaceId}:{courseId:string;workspaceId:string}) {
+  try {
+    const { data, error } = await createAdminClient().from("course_settlement_projects")
+      .select("status,instructor_payout_amount").eq("workspace_id",workspaceId).eq("course_id",courseId).maybeSingle();
+    if(error) throw error;
+    const {amount,confirmed}=await instructorAmount(workspaceId,courseId,data);
+    if(amount==null) return <span>미산정</span>;
+    return <span>{confirmed?"확정":"예상"} <strong className="text-lg tabular-nums">{amount.toLocaleString("ko-KR")}원</strong></span>;
+  } catch {return <span role="alert">금액 조회 실패</span>;}
+}
 
 type ServerSupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -113,7 +127,7 @@ function requestTimer(timings: Record<string, number>) {
 // Share the RLS-scoped read with metadata only within this render request.
 async function queryCourse(courseId: string) {
   const db = await createClient();
-  return db.from("courses").select(COURSE_DETAIL_COLUMNS).eq("id", courseId).maybeSingle();
+  return db.from("courses").select(`${COURSE_DETAIL_COLUMNS},workspace_id,paid_course_sessions,instructor_settled,nova_settled` as const).eq("id", courseId).maybeSingle();
 }
 const readCourse = cache(queryCourse);
 
@@ -234,7 +248,7 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
         : `강의 조회 실패: ${courseError.code}`,
     );
   }
-  if (!course) notFound();
+  if (!course || course.workspace_id !== membership.workspace_id) notFound();
 
   const isTodayWebinar = getWebinarDayDifference(
     course.free_webinar_at ?? "",
@@ -338,6 +352,12 @@ export default async function CourseOperationsDetailPage({ params, searchParams 
       <CourseOperationsEditor
           key={courseId}
           courseId={courseId}
+          curriculumPeriod={paidPeriod(course.paid_course_sessions,course.starts_at)}
+          paymentStatus={<CoursePayoutStatus courseId={courseId} settled={course.instructor_settled} nova={course.nova_settled}>
+            <Suspense fallback={<span>금액 조회 중</span>}>
+              <InstructorFee courseId={courseId} workspaceId={membership.workspace_id} />
+            </Suspense>
+          </CoursePayoutStatus>}
           detailLayout={{
             heading: <>
               <Button variant="ghost" size="sm" asChild>

@@ -28,7 +28,7 @@ export default async function MonthlyPage({
   const current = toKoreaDate(new Date().toISOString()).slice(0, 7);
   const periods = settlementPeriods((await searchParams).month ?? current);
   if (!periods) redirect(base + "/monthly");
-  const { month, sales, webinar, next } = periods;
+  const { month, sales, completionMonth, next } = periods;
   const result = await loadMonthlyFlow(membership.workspace_id, periods).catch(
     (error) => {
       console.error("monthly-flow", error?.code ?? error?.name);
@@ -45,7 +45,9 @@ export default async function MonthlyPage({
         </Button>
         <h1 className="text-xl font-bold">월별 통합정산</h1>
         <Button asChild variant="outline" size="sm">
-          <Link prefetch={false} href="/admin/cash-flow">일별 자금 흐름</Link>
+          <Link prefetch={false} href="/admin/cash-flow">
+            일별 자금 흐름
+          </Link>
         </Button>
       </div>
       <form key={month} className="flex flex-wrap items-center gap-2">
@@ -110,7 +112,7 @@ export default async function MonthlyPage({
         </section>
         <section className="rounded-2xl border bg-background p-5">
           <h2 className="text-sm font-semibold">
-            강사 지급액 · {webinar} 웨비나
+            강사 지급액 · {completionMonth} 유료강의 종료
           </h2>
           <p className="my-3 text-2xl font-bold">
             {won(
@@ -218,7 +220,7 @@ export default async function MonthlyPage({
       <section className="overflow-hidden rounded-2xl border bg-background">
         <div className="flex flex-wrap items-center justify-between gap-2 p-5">
           <h2 className="font-semibold">
-            강사 지급 내역 · {webinar} 웨비나 기준
+            강사 지급 내역 · {completionMonth} 유료강의 종료 기준
           </h2>
           <span className="text-sm">
             미지급 {payouts.filter((row) => !row.paid).length.toLocaleString()}
@@ -235,7 +237,7 @@ export default async function MonthlyPage({
             <table className={table}>
               <thead>
                 <tr>
-                  <th className="text-left">웨비나</th>
+                  <th className="text-left">유료강의 종료일</th>
                   <th className="text-left">강의명</th>
                   <th className="text-left">강사</th>
                   <th>금액 기준</th>
@@ -248,7 +250,12 @@ export default async function MonthlyPage({
                   ({ course, amount, confirmed, paid, recipients }) => (
                     <tr key={course.id}>
                       <td className="text-left">
-                        {toKoreaDate(course.free_webinar_at)}
+                        {course.period.end}
+                        {course.period.estimated && (
+                          <span className="ml-2 rounded bg-amber-100 px-2 py-1 text-xs text-amber-900">
+                            추산 · 시작일 + 6주
+                          </span>
+                        )}
                       </td>
                       <td className="max-w-md whitespace-normal text-left">
                         <Link

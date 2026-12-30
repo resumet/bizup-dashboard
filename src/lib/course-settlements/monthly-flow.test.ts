@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { paidPeriod } from "@/lib/course-operations/paid-period";
 import {
   estimateNova,
   type MonthlyOrder,
@@ -63,14 +64,43 @@ test("deduct refunds in their own month, without subtracting the same refund twi
   );
 });
 
-test("January settlement uses December revenue and November KST webinars", () => {
+test("여러 반의 회차 순서와 상관없이 최초 수업일부터 최종 수업일까지 집계", () => {
+  assert.deepEqual(
+    paidPeriod(
+      [
+        { kind: "class" },
+        { date: "2027-01-02" },
+        { date: "2026-12-01" },
+        { kind: "class" },
+        { date: "2027-02-02" },
+        { date: "2027-02-30" },
+      ],
+      null,
+    ),
+    {
+      start: "2026-12-01",
+      end: "2027-02-02",
+      estimated: false,
+      fromCurriculum: true,
+    },
+  );
+  assert.equal(paidPeriod([{ date: "2027-01-02" }], null).end, "2027-01-02");
+});
+test("수업일이 없으면 한국 날짜 기준 개강일에서 6주 후로 추산", () => {
+  assert.deepEqual(paidPeriod([{ kind: "class" }], "2026-11-19T15:00:00Z"), {
+    start: "2026-11-20",
+    end: "2027-01-01",
+    estimated: true,
+    fromCurriculum: false,
+  });
+  assert.equal(paidPeriod([], null).end, "");
+});
+test("January settlement uses December revenue and December paid course completions", () => {
   assert.deepEqual(settlementPeriods("2027-01"), {
     month: "2027-01",
     sales: "2026-12",
-    webinar: "2026-11",
+    completionMonth: "2026-12",
     next: "2027-02",
-    start: "2026-11-01T00:00:00+09:00",
-    end: "2026-12-01T00:00:00+09:00",
   });
   assert.equal(settlementPeriods("2026-13"), null);
   assert.equal(settlementPeriods("2026-12")?.next, "2027-01");

@@ -74,14 +74,11 @@ export function settlementPeriods(month: string) {
   const offset = (delta: number) =>
     new Date(Date.UTC(year, index - 1 + delta, 1)).toISOString().slice(0, 7);
   const sales = offset(-1);
-  const webinar = offset(-2);
   return {
     month,
     sales,
-    webinar,
+    completionMonth: sales,
     next: offset(1),
-    start: webinar + "-01T00:00:00+09:00",
-    end: sales + "-01T00:00:00+09:00",
   };
 }
 

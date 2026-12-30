@@ -107,6 +107,7 @@ import {
   TASK_DEADLINE_WEEKS,
 } from "@/lib/course-operations/task-deadlines";
 import { toast, ToastNotice } from "@/components/ui/toast";
+import { estimatedPaidEnd, type paidPeriod } from "@/lib/course-operations/paid-period";
 
 type CourseLinkFieldKey =
   | "paidKakaoRoomLink"
@@ -234,7 +235,11 @@ export function CourseOperationsEditor({
   replayGuidePublicUrl = "",
   paymentGuideLink,
   detailLayout,
+  curriculumPeriod,
+  paymentStatus,
 }: {
+  curriculumPeriod?: ReturnType<typeof paidPeriod>;
+  paymentStatus?: React.ReactNode;
   courseId?: string;
   sourceScheduleDraftId?: string;
   initialDraft: CourseOperationsDraft;
@@ -580,7 +585,9 @@ export function CourseOperationsEditor({
           ? {
               requiredTasks: applyTaskDeadlines(current.requiredTasks, value),
               startsAt: current.startsAt && current.startsAt < earliestStartDate
-                ? ""
+                ? curriculumPeriod?.fromCurriculum
+                  ? (curriculumPeriod.start >= earliestStartDate ? curriculumPeriod.start : earliestStartDate)
+                  : ""
                 : current.startsAt,
             }
           : {}),
@@ -901,7 +908,10 @@ export function CourseOperationsEditor({
   const bannerPreviewUrl = bannerSelection?.previewUrl ??
     (bannerRemoved ? "" : savedBannerUrl);
   const webinarWeekday = formatKoreaWeekday(draft.freeWebinarAt);
-  const startWeekday = formatKoreaWeekday(draft.startsAt);
+  const fixedPeriod = curriculumPeriod?.fromCurriculum ? curriculumPeriod : null;
+  const paidStart = fixedPeriod?.start ?? draft.startsAt;
+  const paidEnd = fixedPeriod?.end ?? estimatedPaidEnd(paidStart);
+  const startWeekday = formatKoreaWeekday(paidStart);
 
   const actions = (
     <div className="flex flex-wrap gap-2">
@@ -917,7 +927,7 @@ export function CourseOperationsEditor({
           instructorName: draft.instructorName,
           freeWebinarDate: draft.freeWebinarAt,
           freeWebinarTime: draft.freeWebinarTime,
-          startsDate: draft.startsAt,
+          startsDate: paidStart,
           earlyBirdEvent: draft.earlyBirdEvent,
           first50Event: draft.first50Event,
           landingPageLink: draft.landingPageLink,
@@ -1111,6 +1121,7 @@ export function CourseOperationsEditor({
               </CardContent>
             </Card>
 
+            {paymentStatus}
             <div className="@container grid min-w-0 gap-4">
               <Card className="@container min-w-0">
                 {!courseId && <CardHeader>
@@ -1158,6 +1169,7 @@ export function CourseOperationsEditor({
                       onChange={(event) => updateField("cohort", event.target.value.replace(/\D/gu, ""))}
                     />
                   </div>
+                  <div className="col-span-full grid min-w-0 gap-4 @min-[340px]:grid-cols-2 @min-[720px]:grid-cols-4">
                   <div className="grid min-w-0 grid-cols-1 gap-2">
                     <Label htmlFor="free-webinar-date">무료 웨비나 날짜{webinarWeekday && ` (${webinarWeekday})`}</Label>
                     <Input
@@ -1196,19 +1208,28 @@ export function CourseOperationsEditor({
                     </Select>
                   </div>
                   <div className="grid min-w-0 grid-cols-1 gap-2">
-                    <Label htmlFor="starts-at">개강일{startWeekday && ` (${startWeekday})`}</Label>
+                    <Label htmlFor="starts-at">유료강의 시작일{startWeekday && ` (${startWeekday})`}</Label>
                     <Input
                       key={`starts-at-${draft.freeWebinarAt}`}
                       id="starts-at"
                       className="h-10 px-2 @lg:px-3"
                       type="date"
                       required
-                      min={nextKoreaDate(draft.freeWebinarAt) || undefined}
-                      value={draft.startsAt}
+                      min={fixedPeriod ? undefined : nextKoreaDate(draft.freeWebinarAt) || undefined}
+                      readOnly={!!fixedPeriod}
+                      value={paidStart}
                       onChange={(event) =>
                         updateField("startsAt", event.target.value)
                       }
                     />
+                  </div>
+                  <div className="grid min-w-0 gap-2">
+                    <Label htmlFor="paid-end" className="flex flex-wrap gap-1">
+                      유료강의 종료일
+                      {!fixedPeriod && paidEnd && <span className="rounded bg-amber-100 px-1 text-xs text-amber-900">추산 +6주</span>}
+                    </Label>
+                    <Input id="paid-end" type="date" readOnly value={paidEnd} className="h-10 px-2 @lg:px-3" />
+                  </div>
                   </div>
                   <div className="hidden">
                     <Label htmlFor="course-materials-link">교안 링크</Label>
