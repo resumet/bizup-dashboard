@@ -10,7 +10,9 @@ import { toast } from "@/components/ui/toast";
 import { AdLandingContent } from "./ad-landing-content";
 import type { Landing, Variant } from "@/lib/course-ad-landings/model";
 
-export function AdLandingEditor({courseId,variant,name,landing,ready,previewChat,copying}:{courseId:string;variant:Variant;name:string;landing?:Landing;ready:boolean;previewChat:string;copying?:boolean}) {
+export function AdLandingEditor({courseId,variant,name,instructorName,webinarAt,landing,ready,previewChat,copying}:{courseId:string;variant:Variant;name:string;instructorName:string|null;webinarAt:string|null;landing?:Landing;ready:boolean;previewChat:string;copying?:boolean}) {
+  const [coverUrl,setCoverUrl] = useState(landing?.cover_image_url ?? "");
+  const coverPicker = useRef<HTMLInputElement>(null);
   const [images,setImages] = useState<string[]>(landing ? [landing.image_url,...landing.additional_images] : []);
   const [notice,setNotice] = useState(landing?.notice || "");
   const [youtubeUrl,setYoutubeUrl] = useState(landing?.youtube_url || "");
@@ -38,9 +40,40 @@ export function AdLandingEditor({courseId,variant,name,landing,ready,previewChat
   const [revision,setRevision] = useState(landing?.revision || "");
   const router = useRouter();
   const api = `/api/course-operations/${courseId}/ad-landings/${variant}`;
+  const draft = {name,instructorName,webinarAt,coverUrl,images,notice,youtubeUrl,ready};
+  function openPreview() {
+    const popup = window.open("about:blank","_blank","popup,width=720,height=900,scrollbars=yes,resizable=yes");
+    if (!popup) return toast("브라우저에서 팝업을 허용해 주세요.",{tone:"error"});
+    try {
+      popup.opener = null;
+      popup.sessionStorage.setItem("ad-landing-preview",JSON.stringify(draft));
+      popup.location.replace(location.origin + "/public/ad-landings/preview");
+    } catch {
+      popup.close();
+      toast("미리보기를 열 수 없습니다. 브라우저 저장소 설정을 확인해 주세요.",{tone:"error"});
+    }
+  }
+  async function uploadImage(file:File):Promise<string> {
+    if (file.size > 4_000_000) throw new Error("이미지 한 장당 4MB 이하로 선택해 주세요.");
+    const body = new FormData();
+    body.set("file",file);
+    const res = await fetch(api + "/images",{method:"POST",body});
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message);
+    return data.url;
+  }
+  async function uploadCover(file:File) {
+    setBusy(true);
+    try {
+      setCoverUrl(await uploadImage(file));
+      toast("대표이미지를 추가했습니다. 확인 후 저장해 주세요.");
+    } catch(error) {
+      toast(error instanceof Error ? error.message : "대표이미지를 추가하지 못했습니다.",{tone:"error"});
+    } finally { setBusy(false); }
+  }
   async function importImages() {
     if (processing.current || busy || importing || !sourceUrl.trim()) return;
-    if (images.length && !confirm(`현재 상세 이미지 ${images.length.toLocaleString("ko-KR")}장을 가져온 이미지로 교체할까요? 저장 전까지 공개 페이지는 유지됩니다.`)) return;
+    if ((images.length || coverUrl) && !confirm(`현재 대표이미지와 상세 이미지 ${images.length.toLocaleString("ko-KR")}장을 가져온 이미지로 교체할까요? 저장 전까지 공개 페이지는 유지됩니다.`)) return;
     setImporting(true);
     try {
       const res = await fetch(api + "/import", { method:"POST",headers:{"Content-Type":"application/json"},
@@ -48,10 +81,13 @@ export function AdLandingEditor({courseId,variant,name,landing,ready,previewChat
       if (!res.headers.get("content-type")?.includes("application/json")) throw new Error("이미지 가져오기에 실패했습니다. 잠시 후 다시 시도해 주세요.");
       const result = await res.json();
       if (!res.ok) throw new Error(result.message);
+      if (result.coverUrl) setCoverUrl(result.coverUrl);
       setImages(result.images);
       setSelectedImage(null);
       setBoxOpen(false);
-      toast(`상세 이미지 ${result.images.length.toLocaleString("ko-KR")}장을 가져왔습니다. 미리보기 확인 후 저장해 주세요.`);
+      const count = result.images.length.toLocaleString("ko-KR");
+      if (result.coverUrl) toast(`대표이미지와 상세 이미지 ${count}장을 가져왔습니다. 확인 후 저장해 주세요.`);
+      else toast(`상세 이미지 ${count}장을 가져왔습니다. ${result.coverFailed ? "대표이미지 다운로드에 실패해" : "원본에 대표이미지가 없어"} 대표이미지 설정은 유지합니다.`,{tone:"info"});
     } catch (error) {
       toast(error instanceof Error ? error.message : "이미지를 가져오지 못했습니다.",{tone:"error"});
     } finally { setImporting(false); }
@@ -71,13 +107,8 @@ export function AdLandingEditor({courseId,variant,name,landing,ready,previewChat
         setProgress(current => current && { ...current, filename: file.name });
         let failed = false;
         try {
-          if (file.size > 4_000_000) throw new Error("이미지 한 장당 4MB 이하로 선택해 주세요.");
-          const body = new FormData();
-          body.set("file",file);
-          const res = await fetch(api + "/images",{method:"POST",body});
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.message);
-          setImages(current => [...current,data.url]);
+          const url = await uploadImage(file);
+          setImages(current => [...current,url]);
           added++;
         } catch (error) {
           failed = true;
@@ -104,7 +135,7 @@ export function AdLandingEditor({courseId,variant,name,landing,ready,previewChat
   function selectImage(url:string,index:number) {
     setSelectedImage(url);
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    preview.current?.querySelectorAll("article img")[index]?.scrollIntoView({
+    preview.current?.querySelectorAll("img[data-detail-image]")[index]?.scrollIntoView({
       block: "nearest", behavior: reducedMotion ? "instant" : "smooth",
     });
   }
@@ -114,6 +145,7 @@ export function AdLandingEditor({courseId,variant,name,landing,ready,previewChat
     try {
       const body = new FormData();
       body.set("images",JSON.stringify(images)); body.set("notice",notice); body.set("revision",revision);
+      body.set("coverUrl",coverUrl);
       body.set("youtubeUrl",youtubeUrl.trim());
       if (published) body.set("published","on");
       const res = await fetch(api,{method:"POST",body});
@@ -146,13 +178,24 @@ export function AdLandingEditor({courseId,variant,name,landing,ready,previewChat
       </DialogContent>}
     </Dialog>
     <fieldset disabled={busy || importing} className="min-w-0 space-y-5 rounded-xl border p-5">
-      <label className="grid gap-2 font-medium">상단 유튜브 영상
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="mr-auto font-medium">대표이미지</span>
+        {coverUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={coverUrl} alt="대표이미지" className="h-14 w-24 rounded border object-contain" />
+        )}
+        <input hidden type="file" ref={coverPicker} accept="image/jpeg,image/png,image/webp,image/gif"
+          onChange={e=>{const file=e.target.files?.[0]; e.target.value=""; if(file) void uploadCover(file);}} />
+        <Button type="button" variant="outline" onClick={()=>coverPicker.current?.click()}>{coverUrl ? "교체" : "대표이미지 추가"}</Button>
+        {coverUrl && <Button type="button" variant="ghost" onClick={()=>setCoverUrl("")}>제거</Button>}
+      </div>
+      <label className="grid gap-2 font-medium">유튜브 영상
         <Input type="url" maxLength={2048} value={youtubeUrl} onChange={event=>setYoutubeUrl(event.target.value)}
           placeholder="유튜브 영상 링크 (선택)" aria-invalid={invalidVideo} />
         {invalidVideo && <span className="text-sm text-destructive">유튜브 영상 주소를 확인해 주세요.</span>}
       </label>
       <div className="grid gap-2">
-        <label htmlFor="landing-image-source" className="font-medium">랜딩페이지에서 상세 이미지 가져오기</label>
+        <label htmlFor="landing-image-source" className="font-medium">랜딩페이지에서 대표이미지와 상세 이미지 가져오기</label>
         <div className="flex flex-wrap gap-2">
           <Input id="landing-image-source" type="url" maxLength={2048} value={sourceUrl} className="min-w-40 flex-1"
             placeholder="랜딩페이지 주소" onChange={event=>setSourceUrl(event.target.value)} />
@@ -240,10 +283,13 @@ export function AdLandingEditor({courseId,variant,name,landing,ready,previewChat
       </label>
       {copying && <p className="text-sm text-muted-foreground">국내매체용 영상, 이미지와 안내문을 불러왔습니다. 저장하면 구글 전용 랜딩에 적용됩니다.</p>}
       <label className="flex items-center gap-2"><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)} />페이지 공개</label>
-      <Button type="button" disabled={busy || progress !== null || !images.length || invalidVideo} onClick={()=>void save()}>{busy ? "처리 중" : "저장"}</Button>
+      <div className="grid grid-cols-2 gap-3">
+        <Button type="button" className="h-14 bg-violet-600 text-lg font-semibold text-white hover:bg-violet-700" disabled={!!progress || invalidVideo} onClick={openPreview}>미리보기</Button>
+        <Button type="button" className="h-14 text-lg font-semibold" disabled={!!progress || !images.length || invalidVideo} onClick={()=>void save()}>{busy ? "처리 중" : "저장하기"}</Button>
+      </div>
     </fieldset>
     <section className="flex min-h-0 flex-col gap-2 lg:sticky lg:top-20 lg:h-[calc(100dvh-7rem)]"><h2 className="text-lg font-semibold">미리보기</h2><div ref={preview} tabIndex={0} role="region" aria-label="랜딩페이지 미리보기" className="min-h-0 overflow-hidden rounded-xl border lg:overflow-y-auto lg:overscroll-contain">
-      <AdLandingContent {...{name,images,notice,youtubeUrl,ready,selectedImage,previewChat}} />
+      <AdLandingContent {...draft} selectedImage={selectedImage} previewChat={previewChat} />
     </div></section>
   </div>;
 }

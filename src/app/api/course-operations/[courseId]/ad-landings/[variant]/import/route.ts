@@ -12,7 +12,7 @@ export async function POST(request: Request, { params }: {params:Promise<{course
     if (!isVariant(variant)) throw new Error("NOT_FOUND");
     const {admin, workspaceId} = await salesContext(courseId);
     const { url } = await request.json();
-    const images = await importLandingImages(url,admin.storage.from(COURSE_DOCUMENT_IMAGE_BUCKET),workspaceId,courseId,variant);
-    return Response.json({images});
+    const result = await importLandingImages(url,admin.storage.from(COURSE_DOCUMENT_IMAGE_BUCKET),workspaceId,courseId,variant);
+    return Response.json(result);
   } catch (error) { return courseDocumentErrorResponse(error); }
 }

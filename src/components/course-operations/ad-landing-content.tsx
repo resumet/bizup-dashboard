@@ -6,27 +6,38 @@ import { marketingText } from "@/lib/course-ad-landings/model";
 import { youtubeId } from "@/lib/post-sales/model";
 import styles from "./ad-landing-actions.module.css";
 
-export function AdLandingContent({name,images,notice,ready,action,selectedImage,previewChat,youtubeUrl}:{
+export function AdLandingContent({name,images,notice,ready,action,selectedImage,previewChat,youtubeUrl,coverUrl,instructorName,webinarAt,popupPreview}:{
+  coverUrl?: string; instructorName?: string | null; webinarAt?: string | null; popupPreview?: boolean;
   youtubeUrl?: string;
   previewChat?: string;
   name:string; images:string[]; notice:string; ready:boolean; action?:string; selectedImage?:string | null;
 }) {
   const video = youtubeId(youtubeUrl?.trim() ?? "");
+  const date = webinarAt ? new Date(webinarAt) : null;
+  const when = date && Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat("ko-KR", {
+    timeZone:"Asia/Seoul",year:"numeric",month:"long",day:"numeric",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23",
+  }).format(date) : "";
   return <article className="mx-auto w-full max-w-2xl bg-background">
+    {coverUrl && <img data-landing-cover="true" src={coverUrl} alt={name+" 대표 이미지"} className="block w-full" />}
+    <header className="space-y-2 p-5">
+      <h1 className="break-keep text-2xl font-bold leading-snug">{name}</h1>
+      {instructorName && <p className="font-semibold">{instructorName}</p>}
+      {when && <time className="block text-sm text-muted-foreground" dateTime={webinarAt ?? undefined}>{when}</time>}
+    </header>
     {video && <iframe className="block aspect-video w-full border-0 bg-black" title={name + " 소개 영상"}
       src={`https://www.youtube-nocookie.com/embed/${video}?playsinline=1`}
       allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; web-share"
       referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />}
-    <h1 className="p-5 text-2xl font-bold">{name}</h1>
-    {images.map((url,index)=><img key={url} src={url} alt={name + " 상세 이미지 " + (index+1).toLocaleString("ko-KR")}
+
+    {images.map((url,index)=><img data-detail-image="true" key={url} src={url} alt={name + " 상세 이미지 " + (index+1).toLocaleString("ko-KR")}
       className={url === selectedImage ? "block w-full bg-blue-200 p-2 outline-2 -outline-offset-2 outline-blue-500" : "block w-full"} />)}
     {notice && <p className="whitespace-pre-wrap break-words px-5 py-4">{notice}</p>}
-    <form method="post" action={action} className={`space-y-3 border-t bg-background p-5 ${action ? styles.dock : ""}`}>
+    <form method="post" action={action} className={`space-y-3 border-t bg-background p-5 ${action || popupPreview ? styles.dock : ""}`}>
       {ready && <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="marketing" disabled={!action} className="mt-1"/>{marketingText}</label>}
       <Button type="submit" disabled={!action || !ready} className="h-12 w-full bg-[#fee500] text-base font-bold text-black hover:bg-[#f5db00]">{ready ? "카카오톡으로 신청하기" : "카카오 신청 준비 중"}</Button>
       {previewChat !== undefined && <div id="test-application"><TestApplication name={name} chat={previewChat} /></div>}
     </form>
-    {action && <a className={styles.chat} href="http://pf.kakao.com/_xomzxgn/chat" target="_blank" rel="noopener noreferrer" aria-label="카카오톡 채널 상담하기 (새 창)" title="카카오톡 상담">
+    {(action || popupPreview) && <a className={styles.chat} href="http://pf.kakao.com/_xomzxgn/chat" target="_blank" rel="noopener noreferrer" aria-label="카카오톡 채널 상담하기 (새 창)" title="카카오톡 상담">
       <svg aria-hidden="true" viewBox="0 0 32 32" width="30" height="30">
         <path fill="#351d1c" d="M16 4C8.3 4 2 8.8 2 14.8c0 3.8 2.6 7.1 6.5 9l-1.4 5.1c-.1.5.3.7.7.4l6.1-3.9 2.1.2c7.7 0 14-4.8 14-10.8S23.7 4 16 4Z"/>
         {[10,16,22].map(cx=><circle key={cx} cx={cx} cy="15" r="1.6" fill="#fee500"/>)}

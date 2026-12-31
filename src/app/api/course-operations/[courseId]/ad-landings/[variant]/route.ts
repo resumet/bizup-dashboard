@@ -14,7 +14,7 @@ export async function POST(request: Request, { params }: { params: Promise<{cour
     const { admin, workspaceId } = await salesContext(courseId);
     const form = await request.formData();
     const published = form.get("published") === "on";
-    const current = await admin.from("course_ad_landings").select("revision,image_url,additional_images,notice,youtube_url").eq("course_id", courseId).eq("variant", variant).maybeSingle();
+    const current = await admin.from("course_ad_landings").select("revision,cover_image_url,image_url,additional_images,notice,youtube_url").eq("course_id", courseId).eq("variant", variant).maybeSingle();
     if (current.error) throw new Error("랜딩페이지를 불러오지 못했습니다.");
     const conflict = () => Response.json({message:"다른 담당자가 수정했습니다. 새로고침 후 다시 저장해 주세요."}, {status:409});
     if ((current.data?.revision || "") !== form.get("revision")) return conflict();
@@ -25,18 +25,22 @@ export async function POST(request: Request, { params }: { params: Promise<{cour
     const bucket = admin.storage.from(COURSE_DOCUMENT_IMAGE_BUCKET);
     const prefix = bucket.getPublicUrl(`${workspaceId}/${courseId}/ad-landings/${variant}/`).data.publicUrl;
     const previous = current.data ? [current.data.image_url, ...current.data.additional_images] : [];
+    let cover_image_url = current.data?.cover_image_url ?? "";
     let images: string[] = previous;
     if (form.has("images")) {
       images = z.array(z.string()).min(1, "상세 이미지를 선택해 주세요.").parse(JSON.parse(String(form.get("images"))));
+      cover_image_url = String(form.get("coverUrl") ?? cover_image_url).trim();
+      // Validate and copy the cover with the same ownership rules as detail artwork.
+      if (cover_image_url) images.push(cover_image_url);
       const domesticPath = `${workspaceId}/${courseId}/ad-landings/domestic/`;
       const domesticPrefix = bucket.getPublicUrl(domesticPath).data.publicUrl;
       if (images.some(url => !isLandingImageUrl(url, prefix) && !(variant === "google" && isLandingImageUrl(url, domesticPrefix)))) {
         throw new Error("이 랜딩에 올린 이미지를 선택해 주세요.");
       }
       if (variant === "google" && images.some(url => url.startsWith(domesticPrefix))) {
-        const { data: source, error } = await admin.from("course_ad_landings").select("image_url,additional_images")
+        const { data: source, error } = await admin.from("course_ad_landings").select("cover_image_url,image_url,additional_images")
           .eq("course_id", courseId).eq("variant","domestic").maybeSingle();
-        const allowed = new Set(source ? [source.image_url, ...source.additional_images] : []);
+        const allowed = new Set(source ? [source.cover_image_url, source.image_url, ...source.additional_images] : []);
         if (error || images.some(url => url.startsWith(domesticPrefix) && !allowed.has(url))) {
           throw new Error("국내매체용 이미지가 변경되었습니다. 다시 복사해 주세요.");
         }
@@ -51,13 +55,14 @@ export async function POST(request: Request, { params }: { params: Promise<{cour
           }));
         }
       }
+      if (cover_image_url) cover_image_url = images.pop()!;
     } else if (file instanceof File && file.size) {
       images = [await uploadLandingImage(file, bucket, workspaceId, courseId, variant), ...previous.slice(1)];
     }
     if (!images.length) throw new Error("상세 이미지를 선택해 주세요.");
     const notice = form.has("notice") ? String(form.get("notice")).trim() : current.data?.notice || "";
     const table = admin.from("course_ad_landings");
-    const values = {course_id:courseId, variant, image_url:images[0], additional_images:images.slice(1), youtube_url, notice, published, revision};
+    const values = {course_id:courseId, variant, cover_image_url, image_url:images[0], additional_images:images.slice(1), youtube_url, notice, published, revision};
     const mutation = current.data ? table.update(values).eq("course_id",courseId).eq("variant",variant).eq("revision",current.data.revision) : table.insert(values);
     const saved = await mutation.select("revision").maybeSingle();
     if (saved.error?.code === "23505" || (!saved.error && !saved.data)) return conflict();

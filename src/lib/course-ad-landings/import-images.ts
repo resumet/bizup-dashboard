@@ -8,6 +8,12 @@ import { getPublicResponse } from "@/lib/guide-pages/public-response";
 import type { Variant } from "./model";
 
 export function detailImageUrls(html: string, page: URL) {
+  return landingArtwork(html,page).urls;
+}
+
+export function landingArtwork(html: string, page: URL) {
+  let cover = "";
+  let og = "";
   const images: { src: string; priority: number }[] = [];
   const stack: number[] = [];
   const parser = new Parser({
@@ -19,15 +25,19 @@ export function detailImageUrls(html: string, page: URL) {
       if (scope >= 0 && ["main","article"].includes(tag)) scope = Math.max(scope,1);
       if (scope >= 0 && /(?:detail[-_ ]?(?:images?|content|description)|product[-_ ]?detail|course[-_ ]?detail)/i.test([attrs.id,attrs.class].join(" "))) scope = 2;
       stack.push(scope);
+      if (tag === "meta" && attrs.property?.toLowerCase() === "og:image" && !og && attrs.content && URL.canParse(attrs.content,page)) {
+        og = previewUrl(new URL(attrs.content,page).href)?.href ?? "";
+      }
       if (tag !== "img" || scope < 0) return;
       const explicit = /^(?:Detail Image\s*\d+|.*상세 이미지\s*[\d,]+)$/iu.test(attrs.alt?.trim() ?? "");
-      if (!explicit && /logo|avatar|icon|profile|thumbnail|badge|로고|프로필/i.test([attrs.alt,attrs.class,attrs.src].join(" "))) return;
+      if (!explicit && !("data-landing-cover" in attrs) && /logo|avatar|icon|profile|thumbnail|badge|로고|프로필/i.test([attrs.alt,attrs.class,attrs.src].join(" "))) return;
       const value = attrs["data-src"] || attrs["data-original"] || attrs["data-lazy-src"] || attrs.src;
       if (!value || !URL.canParse(value,page)) return;
       const url = new URL(value,page);
       const original = url.pathname === "/_next/image" ? url.searchParams.get("url") : null;
       const src = original && URL.canParse(original,page) ? new URL(original,page) : url;
       if (!previewUrl(src.href) || /\.svg$/i.test(src.pathname)) return;
+      if ("data-landing-cover" in attrs) { cover = src.href; return; }
       if (!explicit && !scope) return;
       images.push({src:src.href,priority:explicit ? 3 : scope});
     },
@@ -35,7 +45,9 @@ export function detailImageUrls(html: string, page: URL) {
   });
   parser.end(html);
   const best = images.reduce((n,image) => Math.max(n,image.priority),0);
-  return images.filter(image => image.priority === best).map(image => image.src);
+  const coverUrl = cover || og;
+  const urls = images.filter(image => image.priority === best && (best >= 2 || image.src !== coverUrl)).map(image => image.src);
+  return { urls, coverUrl };
 }
 
 async function download(url: URL, image: boolean) {
@@ -60,9 +72,11 @@ export async function importLandingImages(input: string, bucket: ReturnType<Supa
   const link = previewUrl(input);
   if (!link) throw new Error("공개 랜딩페이지 주소를 확인해 주세요.");
   const page = await download(link,false).catch(() => { throw new Error("랜딩페이지를 열 수 없습니다. 공개된 주소인지 확인해 주세요."); });
-  const urls = detailImageUrls(page.bytes.toString("utf8"), page.url);
+  const {urls,coverUrl} = landingArtwork(page.bytes.toString("utf8"), page.url);
   if (!urls.length) throw new Error("상세 이미지를 찾지 못했습니다. 공개 랜딩페이지 주소를 확인해 주세요.");
   if (urls.length > 80) throw new Error("한 번에 상세 이미지 80장까지 가져올 수 있습니다.");
+  const detailCount = urls.length;
+  if (coverUrl) urls.push(coverUrl);
   const paths: string[] = [];
   const images: string[] = [];
   let total = 0;
@@ -82,9 +96,9 @@ export async function importLandingImages(input: string, bucket: ReturnType<Supa
         images[index] = bucket.getPublicUrl(path).data.publicUrl;
       }));
       const failed = batch.findIndex(entry => entry.status === "rejected");
-      if (failed >= 0) throw new Error(`${start+failed+1}번째 상세 이미지를 가져오지 못했습니다. JPG·PNG·WebP·GIF 형식과 용량(장당 10MB, 전체 150MB)을 확인해 주세요.`);
+      if (failed >= 0 && start + failed < detailCount) throw new Error(`${start+failed+1}번째 상세 이미지를 가져오지 못했습니다. JPG·PNG·WebP·GIF 형식과 용량(장당 10MB, 전체 150MB)을 확인해 주세요.`);
     }
-    return images;
+    return { images: images.slice(0,detailCount), coverUrl: images[detailCount] || "", coverFailed: !!coverUrl && !images[detailCount] };
   } catch (error) {
     if (paths.length) await bucket.remove(paths);
     throw error;

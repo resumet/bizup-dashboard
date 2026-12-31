@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { detailImageUrls } from "./import-images";
+import { detailImageUrls, landingArtwork } from "./import-images";
 import { youtubeId } from "../post-sales/model";
 
 const page = new URL("https://www.bizupclass.com/free-courses/test");
+test("대표이미지를 상세 이미지와 분리하고 랜딩에 직접 지정한 이미지를 우선한다", () => {
+  const meta = '<meta property="og:image" content="/cover.jpg">';
+  assert.deepEqual(landingArtwork(meta+'<main><img src="/cover.jpg"><img src="/body.png"></main>',page),
+    {coverUrl:page.origin+"/cover.jpg",urls:[page.origin+"/body.png"]});
+  assert.deepEqual(landingArtwork(meta+'<article><img data-landing-cover src="/new.png"><img src="/body.jpg"></article>',page),
+    {coverUrl:page.origin+"/new.png",urls:[page.origin+"/body.jpg"]});
+});
 test("스트리밍된 상세 이미지만 원본 주소와 원래 순서로 수집한다", () => {
   const html = `<header><img src="/logo.png"></header><main><img src="/cover.png"></main>
     <div hidden id="S:4"><img alt="Detail Image 1" src="/_next/image?url=https%3A%2F%2Fimages.example.org%2Fa&amp;w=1920">
