@@ -8,6 +8,7 @@ import type { Dashboard } from "@/lib/email-nurturing/dashboard";
 import {
   variables,
   kst,
+  webinarDisplay,
   labels,
   stages,
   dayTime,
@@ -325,7 +326,7 @@ export function Composer({
     <>
       <section className={styles.shared}>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <b>웨비나 {kst(d.course.free_webinar_at) || "미정"} (한국 시간)</b>
+          <b>웨비나 {Object.values(webinarDisplay(d.course.free_webinar_at)).join(" ").trim() || "미정"} (한국 시간)</b>
           <a
             href={"/services/course-operations/" + d.course.id}
             target="_blank"

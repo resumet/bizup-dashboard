@@ -73,6 +73,19 @@ const settings = {
   chat: "https://open.kakao.com/o/free",
   application: "https://www.bizupclass.com/app",
 };
+test("웨비나 변수는 한국 날짜와 요일, 12시간제 시각으로 표시한다", () => {
+  const content = { subject: "{{webinar_date}}", preview: "{{webinar_time}}", body: "{{webinar_date}} {{webinar_time}}" };
+  for (const [instant, date, time] of [
+    ["2027-01-07T10:30:00Z", "2027-01-07(목)", "저녁 7시 30분"],
+    ["2027-01-07T15:00:00Z", "2027-01-08(금)", "오전 12시"],
+    ["2027-01-07T03:05:00Z", "2027-01-07(목)", "오후 12시 5분"],
+    ["2027-01-07T13:00:00Z", "2027-01-07(목)", "밤 10시"],
+  ]) {
+    const mail = fill(content, { ...course, free_webinar_at: instant }, settings, "테스트", "");
+    assert.deepEqual(mail, { subject: date, preview: time, body: date + " " + time });
+  }
+  assert.throws(() => fill(content, { ...course, free_webinar_at: null }, settings, "테스트", ""), /webinar_date/);
+});
 test("한국 시각의 D-15, D-12, 날짜 변경과 미입력 변수 차단", () => {
   assert.equal(
     dueAt(course.free_webinar_at, 15, "10:00"),
@@ -251,7 +264,8 @@ test(
     assert.deepEqual(mail.links, [settings.chat, settings.application]);
     assert.match(mail.html, /token\/open/);
     assert.match(mail.html, /token\/click\/0/);
-    assert.match(mail.html, /19:30/);
+    assert.ok(mail.html.includes("2027-01-07(목) 저녁 7시 30분"));
+    assert.ok(mail.text.includes("2027-01-07(목) 저녁 7시 30분"));
     assert.match(mail.html, /token\/unsubscribe/);
     assert.ok(!mail.html.includes("<script>"));
     assert.match(mail.subject, /^\(광고\)/);

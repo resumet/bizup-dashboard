@@ -177,6 +177,19 @@ export const kst = (value?: string | null) => {
     ? ""
     : new Date(ms + 32400000).toISOString().slice(0, 16).replace("T", " ");
 };
+export function webinarDisplay(value: string | null) {
+  const at = kst(value);
+  if (!at) return { webinar_date: "", webinar_time: "" };
+  const [date, clock] = at.split(" ");
+  const weekday = "일월화수목금토"[new Date(date + "T00:00:00Z").getUTCDay()];
+  const [hour, minute] = clock.split(":").map(Number);
+  const period = hour >= 22 ? "밤" : hour >= 18 ? "저녁" : hour >= 12 ? "오후" : "오전";
+  return {
+    webinar_date: `${date}(${weekday})`,
+    webinar_time: `${period} ${hour % 12 || 12}시${minute ? ` ${minute}분` : ""}`,
+  };
+}
+
 export function dueAt(webinar: string | null, days: number, time: string) {
   if (!webinar || !kst(webinar)) return "";
   return new Date(
@@ -204,13 +217,11 @@ export function fill(
   name: string,
   unsubscribe: string,
 ) {
-  const at = kst(course.free_webinar_at);
   const values = {
     name,
     course_name: course.name,
     instructor_name: course.instructor_name,
-    webinar_date: at.slice(0, 10),
-    webinar_time: at.slice(11),
+    ...webinarDisplay(course.free_webinar_at),
     group_chat_link: settings.chat,
     application_link: settings.application,
     unsubscribe_link: unsubscribe,
