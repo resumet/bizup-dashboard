@@ -9,7 +9,7 @@ const status = { preparing: "등록 중", reserved: "슝 접수", checking: "확
 type Key = { slot: string; channel: string };
 type Results = {
   counts: (Key & { pending: number })[];
-  history: (Key & { state: keyof typeof status; due_at: string; recipients: number; sent: number; failed: number; group_id: string | null })[];
+  history: (Key & { state: keyof typeof status; due_at: string; recipients: number; sent: number; failed: number; group_id: string | null; template_error: string | null })[];
   more: boolean;
 };
 const label = (row: Key) => slotLabel(row.slot) + (row.channel === "alimtalk" ? " 알림톡" : " 문자");
@@ -40,7 +40,8 @@ export function NotificationHistory({ courseId }: { courseId: string }) {
           <thead><tr>{["예약 시각 (한국)", "구분", "상태", "대상", "발송", "실패"].map(h => <th className="p-2" key={h}>{h}</th>)}</tr></thead>
           <tbody>{data?.history.map((r,i) => <tr className="border-t" key={i}>
             <td className="p-2">{new Date(r.due_at).toLocaleString("ko-KR", { timeZone:"Asia/Seoul",dateStyle:"short",timeStyle:"short" })}</td>
-            <td className="p-2">{label(r)}</td><td className="p-2">{status[r.state]}{r.group_id && <div className="text-xs text-muted-foreground">{r.group_id}</div>}</td>
+            <td className="p-2">{label(r)}</td><td className="p-2">{status[r.state]}{r.group_id && <div className="text-xs text-muted-foreground">{r.group_id}</div>}
+              {r.template_error && <div className="w-52 whitespace-normal text-xs text-destructive">{r.template_error}</div>}</td>
             {[r.recipients,r.sent,r.failed].map((n,j) => <td className="p-2" key={j}>{count(n)}</td>)}</tr>)}</tbody>
         </table></div>
         <div className="flex justify-end gap-2">

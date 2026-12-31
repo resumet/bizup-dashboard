@@ -3,7 +3,8 @@ import { readSheet } from "read-excel-file/node";
 import writeXlsxFile from "write-excel-file/node";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { normalizeOrderStudentPhone } from "@/lib/course-orders/student-roster";
-import { completionVariables, messageInfo } from "./notifications";
+import { completionVariables, messageInfo, MissingChatLink } from "./notification-content";
+import { previewCompletion } from "./notification-preview";
 
 type Channel = "alimtalk" | "lms";
 type Person = { phone: string; name: string };
@@ -36,6 +37,7 @@ export async function notificationSheet(channel: Channel, templateCode: string, 
   if (!response.ok) throw new Error("슝 양식 다운로드 실패");
   const [cells] = await readSheet(Buffer.from(await response.arrayBuffer()));
   const header = cells.map(String);
+  if (!header.includes("#{링크명}")) throw new MissingChatLink(channel, templateCode);
   if (header[0] !== "연락처") throw new Error("연락처 열을 확인하세요.");
   const rows = people.map(person => {
     const vars: Record<string,string> = completionVariables(channel, person.name, info);
@@ -82,7 +84,9 @@ async function processJob(job: Job | Check) {
     const { config, channel } = job;
     const valid = job.people.filter(person => normalizeOrderStudentPhone(person.phone));
     if (!valid.length) throw new Error("유효한 수신번호 없음");
-    const sheet = await notificationSheet(channel, config.template, messageInfo(config,config.code), valid);
+    const info = messageInfo(config,config.code);
+    await previewCompletion(channel, info, config.template);
+    const sheet = await notificationSheet(channel, config.template, info, valid);
     const talk = channel === "alimtalk";
     const callbackNumber = process.env.SHOONG_CALLBACK_NUMBER?.replace(/\D/g,"");
     if (!talk && !callbackNumber) throw new Error("발신번호 누락");
@@ -95,8 +99,9 @@ async function processJob(job: Job | Check) {
       redirect: "error", signal: AbortSignal.timeout(20000) });
     if (!upload.ok) throw new Error("슝 파일 등록 실패");
     await save({ state: "reserved" });
-  } catch {
-    await save(uploading ? { state: "unknown" } : { state: "failed", failed: job.people.length });
+  } catch (error) {
+    await save(uploading ? { state: "unknown" } : { state: "failed", failed: job.people.length,
+      template_error: error instanceof MissingChatLink ? error.message : null });
     console.error("슝 예약 등록 확인 필요", job.id);
   }
 }

@@ -22,7 +22,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ cour
     const offset = z.coerce.number().int().min(0).parse(new URL(request.url).searchParams.get("offset") ?? 0);
     const [counts, history] = await Promise.all([
       admin.from("ad_notice_counts").select("slot,channel,pending").eq("course_id",courseId),
-      admin.from("ad_notice_batches").select("slot,channel,state,due_at,recipients,sent,failed,group_id")
+      admin.from("ad_notice_batches").select("slot,channel,state,due_at,recipients,sent,failed,group_id,template_error")
         .eq("course_id",courseId).order("created_at",{ascending:false}).order("id").range(offset,offset+25),
     ]);
     if (counts.error || history.error) throw new Error("발송 내역을 조회하지 못했습니다.");
@@ -47,11 +47,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
         const channel = action.endsWith("alimtalk") ? "alimtalk" : "lms";
         const template = schedule?.find(row => row.slot === slot)?.[channel];
         if (slot && !template) throw new Error("슝 템플릿 코드를 입력해 주세요.");
-        if (preview || slot) {
-          const content = await previewCompletion(channel, info, template);
-          if (preview) return Response.json(content);
-          if ((content.title + content.body).includes("#{")) throw new Error("지원하지 않는 템플릿 변수가 있습니다.");
-        }
+        if (preview) return Response.json(await previewCompletion(channel, info, template));
         const status = await sendCompletion(channel, { applicant_name: "테스트", phone: "01023787490" }, info, template);
         if (status !== "accepted") throw new Error(status === "unknown"
           ? "접수 여부가 불확실합니다. 재발송 전에 슝 내역을 확인하세요."
@@ -59,6 +55,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
         return Response.json({ status });
       }
       await Promise.all(channels.map(async channel => {
+        if (channel === "alimtalk" ? alimtalk : lms) await previewCompletion(channel, info);
         const codes = new Set(schedule?.filter(row => row[`${channel}Enabled`]).map(row => row[channel]));
         for (const template of codes) {
           if (!template) throw new Error("활성화한 시점의 템플릿 코드를 입력해 주세요.");

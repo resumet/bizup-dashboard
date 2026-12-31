@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { completionVariables, templates, type messageInfo } from "./notifications";
+import { completionVariables, templates, MissingChatLink, type messageInfo } from "./notification-content";
 
 async function readTemplate(path: "templates/detail" | "send-templates/search" | "send-templates/detail", params: Record<string,string>) {
   const response = await fetch("https://api.shoong.kr/" + path, {
@@ -24,8 +24,9 @@ export async function previewCompletion(channel: keyof typeof templates, info: R
         templateImageUrl: z.string().nullish(),
         buttons: z.array(z.object({ name: z.string(), linkMo: z.string().nullish() })).nullish() })
         .parse(await readTemplate("templates/detail", { senderKey, templateCode }));
-      const button = talk.buttons?.find(item => item.linkMo && fill(item.linkMo) === info.링크명);
-      if (talk.templateImageUrl || (!button && templateCode === templates.alimtalk)) throw new Error("link");
+      const button = talk.buttons?.find(item => item.linkMo?.includes("#{링크명}") && fill(item.linkMo) === info.링크명);
+      if (!button && !talk.templateContent.includes("#{링크명}")) throw new MissingChatLink(channel, templateCode);
+      if (talk.templateImageUrl) throw new Error("image");
       return { title: fill(talk.templateTitle ?? ""), body: fill(talk.templateContent), button: button?.name ?? null, link: info.링크명 };
     }
     const rows = z.array(z.object({ templateCode: z.string(), templateId: z.string() }))
@@ -35,8 +36,10 @@ export async function previewCompletion(channel: keyof typeof templates, info: R
     const { content: { lms } } = z.object({ templateCode: z.literal(templateCode), isAdvertise: z.literal(false),
       content: z.object({ lms: z.object({ subject: z.string(), message: z.string() }) }) })
       .parse(await readTemplate("send-templates/detail", { templateId: row.templateId }));
+    if (!lms.message.includes("#{링크명}")) throw new MissingChatLink(channel, templateCode);
     return { title: fill(lms.subject), body: fill(lms.message).trim(), button: null, link: info.링크명 };
-  } catch {
+  } catch (error) {
+    if (error instanceof MissingChatLink) throw error;
     throw new Error("슝에서 신청 완료 템플릿을 불러오지 못했습니다. 템플릿과 연결 설정을 확인해 주세요.");
   }
 }
