@@ -19,9 +19,7 @@
 .header nav,
 .heading,
 .strip,
-.badges,
-.marquee,
-.marquee > div {
+.badges {
   display: flex;
 }
 .header .wrap {
@@ -56,7 +54,7 @@
   display: none;
 }
 .courses {
-  padding-block: 48px 60px;
+  padding-block-start: 48px;
 }
 .home h2 {
   font-size: 36px;
@@ -123,60 +121,6 @@
 .courses p {
   margin-top: 8px;
   color: #4b5563;
-}
-.reviews {
-  background: #f3f4f6;
-  height: 430px;
-  padding-top: 60px;
-}
-.marquee {
-  margin-top: 30px;
-  overflow: hidden;
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    #000 9%,
-    #000 91%,
-    transparent
-  );
-  padding-block: 8px;
-}
-.marquee > div {
-  flex: none;
-  gap: 16px;
-  padding-right: 16px;
-  animation: run 40s linear infinite;
-}
-@keyframes run {
-  to {
-    transform: translateX(-100%);
-  }
-}
-.marquee:hover > div {
-  animation-play-state: paused;
-}
-.marquee article {
-  width: 320px;
-  height: 196px;
-  background: white;
-  border-radius: 12px;
-  padding: 36px 18px;
-  font-weight: 700;
-}
-.marquee span {
-  color: #ffdf35;
-  letter-spacing: 1px;
-  margin-left: 8px;
-}
-.marquee p {
-  margin-top: 12px;
-  font-size: 17px;
-  line-height: 23px;
-  font-weight: 400;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 .about {
   padding-block: 60px;
@@ -310,9 +254,6 @@
   .login {
     width: 100%;
   }
-  .reviews h2 {
-    text-align: center;
-  }
   .about {
     padding-block: 32px;
   }
@@ -341,7 +282,7 @@
     gap: 12px;
   }
   .courses {
-    padding-block: 40px;
+    padding-block-start: 40px;
   }
   .home h2 {
     font-size: 24px;
@@ -363,13 +304,6 @@
   .courses h3 {
     font-size: 18px;
     line-height: 22px;
-  }
-  .reviews {
-    padding-top: 40px;
-    height: 332px;
-  }
-  .marquee {
-    margin-top: 16px;
   }
   .about {
     padding-block: 20px;
@@ -408,13 +342,5 @@
   }
   .home > footer {
     padding-inline: 20px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .marquee > div {
-    animation: none;
-  }
-  .marquee {
-    overflow-x: auto;
   }
 }

@@ -194,25 +194,6 @@ export function Storefront({
             ))}
           </Carousel>
         )}
-        <section className={s.reviews}>
-          <div className={s.wrap}>
-            <h2>
-              수강생 <span>성공 후기</span>
-            </h2>
-            <div className={s.marquee}>
-              {[0, 1, 2].map((i) => (
-                <div key={i} aria-hidden={i !== 0}>
-                  {data.reviews.map((review, j) => (
-                    <article key={j}>
-                      {review.name} <span aria-label="별점 5점">★★★★★</span>
-                      <p>{review.body}</p>
-                    </article>
-                  ))}
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
         <section className={s.wrap + " " + s.about}>
           <div>
             <h3>
