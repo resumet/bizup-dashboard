@@ -5,6 +5,7 @@ import {ArrowDown,ArrowUp,GripVertical,Plus,Trash2,Upload} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {toast} from "@/components/ui/toast";
 import {block,choices,labels,localTime,numbers,safeUrl,type Block,type Draft,type Kind} from "@/lib/warmup/model";
+import {QuestionImport} from "./question-import";
 import {api,box,input,message} from "./client";
 
 export const UploadState=createContext<(busy:boolean)=>void>(()=>{});
@@ -106,6 +107,7 @@ export function Editor({draft,course,update,n,select,children}:{draft:Draft;cour
     </div>
     <div className="grid gap-3 sm:grid-cols-2"><label>미션 제목<input className={input} value={day.title} maxLength={100} onChange={e=>edit({title:e.target.value})}/></label>
       <label>공개 시각 (한국시간)<input disabled={!course} type="datetime-local" className={input} value={localTime(day.unlock)} onChange={e=>{if(e.target.value)edit({unlock:new Date(e.target.value+"+09:00").toISOString()});}}/></label></div>
+    <QuestionImport draft={draft} n={n} update={update}/>
     {children}
     {video&&!day.blocks.some(b=>b.type==="video")&&<Button variant="outline" disabled={day.blocks.length>=40}
       onClick={()=>edit({blocks:[block("video",video+" 영상"),...day.blocks]})}><Plus/>{video} 영상 추가</Button>}

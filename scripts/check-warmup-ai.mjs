@@ -147,6 +147,10 @@ try {
     await page.getByLabel("글 제목").fill("글 " + n);
     await page.getByLabel("글 본문").fill("본문 " + n);
   }
+  await click("미션·문항 일괄 등록");
+  await click("예시 불러오기");
+  assert.equal(await page.getByText("단일 선택 · 선택지 5개").count(),3);
+  await click("문항 추가");
   await page.getByLabel("블록 유형").selectOption("comparison");
   await click("블록 추가");
   await page.getByLabel("비교표 제목").fill("상품 조건 비교");
@@ -164,6 +168,9 @@ try {
       "본문 " + day.n,
     );
   }
+  const questions = published.days[6].blocks.filter(b=>b.type==="single");
+  assert.deepEqual(questions.map(q=>q.options.length),[5,5,5]);
+  assert.equal(questions[1].options[4],"500만원 이상");
   const item = published.days[6].blocks.find(b=>b.type==="comparison");
   assert.equal(item.comparison.rows[1].a,"16,900원");
   assert.equal(item.explanation,"먼저 경쟁 강도를 살펴보세요.");
