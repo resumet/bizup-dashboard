@@ -23,6 +23,12 @@ export function AdLandingContent({name,images,notice,ready,action,selectedImage,
       <h1 className="break-keep text-2xl font-bold leading-snug">{name}</h1>
       {instructorName && <p className="font-semibold">{instructorName}</p>}
       {when && <time className="block text-sm text-muted-foreground" dateTime={webinarAt ?? undefined}>{when}</time>}
+      <div className="pt-3">
+        <Button type="submit" form="ad-landing-application" disabled={!action || !ready}
+          className="h-14 w-full bg-[#fee500] text-lg font-bold text-black hover:bg-[#f5db00]">
+          지금 바로 신청하기
+        </Button>
+      </div>
     </header>
     {video && <iframe className="block aspect-video w-full border-0 bg-black" title={name + " 소개 영상"}
       src={`https://www.youtube-nocookie.com/embed/${video}?playsinline=1`}
@@ -32,7 +38,7 @@ export function AdLandingContent({name,images,notice,ready,action,selectedImage,
     {images.map((url,index)=><img data-detail-image="true" key={url} src={url} alt={name + " 상세 이미지 " + (index+1).toLocaleString("ko-KR")}
       className={url === selectedImage ? "block w-full bg-blue-200 p-2 outline-2 -outline-offset-2 outline-blue-500" : "block w-full"} />)}
     {notice && <p className="whitespace-pre-wrap break-words px-5 py-4">{notice}</p>}
-    <form method="post" action={action} className={`space-y-3 border-t bg-background p-5 ${action || popupPreview ? styles.dock : ""}`}>
+    <form id="ad-landing-application" method="post" action={action} className={`space-y-3 border-t bg-background p-5 ${action || popupPreview ? styles.dock : ""}`}>
       {ready && <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="marketing" disabled={!action} className="mt-1"/>{marketingText}</label>}
       <Button type="submit" disabled={!action || !ready} className="h-12 w-full bg-[#fee500] text-base font-bold text-black hover:bg-[#f5db00]">{ready ? "카카오톡으로 신청하기" : "카카오 신청 준비 중"}</Button>
       {previewChat !== undefined && <div id="test-application"><TestApplication name={name} chat={previewChat} /></div>}
