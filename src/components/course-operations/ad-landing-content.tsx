@@ -6,7 +6,8 @@ import { marketingText } from "@/lib/course-ad-landings/model";
 import { youtubeId } from "@/lib/post-sales/model";
 import styles from "./ad-landing-actions.module.css";
 
-export function AdLandingContent({name,images,notice,ready,action,selectedImage,previewChat,youtubeUrl,coverUrl,instructorName,webinarAt,popupPreview}:{
+export function AdLandingContent({name,images,notice,ready,action,selectedImage,previewChat,youtubeUrl,coverUrl,instructorName,webinarAt,popupPreview,showSignupTest}:{
+  showSignupTest?: boolean;
   coverUrl?: string; instructorName?: string | null; webinarAt?: string | null; popupPreview?: boolean;
   youtubeUrl?: string;
   previewChat?: string;
@@ -29,6 +30,16 @@ export function AdLandingContent({name,images,notice,ready,action,selectedImage,
           지금 바로 신청하기
         </Button>
       </div>
+      {showSignupTest && <div className="space-y-2 pt-2">
+        <Button asChild className="h-14 w-full bg-blue-600 text-lg font-bold text-white hover:bg-blue-700">
+          <a href="https://www.bizupclass.com/free-courses/fa51c466-5177-430b-b1b8-9aa391341fa2?channel=ownpaid&amp;media=BOWshA&amp;auto_click=true"
+            rel="nofollow" aria-describedby="signup-test-notice">무료로 신청하기 (테스트)</a>
+        </Button>
+        <p id="signup-test-notice" className="text-sm leading-6 text-muted-foreground">
+          <strong className="text-foreground">실제 신청이 진행되는 테스트 버튼입니다.</strong>{" "}
+          로그인 상태에서는 누르면 바로 신청이 진행됩니다. 비로그인 상태에서는 카카오 로그인 후 신청이 진행됩니다. 비즈업클래스는 무료 강의 신청 시 개인정보 수집 및 마케팅 메시지 수신에 동의한 것으로 간주합니다.
+        </p>
+      </div>}
     </header>
     {video && <iframe className="block aspect-video w-full border-0 bg-black" title={name + " 소개 영상"}
       src={`https://www.youtube-nocookie.com/embed/${video}?playsinline=1`}

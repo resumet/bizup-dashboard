@@ -25,6 +25,7 @@ export async function PublicAdLanding({ landing, ready, courseId, variant, query
   return <main className="mx-auto max-w-2xl bg-background">
     {preview && <a className="block px-5 pt-4 text-sm underline" href="#test-application">테스트 버튼으로 이동</a>}
     <AdLandingContent {...landing} ready={ready && !preview} previewChat={preview ? process.env.LANDING_PREVIEW_CHAT || "" : undefined}
+      showSignupTest={courseId === "348a1143-192e-473a-a5bb-51cfea45dbb2" && variant === "domestic" && query.testApply === "1"}
       action={preview ? undefined : `/api/public/ad-landings/${courseId}/${variant}/apply${tracking.size ? "?" + tracking : ""}`} />
     {result !== "complete" && <ToastNotice message={messages[result]} tone={result === "cancelled" ? "info" : "error"} />}
   </main>;
