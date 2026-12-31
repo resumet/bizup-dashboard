@@ -12,6 +12,7 @@ import {
   Menu,
   X,
 } from "lucide-react";
+import { landingPath, paidLinkQuery } from "@/lib/course-ad-landings/model";
 import type content from "./home-content.json";
 import s from "./home.module.css";
 
@@ -153,7 +154,9 @@ export function Storefront({
   data,
   origin,
 }: {
-  data: typeof content;
+  data: Omit<typeof content, "courses"> & {
+    courses: Array<(typeof content.courses)[number] & { title: string }>;
+  };
   origin: string;
 }) {
   return (
@@ -164,7 +167,11 @@ export function Storefront({
           <Carousel>
             {data.courses.map((course) => (
               <a
-                href={"/public/ad-landings/" + course.id + "/domestic"}
+                href={
+                  landingPath(course.id, "domestic") +
+                  "?" +
+                  paidLinkQuery("kakao")
+                }
                 key={course.id}
               >
                 <img src={course.thumbnail} alt={course.title} />
