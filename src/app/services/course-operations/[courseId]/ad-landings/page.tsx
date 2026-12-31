@@ -21,7 +21,7 @@ export default async function CourseAdLandings({params, searchParams}: {
   const page = Math.max(1, Math.min(Number.parseInt((await searchParams).page || "1",10) || 1, 1_000_000));
   const limit = 50;
   const [settings, applicants] = await Promise.all([
-    admin.from("course_ad_landings").select("variant,published,notify_alimtalk,notify_lms,free_chat_code").eq("course_id",courseId),
+    admin.from("course_ad_landings").select("variant,published,notify_alimtalk,notify_lms,free_chat_code,notification_schedule").eq("course_id",courseId),
     admin.from("course_ad_applications").select("applied_at,applicant_name,phone,variant,source,medium,campaign,placement,marketing_consent,alimtalk_status,lms_status",{count:"exact"})
       .eq("course_id",courseId).order("applied_at",{ascending:false}).order("kakao_id").range((page-1)*limit,page*limit-1),
   ]);
@@ -42,7 +42,7 @@ export default async function CourseAdLandings({params, searchParams}: {
           </div>
         </div>
         {landing?.published && <AdLandingLinks {...{courseId,variant}} origin={publicLandingOrigin()} />}
-        {variant === "domestic" && <AdLandingNotifications courseId={courseId} initial={{
+        {variant === "domestic" && <AdLandingNotifications courseId={courseId} saved={landing?.notification_schedule ?? []} initial={{
           alimtalk: landing?.notify_alimtalk ?? false, lms: landing?.notify_lms ?? false, code: landing?.free_chat_code ?? "",
         }} />}
       </section>;

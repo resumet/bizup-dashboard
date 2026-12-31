@@ -12,26 +12,27 @@ async function readTemplate(path: "templates/detail" | "send-templates/search" |
   return (await response.json()).data;
 }
 
-export async function previewCompletion(channel: keyof typeof templates, info: ReturnType<typeof messageInfo>) {
+export async function previewCompletion(channel: keyof typeof templates, info: ReturnType<typeof messageInfo>, templateCode = templates[channel]) {
   const vars: Record<string, string> = completionVariables(channel, "테스트", info);
   const fill = (text: string) => text.replace(/#\{([^}]+)\}/gu, (match, key) => Object.hasOwn(vars, key) ? vars[key] : match);
   try {
     const senderKey = process.env.SHOONG_SENDER_KEY;
     if (!senderKey || !process.env.SHOONG_API_KEY) throw new Error("credentials");
-    const templateCode = templates[channel];
     if (channel === "alimtalk") {
       const talk = z.object({ templateTitle: z.string().nullish(), templateContent: z.string(),
-        buttons: z.array(z.object({ name: z.string(), linkMo: z.string().nullish() })) })
+        inspectionStatus: z.literal("APR"), status: z.literal("A"), block: z.literal(false), dormant: z.literal(false),
+        templateImageUrl: z.string().nullish(),
+        buttons: z.array(z.object({ name: z.string(), linkMo: z.string().nullish() })).nullish() })
         .parse(await readTemplate("templates/detail", { senderKey, templateCode }));
-      const button = talk.buttons.find(item => item.linkMo && fill(item.linkMo) === info.링크명);
-      if (!button) throw new Error("link");
-      return { title: fill(talk.templateTitle ?? ""), body: fill(talk.templateContent), button: button.name, link: info.링크명 };
+      const button = talk.buttons?.find(item => item.linkMo && fill(item.linkMo) === info.링크명);
+      if (talk.templateImageUrl || (!button && templateCode === templates.alimtalk)) throw new Error("link");
+      return { title: fill(talk.templateTitle ?? ""), body: fill(talk.templateContent), button: button?.name ?? null, link: info.링크명 };
     }
     const rows = z.array(z.object({ templateCode: z.string(), templateId: z.string() }))
       .parse(await readTemplate("send-templates/search", { keyword: templateCode, senderKey, templateType: "LMS" }));
     const row = rows.find(item => item.templateCode === templateCode);
     if (!row) throw new Error("template");
-    const { content: { lms } } = z.object({ templateCode: z.literal(templates.lms),
+    const { content: { lms } } = z.object({ templateCode: z.literal(templateCode), isAdvertise: z.literal(false),
       content: z.object({ lms: z.object({ subject: z.string(), message: z.string() }) }) })
       .parse(await readTemplate("send-templates/detail", { templateId: row.templateId }));
     return { title: fill(lms.subject), body: fill(lms.message).trim(), button: null, link: info.링크명 };

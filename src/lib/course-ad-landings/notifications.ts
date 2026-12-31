@@ -33,12 +33,12 @@ export function completionVariables(channel: Channel, name: string, info: Return
 
 export const templates = { alimtalk: "new_free_comp", lms: "lms_biz_comp_info" };
 
-export async function sendCompletion(channel: Channel, person: Applicant, info: ReturnType<typeof messageInfo>) {
+export async function sendCompletion(channel: Channel, person: Applicant, info: ReturnType<typeof messageInfo>, template = templates[channel]) {
   const phone = normalizeOrderStudentPhone(person.phone);
   if (!phone) return "failed";
   const talk = channel === "alimtalk";
   const variables = completionVariables(channel, person.applicant_name, info);
-  const response = await sendShoongCustomMessage(phone, templates[channel],
+  const response = await sendShoongCustomMessage(phone, template,
     talk ? "at" : "lms", variables, { retry: false });
   return response.ok ? "accepted" : response.unknown ? "unknown" : "failed";
 }
