@@ -716,6 +716,13 @@ export function Composer({
             {receipt ? (
               <button type="button" onClick={() => insert("[신청 정보 확인]({{application_link}})")}>신청 정보 링크</button>
             ) : <>
+            <button type="button" onClick={() => {
+              const field = body.current;
+              const selection = field?.value.substring(field.selectionStart,field.selectionEnd).trim();
+              insertBlock((selection || "첫 번째 항목\n두 번째 항목\n세 번째 항목").split("\n").map(row => "✅ " + row.replace(/^(?:✅|[-•*])\s*/, "")).join("\n"));
+            }}>체크리스트</button>
+            <button type="button" onClick={() => insertBlock("[일정]\n**〈{{course_name}}〉**\n\n📅 {{webinar_date}} {{webinar_time}}\n📍 온라인 무료 라이브\n[/상자]")}>강의 일정 상자</button>
+            <button type="button" onClick={() => insertBlock("[혜택]\n**🎁 이번 라이브 참여 혜택**\n**① 신청 혜택** 내용을 입력하세요.\n**② 끝까지 참여 혜택** 내용을 입력하세요.\n[/상자]")}>참여 혜택 상자</button>
             <button type="button" onClick={() => setGuideOpen(true)}>자료집 양식</button>
             <Dialog open={guideOpen} onOpenChange={open => { if (!addingGuide) setGuideOpen(open); }}>
               <DialogContent aria-describedby={undefined}>

@@ -286,3 +286,13 @@ test("자료집 양식, 링크 추적 및 수신거부 푸터", {skip:process.ex
   assert.ok(result.text.includes("Unsubscribe"));
   assert.ok(result.text.includes("19쪽"));
 });
+
+test("일정과 참여 혜택 상자의 치환 및 본문 보존", {skip:process.execArgv.includes("--conditions=react-server")}, async () => {
+  const {renderMail} = await import("./render");
+  const body = "✅ 참여\n[일정]\n**{{course_name}}**\n📅 {{webinar_date}} {{webinar_time}}\n[/상자]\n[혜택]\n**신청 혜택** 자료집\n[/상자]\n다음 문단";
+  const mail = await renderMail({...welcome,body},course,settings,"테스트","https://example.org",true);
+  assert.match(mail.html, /#f4f6f9/);
+  assert.match(mail.html, /#eef3ff/);
+  assert.ok(mail.text.includes("저녁 7시 30분") && mail.text.includes("다음 문단"));
+  assert.doesNotMatch(mail.html, /\[(일정|혜택|\/상자)\]/);
+});

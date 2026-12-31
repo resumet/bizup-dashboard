@@ -231,6 +231,9 @@ try {
   assert.match(guide, /## 📖 프리랜서/);
   assert.ok(guide.includes("  [19쪽](https://example.org/guide.pdf#page=19)"));
   assert.ok(guide.includes("[버튼:자료집 이어서 보기 →]"));
+  for (const label of ["체크리스트", "강의 일정 상자", "참여 혜택 상자"]) await button(label).click();
+  const blocks = await page.getByLabel("이메일 본문").inputValue();
+  assert.ok(blocks.includes("✅ 첫 번째 항목") && blocks.includes("📅 {{webinar_date}} {{webinar_time}}") && blocks.includes("[혜택]"));
   assert.deepEqual(errors, []);
   console.log("관리자 화면 모의 동작 검증 통과");
 } finally {

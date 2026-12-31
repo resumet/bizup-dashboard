@@ -27,7 +27,8 @@ export async function renderMail(
   const phone = contact.match(/0\d{1,2}[- ]?\d{3,4}[- ]?\d{4}/)?.[0];
   const address = contact.replace(phone || "", "").replace(/(?:연락처|전화|TEL)\s*[:：]?\s*$/i, "").replace(/^[\s·|,]+|[\s·|,]+$/g, "");
   const footerLink = { color: "#50627c", textDecoration: "underline" };
-  const lines = mail.body.split(/\r?\n/).map((line, i) => {
+  const raw = mail.body.split(/\r?\n/);
+  const rendered = raw.map((line, i) => {
     const video = emailVideo(line);
     if (video) {
       const destination = track(video.href);
@@ -56,8 +57,9 @@ export async function renderMail(
     }
     const heading = /^#{1,3} +/.test(line);
     const bullet = /^[-•*] +/.test(line);
+    const check = /^✅\s*/.test(line);
     const detail = /^(?: {2,}|\t)\S/.test(line);
-    const value = line.replace(/^(?:#{1,3} +|[-•*] +| {2,}|\t)/, "");
+    const value = line.replace(/^✅\s*/, "").replace(/^(?:#{1,3} +|[-•*] +| {2,}|\t)/, "");
     const parts = value.split(
       /(!?\[[^\]\n]*\]\(https:\/\/[^\s)]+\)|\*\*[^*]+\*\*|https:\/\/[^\s]+)/g,
     );
@@ -65,13 +67,14 @@ export async function renderMail(
       <div
         key={i}
         style={{
-          margin: heading ? "0 0 16px" : bullet ? "18px 0 4px" : detail ? "0 0 12px" : "0 0 8px",
-          paddingLeft: bullet || detail ? 21 : 0, textIndent: bullet ? -21 : 0,
+          margin: !line ? "0" : check ? "0 0 6px" : heading ? "0 0 16px" : bullet ? "18px 0 4px" : detail ? "0 0 12px" : "0 0 8px",
+          paddingLeft: check ? 29 : bullet || detail ? 21 : 0, textIndent: check ? -29 : bullet ? -21 : 0,
           fontSize: heading ? 21 : 16, fontWeight: heading || bullet ? 700 : 400,
-          color: detail ? "#465975" : "#142238", lineHeight: heading ? 1.45 : 1.65,
+          color: heading || bullet ? "#142238" : "#465975", lineHeight: !line ? "16px" : heading ? 1.45 : 1.75,
           overflowWrap: "anywhere", wordBreak: "keep-all", textWrap: heading || detail ? "balance" : "pretty",
         }}
       >
+        {check && <span style={{ display: "inline-block", width: 29, textIndent: 0 }}>✅</span>}
         {bullet && <span style={{ display: "inline-block", width: 21, textIndent: 0 }}>•</span>}
         {line ? (
           parts.map((part, j) => {
@@ -124,7 +127,7 @@ export async function renderMail(
                 </a>
               );
             if (part.startsWith("**") && part.endsWith("**"))
-              return <strong key={j}>{part.slice(2, -2)}</strong>;
+              return <strong key={j} style={{color:"#142238"}}>{part.slice(2, -2)}</strong>;
             return part;
           })
         ) : (
@@ -133,6 +136,28 @@ export async function renderMail(
       </div>
     );
   });
+  const lines: React.ReactNode[] = [];
+  let closing = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const marker = raw[i].trim();
+    if (marker === "[일정]" || marker === "[혜택]") {
+      const schedule = marker === "[일정]";
+      closing = Math.max(closing, i + 1);
+      while (closing < raw.length && raw[closing].trim() !== "[/상자]") closing++;
+      if (closing < raw.length) {
+        lines.push(
+          <div key={"box-" + i} style={{
+            backgroundColor: schedule ? "#f4f6f9" : "#eef3ff", borderRadius: 16,
+            padding: schedule ? "24px 18px 16px" : "18px 20px 10px",
+            textAlign: schedule ? "center" : "left", margin: "16px 0",
+          }}>{rendered.slice(i + 1, closing)}</div>,
+        );
+        i = closing;
+        continue;
+      }
+    }
+    lines.push(rendered[i]);
+  }
   const subject = (ad ? "(광고) " : "") + mail.subject;
   const html = await render(
     <html lang="ko">
