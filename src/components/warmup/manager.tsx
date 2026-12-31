@@ -145,7 +145,7 @@ export function Manager({initialCourseId}:{initialCourseId?:string}){
   const state=edit.status?statusAt({status:edit.status,scheduled_at:edit.scheduled_at||null}):"draft";
   const isOpen=state==="published"||state==="scheduled";
   const locked=!!edit.version||!canEdit;
-  const preview={...d,chatLink:course.free_kakao_room_1_short_link?.trim(),days:d.days.map(day=>({...day,readings:day.readings?.filter(readingReady)})),instructor:course.instructor_name||"",course:course.name,cohort:course.cohort||"",eventAt:course.free_webinar_at||d.days[0].unlock,slug:edit.slug,loginReady:true,version:0};
+  const preview={...d,signupLink:course.landing_page_link?.trim(),chatLink:course.free_kakao_room_1_short_link?.trim(),days:d.days.map(day=>({...day,readings:day.readings?.filter(readingReady)})),instructor:course.instructor_name||"",course:course.name,cohort:course.cohort||"",eventAt:course.free_webinar_at||d.days[0].unlock,slug:edit.slug,loginReady:true,version:0};
   return <div className="space-y-5 text-sm">
     <div className="flex flex-wrap items-center gap-2">
       <Button size="icon" variant="outline" aria-label="캠페인 목록" disabled={busy} onClick={()=>dirty?setModal("나가기"):list()}><ArrowLeft/></Button>

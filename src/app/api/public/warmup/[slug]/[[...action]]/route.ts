@@ -23,7 +23,7 @@ async function handle(req:NextRequest,{params}:Context){
         const article=publicReading(c.published,action[1]);
         return article?json(article):error("공개 중인 글이 없습니다.",404);
       }
-      if(!route)return json({...publicView(c.published,c.slug,c.version,ready()),chatLink:c.chatLink});
+      if(!route)return json({...publicView(c.published,c.slug,c.version,ready()),signupLink:c.signupLink,chatLink:c.chatLink});
       if(route==="progress")return json(prior?await readProgress(c,prior):emptyProgress);
       return error("잘못된 주소입니다.",404);
     }

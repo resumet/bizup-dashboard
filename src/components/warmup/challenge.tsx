@@ -92,6 +92,9 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
   const started=useRef<ReturnType<typeof send>|null>(null);
   const top=useRef<HTMLDivElement>(null);
   const today=c.days.filter(d=>!d.locked).at(-1);
+  const signup=c.signupLink&&safeUrl(c.signupLink)?c.signupLink:undefined;
+  const chat=c.chatLink&&safeUrl(c.chatLink)?c.chatLink:undefined;
+  const actionStyle="flex min-h-13 min-w-0 items-center justify-center gap-1 rounded-xl px-1 py-3 text-sm font-semibold sm:text-base";
   const finale=p.done.length===7?c.finale:undefined;
   const current=c.days.find(d=>d.n===day);
   const blocks=current?.blocks??[];
@@ -245,11 +248,17 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
       {safeUrl(finale?.image??current.completionImage??"")&&<img src={finale?.image??current.completionImage} alt={finale?.alt||current.completionAlt||"미션 완료"} className="mx-auto h-auto w-full rounded-xl"/>}
       {(finale?.message||current.completion)&&<MissionText value={finale?.message||current.completion||""} markdown={current.markdown}/>}
       <p>무료특강 {localTime(c.eventAt).replace("T"," ")}</p>
-      {c.chatLink&&safeUrl(c.chatLink)&&<a href={c.chatLink} target="_blank" rel="noopener noreferrer"
-        className="flex min-h-13 w-full items-center justify-center gap-2 rounded-xl bg-[#fee500] px-4 py-3 font-semibold text-black hover:bg-[#f5dc00]">
-        <MessageCircle size={20} fill="currentColor" aria-hidden="true"/>카톡방 참여하기
-      </a>}
-      <button className={primary} onClick={()=>move()}>{finale?.next||current.nextLabel||"참여 기록 보기"}</button>
+      <div className="grid gap-3">
+        {(signup||chat)&&<div className={"grid gap-2 "+(signup&&chat?"grid-cols-2":"grid-cols-1")}>
+          {signup&&<a href={signup} target="_blank" rel="noopener noreferrer"
+            className={actionStyle+" bg-blue-700 text-white hover:bg-blue-800"}>무료특강 신청하기</a>}
+          {chat&&<a href={chat} target="_blank" rel="noopener noreferrer"
+            className={actionStyle+" bg-[#fee500] text-black hover:bg-[#f5dc00]"}>
+            <MessageCircle size={17} fill="currentColor" aria-hidden="true"/>카톡방 참여하기
+          </a>}
+        </div>}
+        <button className={actionStyle+" w-full border border-slate-300 bg-white text-slate-900 hover:bg-slate-50"} onClick={()=>move()}>챌린지 홈으로 돌아가기</button>
+      </div>
     </div>:<article key={current.n} className="space-y-7">
       <h1 className="text-2xl font-bold">D-{current.n} · {current.title}</h1>
       {current.blocks.some(b=>b.field==="quick_mission")&&<p>직접 실습하거나 간편 미션에 답한 뒤 응답을 제출해 주세요.</p>}

@@ -17,17 +17,19 @@ function settings(){
     secret:own?process.env.WARMUP_KAKAO_CLIENT_SECRET:process.env.COURSE_AD_KAKAO_CLIENT_SECRET};
 }
 export function ready(){return !!settings().key;}
-export type Live = Pick<Campaign,"id"|"slug"|"version"> & {published:Snapshot;chatLink?:string};
-export async function live(slug:string,withChat=false):Promise<Live|null>{
+export type Live = Pick<Campaign,"id"|"slug"|"version"> & {published:Snapshot;signupLink?:string;chatLink?:string};
+export async function live(slug:string,withLinks=false):Promise<Live|null>{
   if(!slugSchema.safeParse(slug).success)return null;
   const table=createAdminClient().from("warmup_campaigns");
-  const query=withChat?table.select("id,slug,published,status,scheduled_at,version,courses(free_kakao_room_1_short_link)"):table.select("id,slug,published,status,scheduled_at,version");
+  const query=withLinks?table.select("id,slug,published,status,scheduled_at,version,courses(free_kakao_room_1_short_link,landing_page_link)"):table.select("id,slug,published,status,scheduled_at,version");
   const {data,error}=await query.eq("slug",slug).in("status",["published","scheduled"]).maybeSingle();
   if(error)throw Error("campaign");
   if(!data?.published||statusAt(data)!=="published")return null;
   const course="courses" in data?data.courses:null;
-  const link=(Array.isArray(course)?course[0]:course)?.free_kakao_room_1_short_link?.trim();
-  return {...data,chatLink:link&&safeUrl(link)?link:undefined};
+  const links=Array.isArray(course)?course[0]:course;
+  const link=links?.free_kakao_room_1_short_link?.trim();
+  const signup=links?.landing_page_link?.trim();
+  return {...data,signupLink:signup&&safeUrl(signup)?signup:undefined,chatLink:link&&safeUrl(link)?link:undefined};
 }
 function sign(value:string){
   return createHmac("sha256",process.env.SUPABASE_SERVICE_ROLE_KEY!).update("warmup-v1:"+value).digest("base64url");

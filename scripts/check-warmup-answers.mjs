@@ -13,6 +13,7 @@ const {
 const campaign = {
   ...template({ name: "테스트", free_webinar_at: "2027-01-01T10:30:00Z" }),
   slug: "test",
+  signupLink: "https://www.bizupclass.com/free-courses/test",
   chatLink: "https://bizup.im/test-chat",
   version: 1,
   eventAt: "2027-01-01T10:30:00Z",
@@ -121,10 +122,16 @@ try {
   await mission.click();
   await page.getByRole("heading", { name: "D-7 미션 완료" }).waitFor();
   assert.equal(await page.getByAltText("미션 완료").getAttribute("src"),campaign.days[0].completionImage);
+  const signup=page.getByRole("link",{name:"무료특강 신청하기"});
+  assert.equal(await signup.getAttribute("href"),campaign.signupLink);
+  assert.equal(await signup.getAttribute("target"),"_blank");
   assert.equal(await chat.getAttribute("href"),campaign.chatLink);
   assert.equal(await chat.getAttribute("target"),"_blank");
   await page.getByAltText("미션 완료").evaluate(img=>img.decode());
   await page.getByText("첫 상품 후보를 찾으셨네요!").waitFor();
+  await page.getByRole("button",{name:"챌린지 홈으로 돌아가기"}).click();
+  assert.equal(await chat.count(),0);
+  assert.equal(await signup.count(),0);
   console.log(
     "Single submit, validation, quiz, retry, edit and mission passed",
   );

@@ -13,7 +13,7 @@ export const responses: Kind[] = [...choices,"question"];
 export const statuses = ["미확인","확인","라이브 답변 예정","답변 완료"] as const;
 export const states = { draft:"초안", scheduled:"예약", published:"게시 중", archived:"종료" };
 export type State = keyof typeof states;
-export type Course = { free_kakao_room_1_short_link?:string|null; id:string; name:string; cohort:string|null; instructor_name:string|null; free_webinar_at:string|null; status:string };
+export type Course = { free_kakao_room_1_short_link?:string|null; landing_page_link?:string|null; id:string; name:string; cohort:string|null; instructor_name:string|null; free_webinar_at:string|null; status:string };
 export const slugSchema = z.string().min(2).max(64).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 export function safeUrl(value: string) {
   try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password; }
@@ -59,7 +59,7 @@ export type Draft = z.infer<typeof draftSchema>;
 export type Day = Draft["days"][number];
 export type Snapshot = Draft & { instructor:string; course:string; cohort:string; eventAt:string };
 type PublicDay = Omit<Day,"readings"> & {locked?:boolean; readings?:Pick<Reading,"id"|"title">[]};
-export type PublicCampaign = Omit<Snapshot,"days"> & { chatLink?:string; slug:string; version:number; loginReady:boolean; days:PublicDay[] };
+export type PublicCampaign = Omit<Snapshot,"days"> & { signupLink?:string; chatLink?:string; slug:string; version:number; loginReady:boolean; days:PublicDay[] };
 export type Campaign = { id:string; course_id:string; slug:string; draft:Draft; status:State; revision:number;
   version:number; published_at:string|null; updated_at:string; published:Snapshot|null; scheduled_at:string|null };
 export type Progress = { done:number[]; answers:Record<string,string[]>; videos:string[]; intent:boolean; loggedIn:boolean };
