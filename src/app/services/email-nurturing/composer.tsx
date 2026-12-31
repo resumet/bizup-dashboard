@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { toast } from "@/components/ui/toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -23,9 +23,11 @@ import {
   type Content,
 } from "@/lib/email-nurturing/model";
 import type { Act } from "./manager";
+import type {SavedLetter} from "@/lib/email-nurturing/full-letter";
+const LetterEditor = lazy(()=>import("./letter-editor"));
 function scheduleBox(title = "{{course_name}}", place = "온라인 무료 라이브") {
   const heading = ("〈" + title.trim() + "〉").split("\n").map(line => "**" + line.trim() + "**").join("\n");
-  return ["[일정]", heading, "", "📅 {{webinar_date}} {{webinar_time}}", "📍 " + place.trim(), "[/상자]"].join("\n");
+  return ["[일정]", heading, "", "📅 {{webinar_date}} {{webinar_time}}", "📍 " + place.trim(), "[버튼:무료강의 단톡방에서 만나기]({{group_chat_link}})", "[/상자]"].join("\n");
 }
 function benefitsBox(first = "내용을 입력하세요.", second = "내용을 입력하세요.") {
   return ["[혜택]", "**🎁 이번 라이브 참여 혜택**", "**① 신청 혜택:** " + first.trim(), "**② 끝까지 참여 혜택:** " + second.trim(), "[/상자]"].join("\n");
@@ -241,6 +243,42 @@ export function Composer({
       area?.setSelectionRange(start + text.length, start + text.length);
     });
     return true;
+  }
+  const [fullLetters,setFullLetters]=useState<SavedLetter[]|null>(null);
+  const buttons=Array.from(content.body.matchAll(/(?<!!)\[버튼(#[a-f\d]{6})?:([^\]\n]+)\]\(/gi));
+  const [section, setSection] = useState("");
+  const [letterId, setLetterId] = useState("");
+  const [sharing, setSharing] = useState(false);
+  const letters = d.templates.filter(t => t.id !== id && t.content.subject.trim() && t.content.body.trim());
+  const letter = letters.find(t=>t.id === letterId);
+  async function addSection(form: FormData) {
+    const read = (key:string) => String(form.get(key) || "").trim();
+    let text = "";
+    if (section === "성과표") {
+      const rows=read("rows").split("\n").filter(row=>row.trim()).map(row=>row.split(/[|\t]/).map(cell=>cell.trim()));
+      if(rows.length<2 || rows.some(row=>row.length!==3))return toast("제목 행과 내용 행을 각 세 칸으로 입력하세요.",{tone:"error"});
+      text=["[표 "+read("head")+" "+read("accent")+" "+read("last")+"]",...rows.map(row=>row.join(" | ")),"[/상자]"].join("\n");
+    } else if (section === "비포·애프터") {
+      if (!read("before") || !read("after")) return toast("변경 전과 변경 후를 입력하세요.",{tone:"error"});
+      text = ["[비교]",read("before"),"[이후]",read("after"),"[/상자]"].join("\n");
+    } else if (section === "질문 카드") {
+      const questions = read("questions").split("\n").map(q=>q.trim()).filter(Boolean);
+      if (!questions.length) return toast("질문을 입력하세요.",{tone:"error"});
+      const title = read("title") || "💌 이번 레터에서 다룬 고민 " + questions.length.toLocaleString("ko-KR") + "가지";
+      text = ["## "+title,"[질문]",...questions,"[/상자]"].join("\n");
+    } else {
+      if (!letter || !letter.updated_at) return toast("저장된 레터를 선택하세요.",{tone:"error"});
+      const label = read("label");
+      if (!label || label.includes("]")) return toast("버튼 문구를 확인하세요.",{tone:"error"});
+      setSharing(true);
+      try {
+        const result = await act({action:"share-letter",id:letter.id,version:letter.updated_at,confirmed:true});
+        if (!result?.url) return;
+        text = "[버튼:"+label+"]("+result.url+")";
+        toast("다시 읽기 링크를 만들었습니다.");
+      } finally { setSharing(false); }
+    }
+    if (insertBlock(text)) setSection("");
   }
   const [liveOpen, setLiveOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -716,7 +754,7 @@ export function Composer({
                 )
               }
             >
-              굵게
+              굵게 + 형광펜
             </button>
             <button type="button" onClick={() => insertBlock("## " + (body.current?.value.substring(body.current.selectionStart, body.current.selectionEnd) || "소제목"))}>소제목</button>
             <button type="button" onClick={() => insertBlock("- 질문을 입력하세요\n  설명을 입력하세요")}>질문과 설명</button>
@@ -729,6 +767,47 @@ export function Composer({
               const selection = field?.value.substring(field.selectionStart,field.selectionEnd).trim();
               insertBlock((selection || "첫 번째 항목\n두 번째 항목\n세 번째 항목").split("\n").map(row => "✅ " + row.replace(/^(?:✅|[-•*])\s*/, "")).join("\n"));
             }}>체크리스트</button>
+            <button type="button" onClick={async()=>{
+              const response=await act({action:"letters"});
+              if(response && Array.isArray(response.letters)) setFullLetters(response.letters);
+            }}>레터 전체 읽기</button>
+            {fullLetters && <Suspense fallback={<span>편집기 여는 중…</span>}><LetterEditor initial={fullLetters} act={act}
+              signup={d.course.landing_page_link || d.settings.application || ""} close={()=>setFullLetters(null)}
+              insert={url=>insertBlock("[버튼:레터 전체 읽기 →]("+url+")")}/></Suspense>}
+            {["이전 레터 다시 읽기","비포·애프터","질문 카드","성과표"].map(item=>
+              <button type="button" key={item} onClick={()=>{setLetterId("");setSection(item);}}>{item}</button>)}
+            <Dialog open={!!section} onOpenChange={open=>{if(!open && !sharing)setSection("");}}>
+              <DialogContent aria-describedby={undefined} className="max-h-[90dvh] overflow-y-auto">
+                <DialogHeader><DialogTitle>{section}</DialogTitle></DialogHeader>
+                <form className="grid min-w-0 gap-4 text-sm [&_label]:grid [&_label]:gap-2 [&_label]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:p-2 [&_textarea]:rounded-md [&_textarea]:border [&_textarea]:p-2"
+                  onSubmit={e=>{e.preventDefault();void addSection(new FormData(e.currentTarget));}}>
+                  {section === "성과표" ? <>
+                    <label>표 내용<textarea required name="rows" rows={6} defaultValue={"배운 것 | 실제로 실행한 것 | 달라진 결과\n포지셔닝 | 서비스 이름 변경 | 첫 문의 접수\n단가 설정 | 최소 단가 적용 | 수익 개선"}/></label>
+                    <p>한 줄에 한 행씩 입력하세요. 세 칸을 | 기호로 구분하거나 엑셀에서 복사해 붙여넣으세요.</p>
+                    <div className="flex gap-4">
+                      <label>머리글 배경<input type="color" name="head" defaultValue="#1d2455"/></label>
+                      <label>결과 제목<input type="color" name="accent" defaultValue="#d6f25b"/></label>
+                      <label>결과 배경<input type="color" name="last" defaultValue="#f3f5ff"/></label>
+                    </div>
+                  </> : section === "비포·애프터" ? <>
+                    <label className="rounded-xl bg-[#f8f9fb] p-4 text-slate-700">BEFORE<textarea name="before" required rows={3} placeholder="영상편집 해드립니다" /></label>
+                    <label className="rounded-xl bg-[#f3f5ff] p-4 font-bold text-slate-900">AFTER<textarea name="after" required rows={3} placeholder="인스타 감성 한스푼, 매출을 부르는 홍보 영상 이미지" /></label>
+                  </> : section === "질문 카드" ? <>
+                    <label>카드 제목<input name="title" placeholder="비워 두면 질문 수에 맞춰 제목이 들어갑니다." /></label>
+                    <label>질문 목록<textarea required name="questions" rows={6} placeholder="질문을 한 줄에 하나씩 입력하세요. Q1부터 자동으로 번호가 붙습니다." /></label>
+                  </> : <>
+                    <label>같은 강의의 저장된 레터<select required className="w-full rounded-md border p-2" value={letterId} onChange={e=>setLetterId(e.target.value)}>
+                      <option value="">{letters.length?"레터 선택":"선택할 다른 레터가 없습니다"}</option>
+                      {letters.map(t=><option key={t.id} value={t.id}>{t.content.subject} {t.updated_at && " · "+kst(t.updated_at)}</option>)}
+                    </select></label>
+                    {letter && <div className="max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3">{letter.content.body}</div>}
+                    <label>버튼 문구<input name="label" required defaultValue="이전 레터 다시 읽기 →" /></label>
+                    <p>링크를 가진 누구나 현재 저장본을 읽을 수 있습니다. 이름 변수는 ‘수강생’으로 바뀝니다. 직접 입력한 개인정보와 링크를 확인하세요.</p>
+                  </>}
+                  <button type="submit" disabled={sharing || (section==="이전 레터 다시 읽기" && !letter)} className="rounded-lg bg-primary py-3 font-bold text-primary-foreground disabled:opacity-50">{section==="이전 레터 다시 읽기"?"공개 링크 생성 및 버튼 삽입":"본문에 추가"}</button>
+                </form>
+              </DialogContent>
+            </Dialog>
             <button type="button" onClick={() => setLiveOpen(true)}>일정 + 혜택</button>
             <Dialog open={liveOpen} onOpenChange={setLiveOpen}>
               <DialogContent aria-describedby={undefined}>
@@ -855,6 +934,16 @@ export function Composer({
             value={content.body}
             onChange={(e) => reset({ ...content, body: e.target.value }, id)}
           />
+          {buttons.length>0 && <div className="flex flex-wrap items-center gap-2"><span className="text-sm">버튼 색상</span>
+            {buttons.map(match=><label key={match.index} className="flex max-w-full items-center gap-2 rounded-lg border px-2 py-1 text-sm">
+              <input aria-label={match[2]+" 버튼 색상"} type="color" className="h-8 w-10 cursor-pointer" value={match[1]||"#d6f25b"}
+                onChange={e=>{
+                  const start=match.index!+3;
+                  reset({...content,body:content.body.slice(0,start)+e.target.value+content.body.slice(start+(match[1]?.length||0))},id);
+                }}/>
+              <span className="truncate">{match[2]}</span>
+            </label>)}
+          </div>}
           {!receipt && <>
           <p className="text-sm text-muted-foreground">메일 안에서 재생하려면 MP4 주소를 한 줄에 붙여넣거나 영상 삽입에서 유튜브 주소와 함께 입력하세요.</p>
           {videos.length > 0 && <div className="flex flex-wrap gap-2">

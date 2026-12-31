@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element, @next/next/no-head-element -- Standalone email HTML has no Next.js runtime. */
 import * as React from "react";
 import { render, toPlainText } from "@react-email/render";
+import { contrast } from "./letter-colors";
 import { emailVideo } from "./video";
 import { fill, link, type Course, type Content, type Settings } from "./model";
 
@@ -12,6 +13,7 @@ export async function renderMail(
   base: string,
   ad: boolean,
   token?: string,
+  archive = false,
 ) {
   const root =
     link(base).replace(/\/$/, "") + "/api/email-public/" + (token || "preview");
@@ -69,8 +71,8 @@ export async function renderMail(
         style={{
           margin: box ? 0 : !line ? "0" : check ? "0 0 6px" : heading ? "0 0 16px" : bullet ? "18px 0 4px" : detail ? "0 0 12px" : "0 0 8px",
           paddingLeft: check ? 29 : bullet || detail ? 21 : 0, textIndent: check ? -29 : bullet ? -21 : 0,
-          fontSize: heading ? 21 : 16, fontWeight: heading || bullet ? 700 : 400,
-          color: heading || bullet ? "#142238" : "#465975", lineHeight: box ? 1.8 : !line ? "16px" : heading ? 1.45 : 1.75,
+          fontSize: heading ? 21 : 16, fontWeight: heading || bullet || box === "emphasis" ? 700 : 400,
+          color: heading || bullet || box === "emphasis" ? "#142238" : "#465975", lineHeight: box ? 1.8 : !line ? "16px" : heading ? 1.45 : 1.75,
           overflowWrap: "anywhere", wordBreak: "keep-all", textWrap: box === "[일정]" || heading || detail ? "balance" : "pretty",
         }}
       >
@@ -94,7 +96,7 @@ export async function renderMail(
               );
             }
             if (m) {
-              const button = m[2].startsWith("버튼:");
+              const button = m[2].match(/^버튼(#[\da-f]{6})?:/i);
               return (
                 <a
                   key={j}
@@ -104,8 +106,8 @@ export async function renderMail(
                       ? {
                           display: "block",
                           textAlign: "center",
-                          backgroundColor: "#d6f25b",
-                          color: "#101e39",
+                          backgroundColor: button[1] || "#d6f25b",
+                          color: button[1] ? contrast(button[1]) : "#101e39",
                           padding: "16px 12px",
                           margin: "24px 0 8px",
                           fontSize: 17,
@@ -116,7 +118,7 @@ export async function renderMail(
                       : { color: "#2758ec", fontWeight: 700, textDecoration: "underline" }
                   }
                 >
-                  {m[2].replace(/^버튼:/, "")}
+                  {m[2].slice(button?.[0].length ?? 0)}
                 </a>
               );
             }
@@ -127,7 +129,7 @@ export async function renderMail(
                 </a>
               );
             if (part.startsWith("**") && part.endsWith("**"))
-              return <strong key={j} style={{color:"#142238"}}>{part.slice(2, -2)}</strong>;
+              return <strong key={j} style={{color:"#142238", fontWeight:700, backgroundImage:"linear-gradient(transparent 58%, #ffd09a 58%)", boxShadow:"inset 0 -0.42em #ffd09a"}}>{part.slice(2, -2)}</strong>;
             return part;
           })
         ) : (
@@ -140,6 +142,53 @@ export async function renderMail(
   let closing = 0;
   for (let i = 0; i < raw.length; i++) {
     const marker = raw[i].trim();
+    const table = marker.match(/^\[표 (#[a-f0-9]{6}) (#[a-f0-9]{6}) (#[a-f0-9]{6})\]$/i);
+    if (table) {
+      closing = Math.max(closing,i+1);
+      while(closing<raw.length && raw[closing].trim()!=="[/상자]") closing++;
+      const cells=raw.slice(i+1,closing).map(row=>row.split("|"));
+      if(closing<raw.length && cells.length && cells.every(row=>row.length===3)){
+        lines.push(<table key={"table-"+i} width="100%" cellSpacing="0" style={{tableLayout:"fixed",borderRadius:14,overflow:"hidden",margin:"16px 0",border:"1px solid #dbe0ee"}}>
+          <tbody>{cells.map((row,r)=><tr key={r}>{row.map((value,c)=>{
+            const Cell=r?"td":"th";
+            const bg = !r?table[1]:c===2?table[3]:"#ffffff";
+            return <Cell key={c} style={{backgroundColor:bg,color:!r&&c===2?table[2]:contrast(bg),
+              fontSize:14,textAlign:"left",padding:"12px 8px",lineHeight:1.7,overflowWrap:"anywhere",wordBreak:"keep-all",
+              fontWeight:!r||c!==1?700:400,borderTop:r?"1px solid #dbe0ee":0,borderLeft:r&&c?"1px solid #dbe0ee":0}}>
+              {value.trim().split(/(\*\*[^*]+\*\*)/g).map((part,k)=>part.startsWith("**")&&part.endsWith("**")?<strong key={k} style={{backgroundColor:"#ffd09a",color:"#142238"}}>{part.slice(2,-2)}</strong>:part)}
+            </Cell>;
+          })}</tr>)}</tbody></table>);
+        i=closing;
+        continue;
+      }
+    }
+    if (marker === "[비교]" || marker === "[질문]") {
+      const compare = marker === "[비교]";
+      closing = Math.max(closing, i + 1);
+      while (closing < raw.length && raw[closing].trim() !== "[/상자]") closing++;
+      const rows = raw.slice(i + 1,closing);
+      const split = rows.findIndex(row => row.trim() === "[이후]");
+      if (closing < raw.length && (!compare || (split > 0 && split < rows.length - 1))) {
+        const groups = compare ? [rows.slice(0,split),rows.slice(split+1)] : rows.filter(row=>row.trim()).map(row=>[row]);
+        lines.push(<div key={"group-"+i} style={{margin:"16px 0"}}>
+          {groups.map((group,n)=>{
+            const before = compare && n === 0;
+            return <div key={n} style={{
+              padding:"16px 20px", backgroundColor:before?"#f8f9fb":"#f3f5ff",
+              borderRadius:compare?(before?"16px 16px 0 0":"0 0 16px 16px"):16,
+              marginTop: compare || !n ? 0 : 10,
+            }}>
+              <div style={{color:before?"#5c6b80":"#4052ef",fontSize:14,fontWeight:700,marginBottom:6}}>
+                {compare ? (before ? "BEFORE" : "AFTER") : "Q"+(n+1).toLocaleString("ko-KR")+"."}
+              </div>
+              {group.map((row,j)=>renderLine(row,j,before?"before":"emphasis"))}
+            </div>;
+          })}
+        </div>);
+        i=closing;
+        continue;
+      }
+    }
     if (marker === "[일정]" || marker === "[혜택]") {
       const schedule = marker === "[일정]";
       closing = Math.max(closing, i + 1);
@@ -177,6 +226,7 @@ export async function renderMail(
           <tbody>
             <tr>
               <td style={{ padding: "24px 18px" }}>
+                {archive && <h1 style={{fontSize:22}}>{mail.subject}</h1>}
                 {lines}
                 <div style={{ marginTop: 36, borderTop: "1px solid #b5bfcd", padding: "22px 0 8px", textAlign: "center", fontSize: 13, lineHeight: 1.9, color: "#63738b", overflowWrap: "anywhere", wordBreak: "keep-all" }}>
                   <strong style={{ color: "#42536c", fontSize: 14 }}>(주)비즈업클래스</strong>
@@ -185,9 +235,9 @@ export async function renderMail(
                     {phone && <><a style={footerLink} href={"tel:" + phone.replace(/\D/g, "")}>{phone}</a> · </>}
                     <a style={footerLink} href="mailto:bizupclass@bizupclass.com">bizupclass@bizupclass.com</a>
                   </div>
-                  <div style={{ margin: "4px 0 8px" }}>{ad ? "이 메일은 비즈업클래스의 광고 이메일 수신에 동의하신 분께 보내드립니다." : "이 메일은 비즈업클래스 무료특강을 신청하신 분께 보내드립니다."}</div>
+                  {!archive && <><div style={{ margin: "4px 0 8px" }}>{ad ? "이 메일은 비즈업클래스의 광고 이메일 수신에 동의하신 분께 보내드립니다." : "이 메일은 비즈업클래스 무료특강을 신청하신 분께 보내드립니다."}</div>
                   <a style={footerLink} href={unsubscribe} aria-label="광고 이메일 수신거부">수신거부</a>
-                  {" · "}<a style={footerLink} href={unsubscribe}>Unsubscribe</a>
+                  {" · "}<a style={footerLink} href={unsubscribe}>Unsubscribe</a></>}
                   <div style={{ marginTop: 14, fontSize: 12 }}>Sent with Bizup Class</div>
                 </div>
                 {token && (

@@ -1,3 +1,7 @@
+import { createRequire } from "node:module";
+const require=createRequire(import.meta.url);
+require("tsx/cjs");
+const {fullLetterSchema}=require("../src/lib/email-nurturing/full-letter.ts");
 import { build } from "esbuild";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
@@ -85,6 +89,13 @@ try {
       return route.fulfill({ json: { sent_body: "보관된 본문" } });
     if (req.method() === "GET") return route.fulfill({ json: data });
     const body = req.postDataJSON();
+    if (body.action==="letters")return route.fulfill({json:{letters:[]}});
+    if (body.action==="save-letter") {
+      fullLetterSchema.parse(body.draft);
+      assert.equal(body.draft.content.find(b=>b.content.type==="table").content.content[0].content[2].attrs.ink,"#d6f25b");
+      return route.fulfill({json:{id:"001",updated_at:new Date().toISOString()}});
+    }
+    if (body.action==="publish-letter")return route.fulfill({json:{id:"001",updated_at:new Date().toISOString()}});
     if (body.action === "save") {
       if (body.schedule) {
         const template = { id: body.id || "new-welcome", content: body.content, draft_schedule: body.schedule };
@@ -101,6 +112,7 @@ try {
     errors.push("unexpected request");
     return route.abort();
   });
+  await page.addInitScript(()=>{window.process={env:{NODE_ENV:"production"}};});
   await page.goto("https://mock.invalid/");
   for (const file of bundle.outputFiles)
     if (file.path.endsWith(".css"))
@@ -242,6 +254,28 @@ try {
   const combined = await page.getByLabel("이메일 본문").inputValue();
   assert.ok(combined.includes("**〈AI 시대 살아남는 프리랜서**\n**차별화·수익화 전략〉**"));
   assert.ok(combined.includes("[/상자]\n[혜택]") && combined.includes("**① 신청 혜택:** 실행 체크리스트"));
+  assert.ok(combined.includes("[버튼:무료강의 단톡방에서 만나기]({{group_chat_link}})"));
+  await page.getByLabel("무료강의 단톡방에서 만나기 버튼 색상").first().fill("#123456");
+  assert.ok((await page.getByLabel("이메일 본문").inputValue()).includes("[버튼#123456:무료강의"));
+  await button("비포·애프터").click();
+  await page.getByLabel("BEFORE",{exact:true}).fill("이전");
+  await page.getByLabel("AFTER",{exact:true}).fill("이후");
+  await button("본문에 추가").click();
+  await button("질문 카드").click();
+  await page.getByLabel("질문 목록").fill("첫 번째?\n두 번째?");
+  await button("본문에 추가").click();
+  await button("레터 전체 읽기").click();
+  await page.getByPlaceholder("https://www.bizupclass.com/free-courses/…").fill("https://www.bizupclass.com/free-courses/12345678-1234-4234-8234-123456789abc");
+  await page.getByLabel("문서 제목").fill("실행 결과");
+  await page.locator(".tt-shell").getByText("성과표",{exact:true}).click();
+  await page.locator(".tt-shell td").first().click();
+  await page.getByLabel("셀 배경색").fill("#ff0011");
+  await page.locator(".tt-shell .tt-primary").click();
+  await button("공개하기").waitFor();
+  page.once("dialog",dialog=>dialog.accept());
+  await button("공개하기").click();
+  await button("메일에 전체 읽기 버튼 넣기").click();
+  assert.ok((await page.getByLabel("이메일 본문").inputValue()).includes("/public/letters/001?src=email"));
   assert.deepEqual(errors, []);
   console.log("관리자 화면 모의 동작 검증 통과");
 } finally {

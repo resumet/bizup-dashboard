@@ -1,3 +1,4 @@
+import {colorHex,contrast} from "@/lib/email-nurturing/letter-colors";
 import { Extension, Node } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import { Plugin, NodeSelection, TextSelection } from "@tiptap/pm/state";
@@ -33,7 +34,7 @@ const Callout = Node.create({
     return ["aside", { "data-icon": node.attrs.icon }, 0];
   },
 });
-function actionNode(card: boolean) {
+function actionNode(card: boolean, letter = false) {
   return Node.create({
     name: card ? "linkPreview" : "buttonLink",
     group: "block",
@@ -42,7 +43,7 @@ function actionNode(card: boolean) {
     addAttributes() {
       const fields = card
         ? ["url", "title", "description", "imageUrl"]
-        : ["url", "label"];
+        : letter ? ["url","label","buttonColor"] : ["url", "label"];
       return Object.fromEntries(
         fields.map((field) => [
           field,
@@ -77,7 +78,7 @@ function actionNode(card: boolean) {
             ["p", a.description || ""],
             ["small", a.url],
           ]
-        : ["div", { "data-kind": this.name, ...data }, ["span", a.label]];
+        : ["div", { "data-kind": this.name, ...data }, ["span", colorHex(a.buttonColor) ? {style:"background-color:"+a.buttonColor+";color:"+contrast(a.buttonColor)} : {}, a.label]];
     },
     renderText({ node }) {
       return node.attrs.label || node.attrs.url;
@@ -207,7 +208,7 @@ const Blocks = Extension.create({
     };
   },
 });
-export function extensions(photos?: Photos) {
+export function extensions(photos?: Photos, letter=false) {
   const Picture = Image.extend({
     addNodeView() {
       return ({ node, editor, getPos }) => {
@@ -295,7 +296,19 @@ export function extensions(photos?: Photos) {
     }),
     Picture,
     Callout,
-    actionNode(false),
+    ...(letter ? [Extension.create({
+      name:"letterColors",
+      addGlobalAttributes(){
+        return [{types:["tableHeader","tableCell"],attributes:Object.fromEntries(
+          [["fill","background-color"],["ink","color"]].map(([name,property])=>[name,{
+            default:null,
+            parseHTML:(el:HTMLElement)=>colorHex(el.getAttribute("data-"+name)) || null,
+            renderHTML:(a:Record<string,unknown>)=>colorHex(a[name])?{["data-"+name]:a[name],style:property+":"+a[name]}:{},
+          }])
+        )}];
+      }
+    })] : []),
+    actionNode(false,letter),
     actionNode(true),
   ];
 }

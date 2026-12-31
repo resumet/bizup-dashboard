@@ -33,7 +33,7 @@ export type Controls = {
 };
 type Props = {
   documentKey: string;
-  mode: keyof typeof rollout | "test";
+  mode: keyof typeof rollout | "test" | "letter";
   caption: string;
   initial: Block[];
   title: string;
@@ -78,7 +78,7 @@ function Load(props: Props) {
     ReturnType<typeof prepare> | null | false
   >(null);
   function prepare(photos: Photos) {
-    const list = extensions(photos);
+    const list = extensions(photos, props.mode === "letter");
     const data = decode(
       props.restore?.(photos) ?? props.initial,
       getSchema(list),
@@ -123,7 +123,7 @@ function Session(
 ) {
   const { photos, mode } = p;
   const contract = mode === "contract",
-    cards = mode === "test" || mode === "guide" || mode === "campaign";
+    cards = mode === "letter" || mode === "test" || mode === "guide" || mode === "campaign";
   const [title, setTitle] = useState(p.title),
     [state, setState] = useState(p.initial.length ? "변경 없음" : "새 문서");
   const [gate, setGate] = useState(p.gate ?? null),

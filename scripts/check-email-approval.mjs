@@ -20,6 +20,7 @@ const course = {
 const settings = { paused: true, chat: "https://example.org/chat", application: "https://example.org/info" };
 const templates = [];
 const campaigns = [];
+const snapshots = [];
 const samples = [];
 const series = [];
 let live = false;
@@ -53,6 +54,7 @@ const admin = {
       email_suppressions: [],
       email_test_runs: [],
       email_templates: templates,
+      email_letter_snapshots: snapshots,
       email_campaigns: campaigns,
     }[table];
     assert.ok(rows);
@@ -69,6 +71,7 @@ const admin = {
       range() { return { data: matches }; },
       insert(row) {
         if (table==="email_test_runs") return {data:null};
+        if(table==="email_letter_snapshots"){matches=[{id:randomUUID(),...row}];snapshots.push(matches[0]);return this;}
         assert.equal(table, "email_templates");
         const next = { ...row, id: randomUUID() };
         templates.push(next);
@@ -110,6 +113,12 @@ const content = { subject: "환영합니다", preview: "강사 소개", body: "{
 const save = { action: "save", schedule, content };
 await post({ ...save, schedule: { step: "welcome", days: 0, time: "10:00:00" } }, 400);
 const { id, template } = await post(save);
+const share = {action:"share-letter",id,version:template.updated_at,confirmed:true};
+const shared=await post(share);
+assert.ok(shared.url.endsWith("/letter/"+snapshots[0].id));
+assert.match(snapshots[0].html,/수강생님/);
+assert.doesNotMatch(snapshots[0].html,/\/unsubscribe|\/open"/);
+await post({...share,version:"2020-01-01T00:00:00Z"},400);
 const { welcome, approvedReceipt } = require("../src/lib/email-nurturing/model.ts");
 const receipt = await post({ action: "preview", content: welcome, step: "welcome" });
 assert.ok(!receipt.subject.startsWith("(광고)"));

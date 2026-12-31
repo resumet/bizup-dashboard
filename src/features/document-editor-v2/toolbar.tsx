@@ -183,6 +183,7 @@ export function Toolbar({ editor: e, menu, image, photo, pdf }: Props) {
   }
   const cmd = () => e.chain().focus();
   const table = !is("table");
+  const letter = e.extensionManager.extensions.some(x=>x.name==="letterColors");
   return (
     <div className="tt-tool">
       <div role="group" aria-label="문단 및 글자 서식">
@@ -340,6 +341,20 @@ export function Toolbar({ editor: e, menu, image, photo, pdf }: Props) {
           false,
           !table,
         )}
+        {letter && <>
+          <button type="button" disabled={!table} onClick={()=>cmd().insertContent({
+            type:"table",content:Array.from({length:5},(_,r)=>({type:"tableRow",content:["배운 것","실제로 실행한 것","달라진 결과"].map((title,c)=>({
+              type:r?"tableCell":"tableHeader",
+              attrs:{fill:r?(c===2?"#f3f5ff":"#ffffff"):"#1d2455",ink:r?"#142238":c===2?"#d6f25b":"#ffffff"},
+              content:[{type:"paragraph",content:[{type:"text",text:r?["주제","실행 내용","결과"][c]:title,marks:c!==1||!r?[{type:"bold"}]:[]}]}],
+            }))})),
+          }).run()}>성과표</button>
+          {!table && <>
+            <label>셀 배경<input type="color" aria-label="셀 배경색" defaultValue="#f3f5ff" onChange={ev=>cmd().setCellAttribute("fill",ev.target.value).run()}/></label>
+            <label>셀 글자<input type="color" aria-label="셀 글자색" defaultValue="#142238" onChange={ev=>cmd().setCellAttribute("ink",ev.target.value).run()}/></label>
+            <button type="button" onClick={()=>cmd().setCellAttribute("fill",null).setCellAttribute("ink",null).run()}>색 초기화</button>
+          </>}
+        </>}
         {button(
           "아래 행 추가",
           BetweenHorizontalEnd,
@@ -409,6 +424,8 @@ export function LinkDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const cta = kind === "buttonLink";
+  const colors=cta && e.extensionManager.extensions.some(x=>x.name==="letterColors");
+  const [buttonColor,setButtonColor]=useState(e.getAttributes(kind).buttonColor || "#d6f25b");
   const editing =
     cta && e.state.selection instanceof NodeSelection && e.isActive(kind);
   const [label, setLabel] = useState(
@@ -440,7 +457,7 @@ export function LinkDialog({
           const href = address(url);
           if (!href || !label.trim())
             return setError("문구와 올바른 웹 주소를 입력해 주세요.");
-          const attrs = { label: label.trim(), url: href };
+          const attrs = { label: label.trim(), url: href, ...(colors?{buttonColor}:{}) };
           if (cta) {
             if (editing) e.commands.updateAttributes(kind, attrs);
             else e.commands.insertContent({ type: kind, attrs });
@@ -452,6 +469,7 @@ export function LinkDialog({
           done();
         }}
       >
+        {colors && <label>버튼 배경색<input type="color" value={buttonColor} onChange={ev=>setButtonColor(ev.target.value)}/></label>}
         <h2>{cta ? "버튼 링크" : "링크"}</h2>
         {cta && (
           <label>

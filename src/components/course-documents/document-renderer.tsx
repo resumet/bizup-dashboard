@@ -1,3 +1,4 @@
+import {colorHex,contrast} from "@/lib/email-nurturing/letter-colors";
 import type { CSSProperties, ReactNode } from "react";
 import Image from "next/image";
 import { LockKeyhole } from "lucide-react";
@@ -137,7 +138,8 @@ function renderRichTextNode(node: RichTextNode, key: string, variant: DocumentRe
     const href = safeExternalUrl(node.attrs?.url);
     const label = typeof node.attrs?.label === "string" ? node.attrs.label : "자세히 보기";
     if (!href) return null;
-    if (!contract) return <div key={key} data-kind="buttonLink"><a href={href} target="_blank" rel="noopener noreferrer">{label}</a></div>;
+    const bg=colorHex(node.attrs?.buttonColor);
+    if (!contract) return <div key={key} data-kind="buttonLink"><a style={bg?{backgroundColor:bg,color:contrast(bg)}:undefined} href={href} target="_blank" rel="noopener noreferrer">{label}</a></div>;
     return <p key={key} className="py-3 text-center"><a className="inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-6 font-semibold text-primary-foreground transition-opacity hover:opacity-90" href={href} target="_blank" rel="noopener noreferrer">{label}</a></p>;
   }
 
@@ -172,10 +174,10 @@ function renderRichTextNode(node: RichTextNode, key: string, variant: DocumentRe
   }
   if (node.type === "tableRow") return <tr key={key} className={contract ? "border-b last:border-b-0" : undefined}>{children}</tr>;
   if (node.type === "tableHeader") {
-    return <th key={key} colSpan={typeof node.attrs?.colspan === "number" ? node.attrs.colspan : 1} rowSpan={typeof node.attrs?.rowspan === "number" ? node.attrs.rowspan : 1} className={contract ? "border-r bg-muted/60 text-center font-semibold last:border-r-0 px-2 py-1.5" : undefined}>{children}</th>;
+    return <th key={key} style={{backgroundColor:colorHex(node.attrs?.fill),color:colorHex(node.attrs?.ink)}} colSpan={typeof node.attrs?.colspan === "number" ? node.attrs.colspan : 1} rowSpan={typeof node.attrs?.rowspan === "number" ? node.attrs.rowspan : 1} className={contract ? "border-r bg-muted/60 text-center font-semibold last:border-r-0 px-2 py-1.5" : undefined}>{children}</th>;
   }
   if (node.type === "tableCell") {
-    return <td key={key} colSpan={typeof node.attrs?.colspan === "number" ? node.attrs.colspan : 1} rowSpan={typeof node.attrs?.rowspan === "number" ? node.attrs.rowspan : 1} className={contract ? "border-r align-top last:border-r-0 px-2 py-1.5" : undefined}>{children}</td>;
+    return <td key={key} style={{backgroundColor:colorHex(node.attrs?.fill),color:colorHex(node.attrs?.ink)}} colSpan={typeof node.attrs?.colspan === "number" ? node.attrs.colspan : 1} rowSpan={typeof node.attrs?.rowspan === "number" ? node.attrs.rowspan : 1} className={contract ? "border-r align-top last:border-r-0 px-2 py-1.5" : undefined}>{children}</td>;
   }
   if (node.type === "taskList") return <ul key={key} data-type="taskList" className={contract ? "list-none space-y-2 p-0" : undefined}>{children}</ul>;
   if (node.type === "taskItem") {

@@ -1,3 +1,4 @@
+import {fullLetterSchema,readingUrl} from "@/lib/email-nurturing/full-letter";
 import { z } from "zod";
 import { createHash, randomBytes } from "node:crypto";
 import { grantHash } from "@/lib/email-nurturing/ai-session";
@@ -320,6 +321,10 @@ const schema = z.discriminatedUnion("action", [
     version: z.iso.datetime({ offset: true }).optional(),
     content: contentSchema,
   }),
+  z.object({action:z.literal("letters")}),
+  z.object({action:z.literal("save-letter"),id:z.uuid().optional(),version:z.iso.datetime({offset:true}).optional(),draft:fullLetterSchema}),
+  z.object({action:z.literal("publish-letter"),id:z.uuid(),version:z.iso.datetime({offset:true}),live:z.boolean()}),
+  z.object({ action: z.literal("share-letter"), id:z.uuid(), version:z.iso.datetime({offset:true}), confirmed:z.literal(true) }),
   z.object({ action: z.literal("preview"), step: z.enum([...stages, "manual"]).optional(), content: contentSchema }),
   z.object({ action: z.literal("test"), id: z.uuid(), version: z.iso.datetime({ offset: true }).optional() }),
   z.object({ action: z.literal("test-status"), email: z.string().trim().toLowerCase().pipe(z.email().max(254)) }),
@@ -472,7 +477,43 @@ export async function POST(request: Request, ctx: Context) {
       if (!result) throw new FreeStudentsError("초안이 변경되었습니다. 새로고침 후 확인하세요.", 409);
       return Response.json({ id: result.id, template: result });
     }
+    if(input.action==="letters" || input.action==="save-letter" || input.action==="publish-letter"){
+      const table = admin.from("email_full_letters");
+      if(input.action==="letters"){
+        const data=checked(await table.select("id,draft,updated_at,live:published->>title").eq("course_id",courseId).order("updated_at",{ascending:false}));
+        return Response.json({letters:(data??[]).map(item=>({...item,live:!!item.live}))});
+      }
+      const meta={updated_by:user.id,updated_at:new Date().toISOString()};
+      const scope="id,updated_at";
+      if(input.action==="save-letter"){
+        const row={...meta,draft:input.draft};
+        const write=input.id?table.update(row).eq("course_id",courseId).eq("id",input.id).eq("updated_at",input.version||""):table.insert({...row,course_id:courseId});
+        const saved=checked(await write.select(scope).maybeSingle());
+        if(!saved) throw new Error("레터가 변경되었습니다. 다시 열어 주세요.");
+        return Response.json(saved);
+      }
+      const prior=checked(await table.select("draft").eq("course_id",courseId).eq("id",input.id).eq("updated_at",input.version).maybeSingle());
+      if(!prior) throw new Error("레터가 변경되었습니다. 다시 열어 주세요.");
+      const draft=fullLetterSchema.parse(prior.draft);
+      if(input.live && (!draft.signup || !draft.content.length)) throw new Error("본문과 무료강의 신청 주소를 저장하세요.");
+      const saved=checked(await table.update({...meta,published:input.live?draft:null}).eq("course_id",courseId).eq("id",input.id).eq("updated_at",input.version).select(scope).maybeSingle());
+      if(!saved) throw new Error("다시 열어 주세요.");
+      return Response.json({...saved,url:readingUrl(origin(),saved.id)});
+    }
     const config = await settings(auth);
+    if (input.action === "share-letter") {
+      const draft = checked(await admin.from("email_templates").select("content")
+        .eq("course_id",courseId).eq("id",input.id).eq("updated_at",input.version).maybeSingle());
+      if (!draft) throw new Error("저장된 레터가 변경되었습니다. 새로고침 후 확인하세요.");
+      const content = contentSchema.parse(draft.content);
+      if (/\{\{unsubscribe_link\}\}|\/api\/email-public\/(?!letter\/)/i.test(JSON.stringify(content)))
+        throw new Error("개인별 발송 링크가 포함된 레터는 공유할 수 없습니다.");
+      const {html} = await renderMail(content,course,config,"수강생",origin(),false,undefined,true);
+      const snapshot = checked(await admin.from("email_letter_snapshots")
+        .insert({course_id:courseId,template_id:input.id,created_by:user.id,html}).select("id").single());
+      if (!snapshot) throw new Error("레터를 저장하지 못했습니다.");
+      return Response.json({url:new URL("/api/email-public/letter/"+snapshot.id,origin()).href});
+    }
     if (input.action === "test-send" || input.action === "test-series") {
       if (!live()) throw new Error("운영 발송이 비활성화되어 있습니다.");
       const drafts = await all<Template>((a,b)=>admin.from("email_templates")

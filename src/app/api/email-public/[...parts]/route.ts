@@ -42,6 +42,16 @@ async function find(token: string) {
 }
 export async function GET(_req: Request, ctx: Context) {
   const [token, kind, index] = (await ctx.params).parts;
+  if (token === "letter") {
+    if (!z.uuid().safeParse(kind).success || index) return missing();
+    const snapshot = checked(await createAdminClient().from("email_letter_snapshots")
+      .select("html").eq("id",kind).maybeSingle());
+    if (!snapshot) return missing();
+    return new Response(snapshot.html,{headers:{...headers,
+      "Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; img-src https:; media-src https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    }});
+  }
   if (token === "preview")
     return page("테스트 이메일에서는 수신거부가 처리되지 않습니다.");
   const job = await find(token);
@@ -74,7 +84,7 @@ export async function GET(_req: Request, ctx: Context) {
       .from("email_events")
       .insert({ job_id: job.id, kind, link: url.href, id }),
   );
-  if (["bizupclass.com", "www.bizupclass.com"].includes(url.hostname))
+  if (["bizupclass.com", "www.bizupclass.com"].includes(url.hostname) || (url.origin === new URL(_req.url).origin && url.pathname.startsWith("/public/letters/")))
     url.searchParams.set("bizup_click_id", id);
   return new Response(null, {
     status: 302,

@@ -158,3 +158,22 @@
   padding: 15px;
   border-radius: 10px;
 }
+
+.email-letter .document-content .tableWrapper {
+  border-radius: 16px;
+  border: 1px solid #dbe0ee;
+}
+.email-letter .document-content :is(td, th) {
+  text-align: left;
+  vertical-align: middle;
+  padding: 10px clamp(5px, 1.4vw, 12px);
+  line-height: 1.7;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  font-size: clamp(13px, 2vw, 16px);
+}
+.email-letter .document-content .selectedCell {
+  outline: 2px solid #4878ed;
+  outline-offset: -2px;
+}
+.email-letter .tt-tool input[type=color] { width: 32px; height: 26px; vertical-align: middle; }
