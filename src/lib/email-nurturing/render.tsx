@@ -23,7 +23,11 @@ export async function renderMail(
     if (!token || url === unsubscribe) return url;
     return root + "/click/" + (links.push(url) - 1);
   }
-  const lines = mail.body.split("\n").map((line, i) => {
+  const contact = process.env.EMAIL_SENDER_CONTACT?.trim() || "서울특별시 강남구 테헤란로 25길 6-9, 4층 409호 · 010-2975-7490";
+  const phone = contact.match(/0\d{1,2}[- ]?\d{3,4}[- ]?\d{4}/)?.[0];
+  const address = contact.replace(phone || "", "").replace(/(?:연락처|전화|TEL)\s*[:：]?\s*$/i, "").replace(/^[\s·|,]+|[\s·|,]+$/g, "");
+  const footerLink = { color: "#50627c", textDecoration: "underline" };
+  const lines = mail.body.split(/\r?\n/).map((line, i) => {
     const video = emailVideo(line);
     if (video) {
       const destination = track(video.href);
@@ -50,14 +54,25 @@ export async function renderMail(
         </div>
       );
     }
-    const parts = line.split(
+    const heading = /^#{1,3} +/.test(line);
+    const bullet = /^[-•*] +/.test(line);
+    const detail = /^(?: {2,}|\t)\S/.test(line);
+    const value = line.replace(/^(?:#{1,3} +|[-•*] +| {2,}|\t)/, "");
+    const parts = value.split(
       /(!?\[[^\]\n]*\]\(https:\/\/[^\s)]+\)|\*\*[^*]+\*\*|https:\/\/[^\s]+)/g,
     );
     return (
       <div
         key={i}
-        style={{ marginBottom: 8, lineHeight: "1.7", overflowWrap: "anywhere" }}
+        style={{
+          margin: heading ? "0 0 16px" : bullet ? "18px 0 4px" : detail ? "0 0 12px" : "0 0 8px",
+          paddingLeft: bullet || detail ? 21 : 0, textIndent: bullet ? -21 : 0,
+          fontSize: heading ? 21 : 16, fontWeight: heading || bullet ? 700 : 400,
+          color: detail ? "#465975" : "#142238", lineHeight: heading ? 1.45 : 1.65,
+          overflowWrap: "anywhere", wordBreak: "keep-all", textWrap: heading || detail ? "balance" : "pretty",
+        }}
       >
+        {bullet && <span style={{ display: "inline-block", width: 21, textIndent: 0 }}>•</span>}
         {line ? (
           parts.map((part, j) => {
             const m = part.match(/^(!?)\[([^\]]*)\]\((https:\/\/[^\s)]+)\)$/);
@@ -70,8 +85,8 @@ export async function renderMail(
                   alt={m[2]}
                   src={src}
                   referrerPolicy="no-referrer"
-                  width="540"
-                  style={{ width: "100%", maxWidth: 540, height: "auto" }}
+                  width="564"
+                  style={{ display: "block", width: "100%", maxWidth: 564, height: "auto", borderRadius: 14, margin: "14px auto 18px" }}
                 />
               );
             }
@@ -84,14 +99,18 @@ export async function renderMail(
                   style={
                     button
                       ? {
-                          display: "inline-block",
-                          background: "#2454cb",
-                          color: "white",
-                          padding: "12px 18px",
-                          borderRadius: 8,
+                          display: "block",
+                          textAlign: "center",
+                          backgroundColor: "#d6f25b",
+                          color: "#101e39",
+                          padding: "16px 12px",
+                          margin: "24px 0 8px",
+                          fontSize: 17,
+                          fontWeight: 700,
+                          borderRadius: 14,
                           textDecoration: "none",
                         }
-                      : { color: "#2454cb" }
+                      : { color: "#2758ec", fontWeight: 700, textDecoration: "underline" }
                   }
                 >
                   {m[2].replace(/^버튼:/, "")}
@@ -118,28 +137,34 @@ export async function renderMail(
   const html = await render(
     <html lang="ko">
       <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{subject}</title>
       </head>
-      <body style={{ fontFamily: "Arial, sans-serif", color: "#182332" }}>
+      <body style={{ margin: 0, backgroundColor: "#ffffff", fontFamily: "Pretendard, Apple SD Gothic Neo, Malgun Gothic, Arial, sans-serif", color: "#182332" }}>
         <div style={{ display: "none", maxHeight: 0, overflow: "hidden" }}>
           {mail.preview}
         </div>
         <table
           role="presentation"
           width="100%"
-          style={{ maxWidth: 600, margin: "auto" }}
+          cellPadding="0" cellSpacing="0" align="center" style={{ maxWidth: 600, margin: "auto", tableLayout: "fixed" }}
         >
           <tbody>
             <tr>
-              <td style={{ padding: 24 }}>
+              <td style={{ padding: "24px 18px" }}>
                 {lines}
-                <hr />
-                <p style={{ fontSize: 12 }}>
-                  비즈업클래스 · bizupclass@bizupclass.com
-                  <br />
-                  {process.env.EMAIL_SENDER_CONTACT}
-                </p>
-                <a href={unsubscribe}>광고 이메일 수신거부</a>
+                <div style={{ marginTop: 36, borderTop: "1px solid #b5bfcd", padding: "22px 0 8px", textAlign: "center", fontSize: 13, lineHeight: 1.9, color: "#63738b", overflowWrap: "anywhere", wordBreak: "keep-all" }}>
+                  <strong style={{ color: "#42536c", fontSize: 14 }}>(주)비즈업클래스</strong>
+                  {address && <div>{address}</div>}
+                  <div>
+                    {phone && <><a style={footerLink} href={"tel:" + phone.replace(/\D/g, "")}>{phone}</a> · </>}
+                    <a style={footerLink} href="mailto:bizupclass@bizupclass.com">bizupclass@bizupclass.com</a>
+                  </div>
+                  <div style={{ margin: "4px 0 8px" }}>{ad ? "이 메일은 비즈업클래스의 광고 이메일 수신에 동의하신 분께 보내드립니다." : "이 메일은 비즈업클래스 무료특강을 신청하신 분께 보내드립니다."}</div>
+                  <a style={footerLink} href={unsubscribe} aria-label="광고 이메일 수신거부">수신거부</a>
+                  {" · "}<a style={footerLink} href={unsubscribe}>Unsubscribe</a>
+                  <div style={{ marginTop: 14, fontSize: 12 }}>Sent with Bizup Class</div>
+                </div>
                 {token && (
                   <img alt="" width="1" height="1" src={root + "/open"} />
                 )}

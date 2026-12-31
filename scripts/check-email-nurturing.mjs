@@ -224,6 +224,13 @@ try {
   await stages.getByText("D-7",{exact:true}).click();
   await stages.getByText("D-15",{exact:true}).click();
   assert.equal(await page.getByLabel("제목",{exact:true}).inputValue(),"작성 중인 제목");
+  await button("자료집 양식").click();
+  await page.getByLabel("자료집 링크").fill("https://example.org/guide.pdf");
+  await button("본문에 양식 넣기").click();
+  const guide = await page.getByLabel("이메일 본문").inputValue();
+  assert.match(guide, /## 📖 프리랜서/);
+  assert.ok(guide.includes("  [19쪽](https://example.org/guide.pdf#page=19)"));
+  assert.ok(guide.includes("[버튼:자료집 이어서 보기 →]"));
   assert.deepEqual(errors, []);
   console.log("관리자 화면 모의 동작 검증 통과");
 } finally {

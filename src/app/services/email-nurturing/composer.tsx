@@ -235,6 +235,54 @@ export function Composer({
     });
     return true;
   }
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [addingGuide, setAddingGuide] = useState(false);
+  function insertBlock(text: string, start = body.current?.selectionStart ?? content.body.length, end = body.current?.selectionEnd ?? start) {
+    const before = content.body.slice(0, start);
+    const after = content.body.slice(end);
+    return insert((before && !before.endsWith("\n") ? "\n" : "") + text + (after.startsWith("\n") ? "" : "\n"), {start,end});
+  }
+  async function addGuide(data: FormData) {
+    const title = String(data.get("title")).trim();
+    const url = String(data.get("url")).trim();
+    const label = String(data.get("label")).trim();
+    const image = data.get("image");
+    if (!title || !label || /[\]\n]/.test(label) || !/^https:\/\/[^\s)]+$/.test(url)) {
+      toast("제목, 버튼 문구와 HTTPS 주소를 확인하세요.", {tone:"error"});
+      return;
+    }
+    const area = body.current;
+    if (!area) return;
+    const start = area.selectionEnd;
+    setAddingGuide(true);
+    try {
+      const lines = ["## " + title];
+      if (image instanceof File && image.size) {
+        if (!["image/png","image/jpeg","image/webp"].includes(image.type) || image.size > 3 * 1024 * 1024) {
+          toast("이미지는 3MB 이하 PNG, JPEG, WebP만 사용할 수 있습니다.", {tone:"error"});
+          return;
+        }
+        const upload = new FormData();
+        upload.append("image",image);
+        const result = await act(upload);
+        if (!result || area !== body.current) return;
+        lines.push("![자료집 표지](" + result.url + ")");
+      }
+      const pageUrl = url.split("#")[0];
+      lines.push(
+        "- 첫 견적, 얼마를 불러야 할지 모르겠다면?",
+        "  [19쪽](" + pageUrl + "#page=19) | 비슷한 일을 하는 분들의 단가를 알아보는 법",
+        "- 보여드릴 포트폴리오가 없다면?",
+        "  [29쪽](" + pageUrl + "#page=29) | 다른 브랜드의 작업물을 예로 들어 제안하는 법",
+        "- 견적을 보냈는데 답이 없다면?",
+        "  [35쪽](" + pageUrl + "#page=35) | 다시 연락할 때 쓰는 문장",
+        "[버튼:" + label + "](" + url + ")",
+      );
+      if (insertBlock(lines.join("\n"), start, start)) setGuideOpen(false);
+    } finally {
+      setAddingGuide(false);
+    }
+  }
   async function insertImages(files: File[]) {
     const area = body.current;
     if (!area || !files.length) return;
@@ -251,7 +299,7 @@ export function Composer({
       if (!result || body.current !== area) return;
       images.push("![이미지](" + result.url + ")");
     }
-    if (insert(images.join("\n"), selection)) toast("이미지를 추가했습니다.");
+    if (insertBlock(images.join("\n"), selection.start, selection.end)) toast("이미지를 추가했습니다.");
   }
   async function save(clone = false) {
     const result = await act(
@@ -662,10 +710,27 @@ export function Composer({
             >
               굵게
             </button>
-            <button type="button" onClick={() => insert("[버튼:카카오톡 단톡방 입장]({{group_chat_link}})")}>단톡방 버튼</button>
+            <button type="button" onClick={() => insertBlock("## " + (body.current?.value.substring(body.current.selectionStart, body.current.selectionEnd) || "소제목"))}>소제목</button>
+            <button type="button" onClick={() => insertBlock("- 질문을 입력하세요\n  설명을 입력하세요")}>질문과 설명</button>
+            <button type="button" onClick={() => insertBlock("[버튼:카카오톡 단톡방 입장]({{group_chat_link}})")}>단톡방 버튼</button>
             {receipt ? (
               <button type="button" onClick={() => insert("[신청 정보 확인]({{application_link}})")}>신청 정보 링크</button>
             ) : <>
+            <button type="button" onClick={() => setGuideOpen(true)}>자료집 양식</button>
+            <Dialog open={guideOpen} onOpenChange={open => { if (!addingGuide) setGuideOpen(open); }}>
+              <DialogContent aria-describedby={undefined}>
+                <DialogHeader><DialogTitle>자료집 양식</DialogTitle></DialogHeader>
+                <form className="grid gap-4 text-sm [&_label]:grid [&_label]:gap-1 [&_input]:rounded-md [&_input]:border [&_input]:p-2"
+                  onSubmit={event => { event.preventDefault(); void addGuide(new FormData(event.currentTarget)); }}>
+                  <label>자료집 제목<input name="title" required defaultValue="📖 프리랜서 실전 수익화 노하우 자료집" /></label>
+                  <label>표지 이미지 (선택)<input type="file" name="image" accept="image/png,image/jpeg,image/webp" /></label>
+                  <label>자료집 링크<input name="url" type="url" required placeholder="https://" /></label>
+                  <label>버튼 문구<input name="label" required defaultValue="자료집 이어서 보기 →" /></label>
+                  <p className="text-muted-foreground">예시 질문 3개와 쪽별 링크가 들어갑니다. 본문에서 문구와 링크를 수정하세요.</p>
+                  <button disabled={addingGuide} className="rounded-lg bg-[#d6f25b] py-3 font-bold text-slate-900">{addingGuide ? "추가 중…" : "본문에 양식 넣기"}</button>
+                </form>
+              </DialogContent>
+            </Dialog>
             {["링크", "버튼"].map((k) => (
               <button
                 key={k}
@@ -673,7 +738,7 @@ export function Composer({
                   const title = prompt(k + " 문구"),
                     url = title && prompt("HTTPS 주소 또는 링크 변수");
                   if (url)
-                    insert(
+                    (k === "버튼" ? insertBlock : insert)(
                       "[" +
                         (k === "버튼" ? "버튼:" : "") +
                         title +
@@ -807,7 +872,7 @@ export function Composer({
                   sandbox=""
                   title="이메일 미리보기"
                   srcDoc={preview.html}
-                  className="mx-auto h-96 w-full border"
+                  className="mx-auto h-[65vh] min-h-96 w-full rounded-lg border bg-white"
                   style={{ maxWidth: mode === "모바일" ? 360 : 640 }}
                 />
               )}

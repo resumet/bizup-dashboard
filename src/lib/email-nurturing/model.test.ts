@@ -272,3 +272,17 @@ test(
     assert.equal(mail.preview, welcome.preview);
   },
 );
+
+test("자료집 양식, 링크 추적 및 수신거부 푸터", {skip:process.execArgv.includes("--conditions=react-server")}, async () => {
+  const { renderMail } = await import("./render");
+  const url = "https://example.org/guide.pdf";
+  const body = "## 📖 자료집\n![표지](https://example.org/cover.png)\n- 질문?\n  [19쪽]("+url+"#page=19) | 설명\n[버튼:이어서 보기 →]("+url+")";
+  const result = await renderMail({...welcome,body},course,settings,"테스트","https://example.org",true,"abc");
+  assert.deepEqual(result.links,[url+"#page=19",url]);
+  assert.ok(result.html.includes("📖 자료집"));
+  assert.ok(!result.html.includes("## "));
+  assert.match(result.html, /background-color:#d6f25b/);
+  assert.equal(result.html.split('href="'+result.unsubscribe+'"').length-1,2);
+  assert.ok(result.text.includes("Unsubscribe"));
+  assert.ok(result.text.includes("19쪽"));
+});
