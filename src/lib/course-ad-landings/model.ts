@@ -33,18 +33,13 @@ export function landingTrackingQuery(query: Record<string, string | string[] | u
 export function landingPath(courseId: string, variant: Variant) {
   return `/public/ad-landings/${courseId}/${variant}`;
 }
-export function freeChatUrl(...links: (string | null | undefined)[]) {
-  for (const link of links) {
-    if (!link?.trim() || link.length > 1000) continue;
-    try {
-      const url = new URL(link.trim());
-      if (url.protocol === "https:" && !url.username && !url.password && !url.port &&
-          ["open.kakao.com", "bizup.im", "m.site.naver.com"].includes(url.hostname) && url.pathname !== "/") {
-        return url.href;
-      }
-    } catch { continue; }
-  }
-  return "";
+export function freeChatUrl(link: string | null | undefined) {
+  if (!link?.trim() || link.length > 1000) return "";
+  try {
+    const url = new URL(link.trim());
+    return url.protocol === "https:" && !url.username && !url.password && !url.port &&
+      ["bizup.im", "m.site.naver.com"].includes(url.hostname) && url.pathname !== "/" ? url.href : "";
+  } catch { return ""; }
 }
 export function isLandingImageUrl(url: string, folderUrl: string) {
   return url.startsWith(folderUrl) && /^[0-9a-f-]{36}\.(?:webp|gif)$/.test(url.slice(folderUrl.length));

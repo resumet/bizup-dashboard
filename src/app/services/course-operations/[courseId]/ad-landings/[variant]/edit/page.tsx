@@ -16,6 +16,6 @@ export default async function EditAdLanding({params}:{params:Promise<{courseId:s
     <Link href={`/services/course-operations/${courseId}/ad-landings`} className="text-sm underline">광고 랜딩·신청자 목록</Link>
     <h1 className="text-2xl font-semibold">{course.name} · {variantLabel[variant]} 랜딩 제작</h1>
     <AdLandingEditor {...{courseId,variant}} name={course.name} landing={data || undefined} ready={kakaoReady()}
-      previewChat={freeChatUrl(course.free_kakao_room_1_link, course.free_kakao_room_2_link)} />
+      previewChat={freeChatUrl(course.free_kakao_room_1_short_link)} />
   </main>;
 }

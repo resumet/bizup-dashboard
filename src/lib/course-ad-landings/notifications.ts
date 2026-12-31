@@ -6,11 +6,11 @@ import { freeChatUrl } from "./model";
 
 type Channel = "alimtalk" | "lms";
 type Applicant = { applicant_name: string; phone: string };
-type Course = { name: string; free_webinar_at: string | null; free_kakao_room_1_link: string | null; free_kakao_room_2_link: string | null };
+type Course = { name: string; free_webinar_at: string | null; free_kakao_room_1_short_link: string | null };
 
 export function messageInfo(course: Course, code: string) {
-  const link = freeChatUrl(course.free_kakao_room_1_link, course.free_kakao_room_2_link);
-  if (!link) throw new Error("강의 상세에서 무료 단톡방 주소를 등록해 주세요.");
+  const link = freeChatUrl(course.free_kakao_room_1_short_link);
+  if (!link) throw new Error("강의 상세의 ‘무료단톡방-웨비나 유튜브-앵콜 줌 링크’에서 짧은 주소를 등록해 주세요.");
   if (!course.free_webinar_at) throw new Error("무료 웨비나 일시를 등록해 주세요.");
   if (!code.trim()) throw new Error("입장코드를 입력해 주세요. 코드가 없으면 ‘없음’을 입력하세요.");
   const time = new Intl.DateTimeFormat("ko-KR", {
@@ -19,18 +19,26 @@ export function messageInfo(course: Course, code: string) {
   return { 강좌명: course.name, 강의시간: time, 입장코드: code.trim(), 링크명: link };
 }
 
-export async function sendCompletion(channel: Channel, person: Applicant, info: ReturnType<typeof messageInfo>) {
-  const phone = normalizeOrderStudentPhone(person.phone);
-  if (!phone) return "failed";
+export function completionVariables(channel: Channel, name: string, info: ReturnType<typeof messageInfo>) {
   const talk = channel === "alimtalk";
-  const variables = { ...info, 고객명: person.applicant_name };
+  const variables = { ...info, 고객명: name };
   if (talk) variables.링크명 = info.링크명.slice("https://".length);
   else {
     for (const key of Object.keys(variables) as (keyof typeof variables)[]) {
       variables[key] = variables[key].replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]/gu, "").trim();
     }
   }
-  const response = await sendShoongCustomMessage(phone, talk ? "new_free_comp" : "lms_biz_comp_info",
+  return variables;
+}
+
+export const templates = { alimtalk: "new_free_comp", lms: "lms_biz_comp_info" };
+
+export async function sendCompletion(channel: Channel, person: Applicant, info: ReturnType<typeof messageInfo>) {
+  const phone = normalizeOrderStudentPhone(person.phone);
+  if (!phone) return "failed";
+  const talk = channel === "alimtalk";
+  const variables = completionVariables(channel, person.applicant_name, info);
+  const response = await sendShoongCustomMessage(phone, templates[channel],
     talk ? "at" : "lms", variables, { retry: false });
   return response.ok ? "accepted" : response.unknown ? "unknown" : "failed";
 }
@@ -38,7 +46,7 @@ export async function sendCompletion(channel: Channel, person: Applicant, info: 
 export async function notifyDomesticApplicant(courseId: string, person: Applicant & { kakao_id: string }) {
   const admin = createAdminClient();
   const { data, error } = await admin.from("course_ad_landings")
-    .select("notify_alimtalk,notify_lms,free_chat_code,courses!inner(name,free_webinar_at,free_kakao_room_1_link,free_kakao_room_2_link)")
+    .select("notify_alimtalk,notify_lms,free_chat_code,courses!inner(name,free_webinar_at,free_kakao_room_1_short_link)")
     .eq("course_id", courseId).eq("variant", "domestic").single();
   if (error) throw new Error("신청 완료 발송 설정 조회 실패");
   const course = Array.isArray(data.courses) ? data.courses[0] : data.courses;

@@ -2,9 +2,10 @@ import { z } from "zod";
 import { salesContext } from "@/lib/post-sales/server";
 import { courseDocumentErrorResponse } from "@/lib/course-documents/server";
 import { messageInfo, sendCompletion } from "@/lib/course-ad-landings/notifications";
+import { previewCompletion } from "@/lib/course-ad-landings/notification-preview";
 
 const input = z.object({
-  action: z.enum(["save", "alimtalk", "lms"]),
+  action: z.enum(["save", "alimtalk", "lms", "preview-alimtalk", "preview-lms"]),
   code: z.string().trim().max(30),
   alimtalk: z.boolean(),
   lms: z.boolean(),
@@ -19,7 +20,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
     if (action !== "save" || alimtalk || lms) {
       const { data, error } = await admin.from("courses").select("free_webinar_at").eq("id", courseId).single();
       if (error) throw new Error("웨비나 일시를 확인할 수 없습니다.");
-      const info = messageInfo({ ...course, ...data }, code);
+      const preview = action === "preview-alimtalk" || action === "preview-lms";
+      const info = messageInfo({ ...course, ...data }, code || (preview ? "[입장코드 미입력]" : ""));
+      if (preview) {
+        return Response.json(await previewCompletion(action === "preview-alimtalk" ? "alimtalk" : "lms", info));
+      }
       if (action !== "save") {
         const status = await sendCompletion(action, { applicant_name: "테스트", phone: "01023787490" }, info);
         if (status !== "accepted") throw new Error(status === "unknown"

@@ -27,7 +27,7 @@ export function AdLandingCompletion({ name, chat, back, close }: Props & { back?
       {href ? <>
         <p className={styles.guide}>강의 일정과 참여 링크는 단톡방에서 안내합니다.<b>단톡방에 꼭 입장해 주세요!</b></p>
         <a className={styles.join} href={href} target="_blank" rel="noopener noreferrer">단톡방 입장하기</a>
-      </> : <p className={styles.guide}>아직 단톡방 입장 링크가 준비되지 않았습니다.<b>{close ? "강의 상세정보에서 무료 단톡방 주소를 등록해 주세요." : "비즈업클래스에 문의해 주세요."}</b></p>}
+      </> : <p className={styles.guide}>아직 단톡방 입장 링크가 준비되지 않았습니다.<b>{close ? "강의 상세정보에서 무료 단톡방 짧은 주소를 등록해 주세요." : "비즈업클래스에 문의해 주세요."}</b></p>}
       {close ? <button type="button" onClick={close}>랜딩페이지로 돌아가기</button> : <a href={back}>강의 안내로 돌아가기</a>}
     </section>
   </div>;

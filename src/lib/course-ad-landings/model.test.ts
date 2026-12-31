@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { attribution, freeChatUrl, isLandingImageUrl, paidLinkQuery, landingTrackingQuery } from "./model";
 
-test("신청 완료 시 무료 단톡방 1을 우선하고 잘못된 링크는 건너뛴다", () => {
-  const first = "https://open.kakao.com/o/example";
-  const second = "https://bizup.im/example";
-  assert.equal(freeChatUrl(first, second), first);
-  assert.equal(freeChatUrl(null, second), second);
-  assert.equal(freeChatUrl("https://open.kakao.com.example.org/o/chat", second), second);
-  assert.equal(freeChatUrl("javascript:alert(1)", "", null), "");
+test("신청 완료 시 저장된 짧은 주소만 허용한다", () => {
+  for (const link of ["https://bizup.im/example", "https://m.site.naver.com/example"]) {
+    assert.equal(freeChatUrl(link), link);
+  }
+  for (const link of [null, "https://open.kakao.com/o/example", "https://bizup.im.example.org/test", "javascript:alert(1)"]) {
+    assert.equal(freeChatUrl(link), "");
+  }
 });
 
 test("비즈업 공통 유료 매체 코드를 정확히 생성하고 강의 랜딩에 귀속한다", () => {

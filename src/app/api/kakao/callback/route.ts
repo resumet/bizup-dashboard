@@ -41,9 +41,9 @@ export async function GET(request: NextRequest) {
     url.searchParams.set("applied", "1");
     // A missing chat link must not turn a saved application into a failure.
     try {
-      const { data } = await createAdminClient().from("courses").select("free_kakao_room_1_link,free_kakao_room_2_link")
+      const { data } = await createAdminClient().from("courses").select("free_kakao_room_1_short_link")
         .eq("id", intent.courseId).maybeSingle();
-      chat = freeChatUrl(data?.free_kakao_room_1_link, data?.free_kakao_room_2_link);
+      chat = freeChatUrl(data?.free_kakao_room_1_short_link);
     } catch { chat = ""; }
   }
   const response = NextResponse.redirect(url, 303);
