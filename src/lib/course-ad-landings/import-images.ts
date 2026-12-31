@@ -12,6 +12,10 @@ export function detailImageUrls(html: string, page: URL) {
 }
 
 export function landingArtwork(html: string, page: URL) {
+  let ogTitle = "";
+  let pageTitle = "";
+  let heading = "";
+  let capture: "title" | "h1" | null = null;
   let cover = "";
   let og = "";
   const images: { src: string; priority: number }[] = [];
@@ -25,6 +29,11 @@ export function landingArtwork(html: string, page: URL) {
       if (scope >= 0 && ["main","article"].includes(tag)) scope = Math.max(scope,1);
       if (scope >= 0 && /(?:detail[-_ ]?(?:images?|content|description)|product[-_ ]?detail|course[-_ ]?detail)/i.test([attrs.id,attrs.class].join(" "))) scope = 2;
       stack.push(scope);
+      if (tag === "meta" && (attrs.property || attrs.name)?.toLowerCase() === "og:title" && !ogTitle) {
+        ogTitle = attrs.content?.trim() || "";
+      }
+      if (scope >= 0 && ((tag === "title" && !pageTitle) || (tag === "h1" && !heading))) capture = tag;
+      if (capture === "h1" && tag === "br") heading += " ";
       if (tag === "meta" && attrs.property?.toLowerCase() === "og:image" && !og && attrs.content && URL.canParse(attrs.content,page)) {
         og = previewUrl(new URL(attrs.content,page).href)?.href ?? "";
       }
@@ -41,13 +50,21 @@ export function landingArtwork(html: string, page: URL) {
       if (!explicit && !scope) return;
       images.push({src:src.href,priority:explicit ? 3 : scope});
     },
-    onclosetag() { stack.pop(); },
+    ontext(text) {
+      if (capture === "title") pageTitle += text;
+      if (capture === "h1" && (stack.at(-1) ?? 0) >= 0) heading += text;
+    },
+    onclosetag(tag) {
+      if (tag === capture) capture = null;
+      stack.pop();
+    },
   });
   parser.end(html);
   const best = images.reduce((n,image) => Math.max(n,image.priority),0);
   const coverUrl = cover || og;
   const urls = images.filter(image => image.priority === best && (best >= 2 || image.src !== coverUrl)).map(image => image.src);
-  return { urls, coverUrl };
+  const title = (ogTitle || heading.trim() || pageTitle.trim()).replace(/[\r\n\t]+/g," ");
+  return { urls, coverUrl, ...(title && {title}) };
 }
 
 async function download(url: URL, image: boolean) {
@@ -72,7 +89,7 @@ export async function importLandingImages(input: string, bucket: ReturnType<Supa
   const link = previewUrl(input);
   if (!link) throw new Error("공개 랜딩페이지 주소를 확인해 주세요.");
   const page = await download(link,false).catch(() => { throw new Error("랜딩페이지를 열 수 없습니다. 공개된 주소인지 확인해 주세요."); });
-  const {urls,coverUrl} = landingArtwork(page.bytes.toString("utf8"), page.url);
+  const {urls,coverUrl,title} = landingArtwork(page.bytes.toString("utf8"), page.url);
   if (!urls.length) throw new Error("상세 이미지를 찾지 못했습니다. 공개 랜딩페이지 주소를 확인해 주세요.");
   if (urls.length > 80) throw new Error("한 번에 상세 이미지 80장까지 가져올 수 있습니다.");
   const detailCount = urls.length;
@@ -98,7 +115,7 @@ export async function importLandingImages(input: string, bucket: ReturnType<Supa
       const failed = batch.findIndex(entry => entry.status === "rejected");
       if (failed >= 0 && start + failed < detailCount) throw new Error(`${start+failed+1}번째 상세 이미지를 가져오지 못했습니다. JPG·PNG·WebP·GIF 형식과 용량(장당 10MB, 전체 150MB)을 확인해 주세요.`);
     }
-    return { images: images.slice(0,detailCount), coverUrl: images[detailCount] || "", coverFailed: !!coverUrl && !images[detailCount] };
+    return { title, images: images.slice(0,detailCount), coverUrl: images[detailCount] || "", coverFailed: !!coverUrl && !images[detailCount] };
   } catch (error) {
     if (paths.length) await bucket.remove(paths);
     throw error;

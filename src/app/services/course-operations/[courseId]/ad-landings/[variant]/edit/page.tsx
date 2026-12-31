@@ -9,7 +9,7 @@ export default async function EditAdLanding({params,searchParams}:{params:Promis
   if (!isVariant(variant)) notFound();
   const {course,admin} = await salesContext(courseId);
   const copying = variant === "google" && (await searchParams).copy === "domestic";
-  const {data,error} = await admin.from("course_ad_landings").select("variant,gtm_container_id,signup_url,signup_source,cover_image_url,image_url,additional_images,youtube_url,notice,published,revision")
+  const {data,error} = await admin.from("course_ad_landings").select("variant,landing_title,gtm_container_id,signup_url,signup_source,cover_image_url,image_url,additional_images,youtube_url,notice,published,revision")
     .eq("course_id",courseId).in("variant",copying ? ["domestic","google"] : [variant]);
   if (error) throw new Error("랜딩페이지를 불러오지 못했습니다.");
   const target = data.find(row => row.variant === variant);

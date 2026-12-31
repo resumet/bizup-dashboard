@@ -14,6 +14,11 @@ test("공개 랜딩만 매체별로 익명 집계하며 비회원은 직접 읽�
     const migration = (await readdir("supabase/migrations")).find(name => name.endsWith("_ad_landing_content.sql"));
     assert.ok(migration);
     await db.exec(await readFile("supabase/migrations/" + migration, "utf8"));
+    await db.exec(await readFile("supabase/migrations/20261231073710_ad_landing_custom_title.sql","utf8"));
+    const titles = "select landing_title from course_ad_landings where course_id=$1";
+    assert.deepEqual((await db.query(titles,[course])).rows, [{landing_title:""}]);
+    await db.query("update course_ad_landings set landing_title=$2 where course_id=$1",[course,"별도 제목"]);
+    assert.deepEqual((await db.query(titles,[course])).rows, [{landing_title:"별도 제목"}]);
     const content = "select image_url, additional_images, notice, published from course_ad_landings where course_id=$1";
     assert.deepEqual((await db.query(content,[course])).rows, [{image_url:"image",additional_images:[],notice:"",published:true}]);
     await db.query("update course_ad_landings set additional_images=$2,notice=$3 where course_id=$1",[course,["second","third"],"첫 줄\n둘째 줄"]);

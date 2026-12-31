@@ -31,3 +31,13 @@ test("유튜브 영상 주소에서 안전한 영상 ID만 추출한다", () => 
   assert.equal(youtubeId("https://youtube.com.example.net/watch?v=aBcDeFg1234"),"");
   assert.equal(youtubeId(""),"");
 });
+
+test("상세페이지는 원본 공유 제목, 본문 제목, 문서 제목 순으로 가져온다", () => {
+  const title = "<title>브라우저 제목</title>";
+  const heading = "<header><h1>브랜드</h1></header><main><h1>무료 <b>강의</b><br>1기</h1></main>";
+  const og = '<meta property="og:title" content="AI &amp; 영상 [무료]">';
+  assert.equal(landingArtwork(title+heading+og,page).title, "AI & 영상 [무료]");
+  assert.equal(landingArtwork(title+heading,page).title, "무료 강의 1기");
+  assert.equal(landingArtwork(title,page).title, "브라우저 제목");
+  assert.equal(landingArtwork("<main></main>",page).title, undefined);
+});

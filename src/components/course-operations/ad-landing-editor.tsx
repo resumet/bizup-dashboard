@@ -12,6 +12,9 @@ import { AdLandingContent } from "./ad-landing-content";
 import { paidSources, signupBase, signupLink, signupSource, sourceLabel, type Landing, type Variant } from "@/lib/course-ad-landings/model";
 
 export function AdLandingEditor({courseId,variant,courseLanding,name,instructorName,webinarAt,landing,copying}:{courseId:string;variant:Variant;courseLanding:string|null;name:string;instructorName:string|null;webinarAt:string|null;landing?:Landing;copying?:boolean}) {
+  const domestic = variant === "domestic";
+  const [landingTitle,setLandingTitle] = useState(domestic ? landing?.landing_title ?? "" : "");
+  const [importTitle,setImportTitle] = useState(!landingTitle);
   const [coverUrl,setCoverUrl] = useState(landing?.cover_image_url ?? "");
   const coverPicker = useRef<HTMLInputElement>(null);
   const [images,setImages] = useState<string[]>(landing ? [landing.image_url,...landing.additional_images] : []);
@@ -46,7 +49,7 @@ export function AdLandingEditor({courseId,variant,courseLanding,name,instructorN
   const [revision,setRevision] = useState(landing?.revision || "");
   const router = useRouter();
   const api = `/api/course-operations/${courseId}/ad-landings/${variant}`;
-  const draft = {signupHref,name,instructorName,webinarAt,coverUrl,images,notice,youtubeUrl};
+  const draft = {signupHref,name:landingTitle.trim() || name,instructorName,webinarAt,coverUrl,images,notice,youtubeUrl};
   function openPreview() {
     const popup = window.open("about:blank","_blank","popup,width=720,height=900,scrollbars=yes,resizable=yes");
     if (!popup) return toast("브라우저에서 팝업을 허용해 주세요.",{tone:"error"});
@@ -87,6 +90,10 @@ export function AdLandingEditor({courseId,variant,courseLanding,name,instructorN
       if (!res.headers.get("content-type")?.includes("application/json")) throw new Error("이미지 가져오기에 실패했습니다. 잠시 후 다시 시도해 주세요.");
       const result = await res.json();
       if (!res.ok) throw new Error(result.message);
+      if (domestic && importTitle) {
+        if (result.title && result.title.length <= 300) setLandingTitle(result.title);
+        else toast(result.title ? "원본 제목이 300자를 넘어 기존 제목을 유지합니다." : "원본 제목을 찾지 못해 기존 제목을 유지합니다.",{tone:"info"});
+      }
       if (result.coverUrl) setCoverUrl(result.coverUrl);
       setImages(result.images);
       setSelectedImage(null);
@@ -152,6 +159,7 @@ export function AdLandingEditor({courseId,variant,courseLanding,name,instructorN
     try {
       const body = new FormData();
       body.set("images",JSON.stringify(images)); body.set("notice",notice); body.set("revision",revision);
+      if (domestic) body.set("landingTitle",landingTitle.trim());
       body.set("gtmContainerId",gtmId);
       body.set("signupUrl",signupUrl.trim());
       body.set("signupSource",preferred);
@@ -236,15 +244,27 @@ export function AdLandingEditor({courseId,variant,courseLanding,name,instructorN
       <section aria-labelledby="landing-details" className="min-w-0 space-y-5 rounded-xl border bg-card p-5">
         <h2 id="landing-details" className="text-lg font-semibold">상세페이지</h2>
         <div className="grid gap-2">
-          <label htmlFor="landing-image-source" className="font-medium">랜딩페이지에서 대표이미지와 상세 이미지 가져오기</label>
+          <label htmlFor="landing-image-source" className="font-medium">{domestic ? "상세페이지 가져오기" : "랜딩페이지에서 대표이미지와 상세 이미지 가져오기"}</label>
+          {domestic && <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={importTitle} onChange={e=>setImportTitle(e.target.checked)}/>
+            원본 제목도 함께 가져오기
+          </label>}
           <div className="flex flex-wrap gap-2">
             <Input id="landing-image-source" type="url" maxLength={2048} value={sourceUrl} className="min-w-40 flex-1"
               placeholder="랜딩페이지 주소" onChange={event=>setSourceUrl(event.target.value)} />
             <Button type="button" variant="outline" disabled={!sourceUrl.trim() || !!progress || importing} onClick={importImages}>
-              {importing ? <><LoaderCircle className="size-4 animate-spin" />가져오는 중</> : "이미지 가져오기"}
+              {importing ? <><LoaderCircle className="size-4 animate-spin" />가져오는 중</> : domestic ? "가져오기" : "이미지 가져오기"}
             </Button>
           </div>
         </div>
+        {domestic && <label className="grid gap-2 font-medium">
+          랜딩페이지 제목
+          <Input value={landingTitle} maxLength={300} placeholder={name} onChange={e=>{
+            setLandingTitle(e.target.value);
+            setImportTitle(!e.target.value.trim());
+          }}/>
+          <span className="text-xs font-normal text-muted-foreground">비워 두면 강의명이 표시됩니다.</span>
+        </label>}
         <div role="group" aria-labelledby="landing-cover" className="flex flex-wrap items-center gap-2">
           <span id="landing-cover" className="mr-auto font-medium">대표이미지</span>
           {coverUrl && (

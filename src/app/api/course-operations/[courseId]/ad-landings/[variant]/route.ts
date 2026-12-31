@@ -14,6 +14,9 @@ export async function POST(request: Request, { params }: { params: Promise<{cour
     if (!isVariant(variant)) throw new Error("NOT_FOUND");
     const { admin, workspaceId } = await salesContext(courseId);
     const form = await request.formData();
+    const title: { landing_title?: string } = variant === "domestic" && form.has("landingTitle")
+      ? { landing_title: z.string().trim().max(300, "제목은 300자 이내로 입력해 주세요.").parse(form.get("landingTitle")) }
+      : {};
     const published = form.get("published") === "on";
     const current = await admin.from("course_ad_landings").select("revision,gtm_container_id,signup_url,signup_source,cover_image_url,image_url,additional_images,notice,youtube_url").eq("course_id", courseId).eq("variant", variant).maybeSingle();
     if (current.error) throw new Error("랜딩페이지를 불러오지 못했습니다.");
@@ -68,7 +71,7 @@ export async function POST(request: Request, { params }: { params: Promise<{cour
     if (!images.length) throw new Error("상세 이미지를 선택해 주세요.");
     const notice = form.has("notice") ? String(form.get("notice")).trim() : current.data?.notice || "";
     const table = admin.from("course_ad_landings");
-    const values = {course_id:courseId, variant, gtm_container_id, signup_url, signup_source, cover_image_url, image_url:images[0], additional_images:images.slice(1), youtube_url, notice, published, revision};
+    const values = {...title, course_id:courseId, variant, gtm_container_id, signup_url, signup_source, cover_image_url, image_url:images[0], additional_images:images.slice(1), youtube_url, notice, published, revision};
     const mutation = current.data ? table.update(values).eq("course_id",courseId).eq("variant",variant).eq("revision",current.data.revision) : table.insert(values);
     const saved = await mutation.select("revision").maybeSingle();
     if (saved.error?.code === "23505" || (!saved.error && !saved.data)) return conflict();
