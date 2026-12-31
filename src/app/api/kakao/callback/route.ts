@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
+import { notifyDomesticApplicant } from "@/lib/course-ad-landings/notifications";
 import { attribution, consentVersion, freeChatUrl, landingPath, landingTrackingQuery, paidChannel } from "@/lib/course-ad-landings/model";
 import { callbackPath, cookieName, kakaoApplicant, readIntent } from "@/lib/course-ad-landings/oauth";
 import { landingOrigin, publicLanding } from "@/lib/course-ad-landings/server";
@@ -25,11 +26,14 @@ export async function GET(request: NextRequest) {
       const profile = open && await kakaoApplicant(code, origin);
       if (profile) {
         const admin = createAdminClient();
-        const { error } = await admin.from("course_ad_applications").upsert({
+        const { data: inserted, error } = await admin.from("course_ad_applications").upsert({
           ...profile, phone: formatOrderStudentPhone(profile.phone), course_id: intent.courseId, variant: intent.variant, source: ad.source, medium: ad.medium,
           campaign: ad.campaign, placement: ad.placement, marketing_consent: intent.marketing, consent_version: consentVersion,
-        }, { onConflict: "course_id,kakao_id", ignoreDuplicates: true });
+        }, { onConflict: "course_id,kakao_id", ignoreDuplicates: true }).select("variant");
         result = error ? "failed" : "complete";
+        if (!error && inserted?.[0]?.variant === "domestic") {
+          after(() => notifyDomesticApplicant(intent.courseId, profile));
+        }
       } else result = "missing";
     } catch { result = "failed"; }
   }

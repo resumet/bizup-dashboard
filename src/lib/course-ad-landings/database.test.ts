@@ -18,8 +18,12 @@ test("랜딩 신청은 강의별로 한 번 저장되며 외부 사용자가 명
     assert.deepEqual((await db.query(content,[course])).rows, [{image_url:"image",additional_images:[],notice:"",published:true}]);
     await db.query("update course_ad_landings set additional_images=$2,notice=$3 where course_id=$1",[course,["second","third"],"첫 줄\n둘째 줄"]);
     assert.deepEqual((await db.query(content,[course])).rows, [{image_url:"image",additional_images:["second","third"],notice:"첫 줄\n둘째 줄",published:true}]);
+    await db.exec(await readFile("supabase/migrations/20261231001025_domestic_application_notifications.sql", "utf8"));
+    assert.deepEqual((await db.query("select notify_alimtalk,notify_lms from course_ad_landings")).rows,
+      [{ notify_alimtalk: false, notify_lms: false }]);
     for (const source of ["naver","kakao"]) {
-      await db.query("insert into course_ad_applications(course_id,variant,kakao_id,applicant_name,phone,source,medium,campaign,placement,marketing_consent,consent_version) values ($1,'domestic','123','테스트','01000000000',$2,'paid','winter','feed',false,'test') on conflict do nothing",[course,source]);
+      const inserted = await db.query("insert into course_ad_applications(course_id,variant,kakao_id,applicant_name,phone,source,medium,campaign,placement,marketing_consent,consent_version) values ($1,'domestic','123','테스트','01000000000',$2,'paid','winter','feed',false,'test') on conflict (course_id,kakao_id) do nothing returning variant",[course,source]);
+      assert.deepEqual(inserted.rows, source === "naver" ? [{ variant: "domestic" }] : []);
     }
     const result = await db.query("select source, marketing_consent from course_ad_applications");
     assert.deepEqual(result.rows,[{source:"naver",marketing_consent:false}]);

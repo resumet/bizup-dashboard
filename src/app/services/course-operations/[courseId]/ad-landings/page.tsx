@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AdLandingNotifications } from "@/components/course-operations/ad-landing-notifications";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
@@ -8,6 +9,10 @@ import { salesContext } from "@/lib/post-sales/server";
 import { publicLandingOrigin } from "@/lib/course-ad-landings/server";
 import { sourceLabel, variants, variantLabel, type Variant } from "@/lib/course-ad-landings/model";
 
+function statusLabel(value: string | null) {
+  return value === "accepted" ? "접수" : value === "failed" ? "실패" : value === "unknown" ? "확인 필요" : "—";
+}
+
 export default async function CourseAdLandings({params, searchParams}: {
   params: Promise<{courseId:string}>; searchParams: Promise<{page?:string}>;
 }) {
@@ -16,8 +21,8 @@ export default async function CourseAdLandings({params, searchParams}: {
   const page = Math.max(1, Math.min(Number.parseInt((await searchParams).page || "1",10) || 1, 1_000_000));
   const limit = 50;
   const [settings, applicants] = await Promise.all([
-    admin.from("course_ad_landings").select("variant,published").eq("course_id",courseId),
-    admin.from("course_ad_applications").select("applied_at,applicant_name,phone,variant,source,medium,campaign,placement,marketing_consent",{count:"exact"})
+    admin.from("course_ad_landings").select("variant,published,notify_alimtalk,notify_lms,free_chat_code").eq("course_id",courseId),
+    admin.from("course_ad_applications").select("applied_at,applicant_name,phone,variant,source,medium,campaign,placement,marketing_consent,alimtalk_status,lms_status",{count:"exact"})
       .eq("course_id",courseId).order("applied_at",{ascending:false}).order("kakao_id").range((page-1)*limit,page*limit-1),
   ]);
   if (settings.error || applicants.error) throw new Error("랜딩페이지와 신청 명단을 불러오지 못했습니다.");
@@ -37,11 +42,14 @@ export default async function CourseAdLandings({params, searchParams}: {
           </div>
         </div>
         {landing?.published && <AdLandingLinks {...{courseId,variant}} origin={publicLandingOrigin()} />}
+        {variant === "domestic" && <AdLandingNotifications courseId={courseId} initial={{
+          alimtalk: landing?.notify_alimtalk ?? false, lms: landing?.notify_lms ?? false, code: landing?.free_chat_code ?? "",
+        }} />}
       </section>;
     })}</div>
     <section className="space-y-3"><h2 className="text-xl font-semibold">광고 랜딩 신청자 ({(applicants.count || 0).toLocaleString("ko-KR")}명)</h2>
-      <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{["신청 일시","이름","전화번호","랜딩","유입 매체","UTM 매체 유형","캠페인","광고 지면","마케팅 수신"].map(label=><th key={label} className="whitespace-nowrap border-b p-2">{label}</th>)}</tr></thead>
-      <tbody>{applicants.data?.map((row,index)=><tr key={index}>{[date.format(new Date(row.applied_at)),row.applicant_name,row.phone,variantLabel[row.variant as Variant],sourceLabel[row.source],row.medium,row.campaign,row.placement,row.marketing_consent ? "동의" : "미동의"].map((value,i)=><td key={i} className="whitespace-nowrap border-b p-2">{value || "—"}</td>)}</tr>)}</tbody></table></div>
+      <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{["신청 일시","이름","전화번호","랜딩","유입 매체","UTM 매체 유형","캠페인","광고 지면","마케팅 수신","알림톡","문자"].map(label=><th key={label} className="whitespace-nowrap border-b p-2">{label}</th>)}</tr></thead>
+      <tbody>{applicants.data?.map((row,index)=><tr key={index}>{[date.format(new Date(row.applied_at)),row.applicant_name,row.phone,variantLabel[row.variant as Variant],sourceLabel[row.source],row.medium,row.campaign,row.placement,row.marketing_consent ? "동의" : "미동의",statusLabel(row.alimtalk_status),statusLabel(row.lms_status)].map((value,i)=><td key={i} className="whitespace-nowrap border-b p-2">{value || "—"}</td>)}</tr>)}</tbody></table></div>
       {!applicants.data?.length && <p>접수된 신청이 없습니다.</p>}
       <nav className="flex gap-4">{page > 1 && <Link href={`?page=${page-1}`}>이전</Link>}{page*limit < (applicants.count || 0) && <Link href={`?page=${page+1}`}>다음</Link>}</nav>
     </section>
