@@ -3,7 +3,7 @@
 import {useEffect,useRef,useState} from "react";
 import {ArrowLeft,ArrowRight,BookOpen,Check,ExternalLink,LockKeyhole,MessageCircle} from "lucide-react";
 import {toast} from "@/components/ui/toast";
-import {canComplete,emptyProgress,localTime,numbers,readingPath,safeUrl,type Block,type Progress,type PublicCampaign} from "@/lib/warmup/model";
+import {canComplete,emptyProgress,localTime,numbers,responses,readingPath,safeUrl,type Block,type Progress,type PublicCampaign} from "@/lib/warmup/model";
 import type {Action} from "@/lib/warmup/participation";
 import {ChallengeVideo} from "./video";
 
@@ -23,12 +23,11 @@ async function send(api:string,action:Action){
     }
   }
 }
-function Prompt({block:b,values,disabled,submit}:{block:Block;values?:string[];disabled:boolean;submit:(values:string[])=>Promise<string>}){
-  const [selected,setSelected]=useState(values??[]);
-  const [feedback,setFeedback]=useState("");
-  const [saving,setSaving]=useState(false);
+function Prompt({block:b,selected,setSelected,disabled,feedback}:{
+  block:Block;selected:string[];setSelected:(values:string[])=>void;disabled:boolean;feedback?:string;
+}){
   const multi=b.type==="multi",question=b.type==="question";
-  return <fieldset disabled={disabled||saving} className="space-y-3">
+  return <fieldset disabled={disabled} className="space-y-3">
     <legend className="mb-3 text-lg font-bold">{b.text}{b.required&&" *"}</legend>
     {question?<label className="block">
       <textarea className="w-full rounded-xl border bg-white p-3" maxLength={1000} rows={4} placeholder="연락처 등 개인정보는 적지 마세요."
@@ -36,10 +35,6 @@ function Prompt({block:b,values,disabled,submit}:{block:Block;values?:string[];d
     </label>:b.options.map((option,i)=><label key={i} className={"flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 "+(selected.includes(option)?"border-blue-500 bg-blue-50 text-blue-900":"bg-white")}>
       <input type={multi?"checkbox":"radio"} className="size-5 shrink-0 accent-blue-700" name={b.id} checked={selected.includes(option)}
         onChange={()=>setSelected(multi?(selected.includes(option)?selected.filter(v=>v!==option):[...selected,option]):[option])}/>{option}</label>)}
-    <button className="min-h-12 w-full rounded-xl bg-slate-900 px-4 py-3 font-semibold text-white disabled:opacity-50"
-      disabled={!selected.some(s=>s.trim())||JSON.stringify(selected)===JSON.stringify(values)}
-      onClick={async()=>{setSaving(true);try{setFeedback(await submit(selected.map(v=>v.trim())));}finally{setSaving(false);}}}>
-      {saving?"저장 중…":values&&JSON.stringify(selected)===JSON.stringify(values)?"제출 완료":question?"질문 남기기":b.type==="quiz"?"정답 확인":"응답 제출"}</button>
     {feedback&&<p role="status" className="rounded-xl bg-blue-50 p-4 text-blue-950">{feedback}</p>}
   </fieldset>;
 }
@@ -51,11 +46,21 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
   const [offline,setOffline]=useState(false);
   const [day,setDay]=useState(initialDay);
   const [busy,setBusy]=useState(false);
+  const [edits,setEdits]=useState<Progress["answers"]>({});
+  const [feedback,setFeedback]=useState<Record<string,string>>({});
   const [finished,setFinished]=useState(false);
   const started=useRef<ReturnType<typeof send>|null>(null);
   const top=useRef<HTMLDivElement>(null);
   const today=c.days.filter(d=>!d.locked).at(-1);
   const current=c.days.find(d=>d.n===day);
+  const prompts=current?.blocks.filter(b=>responses.includes(b.type))??[];
+  const valuesFor=(b:Block)=>edits[b.id]??p.answers[b.id]??[];
+  const pending=prompts.flatMap(b=>{
+    const values=valuesFor(b).map(v=>v.trim()).filter(Boolean);
+    const saved=p.answers[b.id]??[];
+    return values.length===saved.length&&values.every(v=>saved.includes(v))?[]:[{b,values}];
+  });
+  const missing=prompts.find(b=>(b.required||p.answers[b.id]?.length)&&!valuesFor(b).some(v=>v.trim()));
   const locked=current?.locked;
   const version=c.version;
   useEffect(()=>{
@@ -108,8 +113,25 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
   async function submit(b:Block,name:Action["name"],values?:string[]){
     if(preview)return {correct:values?.[0]===b.answer,explanation:b.explanation};
     const result=await send(api,{version,id:crypto.randomUUID(),name,day,block:b.id,values});
-    if(result.error)toast(result.error,{tone:"error"});
+    if(result.error&&name!=="response")toast(result.error,{tone:"error"});
     return result;
+  }
+  async function submitAnswers(){
+    if(busy||!loaded||!pending.length||missing)return;
+    setBusy(true);
+    try{
+      const errors:string[]=[];
+      for(let i=0;i<pending.length;i+=4){
+        await Promise.all(pending.slice(i,i+4).map(async ({b,values})=>{
+          const result=await submit(b,"response",values);
+          if(result.error){errors.push(result.error);return;}
+          setProgress(old=>({...old,answers:{...old.answers,[b.id]:values}}));
+          if(b.type==="quiz")setFeedback(old=>({...old,[b.id]:(result.correct?"정답입니다. ":"아쉽게도 오답입니다. ")+(result.explanation||"")}));
+        }));
+      }
+      if(errors.length)toast(errors[0]+" 저장되지 않은 응답만 다시 제출해 주세요.",{tone:"error"});
+      else if(!preview)toast("응답을 제출했습니다.");
+    }finally{setBusy(false);}
   }
   function render(b:Block){
     switch(b.type){
@@ -127,7 +149,7 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
         if(preview){event.preventDefault();setProgress(old=>({...old,loggedIn:true}));}
       }}>
         <input type="hidden" name="block" value={b.id}/>
-        <button disabled={!loaded||(!c.loginReady&&!preview)} className="flex min-h-13 w-full items-center justify-center gap-2 rounded-xl bg-[#fee500] px-3 py-3 font-semibold text-black disabled:bg-slate-100">
+        <button disabled={!loaded||busy||(!c.loginReady&&!preview)} className="flex min-h-13 w-full items-center justify-center gap-2 rounded-xl bg-[#fee500] px-3 py-3 font-semibold text-black disabled:bg-slate-100">
           <MessageCircle size={20} fill="currentColor"/>{c.loginReady||preview?b.text:"카카오 로그인 준비 중"}</button>
         <p className="mt-3 text-slate-600">로그인하면 이름, 전화번호, 이메일로 참여 기록을 연결하고 출석·구매 여부를 확인합니다.</p>
       </form>;
@@ -135,8 +157,8 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
         setBusy(true);const r=await submit(b,"attendance_intent");setBusy(false);
         if(!r.error){setProgress(old=>({...old,intent:true}));if(!preview)toast("참석을 예약했습니다.");}
       }}>{p.intent?"참석 예약 완료":b.text}</button>;
-      case "mission":return <>{current&&!canComplete(current,p)&&<p className="mb-2 text-slate-600">필수 항목을 먼저 완료해 주세요.</p>}
-        <button className={primary} disabled={!loaded||busy||!current||(!p.done.includes(current.n)&&!canComplete(current,p))} onClick={async()=>{
+      case "mission":return <>{current&&(pending.length>0||!canComplete(current,p))&&<p className="mb-2 text-slate-600">{pending.length?"응답을 먼저 제출해 주세요.":"필수 항목을 먼저 완료해 주세요."}</p>}
+        <button className={primary} disabled={!loaded||busy||pending.length>0||!current||(!p.done.includes(current.n)&&!canComplete(current,p))} onClick={async()=>{
           if(!current)return;
           if(!p.done.includes(current.n)){
             setBusy(true);const r=await submit(b,"mission_complete");setBusy(false);
@@ -146,13 +168,9 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
           }
           setFinished(true);top.current?.scrollIntoView();
         }}>{current&&p.done.includes(current.n)?"완료 기록 보기":b.text}<ArrowRight size={18}/></button></>;
-      default:return <Prompt key={b.id+String(loaded)} block={b} disabled={!loaded} values={p.answers[b.id]} submit={async values=>{
-        const result=await submit(b,"response",values);
-        if(result.error)return "";
-        setProgress(old=>({...old,answers:{...old.answers,[b.id]:values}}));
-        if(!preview)toast("제출했습니다.");
-        return b.type==="quiz"?(result.correct?"정답입니다. ":"아쉽게도 오답입니다. ")+(result.explanation||""):"";
-      }}/>;
+      default:return <Prompt block={b} disabled={!loaded||busy} selected={valuesFor(b)}
+        setSelected={values=>setEdits(old=>({...old,[b.id]:values}))}
+        feedback={pending.some(item=>item.b.id===b.id)?undefined:feedback[b.id]}/>;
     }
   }
   return <div ref={top} className="mx-auto min-h-full w-full max-w-[600px] break-keep bg-white px-5 pb-10 pt-5 text-base text-slate-950 [overflow-wrap:anywhere]">
@@ -191,6 +209,13 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
           })}</ul>
         </section>}
         {render(b)}
+        {prompts.at(-1)?.id===b.id&&<div className="space-y-2">
+          {loaded&&missing&&<p className="text-sm text-slate-600">{missing.required?"필수 질문에 모두 답해 주세요.":"이미 제출한 응답은 비워 둘 수 없습니다."}</p>}
+          <button type="button" className="min-h-12 w-full rounded-xl bg-slate-900 px-4 py-3 font-semibold text-white disabled:opacity-50"
+            disabled={!loaded||busy||!!missing||!pending.length} onClick={submitAnswers}>
+            {!pending.length&&prompts.some(item=>p.answers[item.id]?.length)?"제출 완료":"응답 제출"}
+          </button>
+        </div>}
       </div>)}
     </article>}
     <footer className="mt-10 border-t pt-5 text-center text-slate-600"><a href={preview?"https://bizupclass.net/public/policies/privacy":"/public/policies/privacy"} target="_blank" rel="noopener noreferrer" className="underline">개인정보 보호방침</a></footer>
