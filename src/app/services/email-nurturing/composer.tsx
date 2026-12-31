@@ -126,8 +126,6 @@ export function Composer({
   }
   const linksChanged =
     chat !== d.settings.chat || application !== d.settings.application;
-  const legacy = d.templates.find(t => t.draft_schedule?.step === "welcome" && !isDefaultReceipt(t.content))
-    ?? d.campaigns.find(c => c.step === "welcome" && !isDefaultReceipt(c.content));
   const saved = d.templates.find((t) => t.id === id);
   const dirty =
     !saved || (nurture && (!validDelay || saved.draft_schedule?.delayMinutes !== Number(delay))) ||
@@ -160,14 +158,6 @@ export function Composer({
     setPreviewStatus("");
     confirmTest(false);
     request.current = "";
-  }
-  function load(value: string) {
-    const t = d.templates.find((x) => x.id === value);
-    // Reusing another stage's content must not move its draft to this stage.
-    const target = automatic && t && t.draft_schedule?.step !== stage
-      ? d.templates.find(item => item.draft_schedule?.step === stage)
-      : !automatic && t?.draft_schedule ? undefined : t;
-    reset(t?.content ?? (stage === "welcome" ? welcome : empty), target?.id);
   }
   const [manualKey, setManualKey] = useState(automatic ? "" : id);
   const [manualDrafts, setManualDrafts] = useState<Record<string, Content>>({});
@@ -651,20 +641,15 @@ export function Composer({
             {dayTime(stage) && <p>{kst(dueAt(d.course.free_webinar_at, 0, time)) || "웨비나 일정 미정"} (한국 시간)</p>}
             {nurture && (
               <>
-                <label className="flex flex-wrap items-center gap-2">
+                <label className={styles.welcomeDelay}>
                   신청 완료 후
-                  <GroupedNumberInput aria-label="웰컴 발송 지연 시간" className="w-20 text-center"
+                  <GroupedNumberInput aria-label="웰컴 발송 지연 시간" className="text-center"
                     min={0} max={maxWelcomeDelay} value={delay}
                     onValueChange={value => { setDelay(value); confirmTest(false); }} />
                   분 뒤 발송
                 </label>
                 {!validDelay && <p role="alert">0~1,440분 사이의 정수를 입력하세요.</p>}
                 <p>활성화 이후 신청한 광고 수신 동의자에게만 발송합니다. 웨비나 시작 이후에는 발송하지 않습니다.</p>
-                {legacy && <button type="button" onClick={() => {
-                  if ((content.subject || content.preview || content.body) && !confirm("현재 편집 내용 대신 기존 신청 안내를 새 초안으로 불러올까요?")) return;
-                  reset(legacy.content);
-                  toast("기존 내용을 불러왔습니다. 확인 후 임시 저장하세요.", { tone: "info" });
-                }}>기존 신청 안내를 웰컴 초안으로 복사</button>}
               </>
             )}
             {!onApplication(stage) && !dayTime(stage) && (
@@ -693,18 +678,6 @@ export function Composer({
               </div>
             )}
           </> : <h2>이메일 콘텐츠</h2>}
-          {automatic && stage !== "welcome" && <select
-            aria-label="저장한 콘텐츠"
-            value={id}
-            onChange={(e) => load(e.target.value)}
-          >
-            <option value="">새 콘텐츠</option>
-            {d.templates.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.content.subject || "제목 없음"}
-              </option>
-            ))}
-          </select>}
           {receipt && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <p>광고 수신 미동의자에게도 발송됩니다. 신청 내역과 참여 방법만 작성하세요.</p>

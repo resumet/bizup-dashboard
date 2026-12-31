@@ -186,8 +186,10 @@ try {
   await stages.getByText("웰컴", {exact:true}).click();
   const delay = page.getByLabel("웰컴 발송 지연 시간");
   assert.equal(await delay.inputValue(), "10");
-  await button("기존 신청 안내를 웰컴 초안으로 복사").click();
-  assert.equal(await page.locator("textarea").inputValue(), "옛 본문");
+  assert.equal(await button("기존 신청 안내를 웰컴 초안으로 복사").count(),0);
+  assert.equal(await page.getByLabel("저장한 콘텐츠").count(),0);
+  assert.equal((await delay.boundingBox()).width,72);
+  assert.equal(await page.getByLabel("이메일 본문").inputValue(),"");
   await delay.fill("1200");
   assert.equal(await delay.inputValue(), "1,200");
   await stages.getByText("즉시", {exact:true}).click();
@@ -195,8 +197,10 @@ try {
   assert.equal(await delay.inputValue(), "1,200");
   await page.getByLabel("제목", { exact: true }).fill("웰컴 제목");
   await button("단톡방 버튼").click();
-  await button("임시 저장").click();
-  await page.getByRole("option", { name: "웰컴 제목" }).waitFor({state:"attached"});
+  await Promise.all([
+    page.waitForResponse(r=>r.request().method()==="POST" && r.request().postDataJSON().action==="save"),
+    button("임시 저장").click(),
+  ]);
   assert.equal(data.templates[0].draft_schedule.delayMinutes, 1200);
   assert.equal(data.templates[0].draft_schedule.step, "welcome_nurture");
   assert.ok(data.templates[0].content.body.includes("{{group_chat_link}}"));
@@ -232,6 +236,7 @@ try {
   await stages.getByText("D-15",{exact:true}).click();
   assert.equal(await page.getByLabel("며칠 전").inputValue(), "15");
   await page.getByText(/2026-12-23 10:00/).waitFor();
+  assert.equal(await page.getByLabel("저장한 콘텐츠").count(),0);
   await page.getByLabel("제목",{exact:true}).fill("작성 중인 제목");
   await stages.getByText("D-7",{exact:true}).click();
   await stages.getByText("D-15",{exact:true}).click();

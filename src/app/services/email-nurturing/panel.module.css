@@ -35,6 +35,21 @@
   width: 100%;
   margin-top: 5px;
 }
+.panel label.welcomeDelay {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.panel label.welcomeDelay input:not([type="hidden"]) {
+  box-sizing: border-box;
+  flex: 0 0 72px;
+  width: 72px;
+  height: 32px;
+  margin: 0;
+  padding: 4px 6px;
+  text-align: center;
+}
 .panel :is(button, summary) {
   cursor: pointer;
   font-weight: 500;
