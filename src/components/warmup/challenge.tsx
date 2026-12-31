@@ -225,7 +225,7 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
   }
   return <div ref={top} className="mx-auto min-h-full w-full max-w-[600px] break-keep bg-white px-5 pb-10 pt-5 text-base text-slate-950 [overflow-wrap:anywhere]">
     <header className="mb-6 flex items-center justify-between gap-2 font-bold">
-      {day?<button className="flex min-h-11 items-center gap-1" onClick={()=>move()}><ArrowLeft size={18}/> 챌린지 홈</button>:<span>비즈업클래스</span>}
+      {day&&!finished?<button className="flex min-h-11 items-center gap-1" onClick={()=>move()}><ArrowLeft size={18}/> 챌린지 홈</button>:<span>비즈업클래스</span>}
       <span className="text-blue-700">{loaded?p.done.length+"/7 완료":"기록 확인 중"}</span>
     </header>
     {offline&&<p role="alert" className="mb-4 rounded-xl bg-amber-50 p-4">참여 기록을 불러오지 못했습니다. <button className="underline" onClick={()=>location.reload()}>다시 시도</button></p>}
@@ -248,17 +248,14 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
       {safeUrl(finale?.image??current.completionImage??"")&&<img src={finale?.image??current.completionImage} alt={finale?.alt||current.completionAlt||"미션 완료"} className="mx-auto h-auto w-full rounded-xl"/>}
       {(finale?.message||current.completion)&&<MissionText value={finale?.message||current.completion||""} markdown={current.markdown}/>}
       <p>무료특강 {localTime(c.eventAt).replace("T"," ")}</p>
-      <div className="grid gap-3">
-        {(signup||chat)&&<div className={"grid gap-2 "+(signup&&chat?"grid-cols-2":"grid-cols-1")}>
-          {signup&&<a href={signup} target="_blank" rel="noopener noreferrer"
-            className={actionStyle+" bg-blue-700 text-white hover:bg-blue-800"}>무료특강 신청하기</a>}
-          {chat&&<a href={chat} target="_blank" rel="noopener noreferrer"
-            className={actionStyle+" bg-[#fee500] text-black hover:bg-[#f5dc00]"}>
-            <MessageCircle size={17} fill="currentColor" aria-hidden="true"/>카톡방 참여하기
-          </a>}
-        </div>}
-        <button className={actionStyle+" w-full border border-slate-300 bg-white text-slate-900 hover:bg-slate-50"} onClick={()=>move()}>챌린지 홈으로 돌아가기</button>
-      </div>
+      {(signup||chat)&&<div className={"grid gap-2 "+(signup&&chat?"grid-cols-2":"grid-cols-1")}>
+        {signup&&<a href={signup} target="_blank" rel="noopener noreferrer"
+          className={actionStyle+" bg-blue-700 text-white hover:bg-blue-800"}>무료특강 신청</a>}
+        {chat&&<a href={chat} target="_blank" rel="noopener noreferrer"
+          className={actionStyle+" bg-[#fee500] text-black hover:bg-[#f5dc00]"}>
+          <MessageCircle size={17} fill="currentColor" aria-hidden="true"/>카톡방 참여
+        </a>}
+      </div>}
     </div>:<article key={current.n} className="space-y-7">
       <h1 className="text-2xl font-bold">D-{current.n} · {current.title}</h1>
       {current.blocks.some(b=>b.field==="quick_mission")&&<p>직접 실습하거나 간편 미션에 답한 뒤 응답을 제출해 주세요.</p>}

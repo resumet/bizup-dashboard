@@ -117,21 +117,20 @@ try {
   await submit.click();
   await page.getByRole("button", { name: "제출 완료" }).waitFor();
   assert.equal(sent.length, 7);
-  const chat=page.getByRole("link",{name:"카톡방 참여하기"});
+  const chat=page.getByRole("link",{name:"카톡방 참여",exact:true});
   assert.equal(await chat.count(),0);
   await mission.click();
   await page.getByRole("heading", { name: "D-7 미션 완료" }).waitFor();
   assert.equal(await page.getByAltText("미션 완료").getAttribute("src"),campaign.days[0].completionImage);
-  const signup=page.getByRole("link",{name:"무료특강 신청하기"});
+  const signup=page.getByRole("link",{name:"무료특강 신청",exact:true});
   assert.equal(await signup.getAttribute("href"),campaign.signupLink);
   assert.equal(await signup.getAttribute("target"),"_blank");
   assert.equal(await chat.getAttribute("href"),campaign.chatLink);
   assert.equal(await chat.getAttribute("target"),"_blank");
   await page.getByAltText("미션 완료").evaluate(img=>img.decode());
   await page.getByText("첫 상품 후보를 찾으셨네요!").waitFor();
-  await page.getByRole("button",{name:"챌린지 홈으로 돌아가기"}).click();
-  assert.equal(await chat.count(),0);
-  assert.equal(await signup.count(),0);
+  assert.equal(await page.getByRole("button",{name:/챌린지 홈/}).count(),0);
+  assert.equal(await signup.locator("..").getByRole("link").count(),2);
   console.log(
     "Single submit, validation, quiz, retry, edit and mission passed",
   );
