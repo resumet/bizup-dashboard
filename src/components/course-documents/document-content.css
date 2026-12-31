@@ -141,6 +141,9 @@
 .document-content [data-kind="buttonLink"] {
   text-align: center;
 }
+.campaign-reading .document-content [data-kind="buttonLink"] {
+  text-align: left;
+}
 .document-content [data-kind="buttonLink"] > :is(span, a) {
   text-decoration: none;
   display: inline-block;

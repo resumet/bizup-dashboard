@@ -63,7 +63,7 @@ export function ReadingEditor({ day, course, slug, origin, save }: Props) {
     {article&&<Dialog open onOpenChange={open=>{
       if (!open && !saving && (!dirty || window.confirm("저장하지 않은 글 수정을 버리고 닫을까요?"))) setArticle(undefined);
     }}>
-      <DialogContent aria-describedby={undefined} className="flex h-[94dvh] min-w-0 flex-col gap-3 overflow-hidden p-3 sm:max-w-5xl sm:p-5" onInteractOutside={e=>e.preventDefault()}
+      <DialogContent aria-describedby={undefined} className="campaign-reading flex h-[94dvh] min-w-0 flex-col gap-3 overflow-hidden p-3 sm:max-w-5xl sm:p-5" onInteractOutside={e=>e.preventDefault()}
         onEscapeKeyDown={e=>{if(document.querySelector(".tt-modal[open]"))e.preventDefault()}}>
         <DialogTitle className="pr-8">D-{day.n} · 추천 읽을거리</DialogTitle>
         <ProductionEditor key={article.id} mode="campaign" course={course} article={article}
