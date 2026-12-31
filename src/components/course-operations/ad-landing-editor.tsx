@@ -188,8 +188,8 @@ export function AdLandingEditor({courseId,variant,courseLanding,name,instructorN
           className="h-2 w-full overflow-hidden rounded-full accent-primary" />
       </DialogContent>}
     </Dialog>
-    <fieldset disabled={busy || importing} className="min-w-0 space-y-5 rounded-xl border p-5">
-      <div className="grid min-w-0 gap-3 border-b pb-5">
+    <fieldset disabled={busy || importing} className="min-w-0 space-y-4">
+      <div className="grid min-w-0 gap-3 rounded-xl border bg-card p-5">
         <label className="grid gap-2 font-medium">기존 무료강의 신청 랜딩페이지 주소
           <Input type="url" required maxLength={2048} value={signupUrl} aria-invalid={!signupHref}
             placeholder="https://www.bizupclass.com/free-courses/…" onChange={e=>setSignupUrl(e.target.value)} />
@@ -218,8 +218,8 @@ export function AdLandingEditor({courseId,variant,courseLanding,name,instructorN
           </div>;
         })}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="mr-auto font-medium">대표이미지</span>
+      <section aria-labelledby="landing-cover" className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-5">
+        <h2 id="landing-cover" className="mr-auto text-lg font-semibold">대표이미지</h2>
         {coverUrl && (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={coverUrl} alt="대표이미지" className="h-14 w-24 rounded border object-contain" />
@@ -228,9 +228,9 @@ export function AdLandingEditor({courseId,variant,courseLanding,name,instructorN
           onChange={e=>{const file=e.target.files?.[0]; e.target.value=""; if(file) void uploadCover(file);}} />
         <Button type="button" variant="outline" onClick={()=>coverPicker.current?.click()}>{coverUrl ? "교체" : "대표이미지 추가"}</Button>
         {coverUrl && <Button type="button" variant="ghost" onClick={()=>setCoverUrl("")}>제거</Button>}
-      </div>
-      <div className="grid gap-2">
-        <label htmlFor="landing-gtm" className="font-medium">Google 태그 관리자 (GTM)</label>
+      </section>
+      <section aria-labelledby="landing-gtm-title" className="grid gap-3 rounded-xl border bg-card p-5">
+        <h2 id="landing-gtm-title" className="text-lg font-semibold"><label htmlFor="landing-gtm">Google 태그 관리자 (GTM)</label></h2>
         <div className="flex gap-2">
           <Input id="landing-gtm" value={gtmInput} maxLength={8192} aria-invalid={gtmId===null}
             placeholder="GTM-XXXXXXX 또는 설치 코드 붙여넣기"
@@ -243,99 +243,102 @@ export function AdLandingEditor({courseId,variant,courseLanding,name,instructorN
         </div>
         {gtmId===null ? <p className="text-sm text-destructive">GTM으로 시작하는 컨테이너 ID 한 개를 입력해 주세요.</p> :
           <p className="text-xs text-muted-foreground">저장하면 이 랜딩의 공개 페이지에만 적용됩니다. 추적을 중단하려면 ID를 제거한 뒤 저장하세요.</p>}
-      </div>
-      <label className="grid gap-2 font-medium">유튜브 영상
-        <Input type="url" maxLength={2048} value={youtubeUrl} onChange={event=>setYoutubeUrl(event.target.value)}
-          placeholder="유튜브 영상 링크 (선택)" aria-invalid={invalidVideo} />
-        {invalidVideo && <span className="text-sm text-destructive">유튜브 영상 주소를 확인해 주세요.</span>}
-      </label>
-      <div className="grid gap-2">
-        <label htmlFor="landing-image-source" className="font-medium">랜딩페이지에서 대표이미지와 상세 이미지 가져오기</label>
-        <div className="flex flex-wrap gap-2">
-          <Input id="landing-image-source" type="url" maxLength={2048} value={sourceUrl} className="min-w-40 flex-1"
-            placeholder="랜딩페이지 주소" onChange={event=>setSourceUrl(event.target.value)} />
-          <Button type="button" variant="outline" disabled={!sourceUrl.trim() || !!progress || importing} onClick={importImages}>
-            {importing ? <><LoaderCircle className="size-4 animate-spin" />가져오는 중</> : "이미지 가져오기"}
-          </Button>
+      </section>
+      <section aria-labelledby="landing-details" className="min-w-0 space-y-5 rounded-xl border bg-card p-5">
+        <h2 id="landing-details" className="text-lg font-semibold">상세페이지</h2>
+        <div className="grid gap-2">
+          <label htmlFor="landing-image-source" className="font-medium">랜딩페이지에서 대표이미지와 상세 이미지 가져오기</label>
+          <div className="flex flex-wrap gap-2">
+            <Input id="landing-image-source" type="url" maxLength={2048} value={sourceUrl} className="min-w-40 flex-1"
+              placeholder="랜딩페이지 주소" onChange={event=>setSourceUrl(event.target.value)} />
+            <Button type="button" variant="outline" disabled={!sourceUrl.trim() || !!progress || importing} onClick={importImages}>
+              {importing ? <><LoaderCircle className="size-4 animate-spin" />가져오는 중</> : "이미지 가져오기"}
+            </Button>
+          </div>
         </div>
-      </div>
-      <div className="grid gap-2">
-        <div className="flex items-center justify-between gap-3"><span className="font-medium">상세 이미지</span>
-          <Button type="button" size="sm" variant="outline" aria-expanded={boxOpen}
-            onClick={()=>{setBoxOpen(true); dropBox.current?.focus();}}>이미지 추가하기</Button>
+        <label className="grid gap-2 font-medium">유튜브 영상
+          <Input type="url" maxLength={2048} value={youtubeUrl} onChange={event=>setYoutubeUrl(event.target.value)}
+            placeholder="유튜브 영상 링크 (선택)" aria-invalid={invalidVideo} />
+          {invalidVideo && <span className="text-sm text-destructive">유튜브 영상 주소를 확인해 주세요.</span>}
+        </label>
+        <div className="grid gap-2">
+          <div className="flex items-center justify-between gap-3"><span className="font-medium">상세 이미지</span>
+            <Button type="button" size="sm" variant="outline" aria-expanded={boxOpen}
+              onClick={()=>{setBoxOpen(true); dropBox.current?.focus();}}>이미지 추가하기</Button>
+          </div>
+          <input ref={picker} hidden type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif" onChange={e=>{
+            const files = Array.from(e.target.files || []); e.target.value = ""; void upload(files);
+          }} />
+          {boxOpen && <button type="button" ref={dropBox}
+            className={`grid min-h-28 place-content-center gap-1 rounded-lg border-2 border-dashed p-4 text-center focus-visible:outline-2 focus-visible:outline-primary ${dragging ? "border-primary bg-muted" : "border-input"}`}
+            onClick={()=>picker.current?.click()}
+            onPaste={event=>{
+              const clipboard = event.clipboardData;
+              const files = Array.from(clipboard.files);
+              const items = Array.from(clipboard.items).filter(item=>item.kind === "file");
+              const image = files.find(file=>file.type === "image/gif")
+                ?? items.find(item=>item.type === "image/gif")?.getAsFile()
+                ?? files.find(file=>file.type.startsWith("image/"))
+                ?? items.find(item=>item.type.startsWith("image/"))?.getAsFile();
+              if (image) { event.preventDefault(); void upload([image]); }
+            }}
+            onDragOver={event=>{event.preventDefault(); event.dataTransfer.dropEffect="copy"; setDragging(true);}}
+            onDragLeave={()=>setDragging(false)}
+            onDrop={event=>{
+              event.preventDefault(); setDragging(false);
+              const files = Array.from(event.dataTransfer.files).sort((a,b)=>a.name.localeCompare(b.name,"ko",{numeric:true}));
+              void upload(files);
+            }}>
+            <span className="text-sm font-medium">파일 선택 · 이미지 붙여넣기 · 끌어다 놓기</span>
+            <span className="text-xs text-muted-foreground">JPG·PNG·WebP·GIF, 한 장당 최대 4MB. 여러 장을 끌어다 놓으면 파일명 순으로 추가됩니다.</span>
+          </button>}
         </div>
-        <input ref={picker} hidden type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif" onChange={e=>{
-          const files = Array.from(e.target.files || []); e.target.value = ""; void upload(files);
-        }} />
-        {boxOpen && <button type="button" ref={dropBox}
-          className={`grid min-h-28 place-content-center gap-1 rounded-lg border-2 border-dashed p-4 text-center focus-visible:outline-2 focus-visible:outline-primary ${dragging ? "border-primary bg-muted" : "border-input"}`}
-          onClick={()=>picker.current?.click()}
-          onPaste={event=>{
-            const clipboard = event.clipboardData;
-            const files = Array.from(clipboard.files);
-            const items = Array.from(clipboard.items).filter(item=>item.kind === "file");
-            const image = files.find(file=>file.type === "image/gif")
-              ?? items.find(item=>item.type === "image/gif")?.getAsFile()
-              ?? files.find(file=>file.type.startsWith("image/"))
-              ?? items.find(item=>item.type.startsWith("image/"))?.getAsFile();
-            if (image) { event.preventDefault(); void upload([image]); }
+        <ol className="space-y-2">{images.map((url,index)=><li key={url}
+          className={`flex flex-wrap items-center gap-2 rounded ${dropTarget === url ? "bg-muted" : ""}`}
+          onDragOver={event=>{
+            if (!draggedImage) return;
+            event.preventDefault(); event.dataTransfer.dropEffect = "move"; setDropTarget(url);
           }}
-          onDragOver={event=>{event.preventDefault(); event.dataTransfer.dropEffect="copy"; setDragging(true);}}
-          onDragLeave={()=>setDragging(false)}
           onDrop={event=>{
-            event.preventDefault(); setDragging(false);
-            const files = Array.from(event.dataTransfer.files).sort((a,b)=>a.name.localeCompare(b.name,"ko",{numeric:true}));
-            void upload(files);
+            if (!draggedImage) return;
+            event.preventDefault(); move(draggedImage,url); setDraggedImage(null); setDropTarget(null);
           }}>
-          <span className="text-sm font-medium">파일 선택 · 이미지 붙여넣기 · 끌어다 놓기</span>
-          <span className="text-xs text-muted-foreground">JPG·PNG·WebP·GIF, 한 장당 최대 4MB. 여러 장을 끌어다 놓으면 파일명 순으로 추가됩니다.</span>
-        </button>}
-      </div>
-      <ol className="space-y-2">{images.map((url,index)=><li key={url}
-        className={`flex flex-wrap items-center gap-2 rounded ${dropTarget === url ? "bg-muted" : ""}`}
-        onDragOver={event=>{
-          if (!draggedImage) return;
-          event.preventDefault(); event.dataTransfer.dropEffect = "move"; setDropTarget(url);
-        }}
-        onDrop={event=>{
-          if (!draggedImage) return;
-          event.preventDefault(); move(draggedImage,url); setDraggedImage(null); setDropTarget(null);
-        }}>
-        <button type="button" draggable={!busy && images.length > 1} disabled={images.length < 2}
-          aria-label={`이미지 ${(index+1).toLocaleString("ko-KR")} 순서 변경`} title="드래그하거나 위·아래 방향키로 순서 변경"
-          onKeyDown={event=>{
-            if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-            event.preventDefault();
-            const target = images[index + (event.key === "ArrowUp" ? -1 : 1)];
-            if (target) move(url,target);
-          }}
-          className="flex h-10 w-6 shrink-0 cursor-grab items-center justify-center text-muted-foreground active:cursor-grabbing"
-          onDragStart={event=>{
-            event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain",url);
-            setDraggedImage(url);
-          }}
-          onDragEnd={()=>{setDraggedImage(null); setDropTarget(null);}}><GripVertical className="size-4" /></button>
-        <button type="button" aria-pressed={selectedImage === url} onClick={()=>selectImage(url,index)}
-          className="mr-auto flex items-center gap-2 rounded text-sm focus-visible:outline-2 focus-visible:outline-primary">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={url} alt="" draggable={false} className="h-12 w-12 rounded border object-cover object-top"/>
-        이미지 {(index+1).toLocaleString("ko-KR")}
-        </button>
-        <Dialog>
-          <DialogTrigger asChild><Button type="button" size="sm" variant="outline">크게 보기</Button></DialogTrigger>
-          <DialogContent aria-describedby={undefined} className="max-h-[90dvh] w-fit max-w-[95vw] grid-rows-[auto_minmax(0,1fr)] sm:max-w-[95vw]">
-            <DialogTitle className="pr-9">상세 이미지 {(index+1).toLocaleString("ko-KR")}</DialogTitle>
-            <div tabIndex={0} className="min-h-0 min-w-0 overflow-auto overscroll-contain">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt={name + " 상세 이미지 " + (index+1).toLocaleString("ko-KR")} className="block h-auto w-auto max-w-none" />
-            </div>
-          </DialogContent>
-        </Dialog>
-        <Button type="button" size="sm" variant="ghost" onClick={()=>setImages(images.filter((_,i)=>i!==index))}>제거</Button>
-      </li>)}</ol>
-      <label className="grid gap-2 font-medium">신청 버튼 위 안내문
-        <textarea className="min-h-28 rounded-md border p-3 font-normal" value={notice} onChange={e=>setNotice(e.target.value)}/>
-      </label>
+          <button type="button" draggable={!busy && images.length > 1} disabled={images.length < 2}
+            aria-label={`이미지 ${(index+1).toLocaleString("ko-KR")} 순서 변경`} title="드래그하거나 위·아래 방향키로 순서 변경"
+            onKeyDown={event=>{
+              if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+              event.preventDefault();
+              const target = images[index + (event.key === "ArrowUp" ? -1 : 1)];
+              if (target) move(url,target);
+            }}
+            className="flex h-10 w-6 shrink-0 cursor-grab items-center justify-center text-muted-foreground active:cursor-grabbing"
+            onDragStart={event=>{
+              event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain",url);
+              setDraggedImage(url);
+            }}
+            onDragEnd={()=>{setDraggedImage(null); setDropTarget(null);}}><GripVertical className="size-4" /></button>
+          <button type="button" aria-pressed={selectedImage === url} onClick={()=>selectImage(url,index)}
+            className="mr-auto flex items-center gap-2 rounded text-sm focus-visible:outline-2 focus-visible:outline-primary">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url} alt="" draggable={false} className="h-12 w-12 rounded border object-cover object-top"/>
+          이미지 {(index+1).toLocaleString("ko-KR")}
+          </button>
+          <Dialog>
+            <DialogTrigger asChild><Button type="button" size="sm" variant="outline">크게 보기</Button></DialogTrigger>
+            <DialogContent aria-describedby={undefined} className="max-h-[90dvh] w-fit max-w-[95vw] grid-rows-[auto_minmax(0,1fr)] sm:max-w-[95vw]">
+              <DialogTitle className="pr-9">상세 이미지 {(index+1).toLocaleString("ko-KR")}</DialogTitle>
+              <div tabIndex={0} className="min-h-0 min-w-0 overflow-auto overscroll-contain">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={url} alt={name + " 상세 이미지 " + (index+1).toLocaleString("ko-KR")} className="block h-auto w-auto max-w-none" />
+              </div>
+            </DialogContent>
+          </Dialog>
+          <Button type="button" size="sm" variant="ghost" onClick={()=>setImages(images.filter((_,i)=>i!==index))}>제거</Button>
+        </li>)}</ol>
+        <label className="grid gap-2 font-medium">신청 버튼 위 안내문
+          <textarea className="min-h-28 rounded-md border p-3 font-normal" value={notice} onChange={e=>setNotice(e.target.value)}/>
+        </label>
+      </section>
       {copying && <p className="text-sm text-muted-foreground">국내매체용 영상, 이미지와 안내문을 불러왔습니다. 저장하면 구글 전용 랜딩에 적용됩니다.</p>}
       <label className="flex items-center gap-2"><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)} />페이지 공개</label>
       <div className="grid grid-cols-2 gap-3">
