@@ -19,11 +19,11 @@ export async function sendCompletion(channel: Channel, person: Applicant, info: 
   return response.ok ? "accepted" : response.unknown ? "unknown" : "failed";
 }
 
-export async function notifyLandingApplicant(courseId: string, person: Applicant & { kakao_id: string }) {
+export async function notifyLandingApplicant(courseId: string, person: Applicant & { kakao_id: string }, appliedAt: string) {
   const admin = createAdminClient();
   const { data, error } = await admin.from("course_ad_notice_settings")
     .select("notify_alimtalk,notify_lms,alimtalk_template,lms_template,free_chat_code,courses!inner(name,free_webinar_at,free_kakao_room_1_short_link)")
-    .eq("course_id", courseId).maybeSingle();
+    .eq("course_id", courseId).lte("started_at",appliedAt).maybeSingle();
   if (error) throw new Error("신청 완료 발송 설정 조회 실패");
   if (!data) return;
   const course = Array.isArray(data.courses) ? data.courses[0] : data.courses;

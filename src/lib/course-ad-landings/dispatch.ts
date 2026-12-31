@@ -87,6 +87,18 @@ async function processJob(job: Job | Check) {
     const info = messageInfo(config,config.code);
     await previewCompletion(channel, info, config.template);
     const sheet = await notificationSheet(channel, config.template, info, valid);
+    // A stop can arrive while the Shoong template is downloading.
+    const batch = await admin.from("ad_notice_batches").select("course_id,created_at").eq("id",job.id).single();
+    if (batch.error) throw new Error("예약 상태 확인 실패");
+    const run = await admin.from("course_ad_notice_settings").select("course_id")
+      .eq("course_id",batch.data.course_id).lte("started_at",batch.data.created_at).maybeSingle();
+    if (run.error) throw new Error("자동 발송 상태 확인 실패");
+    if (!run.data) {
+      await save({ state: "checking" });
+      const released = await admin.rpc("release_cancelled_ad_notice", { batch: job.id });
+      if (released.error) throw new Error("중지된 예약 해제 실패");
+      return;
+    }
     const talk = channel === "alimtalk";
     const callbackNumber = process.env.SHOONG_CALLBACK_NUMBER?.replace(/\D/g,"");
     if (!talk && !callbackNumber) throw new Error("발신번호 누락");

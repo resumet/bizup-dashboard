@@ -17,7 +17,7 @@ export default async function EditAdLanding({params,searchParams}:{params:Promis
   const source = copying ? data.find(row => row.variant === "domestic") : target;
   if (copying && !source) notFound();
   const landing = source && { ...source, variant, revision: target?.revision ?? "", published: target?.published ?? false };
-  return <main className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-6 lg:h-[calc(100dvh-4rem)]">
+  return <main className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-6">
     <Link href={`/services/course-operations/${courseId}/ad-landings`} className="text-sm underline">광고 랜딩·신청자 목록</Link>
     <h1 className="text-2xl font-semibold">{course.name} · {variantLabel[variant]} 랜딩 제작</h1>
     <AdLandingEditor key={copying ? "copy" : variant} {...{courseId,variant,copying}} name={course.name} landing={landing} ready={kakaoReady()}

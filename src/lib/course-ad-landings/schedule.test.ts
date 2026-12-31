@@ -57,6 +57,7 @@ test("국내매체 설정을 이전해 구글과 함께 예약하고 중복 방�
         select course_id,variant,variant||n,'test','01000000000','x','x','x','x',false,'v',now()-interval '55 minutes'
         from course_ad_landings cross join generate_series(1,2) n;`);
     await db.exec(await readFile("supabase/migrations/20261231020530_shared_landing_notification_settings.sql","utf8"));
+    await db.exec(await readFile("supabase/migrations/20261231025724_landing_notice_run_control.sql","utf8"));
     assert.deepEqual((await db.query("select alimtalk_template,lms_template from course_ad_notice_settings")).rows,
       [{alimtalk_template:"new_free_comp",lms_template:"lms_biz_comp_info"}]);
     const claim = async () => (await db.query<{ job: { action:string; people: unknown[]; id:string } | null }>("select claim_ad_notice() job")).rows[0].job;
@@ -79,6 +80,13 @@ test("국내매체 설정을 이전해 구글과 함께 예약하고 중복 방�
         {"slot":"hour_before","time":"10:00","lms":"example","lmsSince":"2026-01-01T00:00:00Z"}]'`);
     const times = await db.query("select to_char(fixed_at at time zone 'Asia/Seoul','YYYY-MM-DD HH24:MI') as local_time from ad_notice_rules order by fixed_at");
     assert.deepEqual(times.rows, [{local_time:"2034-12-30 10:00"}, {local_time:"2034-12-31 23:30"}]);
+    await db.exec("update course_ad_notice_settings set started_at=null");
+    assert.equal((await db.query("select * from ad_notice_candidates")).rows.length,0);
+    await db.exec("update course_ad_notice_settings set started_at=now()");
+    assert.equal((await db.query("select * from ad_notice_candidates")).rows.length,8);
+    await db.exec(`update course_ad_notice_settings set notification_schedule='[
+      {"slot":"60","time":"10:00","lms":"example","lmsSince":"2026-01-01T00:00:00Z"}]'`);
+    assert.equal((await db.query("select * from ad_notice_candidates")).rows.length,0);
     await db.exec("set role anon");
     await assert.rejects(db.query("select * from course_ad_notice_settings"),/permission denied/);
     await assert.rejects(db.query("select claim_ad_notice()"),/permission denied/);

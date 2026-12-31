@@ -29,10 +29,11 @@ export async function GET(request: NextRequest) {
         const { data: inserted, error } = await admin.from("course_ad_applications").upsert({
           ...profile, phone: formatOrderStudentPhone(profile.phone), course_id: intent.courseId, variant: intent.variant, source: ad.source, medium: ad.medium,
           campaign: ad.campaign, placement: ad.placement, marketing_consent: intent.marketing, consent_version: consentVersion,
-        }, { onConflict: "course_id,kakao_id", ignoreDuplicates: true }).select("variant");
+        }, { onConflict: "course_id,kakao_id", ignoreDuplicates: true }).select("variant,applied_at");
         result = error ? "failed" : "complete";
         if (!error && inserted?.[0]?.variant === intent.variant) {
-          after(() => notifyLandingApplicant(intent.courseId, profile));
+          const appliedAt = inserted[0].applied_at;
+          after(() => notifyLandingApplicant(intent.courseId, profile, appliedAt));
         }
       } else result = "missing";
     } catch { result = "failed"; }

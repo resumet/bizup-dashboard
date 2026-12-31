@@ -101,7 +101,7 @@ export function AdLandingEditor({courseId,variant,name,landing,ready,previewChat
     } catch (error) { toast(error instanceof Error ? error.message : "저장하지 못했습니다.",{tone:"error"}); }
     finally { setBusy(false); }
   }
-  return <div className="grid items-start gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
+  return <div className="grid items-start gap-6 lg:grid-cols-2">
     <Dialog open={progress !== null}>
       {progress && <DialogContent showCloseButton={false} aria-describedby={undefined}
         onCloseAutoFocus={event => { event.preventDefault(); dropBox.current?.focus(); }}>
@@ -120,7 +120,7 @@ export function AdLandingEditor({courseId,variant,name,landing,ready,previewChat
           className="h-2 w-full overflow-hidden rounded-full accent-primary" />
       </DialogContent>}
     </Dialog>
-    <fieldset disabled={busy} className="min-w-0 space-y-5 rounded-xl border p-5 lg:max-h-full lg:overflow-y-auto">
+    <fieldset disabled={busy} className="min-w-0 space-y-5 rounded-xl border p-5">
       <div className="grid gap-2">
         <div className="flex items-center justify-between gap-3"><span className="font-medium">상세 이미지</span>
           <Button type="button" size="sm" variant="outline" aria-expanded={boxOpen}
@@ -153,7 +153,7 @@ export function AdLandingEditor({courseId,variant,name,landing,ready,previewChat
           <span className="text-xs text-muted-foreground">JPG·PNG·WebP·GIF, 한 장당 최대 4MB. 여러 장을 끌어다 놓으면 파일명 순으로 추가됩니다.</span>
         </button>}
       </div>
-      <ol className="space-y-2 lg:max-h-[20dvh] lg:overflow-y-auto">{images.map((url,index)=><li key={url}
+      <ol className="space-y-2">{images.map((url,index)=><li key={url}
         className={`flex flex-wrap items-center gap-2 rounded ${dropTarget === url ? "bg-muted" : ""}`}
         onDragOver={event=>{
           if (!draggedImage) return;
@@ -202,7 +202,7 @@ export function AdLandingEditor({courseId,variant,name,landing,ready,previewChat
       <label className="flex items-center gap-2"><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)} />페이지 공개</label>
       <Button type="button" disabled={busy || progress !== null || !images.length} onClick={()=>void save()}>{busy ? "처리 중" : "저장"}</Button>
     </fieldset>
-    <section className="flex min-h-0 flex-col gap-2 lg:h-full"><h2 className="text-lg font-semibold">미리보기</h2><div ref={preview} tabIndex={0} role="region" aria-label="랜딩페이지 미리보기" className="min-h-0 overflow-hidden rounded-xl border lg:overflow-y-auto lg:overscroll-contain">
+    <section className="flex min-h-0 flex-col gap-2 lg:sticky lg:top-20 lg:h-[calc(100dvh-7rem)]"><h2 className="text-lg font-semibold">미리보기</h2><div ref={preview} tabIndex={0} role="region" aria-label="랜딩페이지 미리보기" className="min-h-0 overflow-hidden rounded-xl border lg:overflow-y-auto lg:overscroll-contain">
       <AdLandingContent {...{name,images,notice,ready,selectedImage,previewChat}} />
     </div></section>
   </div>;

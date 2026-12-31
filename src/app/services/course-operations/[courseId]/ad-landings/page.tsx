@@ -23,7 +23,7 @@ export default async function CourseAdLandings({params, searchParams}: {
   const limit = 50;
   const [settings, notices, applicants] = await Promise.all([
     admin.from("course_ad_landings").select("variant,published").eq("course_id",courseId),
-    admin.from("course_ad_notice_settings").select("notify_alimtalk,notify_lms,alimtalk_template,lms_template,free_chat_code,notification_schedule").eq("course_id",courseId).maybeSingle(),
+    admin.from("course_ad_notice_settings").select("started_at,revision,notify_alimtalk,notify_lms,alimtalk_template,lms_template,free_chat_code,notification_schedule").eq("course_id",courseId).maybeSingle(),
     admin.from("course_ad_applications").select("applied_at,applicant_name,phone,variant,source,medium,campaign,placement,marketing_consent,alimtalk_status,lms_status,alimtalk_template_error,lms_template_error",{count:"exact"})
       .eq("course_id",courseId).order("applied_at",{ascending:false}).order("kakao_id").range((page-1)*limit,page*limit-1),
   ]);
@@ -50,7 +50,7 @@ export default async function CourseAdLandings({params, searchParams}: {
         {landing?.published && <AdLandingLinks {...{courseId,variant}} origin={publicLandingOrigin()} />}
       </section>;
     })}</div>
-    <AdLandingNotifications courseId={courseId} saved={config?.notification_schedule ?? []} initial={{
+    <AdLandingNotifications courseId={courseId} initialRunning={!!config?.started_at} initialRevision={config?.revision ?? null} saved={config?.notification_schedule ?? []} initial={{
       alimtalk: config?.notify_alimtalk ?? false, lms: config?.notify_lms ?? false, code: config?.free_chat_code ?? "",
       immediate: { alimtalk: config?.alimtalk_template ?? templates.alimtalk, lms: config?.lms_template ?? templates.lms },
     }} />

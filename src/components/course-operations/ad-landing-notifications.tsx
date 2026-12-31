@@ -9,16 +9,24 @@ import { editSchedule, slotLabel, type SavedRule } from "@/lib/course-ad-landing
 import { NotificationHistory } from "./notification-history";
 
 const labels = { alimtalk: "알림톡", lms: "문자(LMS)" };
-type Action = keyof typeof labels | "save" | `preview-${keyof typeof labels}`;
+type Action = keyof typeof labels | "save" | "start" | "stop" | `preview-${keyof typeof labels}`;
 type Preview = { title: string; body: string; button: string | null; link: string };
 
-export function AdLandingNotifications({ courseId, initial, saved }: {
+export function AdLandingNotifications({ courseId, initial, saved, initialRunning, initialRevision }: {
   courseId: string;
+  initialRunning: boolean;
+  initialRevision: string | null;
   saved: SavedRule[];
   initial: { alimtalk: boolean; lms: boolean; code: string; immediate: Record<keyof typeof labels,string> };
 }) {
   const [settings, setSettings] = useState(initial);
   const [schedule, setSchedule] = useState(() => editSchedule(saved));
+  const [running, setRunning] = useState(initialRunning);
+  const [revision, setRevision] = useState(initialRevision);
+  const snapshot = JSON.stringify([settings,schedule]);
+  const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
+  const dirty = snapshot !== savedSnapshot;
+  const configured = settings.alimtalk || settings.lms || schedule.some(row => row.alimtalkEnabled || row.lmsEnabled);
   const [index, setIndex] = useState(-1);
   const current = schedule[index];
   const update = (changes: Partial<typeof current>) => setSchedule(rows => rows.map((row,i) => i === index ? { ...row, ...changes } : row));
@@ -26,11 +34,17 @@ export function AdLandingNotifications({ courseId, initial, saved }: {
   const [preview, setPreview] = useState<(Preview & { talk: boolean }) | null>(null);
   async function submit(action: Action) {
     if (pending || ((action === "alimtalk" || action === "lms") && !confirm(`010-2378-7490으로 ${labels[action]}을 실제 발송할까요?`))) return;
+    if (action === "start" && !confirm("저장한 설정으로 국내매체·구글 신청자에게 실제 자동 발송을 시작할까요? 웨비나 기준 예약은 기존 신청자도 포함됩니다.")) return;
+    if ((action === "stop" || (action === "save" && running)) && !confirm(
+      (action === "save" ? "새 설정을 저장하고 자동 발송을 중지할까요? 저장 후 다시 시작해야 합니다." : "자동 발송을 중지할까요?") +
+      "\n이미 슝에 접수된 예약은 다음 처리 때 취소를 요청합니다. 발송이 임박했거나 진행 중인 메시지는 발송될 수 있습니다."
+    )) return;
+    const toggle = action === "start" || action === "stop";
     setPending(action);
     try {
       const response = await fetch(`/api/course-operations/${courseId}/ad-landings/notifications`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...settings, action, schedule, slot: current?.slot }),
+        method: toggle ? "PATCH" : "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(toggle ? { action,revision } : { ...settings, action, schedule, slot: current?.slot, revision }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.message);
@@ -38,7 +52,13 @@ export function AdLandingNotifications({ courseId, initial, saved }: {
         setPreview({ ...result, talk: action === "preview-alimtalk" });
         return;
       }
-      toast(action === "save" ? "발송 설정을 저장했습니다." : "슝에 테스트 발송을 접수했습니다.");
+      if (toggle || action === "save") {
+        setRunning(result.running);
+        setRevision(result.revision);
+        if (action === "save") setSavedSnapshot(snapshot);
+        toast(action === "save" ? "설정을 저장했습니다. 자동 발송은 중지 상태입니다." :
+          result.running ? "자동 발송을 시작했습니다." : "자동 발송을 중지했습니다. 예약 내역에서 취소 상태를 확인하세요.");
+      } else toast("슝에 테스트 발송을 접수했습니다.");
     } catch (error) {
       toast(error instanceof Error ? error.message : "요청에 실패했습니다.", { tone: "error" });
     } finally { setPending(null); }
@@ -46,9 +66,17 @@ export function AdLandingNotifications({ courseId, initial, saved }: {
   return <fieldset disabled={!!pending} className="min-w-0 space-y-3 rounded-xl border p-5 text-sm">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-lg font-semibold">국내매체·구글 공통 자동 발송</h2>
+      <span role="status" className={`rounded-full px-2.5 py-1 text-xs font-semibold ${running ? "bg-emerald-100 text-emerald-800" : "bg-muted text-muted-foreground"}`}>
+        {running ? "발송 중" : "중지됨"}
+      </span>
       <NotificationHistory courseId={courseId} />
-      <Button size="sm" onClick={() => submit("save")}>{pending === "save" ? "저장 중" : "설정 저장"}</Button>
+      <Button size="sm" variant="outline" disabled={!!revision && !dirty} onClick={() => submit("save")}>{pending === "save" ? "저장 중" : "설정 저장"}</Button>
+      <Button size="sm" variant={running ? "destructive" : "default"} disabled={!running && (!revision || dirty || !configured)}
+        onClick={() => submit(running ? "stop" : "start")}>
+        {pending === "start" ? "시작 중" : pending === "stop" ? "중지 중" : running ? "자동 발송 중지" : "자동 발송 시작"}
+      </Button>
     </div>
+    {dirty && <p className="text-sm text-amber-700">{running ? "기존 설정으로 발송 중입니다. 변경사항을 저장하면 자동 발송이 중지됩니다." : "설정을 먼저 저장한 후 자동 발송을 시작하세요."}</p>}
     <label className="flex items-center gap-3">무료 단톡방 입장코드
       <Input className="w-40" maxLength={30} placeholder="코드가 없으면 없음" value={settings.code}
         onChange={event => setSettings({ ...settings, code: event.target.value })} />
@@ -63,7 +91,7 @@ export function AdLandingNotifications({ courseId, initial, saved }: {
     </div>
     {current && current.slot !== "60" && current.slot !== "hour_before" && <label className="flex items-center gap-3">웨비나 {current.slot}일 전 (한국 시간)
       <Input className="w-36" type="time" value={current.time} onChange={e => update({ time: e.target.value })} /></label>}
-    <p className="text-xs leading-relaxed text-muted-foreground">{current && current.slot !== "60" ? "기존 국내매체·구글 신청자도 포함됩니다. 지난 시점은 제외합니다." : "저장 이후 신규 신청자에게 적용됩니다."} 테스트는 010-2378-7490으로만 발송합니다.</p>
+    <p className="text-xs leading-relaxed text-muted-foreground">{current && current.slot !== "60" ? "기존 국내매체·구글 신청자도 포함됩니다. 지난 시점은 제외합니다." : "자동 발송 시작 이후 신규 신청자에게 적용됩니다."} 테스트는 010-2378-7490으로만 발송합니다.</p>
     {(["alimtalk", "lms"] as const).map(channel => <div key={channel} className="flex flex-wrap items-center gap-2">
       <label className="flex items-center gap-2"><input type="checkbox" checked={current ? current[`${channel}Enabled`] : settings[channel]}
         onChange={event => current ? update({ [channel + "Enabled"]: event.target.checked }) : setSettings({ ...settings, [channel]: event.target.checked })} />{labels[channel]}</label>
