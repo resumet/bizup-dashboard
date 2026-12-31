@@ -28,6 +28,9 @@ const comparisonSchema=z.object({
 const blockSchema = z.object({
   id:z.uuid(), type:z.enum(Object.keys(labels) as [Kind,...Kind[]]), text:z.string().max(4000),
   url, options:z.array(z.string().max(160)).max(20), answer:z.enum(["O","X"]).optional(),
+  sourceId:z.string().max(100).optional(),placeholder:z.string().max(500).optional(),maxLength:z.number().int().min(1).max(1000).optional(),
+  minSelections:z.number().int().min(1).max(20).optional(),maxSelections:z.number().int().min(1).max(20).optional(),
+  voteHeaders:z.array(z.string().max(160)).length(3).optional(),note:z.string().max(500).optional(),
   correctIndex:z.number().int().min(0).max(19).optional(), voteRows:z.array(comparisonSchema.shape.rows.element).max(20).optional(),
   comparison:comparisonSchema.optional(), explanation:z.string().max(1000).optional(), required:z.boolean(), field:z.string().regex(/^[a-z_]{0,50}$/),
 }).refine(b=>b.type!=="comparison"||!!b.comparison,"상품 비교표가 필요합니다.");
@@ -39,7 +42,12 @@ export type PublicReading = Reading & { day:number };
 export const readingPath = (slug:string,id:string) => "/challenge/"+slug+"/read/"+id;
 export const draftSchema = z.object({
   title:z.string().trim().min(1).max(150), cover:url, intro:z.string().max(1500), cta:z.string().max(70),
+  homeTitle:z.string().max(150).optional(),subtitle:z.string().max(250).optional(),
+  finale:z.object({title:z.string().max(200),message:z.string().max(4000),image:url,alt:z.string().max(300),next:z.string().max(100)}).optional(),
   days:z.array(z.object({ n:z.number().int(), title:z.string().max(100), unlock:z.iso.datetime(),
+    submitLabel:z.string().max(80).optional(),responseTitle:z.string().max(200).optional(),showScore:z.boolean().optional(),showFeedback:z.boolean().optional(),
+    completionTitle:z.string().max(200).optional(),completionAlt:z.string().max(300).optional(),nextLabel:z.string().max(100).optional(),
+    assetNotes:z.string().max(12000).optional(),markdown:z.boolean().optional(),
     responseMessage:z.string().max(4000).optional(),completionImage:url.optional(),
     chat:z.string().max(10000).optional(),completion:z.string().max(4000).optional(),
     readings:z.array(readingSchema).optional(), blocks:z.array(blockSchema).max(40) })).length(7),
@@ -146,10 +154,10 @@ export function snapshot(draft:Draft,c:Course):Snapshot {
   return {...draft,days,instructor:c.instructor_name,course:c.name,cohort:c.cohort,eventAt:c.free_webinar_at};
 }
 export function publicView(s:Snapshot,slug:string,version:number,loginReady:boolean,now=Date.now()):PublicCampaign {
-  return {...s,slug,version,loginReady,days:s.days.map(d=>{
+  return {...s,finale:Date.parse(s.days[6].unlock)<=now?s.finale:undefined,slug,version,loginReady,days:s.days.map(d=>{
     const locked=Date.parse(d.unlock)>now;
-    const visible={...d};delete visible.chat;
-    return {...visible, completionImage:locked?undefined:d.completionImage,responseMessage:locked?undefined:d.responseMessage,completion:locked?undefined:d.completion, locked, title:locked?"":d.title,readings:locked?[]:d.readings?.map(({id,title})=>({id,title})),blocks:locked?[]:d.blocks.map(b=>{
+    const visible={...d};delete visible.chat;delete visible.assetNotes;
+    return {...visible, responseTitle:locked?undefined:d.responseTitle,completionTitle:locked?undefined:d.completionTitle,completionAlt:locked?undefined:d.completionAlt,completionImage:locked?undefined:d.completionImage,responseMessage:locked?undefined:d.responseMessage,completion:locked?undefined:d.completion, locked, title:locked?"":d.title,readings:locked?[]:d.readings?.map(({id,title})=>({id,title})),blocks:locked?[]:d.blocks.map(b=>{
       const copy={...b}; delete copy.answer;delete copy.correctIndex; delete copy.explanation;return copy;
     })};
   })};

@@ -5,6 +5,7 @@ import {ArrowLeft,ArrowRight,BookOpen,Check,ExternalLink,LockKeyhole,MessageCirc
 import {toast} from "@/components/ui/toast";
 import {canComplete,emptyProgress,localTime,numbers,responses,readingPath,safeUrl,type Block,type Progress,type PublicCampaign} from "@/lib/warmup/model";
 import type {Action} from "@/lib/warmup/participation";
+import {MissionText} from "./mission-text";
 import {ChallengeVideo} from "./video";
 
 const primary="flex min-h-13 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3 font-semibold text-white hover:bg-blue-800 disabled:bg-slate-300 disabled:text-slate-600";
@@ -50,8 +51,8 @@ function Prompt({block:b,selected,setSelected,disabled,feedback}:{
   if(b.type==="vote")return <fieldset disabled={disabled} className="min-w-0 space-y-3">
     <legend className="mb-3 text-lg font-bold">{b.text}{b.required&&" *"}</legend>
     <table className="w-full table-fixed border-collapse text-center [overflow-wrap:anywhere]">
-      <thead><tr>{!!b.voteRows?.length&&<th className="w-1/4 border p-2">구분</th>}
-        {["A","B"].map(v=><th key={v} scope="col" className="border bg-slate-50 p-2">{v}</th>)}</tr></thead>
+      <thead><tr>{!!b.voteRows?.length&&<th className="w-1/4 border p-2">{b.voteHeaders?.[0]??"구분"}</th>}
+        {(b.voteHeaders?.slice(1)??["A","B"]).map(v=><th key={v} scope="col" className="border bg-slate-50 p-2">{v}</th>)}</tr></thead>
       <tbody>{b.voteRows?.map((row,i)=><tr key={i}><th scope="row" className="border p-2">{row.label}</th><td className="border p-2">{row.a}</td><td className="border p-2">{row.b}</td></tr>)}
         <tr>{!!b.voteRows?.length&&<th className="border p-2">선택</th>}
           {b.options.map((option,i)=><td key={i} className={"border "+(selected[0]===option?"bg-blue-50 text-blue-900":"")}>
@@ -62,15 +63,16 @@ function Prompt({block:b,selected,setSelected,disabled,feedback}:{
         </tr>
       </tbody>
     </table>
+    {b.note&&<p className="text-sm text-slate-600">{b.note}</p>}
   </fieldset>;
   const multi=b.type==="multi",question=b.type==="question";
   return <fieldset disabled={disabled} className="space-y-3">
     <legend className="mb-3 text-lg font-bold">{b.text}{b.required&&" *"}</legend>
     {question?<label className="block">
-      <textarea className="w-full rounded-xl border bg-white p-3" maxLength={1000} rows={4} placeholder="연락처 등 개인정보는 적지 마세요."
+      <textarea className="w-full rounded-xl border bg-white p-3" maxLength={b.maxLength??1000} rows={4} placeholder={b.placeholder||"연락처 등 개인정보는 적지 마세요."}
         value={selected[0]||""} onChange={e=>setSelected([e.target.value])} />
     </label>:b.options.map((option,i)=><label key={i} className={"flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 "+(selected.includes(option)?"border-blue-500 bg-blue-50 text-blue-900":"bg-white")}>
-      <input type={multi?"checkbox":"radio"} className="size-5 shrink-0 accent-blue-700" name={b.id} checked={selected.includes(option)}
+      <input type={multi?"checkbox":"radio"} className="size-5 shrink-0 accent-blue-700" name={b.id} disabled={multi&&!selected.includes(option)&&selected.length>=(b.maxSelections??20)} checked={selected.includes(option)}
         onChange={()=>setSelected(multi?(selected.includes(option)?selected.filter(v=>v!==option):[...selected,option]):[option])}/>{option}</label>)}
     {feedback&&<p role="status" className="rounded-xl bg-blue-50 p-4 text-blue-950">{feedback}</p>}
   </fieldset>;
@@ -84,14 +86,17 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
   const [day,setDay]=useState(initialDay);
   const [busy,setBusy]=useState(false);
   const [edits,setEdits]=useState<Progress["answers"]>({});
+  const [marks,setMarks]=useState<Record<string,boolean>>({});
   const [feedback,setFeedback]=useState<Record<string,string>>({});
   const [finished,setFinished]=useState(false);
   const started=useRef<ReturnType<typeof send>|null>(null);
   const top=useRef<HTMLDivElement>(null);
   const today=c.days.filter(d=>!d.locked).at(-1);
+  const finale=p.done.length===7?c.finale:undefined;
   const current=c.days.find(d=>d.n===day);
   const blocks=current?.blocks??[];
   const prompts=blocks.filter(b=>responses.includes(b.type));
+  const graded=prompts.filter(b=>b.type==="objective"||b.type==="quiz");
   const ordered=[...blocks.filter(b=>!responses.includes(b.type)&&!["mission","login","intent"].includes(b.type)),...prompts,
     ...blocks.filter(b=>["login","intent"].includes(b.type)),...blocks.filter(b=>b.type==="mission")];
   const valuesFor=(b:Block)=>edits[b.id]??p.answers[b.id]??[];
@@ -100,7 +105,7 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
     const saved=p.answers[b.id]??[];
     return values.length===saved.length&&values.every((v,i)=>b.type==="comparison"?saved[i]===v:saved.includes(v))?[]:[{b,values}];
   });
-  const missing=prompts.find(b=>b.type==="comparison"?(b.required||valuesFor(b).length)&&valuesFor(b).filter(v=>v.trim()).length!==2:(b.required||p.answers[b.id]?.length)&&!valuesFor(b).some(v=>v.trim()));
+  const missing=prompts.find(b=>b.type==="multi"&&valuesFor(b).length>0&&valuesFor(b).length<(b.minSelections??1)?true:b.type==="comparison"?(b.required||valuesFor(b).length)&&valuesFor(b).filter(v=>v.trim()).length!==2:(b.required||p.answers[b.id]?.length)&&!valuesFor(b).some(v=>v.trim()));
   const locked=current?.locked;
   const version=c.version;
   useEffect(()=>{
@@ -113,7 +118,7 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
     void started.current.then(result=>{
       if(cancelled)return;
       if(!result.progress){setOffline(true);return;}
-      setProgress(result.progress);setFeedback(result.feedback??{});setLoaded(true);
+      setMarks(result.marks??{});setProgress(result.progress);setFeedback(result.feedback??{});setLoaded(true);
       if(params.has("login")&&!result.progress.loggedIn)toast("로그인을 마치지 못했습니다. 기존 참여 기록은 유지됩니다.",{tone:"info"});
     });
     const back=()=>{setDay(Number(location.pathname.split("/day/")[1])||undefined);setFinished(false);};
@@ -166,6 +171,7 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
           const result=await submit(b,"response",values);
           if(result.error){errors.push(result.error);return;}
           setProgress(old=>({...old,answers:{...old.answers,[b.id]:values}}));
+          if(typeof result.correct==="boolean")setMarks(old=>({...old,[b.id]:result.correct}));
           if(b.type==="comparison"&&result.explanation)setFeedback(old=>({...old,[b.id]:result.explanation}));
           if(b.type==="quiz"||b.type==="objective")setFeedback(old=>({...old,[b.id]:(result.correct?"정답입니다. ":"아쉽게도 오답입니다. ")+(result.explanation||"")}));
         }));
@@ -177,7 +183,7 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
   function render(b:Block){
     switch(b.type){
       case "heading":return <h3 className="text-xl font-bold">{b.text}</h3>;
-      case "text":return <p className="whitespace-pre-wrap leading-7">{b.text}</p>;
+      case "text":return <MissionText value={b.text} markdown={current?.markdown}/>;
       case "divider":return <hr/>;
       case "image":return safeUrl(b.url)?<img loading="lazy" src={b.url} alt={b.text} className="w-full rounded-xl"/>:null;
       case "button":return safeUrl(b.url)?<a className={primary} href={b.url} target="_blank" rel="noopener noreferrer">{b.text}</a>:null;
@@ -211,7 +217,7 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
         }}>{current&&p.done.includes(current.n)?"완료 기록 보기":b.text}<ArrowRight size={18}/></button></>;
       default:return <Prompt block={b} disabled={!loaded||busy} selected={valuesFor(b)}
         setSelected={values=>setEdits(old=>({...old,[b.id]:values}))}
-        feedback={pending.some(item=>item.b.id===b.id)?undefined:feedback[b.id]}/>;
+        feedback={current?.showFeedback===false||pending.some(item=>item.b.id===b.id)?undefined:feedback[b.id]}/>;
     }
   }
   return <div ref={top} className="mx-auto min-h-full w-full max-w-[600px] break-keep bg-white px-5 pb-10 pt-5 text-base text-slate-950 [overflow-wrap:anywhere]">
@@ -223,7 +229,9 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
     {!current?<div className="space-y-5">
       <h1 className="text-3xl font-bold leading-tight">{c.title}</h1>
       {safeUrl(c.cover)&&<img src={c.cover} alt={c.title} className="max-h-80 w-full rounded-2xl object-cover"/>}
-      <p className="whitespace-pre-wrap leading-7">{c.intro}</p>
+      {c.subtitle&&<p>{c.subtitle}</p>}
+      {c.homeTitle&&<h2 className="text-xl font-bold">{c.homeTitle}</h2>}
+      <MissionText value={c.intro} markdown={!!c.homeTitle}/>
       <div className="rounded-2xl bg-blue-50 p-4 leading-7"><strong>{c.instructor} · {c.course}</strong><br/>무료특강 {localTime(c.eventAt).replace("T"," ")} (한국시간)</div>
       <div className="grid grid-cols-7 gap-1">{numbers.map(n=><div key={n} className={"h-2 rounded "+(p.done.includes(n)?"bg-blue-600":"bg-slate-100")}/>)}</div>
       {today?<button className={primary} onClick={()=>move(today.n)}>{c.cta}<ArrowRight size={18}/></button>:<p>첫 미션은 {localTime(c.days[0].unlock).replace("T"," ")}에 공개됩니다.</p>}
@@ -233,11 +241,11 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
         {today?.n===d.n&&<strong className="text-blue-700">오늘</strong>}{d.locked?<LockKeyhole size={18}/>:p.done.includes(d.n)?<Check className="text-blue-700"/>:<ArrowRight size={18}/>}</button>)}</div>
     </div>:current.locked?<p>{localTime(current.unlock).replace("T"," ")}에 공개됩니다.</p>:finished?<div className="space-y-6 py-10 text-center">
       <Check className="mx-auto size-14 rounded-full bg-blue-100 p-3 text-blue-700"/>
-      <h1 className="text-2xl font-bold">{p.done.length===7?"7일 챌린지 완주!":"D-"+current.n+" 미션 완료"}</h1>
-      {current.completionImage&&safeUrl(current.completionImage)&&<img src={current.completionImage} alt="미션 완료" className="mx-auto h-auto w-full rounded-xl"/>}
-      {current.completion&&<p className="whitespace-pre-line text-lg leading-8">{current.completion}</p>}
+      <h1 className="text-2xl font-bold">{p.done.length===7?finale?.title||"7일 챌린지 완주!":current.completionTitle||"D-"+current.n+" 미션 완료"}</h1>
+      {safeUrl(finale?.image??current.completionImage??"")&&<img src={finale?.image??current.completionImage} alt={finale?.alt||current.completionAlt||"미션 완료"} className="mx-auto h-auto w-full rounded-xl"/>}
+      {(finale?.message||current.completion)&&<MissionText value={finale?.message||current.completion||""} markdown={current.markdown}/>}
       <p>무료특강 {localTime(c.eventAt).replace("T"," ")}</p>
-      <button className={primary} onClick={()=>move()}>참여 기록 보기</button>
+      <button className={primary} onClick={()=>move()}>{finale?.next||current.nextLabel||"참여 기록 보기"}</button>
     </div>:<article key={current.n} className="space-y-7">
       <h1 className="text-2xl font-bold">D-{current.n} · {current.title}</h1>
       {current.blocks.some(b=>b.field==="quick_mission")&&<p>직접 실습하거나 간편 미션에 답한 뒤 응답을 제출해 주세요.</p>}
@@ -257,9 +265,13 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
           {loaded&&missing&&<p className="text-sm text-slate-600">{missing.type==="comparison"?"상품과 선택 이유를 모두 선택해 주세요.":missing.required?"필수 질문에 모두 답해 주세요.":"이미 제출한 응답은 비워 둘 수 없습니다."}</p>}
           <button type="button" className="min-h-12 w-full rounded-xl bg-slate-900 px-4 py-3 font-semibold text-white disabled:opacity-50"
             disabled={!loaded||busy||!!missing||!pending.length} onClick={submitAnswers}>
-            {!pending.length&&prompts.some(item=>p.answers[item.id]?.length)?"제출 완료":"응답 제출하기"}
+            {!pending.length&&prompts.some(item=>p.answers[item.id]?.length)?"제출 완료":current.submitLabel||"응답 제출하기"}
           </button>
-          {!busy&&!pending.length&&!missing&&current.responseMessage&&prompts.some(q=>p.answers[q.id]?.length)&&<p role="status" className="whitespace-pre-line rounded-xl bg-blue-50 p-4 text-blue-950">{current.responseMessage}</p>}
+          {!busy&&!pending.length&&!missing&&current.responseMessage&&prompts.some(q=>p.answers[q.id]?.length)&&<div role="status" className="space-y-2 rounded-xl bg-blue-50 p-4 text-blue-950">
+            {current.responseTitle&&<strong>{current.responseTitle}</strong>}
+            {current.showScore&&graded.length>0&&graded.every(b=>b.id in marks)&&<p>{graded.length}문항 중 {graded.filter(b=>marks[b.id]).length}문항 정답</p>}
+            <MissionText value={current.responseMessage} markdown={current.markdown}/>
+          </div>}
           {prompts.map(q=>q.type==="comparison"&&feedback[q.id]&&!pending.some(item=>item.b.id===q.id)&&
             <aside key={q.id} role="status" className="rounded-xl bg-blue-50 p-4 text-blue-950">
               <strong>강사 해설</strong><p className="mt-2 whitespace-pre-line leading-7">{feedback[q.id]}</p>

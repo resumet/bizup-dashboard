@@ -214,6 +214,18 @@ try {
   await click("다시 불러오기");
   if(!await page.getByLabel("글 본문").isVisible())await page.getByText("추가 설정",{exact:true}).click();
   await page.getByLabel("글 본문").waitFor();
+  if(process.env.CHALLENGE_MD){
+    await page.getByLabel("챌린지 MD 파일").setInputFiles(process.env.CHALLENGE_MD);
+    await click("7일치 적용");
+    await click("초안 저장");
+    await page.getByText("저장된 초안",{exact:true}).waitFor();
+    const imported=snapshot(row.draft,course);
+    assert.equal(imported.days.flatMap(d=>d.blocks.filter(b=>b.sourceId)).length,19);
+    assert.equal(imported.days[2].blocks.find(b=>b.type==="vote").voteRows.length,5);
+    assert.equal(imported.days[4].blocks.find(b=>b.type==="objective").correctIndex,2);
+    assert.ok(imported.days.every(d=>d.responseTitle&&d.completionTitle&&d.readings.length>=1));
+    console.log("MD imported through browser and saved");
+  }
   await click("연동 종료");
   await page.getByText("연동이 종료되었습니다.").waitFor();
   assert.equal((await patch(2, row.draft)).status, 401);

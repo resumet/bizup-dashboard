@@ -1,4 +1,5 @@
 "use client";
+import {MarkdownUpload} from "@/components/warmup/markdown-upload";
 
 import {useEffect,useRef,useState} from "react";
 import {ArrowLeft,Copy,ExternalLink,Link2,Plus,Save,Smartphone} from "lucide-react";
@@ -160,6 +161,7 @@ export function Manager({initialCourseId}:{initialCourseId?:string}){
     {tab==="콘텐츠 편집"?<UploadState.Provider value={setBusy}><fieldset disabled={!canEdit||busy} className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(300px,0.8fr)_minmax(420px,1.3fr)]">
       <section className={box+" min-w-0 space-y-4"}>
         <h2 className="text-lg font-semibold">캠페인 정보</h2>
+        <MarkdownUpload draft={d} update={modify} instructor={course.instructor_name} eventAt={course.free_webinar_at}/>
         <label className="block">강의 / 기수<select className={input} disabled={locked} value={course.id} onChange={e=>{
           const c=courses.find(x=>x.id===e.target.value)!;
           const next=rebase(d,c);

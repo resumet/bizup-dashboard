@@ -155,10 +155,12 @@ export function Editor({draft,course,update,n,select,children}:{draft:Draft;cour
         {(["objective","question","single","multi","quiz","vote"] as const).map(k=><option key={k} value={k}>{labels[k]}</option>)}
       </select><Button disabled={full} onClick={()=>add(kind)}><Plus/>질문 추가</Button></div>
     </section>
+    {day.responseTitle!==undefined&&<label className="block">응답 완료 제목<input className={input} value={day.responseTitle} maxLength={200} onChange={e=>edit({responseTitle:e.target.value})}/></label>}
     <label className="block font-semibold">응답 완료<textarea rows={3} className={input+" mt-2"} placeholder="응답 제출 후 보여줄 문구" maxLength={4000} value={day.responseMessage??""} onChange={e=>edit({responseMessage:e.target.value})}/></label>
     <section className="space-y-3 border-t pt-4">
       <h3 className="font-semibold">미션 완료</h3>
       <label className="block text-sm">버튼 문구<input className={input} maxLength={100} value={mission?.text??"미션 완료하기"} onChange={e=>mission&&patch(mission,{text:e.target.value})}/></label>
+      {day.completionTitle!==undefined&&<label className="block">미션 완료 제목<input className={input} value={day.completionTitle} maxLength={200} onChange={e=>edit({completionTitle:e.target.value})}/></label>}
       <div className="text-sm">완료 화면 이미지<Picture course={course} url={day.completionImage??""} update={completionImage=>edit({completionImage})}/></div>
       <label className="block text-sm">완료 화면 안내 문구<textarea aria-label="미션 완료 문구" className={input} rows={3} maxLength={4000} value={day.completion??""} onChange={e=>edit({completion:e.target.value})}/></label>
     </section>
@@ -166,6 +168,7 @@ export function Editor({draft,course,update,n,select,children}:{draft:Draft;cour
       <summary className="cursor-pointer font-semibold">추가 설정</summary>
       <label className="block">공개 시각 (한국시간)<input disabled={!course} type="datetime-local" className={input} value={localTime(day.unlock)} onChange={e=>{if(e.target.value)edit({unlock:new Date(e.target.value+"+09:00").toISOString()});}}/></label>
       <label className="block">단톡방 발송 문구<textarea aria-label="단톡방 발송 문구" className={input} rows={8} maxLength={10000} value={day.chat??""} onChange={e=>edit({chat:e.target.value})}/></label>
+      {day.assetNotes&&<details><summary>미디어 제작 메모</summary><p className="whitespace-pre-line">{day.assetNotes}</p></details>}
       {children}
       {extras.map(b=><div key={b.id} className="rounded-xl border p-3">
         <div className="flex items-center justify-between"><strong>{labels[b.type]}</strong>

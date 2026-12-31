@@ -32,6 +32,8 @@ function response(block:Block,values:string[]):Pick<Write,"name"|"meta">|null {
   }
   if(!values.length||new Set(values).size!==values.length||(block.type!=="multi"&&values.length!==1))return null;
   const meta={values,field:block.field};
+  if(block.type==="question"&&values[0].length>(block.maxLength??1000))return null;
+  if(block.type==="multi"&&(values.length<(block.minSelections??1)||values.length>(block.maxSelections??20)))return null;
   if(block.type==="question"&&["product_candidate","product_problem"].includes(block.field))return {name:"survey_submit",meta};
   if(block.type==="question")return {name:"question_submit",meta};
   if(values.some(v=>!block.options.includes(v)))return null;

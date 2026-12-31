@@ -1,4 +1,5 @@
 "use client";
+import {MarkdownUpload} from "@/components/warmup/markdown-upload";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -168,6 +169,7 @@ export function WarmupDraft({ id }: { id: string }) {
       >
         <section className={box + " grid gap-4"}>
           <h2 className="text-lg font-semibold">{course.name}</h2>
+          <MarkdownUpload draft={draft} update={update} agent instructor={course.instructor_name} eventAt={course.free_webinar_at}/>
           <p>
             {[
               course.instructor_name,
