@@ -218,17 +218,6 @@ export function AdLandingEditor({courseId,variant,courseLanding,name,instructorN
           </div>;
         })}
       </div>
-      <section aria-labelledby="landing-cover" className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-5">
-        <h2 id="landing-cover" className="mr-auto text-lg font-semibold">대표이미지</h2>
-        {coverUrl && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={coverUrl} alt="대표이미지" className="h-14 w-24 rounded border object-contain" />
-        )}
-        <input hidden type="file" ref={coverPicker} accept="image/jpeg,image/png,image/webp,image/gif"
-          onChange={e=>{const file=e.target.files?.[0]; e.target.value=""; if(file) void uploadCover(file);}} />
-        <Button type="button" variant="outline" onClick={()=>coverPicker.current?.click()}>{coverUrl ? "교체" : "대표이미지 추가"}</Button>
-        {coverUrl && <Button type="button" variant="ghost" onClick={()=>setCoverUrl("")}>제거</Button>}
-      </section>
       <section aria-labelledby="landing-gtm-title" className="grid gap-3 rounded-xl border bg-card p-5">
         <h2 id="landing-gtm-title" className="text-lg font-semibold"><label htmlFor="landing-gtm">Google 태그 관리자 (GTM)</label></h2>
         <div className="flex gap-2">
@@ -255,6 +244,17 @@ export function AdLandingEditor({courseId,variant,courseLanding,name,instructorN
               {importing ? <><LoaderCircle className="size-4 animate-spin" />가져오는 중</> : "이미지 가져오기"}
             </Button>
           </div>
+        </div>
+        <div role="group" aria-labelledby="landing-cover" className="flex flex-wrap items-center gap-2">
+          <span id="landing-cover" className="mr-auto font-medium">대표이미지</span>
+          {coverUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={coverUrl} alt="대표이미지" className="h-14 w-24 rounded border object-contain" />
+          )}
+          <input hidden type="file" ref={coverPicker} accept="image/jpeg,image/png,image/webp,image/gif"
+            onChange={e=>{const file=e.target.files?.[0]; e.target.value=""; if(file) void uploadCover(file);}} />
+          <Button type="button" variant="outline" onClick={()=>coverPicker.current?.click()}>{coverUrl ? "교체" : "대표이미지 추가"}</Button>
+          {coverUrl && <Button type="button" variant="ghost" onClick={()=>setCoverUrl("")}>제거</Button>}
         </div>
         <label className="grid gap-2 font-medium">유튜브 영상
           <Input type="url" maxLength={2048} value={youtubeUrl} onChange={event=>setYoutubeUrl(event.target.value)}
