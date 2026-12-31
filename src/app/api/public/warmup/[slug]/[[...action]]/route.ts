@@ -15,7 +15,7 @@ async function handle(req:NextRequest,{params}:Context){
     const reading=req.method==="GET"&&action.length===2&&action[0]==="read";
     if(action.length>1&&!reading)return error("잘못된 주소입니다.",404);
     if(req.method==="POST"&&req.headers.get("origin")!==origin())return error("접근할 수 없습니다.",403);
-    const c=await live(slug);
+    const c=await live(slug,req.method==="GET"&&!action.length);
     if(!c)return error("공개 중인 캠페인이 없습니다.",404);
     const route=action[0], prior=visitor(req,c);
     if(req.method==="GET"){
@@ -23,7 +23,7 @@ async function handle(req:NextRequest,{params}:Context){
         const article=publicReading(c.published,action[1]);
         return article?json(article):error("공개 중인 글이 없습니다.",404);
       }
-      if(!route)return json(publicView(c.published,c.slug,c.version,ready()));
+      if(!route)return json({...publicView(c.published,c.slug,c.version,ready()),chatLink:c.chatLink});
       if(route==="progress")return json(prior?await readProgress(c,prior):emptyProgress);
       return error("잘못된 주소입니다.",404);
     }

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { callbackPath,fetchKakaoAccount } from "@/lib/course-ad-landings/oauth";
 import { applicantEmailKey,applicantPhoneKey } from "@/lib/free-students/unpaid";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { slugSchema,statusAt,type Campaign, type Snapshot } from "./model";
+import { safeUrl, slugSchema,statusAt,type Campaign, type Snapshot } from "./model";
 import { progressOf,type Write,type EventRow } from "./participation";
 
 export function origin(){
@@ -17,13 +17,17 @@ function settings(){
     secret:own?process.env.WARMUP_KAKAO_CLIENT_SECRET:process.env.COURSE_AD_KAKAO_CLIENT_SECRET};
 }
 export function ready(){return !!settings().key;}
-export type Live = Pick<Campaign,"id"|"slug"|"version"> & {published:Snapshot};
-export async function live(slug:string):Promise<Live|null>{
+export type Live = Pick<Campaign,"id"|"slug"|"version"> & {published:Snapshot;chatLink?:string};
+export async function live(slug:string,withChat=false):Promise<Live|null>{
   if(!slugSchema.safeParse(slug).success)return null;
-  const {data,error}=await createAdminClient().from("warmup_campaigns")
-    .select("id,slug,published,status,scheduled_at,version").eq("slug",slug).in("status",["published","scheduled"]).maybeSingle();
+  const table=createAdminClient().from("warmup_campaigns");
+  const query=withChat?table.select("id,slug,published,status,scheduled_at,version,courses(free_kakao_room_1_short_link)"):table.select("id,slug,published,status,scheduled_at,version");
+  const {data,error}=await query.eq("slug",slug).in("status",["published","scheduled"]).maybeSingle();
   if(error)throw Error("campaign");
-  return data?.published&&statusAt(data)==="published"?data:null;
+  if(!data?.published||statusAt(data)!=="published")return null;
+  const course="courses" in data?data.courses:null;
+  const link=(Array.isArray(course)?course[0]:course)?.free_kakao_room_1_short_link?.trim();
+  return {...data,chatLink:link&&safeUrl(link)?link:undefined};
 }
 function sign(value:string){
   return createHmac("sha256",process.env.SUPABASE_SERVICE_ROLE_KEY!).update("warmup-v1:"+value).digest("base64url");

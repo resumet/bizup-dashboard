@@ -245,6 +245,10 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
       {safeUrl(finale?.image??current.completionImage??"")&&<img src={finale?.image??current.completionImage} alt={finale?.alt||current.completionAlt||"미션 완료"} className="mx-auto h-auto w-full rounded-xl"/>}
       {(finale?.message||current.completion)&&<MissionText value={finale?.message||current.completion||""} markdown={current.markdown}/>}
       <p>무료특강 {localTime(c.eventAt).replace("T"," ")}</p>
+      {c.chatLink&&safeUrl(c.chatLink)&&<a href={c.chatLink} target="_blank" rel="noopener noreferrer"
+        className="flex min-h-13 w-full items-center justify-center gap-2 rounded-xl bg-[#fee500] px-4 py-3 font-semibold text-black hover:bg-[#f5dc00]">
+        <MessageCircle size={20} fill="currentColor" aria-hidden="true"/>카톡방 참여하기
+      </a>}
       <button className={primary} onClick={()=>move()}>{finale?.next||current.nextLabel||"참여 기록 보기"}</button>
     </div>:<article key={current.n} className="space-y-7">
       <h1 className="text-2xl font-bold">D-{current.n} · {current.title}</h1>

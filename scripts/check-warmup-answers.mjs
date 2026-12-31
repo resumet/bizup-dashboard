@@ -13,6 +13,7 @@ const {
 const campaign = {
   ...template({ name: "테스트", free_webinar_at: "2027-01-01T10:30:00Z" }),
   slug: "test",
+  chatLink: "https://bizup.im/test-chat",
   version: 1,
   eventAt: "2027-01-01T10:30:00Z",
 };
@@ -115,9 +116,13 @@ try {
   await submit.click();
   await page.getByRole("button", { name: "제출 완료" }).waitFor();
   assert.equal(sent.length, 7);
+  const chat=page.getByRole("link",{name:"카톡방 참여하기"});
+  assert.equal(await chat.count(),0);
   await mission.click();
   await page.getByRole("heading", { name: "D-7 미션 완료" }).waitFor();
   assert.equal(await page.getByAltText("미션 완료").getAttribute("src"),campaign.days[0].completionImage);
+  assert.equal(await chat.getAttribute("href"),campaign.chatLink);
+  assert.equal(await chat.getAttribute("target"),"_blank");
   await page.getByAltText("미션 완료").evaluate(img=>img.decode());
   await page.getByText("첫 상품 후보를 찾으셨네요!").waitFor();
   console.log(

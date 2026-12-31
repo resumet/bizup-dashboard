@@ -30,7 +30,7 @@ export async function access(){
     questions:admin||data.role==="operator",export:admin||data.role==="operator"}};
 }
 type Access=Awaited<ReturnType<typeof access>>;
-const courseFields="id,name,instructor_name,cohort,free_webinar_at,status";
+const courseFields="id,name,instructor_name,cohort,free_webinar_at,status,free_kakao_room_1_short_link";
 export async function courses(a:Access){
   const {data,error}=await a.db.from("courses").select(courseFields).eq("workspace_id",a.workspace);
   if(error)throw error;
