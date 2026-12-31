@@ -3,13 +3,20 @@ import { CompanyFooter } from "./company-footer";
 import { TestApplication } from "./ad-landing-completion";
 import { Button } from "@/components/ui/button";
 import { marketingText } from "@/lib/course-ad-landings/model";
+import { youtubeId } from "@/lib/post-sales/model";
 import styles from "./ad-landing-actions.module.css";
 
-export function AdLandingContent({name,images,notice,ready,action,selectedImage,previewChat}:{
+export function AdLandingContent({name,images,notice,ready,action,selectedImage,previewChat,youtubeUrl}:{
+  youtubeUrl?: string;
   previewChat?: string;
   name:string; images:string[]; notice:string; ready:boolean; action?:string; selectedImage?:string | null;
 }) {
+  const video = youtubeId(youtubeUrl?.trim() ?? "");
   return <article className="mx-auto w-full max-w-2xl bg-background">
+    {video && <iframe className="block aspect-video w-full border-0 bg-black" title={name + " 소개 영상"}
+      src={`https://www.youtube-nocookie.com/embed/${video}?playsinline=1`}
+      allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; web-share"
+      referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />}
     <h1 className="p-5 text-2xl font-bold">{name}</h1>
     {images.map((url,index)=><img key={url} src={url} alt={name + " 상세 이미지 " + (index+1).toLocaleString("ko-KR")}
       className={url === selectedImage ? "block w-full bg-blue-200 p-2 outline-2 -outline-offset-2 outline-blue-500" : "block w-full"} />)}

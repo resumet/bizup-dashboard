@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { detailImageUrls } from "./import-images";
+import { youtubeId } from "../post-sales/model";
+
+const page = new URL("https://www.bizupclass.com/free-courses/test");
+test("스트리밍된 상세 이미지만 원본 주소와 원래 순서로 수집한다", () => {
+  const html = `<header><img src="/logo.png"></header><main><img src="/cover.png"></main>
+    <div hidden id="S:4"><img alt="Detail Image 1" src="/_next/image?url=https%3A%2F%2Fimages.example.org%2Fa&amp;w=1920">
+    <img alt="Detail Image 2" data-src="/original.gif" src="data:ignore"></div>
+    <footer><img src="/footer.png"></footer>`;
+  assert.deepEqual(detailImageUrls(html,page),["https://images.example.org/a",page.origin+"/original.gif"]);
+});
+test("국내매체와 구글 랜딩의 상세 이미지, 상대경로, 숨김 및 잘못된 링크를 구분한다", () => {
+  assert.deepEqual(detailImageUrls(`<main><img alt="강의 상세 이미지 1" src="a.webp"><img src="/other.png">
+    <img alt="강의 상세 이미지 2" src="javascript:alert(1)"><div hidden><img alt="강의 상세 이미지 3" src="/hidden"></div></main>`,page),
+    [page.origin+"/free-courses/a.webp"]);
+  assert.deepEqual(detailImageUrls('<article><img src="/logo.png"><img src="/body.jpg"></article>',page),[page.origin+"/body.jpg"]);
+});
+test("유튜브 영상 주소에서 안전한 영상 ID만 추출한다", () => {
+  for (const prefix of ["youtu.be/","www.youtube.com/watch?v=","m.youtube.com/shorts/","youtube.com/live/"]) {
+    assert.equal(youtubeId("https://"+prefix+"aBcDeFg1234"),"aBcDeFg1234");
+  }
+  assert.equal(youtubeId("https://youtube.com.example.net/watch?v=aBcDeFg1234"),"");
+  assert.equal(youtubeId(""),"");
+});

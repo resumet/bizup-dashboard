@@ -12,7 +12,7 @@ const messages: Record<string, string> = {
   failed: "신청을 저장하지 못했습니다. 다시 신청해 주세요.",
 };
 export async function PublicAdLanding({ landing, ready, courseId, variant, query }: {
-  landing: { name: string; images: string[]; notice: string }; ready: boolean; courseId: string; variant: Variant; query: Query;
+  landing: { name: string; images: string[]; notice: string; youtubeUrl?: string }; ready: boolean; courseId: string; variant: Variant; query: Query;
 }) {
   const tracking = landingTrackingQuery(query);
   const jar = await cookies();

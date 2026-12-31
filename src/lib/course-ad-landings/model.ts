@@ -42,6 +42,6 @@ export function freeChatUrl(link: string | null | undefined) {
   } catch { return ""; }
 }
 export function isLandingImageUrl(url: string, folderUrl: string) {
-  return url.startsWith(folderUrl) && /^[0-9a-f-]{36}\.(?:webp|gif)$/.test(url.slice(folderUrl.length));
+  return url.startsWith(folderUrl) && /^[0-9a-f-]{36}\.(?:webp|gif|jpeg|png)$/.test(url.slice(folderUrl.length));
 }
-export type Landing = { variant: Variant; image_url: string; additional_images: string[]; notice: string; published: boolean; revision: string };
+export type Landing = { variant: Variant; image_url: string; additional_images: string[]; youtube_url: string; notice: string; published: boolean; revision: string };
