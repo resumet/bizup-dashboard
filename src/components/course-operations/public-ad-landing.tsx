@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { ToastNotice } from "@/components/ui/toast";
 import { AdLandingContent } from "./ad-landing-content";
-import { landingPath, landingTrackingQuery, type Variant } from "@/lib/course-ad-landings/model";
+import { landingPath, signupLink, signupSource, landingTrackingQuery, type Variant } from "@/lib/course-ad-landings/model";
 import { AdLandingCompletion } from "./ad-landing-completion";
 
 type Query = Record<string, string | string[] | undefined>;
@@ -12,7 +12,7 @@ const messages: Record<string, string> = {
   failed: "신청을 저장하지 못했습니다. 다시 신청해 주세요.",
 };
 export async function PublicAdLanding({ landing, ready, courseId, variant, query }: {
-  landing: { name: string; images: string[]; notice: string; youtubeUrl?: string; coverUrl?: string; instructorName?: string | null; webinarAt?: string | null }; ready: boolean; courseId: string; variant: Variant; query: Query;
+  landing: { signupUrl?: string; signupSource?: string | null; name: string; images: string[]; notice: string; youtubeUrl?: string; coverUrl?: string; instructorName?: string | null; webinarAt?: string | null }; ready: boolean; courseId: string; variant: Variant; query: Query;
 }) {
   const tracking = landingTrackingQuery(query);
   const jar = await cookies();
@@ -25,7 +25,7 @@ export async function PublicAdLanding({ landing, ready, courseId, variant, query
   return <main className="mx-auto max-w-2xl bg-background">
     {preview && <a className="block px-5 pt-4 text-sm underline" href="#test-application">테스트 버튼으로 이동</a>}
     <AdLandingContent {...landing} ready={ready && !preview} previewChat={preview ? process.env.LANDING_PREVIEW_CHAT || "" : undefined}
-      showSignupTest={courseId === "348a1143-192e-473a-a5bb-51cfea45dbb2" && variant === "domestic" && query.testApply === "1"}
+      signupHref={signupLink(landing.signupUrl ?? "",signupSource(variant,landing.signupSource,tracking))}
       action={preview ? undefined : `/api/public/ad-landings/${courseId}/${variant}/apply${tracking.size ? "?" + tracking : ""}`} />
     {result !== "complete" && <ToastNotice message={messages[result]} tone={result === "cancelled" ? "info" : "error"} />}
   </main>;

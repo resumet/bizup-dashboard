@@ -8,15 +8,18 @@ import { youtubeId } from "@/lib/post-sales/model";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { AdLandingContent } from "./ad-landing-content";
-import type { Landing, Variant } from "@/lib/course-ad-landings/model";
+import { paidSources, signupBase, signupLink, signupSource, sourceLabel, type Landing, type Variant } from "@/lib/course-ad-landings/model";
 
-export function AdLandingEditor({courseId,variant,name,instructorName,webinarAt,landing,ready,previewChat,copying}:{courseId:string;variant:Variant;name:string;instructorName:string|null;webinarAt:string|null;landing?:Landing;ready:boolean;previewChat:string;copying?:boolean}) {
+export function AdLandingEditor({courseId,variant,courseLanding,name,instructorName,webinarAt,landing,ready,previewChat,copying}:{courseId:string;variant:Variant;courseLanding:string|null;name:string;instructorName:string|null;webinarAt:string|null;landing?:Landing;ready:boolean;previewChat:string;copying?:boolean}) {
   const [coverUrl,setCoverUrl] = useState(landing?.cover_image_url ?? "");
   const coverPicker = useRef<HTMLInputElement>(null);
   const [images,setImages] = useState<string[]>(landing ? [landing.image_url,...landing.additional_images] : []);
   const [notice,setNotice] = useState(landing?.notice || "");
   const [youtubeUrl,setYoutubeUrl] = useState(landing?.youtube_url || "");
   const invalidVideo = !!youtubeUrl.trim() && !youtubeId(youtubeUrl.trim());
+  const [signupUrl,setSignupUrl] = useState(landing?.signup_url || signupBase(courseLanding));
+  const [preferred,setPreferred] = useState(signupSource(variant,landing?.signup_source));
+  const signupHref = signupLink(signupUrl,preferred);
   const [sourceUrl,setSourceUrl] = useState("");
   const [importing,setImporting] = useState(false);
   const [published,setPublished] = useState(landing?.published || false);
@@ -40,7 +43,7 @@ export function AdLandingEditor({courseId,variant,name,instructorName,webinarAt,
   const [revision,setRevision] = useState(landing?.revision || "");
   const router = useRouter();
   const api = `/api/course-operations/${courseId}/ad-landings/${variant}`;
-  const draft = {name,instructorName,webinarAt,coverUrl,images,notice,youtubeUrl,ready};
+  const draft = {signupHref,name,instructorName,webinarAt,coverUrl,images,notice,youtubeUrl,ready};
   function openPreview() {
     const popup = window.open("about:blank","_blank","popup,width=720,height=900,scrollbars=yes,resizable=yes");
     if (!popup) return toast("브라우저에서 팝업을 허용해 주세요.",{tone:"error"});
@@ -145,6 +148,8 @@ export function AdLandingEditor({courseId,variant,name,instructorName,webinarAt,
     try {
       const body = new FormData();
       body.set("images",JSON.stringify(images)); body.set("notice",notice); body.set("revision",revision);
+      body.set("signupUrl",signupUrl.trim());
+      body.set("signupSource",preferred);
       body.set("coverUrl",coverUrl);
       body.set("youtubeUrl",youtubeUrl.trim());
       if (published) body.set("published","on");
@@ -178,6 +183,35 @@ export function AdLandingEditor({courseId,variant,name,instructorName,webinarAt,
       </DialogContent>}
     </Dialog>
     <fieldset disabled={busy || importing} className="min-w-0 space-y-5 rounded-xl border p-5">
+      <div className="grid min-w-0 gap-3 border-b pb-5">
+        <label className="grid gap-2 font-medium">기존 무료강의 신청 랜딩페이지 주소
+          <Input type="url" required maxLength={2048} value={signupUrl} aria-invalid={!signupHref}
+            placeholder="https://www.bizupclass.com/free-courses/…" onChange={e=>setSignupUrl(e.target.value)} />
+        </label>
+        {!signupHref && <p className="text-sm text-destructive">비즈업클래스 무료 강의 원본 주소를 입력해 주세요.</p>}
+        <label className="flex items-center justify-between gap-2 text-sm font-medium">기본 매체
+          <select className="rounded-md border bg-background px-3 py-2" value={preferred}
+            onChange={e=>setPreferred(signupSource(variant,e.target.value))}>
+            {paidSources[variant].map(key=><option key={key} value={key}>{sourceLabel[key]}</option>)}
+          </select>
+        </label>
+        <p className="text-xs text-muted-foreground">광고 링크로 들어오면 해당 매체를 적용합니다. 매체를 확인할 수 없으면 기본 매체를 사용합니다.</p>
+        {signupHref && paidSources[variant].map(key=>{
+          const href = signupLink(signupUrl,key);
+          const code = `<a href="${href.replaceAll("&","&amp;").replaceAll('"',"&quot;")}" rel="nofollow">무료로 신청하기</a>`;
+          return <div key={key} className="grid gap-1 rounded-md bg-muted p-3 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <strong className="mr-auto">{sourceLabel[key]} 신청 링크</strong>
+              {([["주소 복사",href],["버튼 코드 복사",code]] as const).map(([label,value])=>
+                <Button key={label} type="button" variant="outline" size="sm" onClick={async()=>{
+                  try { await navigator.clipboard.writeText(value); toast("복사했습니다."); }
+                  catch { toast("클립보드 권한을 확인해 주세요.",{tone:"error"}); }
+                }}>{label}</Button>)}
+            </div>
+            <span className="break-all text-xs leading-5">{href}</span>
+          </div>;
+        })}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="mr-auto font-medium">대표이미지</span>
         {coverUrl && (
@@ -285,7 +319,7 @@ export function AdLandingEditor({courseId,variant,name,instructorName,webinarAt,
       <label className="flex items-center gap-2"><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)} />페이지 공개</label>
       <div className="grid grid-cols-2 gap-3">
         <Button type="button" className="h-14 bg-violet-600 text-lg font-semibold text-white hover:bg-violet-700" disabled={!!progress || invalidVideo} onClick={openPreview}>미리보기</Button>
-        <Button type="button" className="h-14 text-lg font-semibold" disabled={!!progress || !images.length || invalidVideo} onClick={()=>void save()}>{busy ? "처리 중" : "저장하기"}</Button>
+        <Button type="button" className="h-14 text-lg font-semibold" disabled={!!progress || !images.length || !signupHref || invalidVideo} onClick={()=>void save()}>{busy ? "처리 중" : "저장하기"}</Button>
       </div>
     </fieldset>
     <section className="flex min-h-0 flex-col gap-2 lg:sticky lg:top-20 lg:h-[calc(100dvh-7rem)]"><h2 className="text-lg font-semibold">미리보기</h2><div ref={preview} tabIndex={0} role="region" aria-label="랜딩페이지 미리보기" className="min-h-0 overflow-hidden rounded-xl border lg:overflow-y-auto lg:overscroll-contain">

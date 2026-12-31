@@ -6,13 +6,23 @@ import { marketingText } from "@/lib/course-ad-landings/model";
 import { youtubeId } from "@/lib/post-sales/model";
 import styles from "./ad-landing-actions.module.css";
 
-export function AdLandingContent({name,images,notice,ready,action,selectedImage,previewChat,youtubeUrl,coverUrl,instructorName,webinarAt,popupPreview,showSignupTest}:{
-  showSignupTest?: boolean;
+export function AdLandingContent({name,images,notice,ready,action,selectedImage,previewChat,youtubeUrl,coverUrl,instructorName,webinarAt,popupPreview,signupHref}:{
+  signupHref?: string;
   coverUrl?: string; instructorName?: string | null; webinarAt?: string | null; popupPreview?: boolean;
   youtubeUrl?: string;
   previewChat?: string;
   name:string; images:string[]; notice:string; ready:boolean; action?:string; selectedImage?:string | null;
 }) {
+  function signupButton(label: string, size: string) {
+    const className = size + " w-full bg-[#fee500] font-bold text-black hover:bg-[#f5db00]";
+    if (signupHref && action) return <Button asChild className={className}>
+      <a href={signupHref} rel="nofollow">{label}</a>
+    </Button>;
+    return <Button type="submit" form="ad-landing-application" disabled={!action || !ready} className={className}>{label}</Button>;
+  }
+  const guidance = signupHref && <p className="text-xs leading-5 text-muted-foreground">
+    로그인 상태에서는 누르면 바로 신청이 진행됩니다. 비로그인 상태에서는 카카오 로그인 후 신청이 진행됩니다. 비즈업클래스는 무료 강의 신청 시 개인정보 수집 및 마케팅 메시지 수신에 동의한 것으로 간주합니다.
+  </p>;
   const video = youtubeId(youtubeUrl?.trim() ?? "");
   const date = webinarAt ? new Date(webinarAt) : null;
   const when = date && Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat("ko-KR", {
@@ -24,22 +34,10 @@ export function AdLandingContent({name,images,notice,ready,action,selectedImage,
       <h1 className="break-keep text-2xl font-bold leading-snug">{name}</h1>
       {instructorName && <p className="font-semibold">{instructorName}</p>}
       {when && <time className="block text-sm text-muted-foreground" dateTime={webinarAt ?? undefined}>{when}</time>}
-      <div className="pt-3">
-        <Button type="submit" form="ad-landing-application" disabled={!action || !ready}
-          className="h-14 w-full bg-[#fee500] text-lg font-bold text-black hover:bg-[#f5db00]">
-          지금 바로 신청하기
-        </Button>
+      <div className="space-y-2 pt-3">
+        {signupButton("지금 바로 신청하기","h-14 text-lg")}
+        {guidance}
       </div>
-      {showSignupTest && <div className="space-y-2 pt-2">
-        <Button asChild className="h-14 w-full bg-blue-600 text-lg font-bold text-white hover:bg-blue-700">
-          <a href="https://www.bizupclass.com/free-courses/fa51c466-5177-430b-b1b8-9aa391341fa2?channel=ownpaid&amp;media=BOWshA&amp;auto_click=true"
-            rel="nofollow" aria-describedby="signup-test-notice">무료로 신청하기 (테스트)</a>
-        </Button>
-        <p id="signup-test-notice" className="text-sm leading-6 text-muted-foreground">
-          <strong className="text-foreground">실제 신청이 진행되는 테스트 버튼입니다.</strong>{" "}
-          로그인 상태에서는 누르면 바로 신청이 진행됩니다. 비로그인 상태에서는 카카오 로그인 후 신청이 진행됩니다. 비즈업클래스는 무료 강의 신청 시 개인정보 수집 및 마케팅 메시지 수신에 동의한 것으로 간주합니다.
-        </p>
-      </div>}
     </header>
     {video && <iframe className="block aspect-video w-full border-0 bg-black" title={name + " 소개 영상"}
       src={`https://www.youtube-nocookie.com/embed/${video}?playsinline=1`}
@@ -50,8 +48,9 @@ export function AdLandingContent({name,images,notice,ready,action,selectedImage,
       className={url === selectedImage ? "block w-full bg-blue-200 p-2 outline-2 -outline-offset-2 outline-blue-500" : "block w-full"} />)}
     {notice && <p className="whitespace-pre-wrap break-words px-5 py-4">{notice}</p>}
     <form id="ad-landing-application" method="post" action={action} className={`space-y-3 border-t bg-background p-5 ${action || popupPreview ? styles.dock : ""}`}>
-      {ready && <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="marketing" disabled={!action} className="mt-1"/>{marketingText}</label>}
-      <Button type="submit" disabled={!action || !ready} className="h-12 w-full bg-[#fee500] text-base font-bold text-black hover:bg-[#f5db00]">{ready ? "카카오톡으로 신청하기" : "카카오 신청 준비 중"}</Button>
+      {!signupHref && ready && <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="marketing" disabled={!action} className="mt-1"/>{marketingText}</label>}
+      {signupHref && <p className="text-xs leading-5 text-muted-foreground">신청 시 개인정보 수집 및 마케팅 메시지 수신에 동의한 것으로 간주합니다.</p>}
+      {signupButton(ready || signupHref ? "카카오톡으로 신청하기" : "카카오 신청 준비 중","h-12 text-base")}
       {previewChat !== undefined && <div id="test-application"><TestApplication name={name} chat={previewChat} /></div>}
     </form>
     {(action || popupPreview) && <a className={styles.chat} href="http://pf.kakao.com/_xomzxgn/chat" target="_blank" rel="noopener noreferrer" aria-label="카카오톡 채널 상담하기 (새 창)" title="카카오톡 상담">

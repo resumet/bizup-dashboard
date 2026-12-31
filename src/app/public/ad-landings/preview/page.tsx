@@ -5,7 +5,7 @@ import { z } from "zod";
 import { AdLandingContent } from "@/components/course-operations/ad-landing-content";
 
 const draft = z.object({
-  name:z.string(), images:z.array(z.string()), coverUrl:z.string(), notice:z.string(),
+  signupHref:z.string().optional(), name:z.string(), images:z.array(z.string()), coverUrl:z.string(), notice:z.string(),
   instructorName:z.string().nullish(), webinarAt:z.string().nullish(), youtubeUrl:z.string(), ready:z.boolean(),
 });
 const subscribe = () => () => {};

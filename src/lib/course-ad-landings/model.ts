@@ -22,6 +22,32 @@ export function attribution(variant: Variant, query: URLSearchParams) {
   return { source: source ?? "unknown", medium: campaign === paidChannel ? "paid" : "", campaign, placement } as const;
 }
 
+export function signupBase(input?: string | null) {
+  if (!input || input.length > 2048) return "";
+  try {
+    const url = new URL(input.trim());
+    if (!["https://www.bizupclass.com","https://bizupclass.com"].includes(url.origin) ||
+      url.username || url.password || !/^\/free-courses\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\/?$/i.test(url.pathname)) return "";
+    for (const key of ["channel","media","auto_click"]) url.searchParams.delete(key);
+    return url.href;
+  } catch { return ""; }
+}
+
+export function signupSource(variant: Variant, preferred?: string | null, tracking?: URLSearchParams): PaidSource {
+  const incoming = tracking && attribution(variant, tracking).source;
+  if (incoming && incoming !== "unknown") return incoming;
+  return paidSources[variant].find(source => source === preferred) ?? (variant === "google" ? "google" : "naver");
+}
+
+export function signupLink(input: string, source: PaidSource) {
+  const base = signupBase(input);
+  if (!base) return "";
+  const url = new URL(base);
+  paidLinkQuery(source).forEach((value,key)=>url.searchParams.set(key,value));
+  url.searchParams.set("auto_click","true");
+  return url.href;
+}
+
 export function landingTrackingQuery(query: Record<string, string | string[] | undefined>) {
   const tracking = new URLSearchParams();
   for (const key of ["channel", "media"]) {
@@ -44,4 +70,4 @@ export function freeChatUrl(link: string | null | undefined) {
 export function isLandingImageUrl(url: string, folderUrl: string) {
   return url.startsWith(folderUrl) && /^[0-9a-f-]{36}\.(?:webp|gif|jpeg|png)$/.test(url.slice(folderUrl.length));
 }
-export type Landing = { variant: Variant; cover_image_url: string; image_url: string; additional_images: string[]; youtube_url: string; notice: string; published: boolean; revision: string };
+export type Landing = { variant: Variant; signup_url: string; signup_source: string | null; cover_image_url: string; image_url: string; additional_images: string[]; youtube_url: string; notice: string; published: boolean; revision: string };
