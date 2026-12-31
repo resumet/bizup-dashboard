@@ -51,7 +51,7 @@ export function ReadingEditor({ day, course, slug, origin, save }: Props) {
 
   return <section className="rounded-xl border p-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="flex items-center gap-2 font-semibold"><BookOpen size={16}/>더 읽어볼 만한 콘텐츠</h3>
+      <h3 className="flex items-center gap-2 font-semibold"><BookOpen size={16}/>추천 읽을거리</h3>
       <Button size="sm" variant="outline" disabled={saving} onClick={()=>edit()}><Plus/>글 작성</Button>
     </div>
     {readings.map(r => <div key={r.id} className="mt-2 flex items-center gap-1 border-t pt-2">
@@ -65,7 +65,7 @@ export function ReadingEditor({ day, course, slug, origin, save }: Props) {
     }}>
       <DialogContent aria-describedby={undefined} className="flex h-[94dvh] min-w-0 flex-col gap-3 overflow-hidden p-3 sm:max-w-5xl sm:p-5" onInteractOutside={e=>e.preventDefault()}
         onEscapeKeyDown={e=>{if(document.querySelector(".tt-modal[open]"))e.preventDefault()}}>
-        <DialogTitle className="pr-8">D-{day.n} · 더 읽어볼 만한 콘텐츠</DialogTitle>
+        <DialogTitle className="pr-8">D-{day.n} · 추천 읽을거리</DialogTitle>
         <ProductionEditor key={article.id} mode="campaign" course={course} article={article}
           readings={readings} save={save} onDirty={setDirty} onBusy={setSaving}
           onSaved={()=>{setSaving(false);setArticle(undefined);}} />

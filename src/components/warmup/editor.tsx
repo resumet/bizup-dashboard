@@ -20,10 +20,10 @@ export function Picture({course,url,update}:{course:string;url:string;update:(va
   return <div className="flex items-center gap-2">
     {safeUrl(url)&&<img src={url} alt="" className="size-12 rounded-md object-cover"/>}
     <input className={input} type="url" placeholder="https://" value={url} aria-label="이미지 주소" onChange={e=>update(e.target.value)}/>
-    <label className="flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-medium focus-within:ring">
+    {course&&<label className="flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-medium focus-within:ring">
       <Upload size={15}/>{busy?"업로드 중":"파일 선택"}<input type="file" className="sr-only" disabled={busy||!course} accept="image/jpeg,image/png,image/gif,image/webp" onChange={e=>{
         const file=e.target.files?.[0];if(file)void upload(file);e.target.value="";
-      }}/></label>
+      }}/></label>}
   </div>;
 }
 
@@ -69,7 +69,7 @@ export function Editor({draft,course,update,n,select,children}:{draft:Draft;cour
       <div className="flex flex-wrap gap-1">{numbers.map(i=><Button key={i} variant={n===i?"default":"outline"} size="sm" aria-pressed={n===i} onClick={()=>select(i)}>D-{i}</Button>)}</div>
     </div>
     <div className="grid gap-3 sm:grid-cols-2"><label>미션 제목<input className={input} value={day.title} maxLength={100} onChange={e=>edit({title:e.target.value})}/></label>
-      <label>공개 시각 (한국시간)<input type="datetime-local" className={input} value={localTime(day.unlock)} onChange={e=>{if(e.target.value)edit({unlock:new Date(e.target.value+"+09:00").toISOString()});}}/></label></div>
+      <label>공개 시각 (한국시간)<input disabled={!course} type="datetime-local" className={input} value={localTime(day.unlock)} onChange={e=>{if(e.target.value)edit({unlock:new Date(e.target.value+"+09:00").toISOString()});}}/></label></div>
     {children}
     {video&&!day.blocks.some(b=>b.type==="video")&&<Button variant="outline" disabled={day.blocks.length>=40}
       onClick={()=>edit({blocks:[block("video",video+" 영상"),...day.blocks]})}><Plus/>{video} 영상 추가</Button>}

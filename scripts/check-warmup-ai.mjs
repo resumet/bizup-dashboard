@@ -1,0 +1,181 @@
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+import { chromium } from "playwright-core";
+import { createRequire } from "node:module";
+import { randomBytes, randomUUID } from "node:crypto";
+
+const require = createRequire(import.meta.url);
+require("tsx/cjs");
+require.cache[require.resolve("server-only")] = { loaded: true, exports: {} };
+process.env.NEXT_PUBLIC_SUPABASE_URL = "https://local.invalid";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "fixture";
+const { NextRequest } = require("next/server");
+const { warmupHash } = require("../src/lib/warmup/ai-grant.ts");
+const {
+  template,
+  publicReading,
+  snapshot,
+} = require("../src/lib/warmup/model.ts");
+const api = require("../src/app/api/v1/warmup/[id]/route.ts");
+const id = randomUUID(),
+  issuer = randomUUID(),
+  token = randomBytes(32).toString("hex");
+const origin = "https://example.org",
+  base = origin + "/api/v1/warmup/" + id;
+const course = {
+  name: "연습 강의",
+  instructor_name: "김강사",
+  cohort: "3",
+  free_webinar_at: "2027-01-07T10:30:00Z",
+};
+const row = {
+  ai_issued_by: issuer,
+  workspace_id: randomUUID(),
+  course_id: randomUUID(),
+  revision: 1,
+  ai_expires_at: new Date(Date.now() + 86400000).toISOString(),
+  ai_key_hash: warmupHash("ticket", token),
+  draft: { ...template(course), cover: "https://example.org/a.png" },
+};
+let role = "marketer";
+globalThis.fetch = async (url, init) => {
+  const u = new URL(url);
+  assert.equal(u.host, "local.invalid");
+  const table = u.pathname.split("/").at(-1);
+  if (table === issuer)
+    return Response.json({ id: issuer, email: "test@example.org" });
+  if (table === "courses") return Response.json([course]);
+  if (table === "workspace_members") return Response.json([{ role }]);
+  assert.equal(table, "warmup_campaigns");
+  const q = u.searchParams;
+  assert.ok(q.get("ai_expires_at").startsWith("gt."));
+  if (
+    q.get("id") !== "eq." + id ||
+    q.get("ai_key_hash") !== "eq." + row.ai_key_hash
+  )
+    return Response.json([]);
+  if (init.method === "PATCH") {
+    const body = JSON.parse(init.body);
+    if (body.draft) {
+      assert.deepEqual(Object.keys(body).sort(), [
+        "draft",
+        "revision",
+        "updated_at",
+      ]);
+      assert.equal(q.get("revision"), "eq." + row.revision);
+    }
+    Object.assign(row, body);
+  }
+  return Response.json([row]);
+};
+const request = (method, body, headers = {}) =>
+  api[method](
+    new NextRequest(base, {
+      method,
+      headers: { origin, "x-warmup": "1", ...headers },
+      body,
+    }),
+    { params: Promise.resolve({ id }) },
+  );
+assert.equal((await request("GET")).status, 401);
+assert.equal(
+  (
+    await request("POST", JSON.stringify({ ticket: token }), {
+      origin: "https://other.example",
+    })
+  ).status,
+  403,
+);
+const bundle = await build({
+  stdin: {
+    contents: `
+ import {createRoot} from "react-dom/client";
+ import {WarmupDraft} from "./src/app/warmup-ai/[id]/warmup-draft";
+ import {ToastProvider} from "./src/components/ui/toast";
+ createRoot(document.body).render(<ToastProvider><WarmupDraft id="${id}"/></ToastProvider>);`,
+    loader: "tsx",
+    resolveDir: process.cwd(),
+  },
+  write: false,
+  bundle: true,
+  jsx: "automatic",
+  define: { "process.env": "{}", "process.env.NODE_ENV": '"production"' },
+});
+const browser = await chromium.launch({
+  channel: process.env.CHROME_CHANNEL || undefined,
+  headless: true,
+});
+try {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(6000);
+  page.on("pageerror", (err) => console.error(err.message));
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    assert.ok(!req.url().includes(token));
+    if (req.resourceType() === "document")
+      return route.fulfill({
+        contentType: "text/html",
+        body: "<html><body></body></html>",
+      });
+    if (req.url() !== base) return route.abort();
+    const res = await request(
+      req.method(),
+      req.postData() || undefined,
+      await req.allHeaders(),
+    );
+    return route.fulfill({
+      status: res.status,
+      headers: Object.fromEntries(res.headers),
+      body: await res.text(),
+    });
+  });
+  await page.goto(origin + "/warmup-ai/" + id + "#" + token);
+  await page.addScriptTag({ content: bundle.outputFiles[0].text });
+  const click = (name) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("인증하고 초안 열기");
+  await page.getByLabel("인트로 문구").fill("시작해요");
+  assert.equal(new URL(page.url()).hash, "");
+  assert.equal(
+    (await request("POST", JSON.stringify({ ticket: token }))).status,
+    401,
+  );
+  for (let n = 7; n > 0; n--) {
+    await click("D-" + n);
+    await page.getByLabel("미션 제목").fill("미션 " + n);
+    await click("글 추가");
+    await page.getByLabel("글 제목").fill("글 " + n);
+    await page.getByLabel("글 본문").fill("본문 " + n);
+  }
+  await click("초안 저장");
+  await page.getByText("챌린지 초안을 저장했습니다.").first().waitFor();
+  assert.equal(row.draft.intro, "시작해요");
+  const published = snapshot(row.draft, course);
+  for (const day of published.days) {
+    assert.equal(day.title, "미션 " + day.n);
+    assert.equal(
+      publicReading(published, day.readings[0].id, Date.parse(day.unlock))
+        .content[0].content,
+      "본문 " + day.n,
+    );
+  }
+  const cookie = (await page.context().cookies(base))[0];
+  assert.ok(cookie.httpOnly && cookie.secure);
+  const patch = (revision, draft) =>
+    request("PATCH", JSON.stringify({ revision, draft }), {
+      cookie: cookie.name + "=" + cookie.value,
+    });
+  assert.equal((await patch(1, row.draft)).status, 409);
+  assert.equal((await patch(2, { ...row.draft, title: "변경" })).status, 400);
+  role = "viewer";
+  assert.equal((await patch(2, row.draft)).status, 401);
+  role = "marketer";
+  await click("다시 불러오기");
+  await page.getByLabel("글 본문").waitFor();
+  await click("연동 종료");
+  await page.getByText("연동이 종료되었습니다.").waitFor();
+  assert.equal((await patch(2, row.draft)).status, 401);
+  console.log("Warmup AI browser and session checks passed");
+} finally {
+  await browser.close();
+}

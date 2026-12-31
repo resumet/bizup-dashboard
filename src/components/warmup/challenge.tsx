@@ -181,7 +181,7 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
       <h1 className="text-2xl font-bold">D-{current.n} · {current.title}</h1>
       {current.blocks.map(b=><div key={b.id} data-block={b.id} className="space-y-5">
         {b.type==="mission"&&!!current.readings?.length&&<section className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2">
-          <h2 className="flex items-center gap-2 py-2 font-bold"><BookOpen size={18}/>더 읽어볼 만한 콘텐츠</h2>
+          <h2 className="flex items-center gap-2 py-2 font-bold"><BookOpen size={18}/>추천 읽을거리</h2>
           <ul className="divide-y divide-slate-200">{current.readings.map(reading=>{
             const link="flex min-h-12 w-full items-center justify-between gap-3 py-3 text-left text-[15px] font-medium text-blue-700 hover:underline";
             return <li key={reading.id}>{preview

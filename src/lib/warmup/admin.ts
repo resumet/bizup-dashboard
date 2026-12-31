@@ -36,9 +36,10 @@ export async function courses(a:Access){
   if(error)throw error;
   return sortByNearestWebinar(data as Course[]);
 }
+const campaignFields="id,course_id,slug,draft,published,status,revision,version,published_at,scheduled_at,updated_at";
 export async function campaign(a:Access,id:string){
   if(!z.uuid().safeParse(id).success)throw new AdminError("잘못된 캠페인입니다.",404);
-  const {data,error}=await a.db.from("warmup_campaigns").select("*").eq("workspace_id",a.workspace).eq("id",id).maybeSingle();
+  const {data,error}=await a.db.from("warmup_campaigns").select(campaignFields).eq("workspace_id",a.workspace).eq("id",id).maybeSingle();
   if(error)throw error;
   if(!data)throw new AdminError("캠페인을 찾을 수 없습니다.",404);
   return data as Campaign;
@@ -59,7 +60,8 @@ export async function change(a:Access,body:unknown,old:Campaign|null,action:stri
   const c=(await courses(a)).find(item=>item.id===course_id);
   if(!c||(!isSelectableCourse(c)&&old?.course_id!==course_id))throw new AdminError("강의를 확인해 주세요.");
   const now=new Date().toISOString();
-  const common={course_id,slug,draft,updated_at:now};
+  const common={course_id,slug,draft,updated_at:now,
+    ...(old&&old.course_id!==course_id?{ai_key_hash:null,ai_issued_by:null,ai_expires_at:null}:{})};
   const updates:Partial<Campaign>&{published_by?:string}={...common};
   if(action==="publish"){
     if(scheduled_at&&old&&statusAt(old)==="published")throw new AdminError("게시 중인 캠페인은 즉시 다시 게시할 수 있습니다.");
@@ -76,7 +78,7 @@ export async function change(a:Access,body:unknown,old:Campaign|null,action:stri
   const table=a.db.from("warmup_campaigns");
   const query=old?table.update({...updates,revision:old.revision+1}).eq("workspace_id",a.workspace).eq("id",old.id).eq("revision",old.revision):
     table.insert({...common,workspace_id:a.workspace,created_by:a.user.id});
-  const {data,error}=await query.select("*").maybeSingle();
+  const {data,error}=await query.select(campaignFields).maybeSingle();
   if(error?.code==="23505")throw new AdminError("이미 사용 중인 주소입니다.",409);
   if(error)throw error;
   if(!data)throw new AdminError("캠페인이 변경되었습니다. 새로고침해 주세요.",409);

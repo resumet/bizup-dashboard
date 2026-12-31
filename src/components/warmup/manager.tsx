@@ -12,6 +12,7 @@ import {Challenge} from "./challenge";
 import {api,box,input,message,table,type IndexData} from "./client";
 import {Editor,Picture,UploadState} from "./editor";
 import {Results} from "./results";
+import {WarmupAiLink} from "./ai-link";
 import {ReadingEditor} from "./reading-editor";
 import {ReadingArticle} from "./reading";
 import type {Reading} from "@/lib/warmup/model";
@@ -147,6 +148,7 @@ export function Manager({initialCourseId}:{initialCourseId?:string}){
     <div className="flex flex-wrap items-center gap-2">
       <Button size="icon" variant="outline" aria-label="캠페인 목록" disabled={busy} onClick={()=>dirty?setModal("나가기"):list()}><ArrowLeft/></Button>
       <h1 className="mr-auto text-xl font-bold">{edit.id?d.title||"캠페인 편집":"새 캠페인"}</h1>
+      {canEdit&&<WarmupAiLink key={edit.id+"-"+edit.course_id} id={edit.id} dirty={dirty} busy={busy} reload={()=>edit.id&&open(edit.id,"콘텐츠 편집")}/>}
       <Button variant="outline" onClick={()=>setModal("미리보기")}><Smartphone/>모바일 미리보기</Button>
       {edit.id&&<Button variant="outline" onClick={()=>setModal("단톡방 링크")}><Link2/>단톡방 링크</Button>}
       {canEdit&&<><Button disabled={busy||!dirty} variant="outline" onClick={()=>save("save")}><Save/>초안 저장</Button>

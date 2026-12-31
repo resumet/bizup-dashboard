@@ -1,3 +1,5 @@
+import {randomBytes} from "node:crypto";
+import {warmupHash} from "@/lib/warmup/ai-grant";
 import {NextRequest,NextResponse} from "next/server";
 import {z} from "zod";
 import {access,AdminError,campaign,change,courses,report} from "@/lib/warmup/admin";
@@ -36,6 +38,18 @@ async function handler(req:NextRequest,{params}:Context){
     }
     if(!id&&req.method==="POST")return json(await change(a,await req.json(),null,"save"),201);
     const c=await campaign(a,id);
+    if(op==="ai"&&req.method==="POST"){
+      if(!a.permissions.edit)throw new AdminError("편집 권한이 필요합니다.",403);
+      const {issue}=z.object({issue:z.boolean()}).parse(await req.json());
+      const ticket=randomBytes(32).toString("hex");
+      const expires=new Date(Date.now()+86400000).toISOString();
+      const {data,error}=await a.db.from("warmup_campaigns").update({
+        ai_key_hash:issue?warmupHash("ticket",ticket):null,
+        ai_issued_by:issue?a.user.id:null,ai_expires_at:issue?expires:null
+      }).eq("id",c.id).eq("workspace_id",a.workspace).eq("course_id",c.course_id).select("id").maybeSingle();
+      if(error||!data)throw new AdminError("연동 설정을 변경하지 못했습니다.",409);
+      return json(issue?{path:"/warmup-ai/"+c.id+"#"+ticket,expires}:{ok:true});
+    }
     if(isGet&&!op)return json(c);
     if(isGet&&op==="report")return json(await report(a,c));
     if(op==="questions"&&req.method==="PATCH"){
