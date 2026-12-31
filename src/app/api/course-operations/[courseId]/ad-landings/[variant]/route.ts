@@ -25,8 +25,28 @@ export async function POST(request: Request, { params }: { params: Promise<{cour
     let images: string[] = previous;
     if (form.has("images")) {
       images = z.array(z.string()).min(1, "상세 이미지를 선택해 주세요.").parse(JSON.parse(String(form.get("images"))));
-      if (images.some(url => !isLandingImageUrl(url, prefix))) {
+      const domesticPath = `${workspaceId}/${courseId}/ad-landings/domestic/`;
+      const domesticPrefix = bucket.getPublicUrl(domesticPath).data.publicUrl;
+      if (images.some(url => !isLandingImageUrl(url, prefix) && !(variant === "google" && isLandingImageUrl(url, domesticPrefix)))) {
         throw new Error("이 랜딩에 올린 이미지를 선택해 주세요.");
+      }
+      if (variant === "google" && images.some(url => url.startsWith(domesticPrefix))) {
+        const { data: source, error } = await admin.from("course_ad_landings").select("image_url,additional_images")
+          .eq("course_id", courseId).eq("variant","domestic").maybeSingle();
+        const allowed = new Set(source ? [source.image_url, ...source.additional_images] : []);
+        if (error || images.some(url => url.startsWith(domesticPrefix) && !allowed.has(url))) {
+          throw new Error("국내매체용 이미지가 변경되었습니다. 다시 복사해 주세요.");
+        }
+        for (let i = 0; i < images.length; i += 4) {
+          await Promise.all(images.slice(i,i+4).map(async (url, offset) => {
+            if (!url.startsWith(domesticPrefix)) return;
+            const filename = url.slice(domesticPrefix.length);
+            const dest = `${workspaceId}/${courseId}/ad-landings/google/${randomUUID()}.${filename.split(".").pop()}`;
+            const copied = await bucket.copy(domesticPath + filename, dest);
+            if (copied.error) throw new Error("구글 전용 랜딩으로 이미지를 복사하지 못했습니다.");
+            images[i+offset] = bucket.getPublicUrl(dest).data.publicUrl;
+          }));
+        }
       }
     } else if (file instanceof File && file.size) {
       images = [await uploadLandingImage(file, bucket, workspaceId, courseId, variant), ...previous.slice(1)];

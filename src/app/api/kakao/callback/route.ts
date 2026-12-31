@@ -1,5 +1,5 @@
 import { after, NextRequest, NextResponse } from "next/server";
-import { notifyDomesticApplicant } from "@/lib/course-ad-landings/notifications";
+import { notifyLandingApplicant } from "@/lib/course-ad-landings/notifications";
 import { attribution, consentVersion, freeChatUrl, landingPath, landingTrackingQuery, paidChannel } from "@/lib/course-ad-landings/model";
 import { callbackPath, cookieName, kakaoApplicant, readIntent } from "@/lib/course-ad-landings/oauth";
 import { landingOrigin, publicLanding } from "@/lib/course-ad-landings/server";
@@ -31,8 +31,8 @@ export async function GET(request: NextRequest) {
           campaign: ad.campaign, placement: ad.placement, marketing_consent: intent.marketing, consent_version: consentVersion,
         }, { onConflict: "course_id,kakao_id", ignoreDuplicates: true }).select("variant");
         result = error ? "failed" : "complete";
-        if (!error && inserted?.[0]?.variant === "domestic") {
-          after(() => notifyDomesticApplicant(intent.courseId, profile));
+        if (!error && inserted?.[0]?.variant === intent.variant) {
+          after(() => notifyLandingApplicant(intent.courseId, profile));
         }
       } else result = "missing";
     } catch { result = "failed"; }

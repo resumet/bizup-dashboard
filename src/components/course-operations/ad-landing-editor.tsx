@@ -8,7 +8,7 @@ import { toast } from "@/components/ui/toast";
 import { AdLandingContent } from "./ad-landing-content";
 import type { Landing, Variant } from "@/lib/course-ad-landings/model";
 
-export function AdLandingEditor({courseId,variant,name,landing,ready,previewChat}:{courseId:string;variant:Variant;name:string;landing?:Landing;ready:boolean;previewChat:string}) {
+export function AdLandingEditor({courseId,variant,name,landing,ready,previewChat,copying}:{courseId:string;variant:Variant;name:string;landing?:Landing;ready:boolean;previewChat:string;copying?:boolean}) {
   const [images,setImages] = useState<string[]>(landing ? [landing.image_url,...landing.additional_images] : []);
   const [notice,setNotice] = useState(landing?.notice || "");
   const [published,setPublished] = useState(landing?.published || false);
@@ -85,6 +85,7 @@ export function AdLandingEditor({courseId,variant,name,landing,ready,previewChat
     });
   }
   async function save() {
+    if (copying && revision && !confirm("기존 구글 전용 랜딩의 이미지와 안내문을 현재 편집 내용으로 교체할까요?")) return;
     setBusy(true);
     try {
       const body = new FormData();
@@ -95,7 +96,8 @@ export function AdLandingEditor({courseId,variant,name,landing,ready,previewChat
       if (!res.ok) throw new Error(data.message);
       setRevision(data.revision);
       toast(published ? "공개 페이지에 반영했습니다." : "비공개로 저장했습니다.");
-      router.refresh();
+      if (copying) router.replace(`/services/course-operations/${courseId}/ad-landings/google/edit`);
+      else router.refresh();
     } catch (error) { toast(error instanceof Error ? error.message : "저장하지 못했습니다.",{tone:"error"}); }
     finally { setBusy(false); }
   }
@@ -196,6 +198,7 @@ export function AdLandingEditor({courseId,variant,name,landing,ready,previewChat
       <label className="grid gap-2 font-medium">신청 버튼 위 안내문
         <textarea className="min-h-28 rounded-md border p-3 font-normal" value={notice} onChange={e=>setNotice(e.target.value)}/>
       </label>
+      {copying && <p className="text-sm text-muted-foreground">국내매체용 이미지와 안내문을 불러왔습니다. 저장하면 구글 전용 랜딩에 적용됩니다.</p>}
       <label className="flex items-center gap-2"><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)} />페이지 공개</label>
       <Button type="button" disabled={busy || progress !== null || !images.length} onClick={()=>void save()}>{busy ? "처리 중" : "저장"}</Button>
     </fieldset>

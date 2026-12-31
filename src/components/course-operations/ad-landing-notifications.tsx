@@ -15,7 +15,7 @@ type Preview = { title: string; body: string; button: string | null; link: strin
 export function AdLandingNotifications({ courseId, initial, saved }: {
   courseId: string;
   saved: SavedRule[];
-  initial: { alimtalk: boolean; lms: boolean; code: string };
+  initial: { alimtalk: boolean; lms: boolean; code: string; immediate: Record<keyof typeof labels,string> };
 }) {
   const [settings, setSettings] = useState(initial);
   const [schedule, setSchedule] = useState(() => editSchedule(saved));
@@ -43,9 +43,9 @@ export function AdLandingNotifications({ courseId, initial, saved }: {
       toast(error instanceof Error ? error.message : "요청에 실패했습니다.", { tone: "error" });
     } finally { setPending(null); }
   }
-  return <fieldset disabled={!!pending} className="space-y-3 border-t pt-4 text-sm">
+  return <fieldset disabled={!!pending} className="min-w-0 space-y-3 rounded-xl border p-5 text-sm">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="font-semibold">국내매체 자동 발송</h3>
+      <h2 className="text-lg font-semibold">국내매체·구글 공통 자동 발송</h2>
       <NotificationHistory courseId={courseId} />
       <Button size="sm" onClick={() => submit("save")}>{pending === "save" ? "저장 중" : "설정 저장"}</Button>
     </div>
@@ -63,12 +63,14 @@ export function AdLandingNotifications({ courseId, initial, saved }: {
     </div>
     {current && current.slot !== "60" && current.slot !== "hour_before" && <label className="flex items-center gap-3">웨비나 {current.slot}일 전 (한국 시간)
       <Input className="w-36" type="time" value={current.time} onChange={e => update({ time: e.target.value })} /></label>}
-    <p className="text-xs leading-relaxed text-muted-foreground">{current && current.slot !== "60" ? "기존 국내매체 신청자도 포함됩니다. 지난 시점은 제외합니다." : "저장 이후 신규 신청자에게 적용됩니다."} 테스트는 010-2378-7490으로만 발송합니다.</p>
+    <p className="text-xs leading-relaxed text-muted-foreground">{current && current.slot !== "60" ? "기존 국내매체·구글 신청자도 포함됩니다. 지난 시점은 제외합니다." : "저장 이후 신규 신청자에게 적용됩니다."} 테스트는 010-2378-7490으로만 발송합니다.</p>
     {(["alimtalk", "lms"] as const).map(channel => <div key={channel} className="flex flex-wrap items-center gap-2">
       <label className="flex items-center gap-2"><input type="checkbox" checked={current ? current[`${channel}Enabled`] : settings[channel]}
         onChange={event => current ? update({ [channel + "Enabled"]: event.target.checked }) : setSettings({ ...settings, [channel]: event.target.checked })} />{labels[channel]}</label>
-      {current && <Input className="min-w-32 flex-1" aria-label={labels[channel] + " 템플릿 코드"} placeholder="슝 템플릿 코드"
-        value={current[channel]} onChange={e => update({ [channel]: e.target.value })} />}
+      <Input className="min-w-32 flex-1" aria-label={labels[channel] + " 템플릿 코드"} placeholder="슝 템플릿 코드"
+        value={current ? current[channel] : settings.immediate[channel]} onChange={e => current
+          ? update({ [channel]: e.target.value })
+          : setSettings({ ...settings, immediate: { ...settings.immediate, [channel]: e.target.value } })} />
       <Button className="ml-auto" variant="outline" size="sm" aria-label={labels[channel] + " 미리보기"}
         onClick={() => submit(`preview-${channel}`)}>
         {pending === "preview-" + channel ? "조회 중" : "미리보기"}

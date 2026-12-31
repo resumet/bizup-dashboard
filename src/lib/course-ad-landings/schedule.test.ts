@@ -41,7 +41,7 @@ test("기존 D-1 설정을 유지하고 새 시점은 비활성화한다", () =>
   assert.equal(next.find(row => row.slot === "hour_before")?.alimtalkEnabled,false);
 });
 
-test("국내매체 예약 선점, 중복 방지, 해제와 일정 재계산", async () => {
+test("국내매체 설정을 이전해 구글과 함께 예약하고 중복 방지, 해제와 일정 재계산을 검증한다", async () => {
   const db = new PGlite();
   try {
     await db.exec("create role anon; create role authenticated; create role service_role; create table courses(id uuid primary key,name text,free_webinar_at timestamptz,free_kakao_room_1_short_link text);");
@@ -56,10 +56,13 @@ test("국내매체 예약 선점, 중복 방지, 해제와 일정 재계산", as
       insert into course_ad_applications(course_id,variant,kakao_id,applicant_name,phone,source,medium,campaign,placement,marketing_consent,consent_version,applied_at)
         select course_id,variant,variant||n,'test','01000000000','x','x','x','x',false,'v',now()-interval '55 minutes'
         from course_ad_landings cross join generate_series(1,2) n;`);
+    await db.exec(await readFile("supabase/migrations/20261231020530_shared_landing_notification_settings.sql","utf8"));
+    assert.deepEqual((await db.query("select alimtalk_template,lms_template from course_ad_notice_settings")).rows,
+      [{alimtalk_template:"new_free_comp",lms_template:"lms_biz_comp_info"}]);
     const claim = async () => (await db.query<{ job: { action:string; people: unknown[]; id:string } | null }>("select claim_ad_notice() job")).rows[0].job;
     const a = await claim(), b = await claim();
-    assert.equal(a?.people.length,2);
-    assert.equal(b?.people.length,2);
+    assert.equal(a?.people.length,4);
+    assert.equal(b?.people.length,4);
     assert.equal(await claim(),null);
     await db.exec("update ad_notice_batches set state='reserved',checked_at=now()-interval '1 minute'; update courses set free_webinar_at=free_webinar_at+interval '1 day'");
     const change = await claim();
@@ -68,15 +71,16 @@ test("국내매체 예약 선점, 중복 방지, 해제와 일정 재계산", as
     const next = await claim();
     assert.equal(next?.action,"cancel");
     await db.query("select release_cancelled_ad_notice($1)",[next?.id]);
-    assert.equal((await claim())?.people.length,2);
+    assert.equal((await claim())?.people.length,4);
     assert.equal(await claim(),null);
     await db.exec(`update courses set free_webinar_at='2035-01-01 00:30:00+09';
-      update course_ad_landings set notification_schedule='[
+      update course_ad_notice_settings set notification_schedule='[
         {"slot":"2","time":"10:00","lms":"example","lmsSince":"2026-01-01T00:00:00Z"},
         {"slot":"hour_before","time":"10:00","lms":"example","lmsSince":"2026-01-01T00:00:00Z"}]'`);
     const times = await db.query("select to_char(fixed_at at time zone 'Asia/Seoul','YYYY-MM-DD HH24:MI') as local_time from ad_notice_rules order by fixed_at");
     assert.deepEqual(times.rows, [{local_time:"2034-12-30 10:00"}, {local_time:"2034-12-31 23:30"}]);
     await db.exec("set role anon");
+    await assert.rejects(db.query("select * from course_ad_notice_settings"),/permission denied/);
     await assert.rejects(db.query("select claim_ad_notice()"),/permission denied/);
   } finally { await db.close(); }
 });

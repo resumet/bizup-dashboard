@@ -3,7 +3,7 @@ import { salesContext } from "@/lib/post-sales/server";
 import { courseDocumentErrorResponse } from "@/lib/course-documents/server";
 import { messageInfo, sendCompletion } from "@/lib/course-ad-landings/notifications";
 import { previewCompletion } from "@/lib/course-ad-landings/notification-preview";
-import { channels, scheduleInput, slots, stampSchedule } from "@/lib/course-ad-landings/schedule";
+import { channels, scheduleInput, slots, stampSchedule, templateCode } from "@/lib/course-ad-landings/schedule";
 import { notificationSheet } from "@/lib/course-ad-landings/dispatch";
 
 const input = z.object({
@@ -11,6 +11,7 @@ const input = z.object({
   code: z.string().trim().max(30),
   alimtalk: z.boolean(),
   lms: z.boolean(),
+  immediate: z.object({ alimtalk: templateCode, lms: templateCode }),
   schedule: scheduleInput.optional(),
   slot: z.enum(slots).optional(),
 }).strict();
@@ -36,7 +37,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
     if (!request.headers.get("content-type")?.startsWith("application/json")) return new Response(null, { status: 415 });
     const { courseId } = await params;
     const { admin, course } = await salesContext(courseId);
-    const { action, code, alimtalk, lms, schedule, slot } = input.parse(await request.json());
+    const { action, code, alimtalk, lms, schedule, slot, immediate } = input.parse(await request.json());
     const active = schedule?.some(row => row.alimtalkEnabled || row.lmsEnabled);
     if (action !== "save" || alimtalk || lms || active) {
       const { data, error } = await admin.from("courses").select("free_webinar_at").eq("id", courseId).single();
@@ -45,8 +46,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
       const info = messageInfo({ ...course, ...data }, code || (preview ? "[입장코드 미입력]" : ""));
       if (action !== "save") {
         const channel = action.endsWith("alimtalk") ? "alimtalk" : "lms";
-        const template = schedule?.find(row => row.slot === slot)?.[channel];
-        if (slot && !template) throw new Error("슝 템플릿 코드를 입력해 주세요.");
+        const template = slot ? schedule?.find(row => row.slot === slot)?.[channel] : immediate[channel];
+        if (!template) throw new Error("슝 템플릿 코드를 입력해 주세요.");
         if (preview) return Response.json(await previewCompletion(channel, info, template));
         const status = await sendCompletion(channel, { applicant_name: "테스트", phone: "01023787490" }, info, template);
         if (status !== "accepted") throw new Error(status === "unknown"
@@ -55,7 +56,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
         return Response.json({ status });
       }
       await Promise.all(channels.map(async channel => {
-        if (channel === "alimtalk" ? alimtalk : lms) await previewCompletion(channel, info);
+        if (channel === "alimtalk" ? alimtalk : lms) {
+          if (!immediate[channel]) throw new Error("신청 직후 템플릿 코드를 입력해 주세요.");
+          const content = await previewCompletion(channel, info, immediate[channel]);
+          if ((content.title + content.body).includes("#{")) throw new Error("신청 직후 템플릿에 지원하지 않는 변수가 있습니다.");
+        }
         const codes = new Set(schedule?.filter(row => row[`${channel}Enabled`]).map(row => row[channel]));
         for (const template of codes) {
           if (!template) throw new Error("활성화한 시점의 템플릿 코드를 입력해 주세요.");
@@ -65,14 +70,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
         }
       }));
     }
-    const current = await admin.from("course_ad_landings").select("notification_schedule").eq("course_id",courseId).eq("variant","domestic").maybeSingle();
+    const current = await admin.from("course_ad_notice_settings").select("notification_schedule").eq("course_id",courseId).maybeSingle();
     if (current.error) throw new Error("기존 예약 정보를 확인하지 못했습니다.");
     const rules = schedule && stampSchedule(schedule, current.data?.notification_schedule ?? [], new Date().toISOString());
-    const saved = await admin.from("course_ad_landings")
-      .update({ notify_alimtalk: alimtalk, notify_lms: lms, free_chat_code: code, ...(rules && { notification_schedule: rules }) })
-      .eq("course_id", courseId).eq("variant", "domestic").select("course_id").maybeSingle();
+    const saved = await admin.from("course_ad_notice_settings").upsert({
+      course_id: courseId, notify_alimtalk: alimtalk, notify_lms: lms, free_chat_code: code,
+      alimtalk_template: immediate.alimtalk, lms_template: immediate.lms, ...(rules && { notification_schedule: rules }),
+    }, { onConflict: "course_id" });
     if (saved.error) throw new Error("발송 설정을 저장하지 못했습니다.");
-    if (!saved.data) throw new Error("국내매체 랜딩을 먼저 저장해 주세요.");
     return Response.json({ saved: true });
   } catch (error) { return courseDocumentErrorResponse(error); }
 }

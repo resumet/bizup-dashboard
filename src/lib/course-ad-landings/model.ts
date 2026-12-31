@@ -1,4 +1,4 @@
-export const variants = ["google", "domestic"] as const;
+export const variants = ["domestic", "google"] as const;
 export type Variant = typeof variants[number];
 export type PublicLandingSummary = { courseId: string; name: string; variant: Variant; freeWebinarAt: string | null };
 export function isVariant(value: unknown): value is Variant {

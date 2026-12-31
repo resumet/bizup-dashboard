@@ -45,6 +45,19 @@ test("신청 안내는 실제 강의 시간과 단톡방 정보가 있어야 한
   assert.throws(() => messageInfo({ ...course, free_kakao_room_1_short_link: "" }, "없음"), /짧은 주소/);
 });
 
+test("신청 직후 직접 입력한 알림톡 코드로 검증하고 발송한다", async t => {
+  process.env.SHOONG_API_KEY = "mock";
+  process.env.SHOONG_SENDER_KEY = "mock";
+  const codes: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    codes.push(body.templateCode ?? body["channelConfig.templatecode"]);
+    return mockTemplate(url,true) ?? Response.json({ success: true }, { status: 201 });
+  });
+  assert.equal(await sendCompletion("alimtalk",person,messageInfo(course,"1234"),"custom_notice"),"accepted");
+  assert.deepEqual(codes,["custom_notice","custom_notice"]);
+});
+
 test("슝 채널별 템플릿과 링크를 구분하고 응답 불명 시 재전송하지 않는다", async t => {
   process.env.SHOONG_API_KEY = "mock";
   process.env.SHOONG_SENDER_KEY = "mock";
