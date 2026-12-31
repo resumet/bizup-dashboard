@@ -234,6 +234,14 @@ try {
   for (const label of ["체크리스트", "강의 일정 상자", "참여 혜택 상자"]) await button(label).click();
   const blocks = await page.getByLabel("이메일 본문").inputValue();
   assert.ok(blocks.includes("✅ 첫 번째 항목") && blocks.includes("📅 {{webinar_date}} {{webinar_time}}") && blocks.includes("[혜택]"));
+  await button("일정 + 혜택").click();
+  await page.getByLabel("강의 일정 제목").fill("AI 시대 살아남는 프리랜서\n차별화·수익화 전략");
+  await page.getByLabel("① 신청 혜택").fill("실행 체크리스트");
+  await page.getByLabel("② 끝까지 참여 혜택").fill("특강 요약 자료집 PDF");
+  await button("두 상자 본문에 넣기").click();
+  const combined = await page.getByLabel("이메일 본문").inputValue();
+  assert.ok(combined.includes("**〈AI 시대 살아남는 프리랜서**\n**차별화·수익화 전략〉**"));
+  assert.ok(combined.includes("[/상자]\n[혜택]") && combined.includes("**① 신청 혜택:** 실행 체크리스트"));
   assert.deepEqual(errors, []);
   console.log("관리자 화면 모의 동작 검증 통과");
 } finally {

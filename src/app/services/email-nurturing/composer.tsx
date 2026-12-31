@@ -23,6 +23,13 @@ import {
   type Content,
 } from "@/lib/email-nurturing/model";
 import type { Act } from "./manager";
+function scheduleBox(title = "{{course_name}}", place = "온라인 무료 라이브") {
+  const heading = ("〈" + title.trim() + "〉").split("\n").map(line => "**" + line.trim() + "**").join("\n");
+  return ["[일정]", heading, "", "📅 {{webinar_date}} {{webinar_time}}", "📍 " + place.trim(), "[/상자]"].join("\n");
+}
+function benefitsBox(first = "내용을 입력하세요.", second = "내용을 입력하세요.") {
+  return ["[혜택]", "**🎁 이번 라이브 참여 혜택**", "**① 신청 혜택:** " + first.trim(), "**② 끝까지 참여 혜택:** " + second.trim(), "[/상자]"].join("\n");
+}
 const empty = { subject: "", preview: "", body: "" };
 import styles from "./panel.module.css";
 import { Rows } from "./rows";
@@ -235,6 +242,7 @@ export function Composer({
     });
     return true;
   }
+  const [liveOpen, setLiveOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [addingGuide, setAddingGuide] = useState(false);
   function insertBlock(text: string, start = body.current?.selectionStart ?? content.body.length, end = body.current?.selectionEnd ?? start) {
@@ -721,8 +729,35 @@ export function Composer({
               const selection = field?.value.substring(field.selectionStart,field.selectionEnd).trim();
               insertBlock((selection || "첫 번째 항목\n두 번째 항목\n세 번째 항목").split("\n").map(row => "✅ " + row.replace(/^(?:✅|[-•*])\s*/, "")).join("\n"));
             }}>체크리스트</button>
-            <button type="button" onClick={() => insertBlock("[일정]\n**〈{{course_name}}〉**\n\n📅 {{webinar_date}} {{webinar_time}}\n📍 온라인 무료 라이브\n[/상자]")}>강의 일정 상자</button>
-            <button type="button" onClick={() => insertBlock("[혜택]\n**🎁 이번 라이브 참여 혜택**\n**① 신청 혜택** 내용을 입력하세요.\n**② 끝까지 참여 혜택** 내용을 입력하세요.\n[/상자]")}>참여 혜택 상자</button>
+            <button type="button" onClick={() => setLiveOpen(true)}>일정 + 혜택</button>
+            <Dialog open={liveOpen} onOpenChange={setLiveOpen}>
+              <DialogContent aria-describedby={undefined}>
+                <DialogHeader><DialogTitle>일정과 참여 혜택</DialogTitle></DialogHeader>
+                <form className="grid gap-4 text-sm [&_label]:grid [&_label]:gap-1 [&_input]:min-w-0 [&_input]:rounded-md [&_input]:border [&_input]:bg-white [&_input]:p-2" onSubmit={event => {
+                  event.preventDefault();
+                  const data = new FormData(event.currentTarget);
+                  const field = (key:string) => String(data.get(key) || "").trim();
+                  if (!field("first") || !field("second")) return toast("두 가지 혜택을 입력하세요.", {tone:"error"});
+                  const schedule = scheduleBox(field("heading") || undefined, field("place") || undefined);
+                  if (insertBlock(schedule + "\n" + benefitsBox(field("first"),field("second")))) setLiveOpen(false);
+                }}>
+                  <div className="grid gap-2 rounded-2xl bg-[#f4f6f9] p-4 text-center text-slate-900">
+                    <textarea name="heading" aria-label="강의 일정 제목" rows={2} placeholder={d.course.name} className="w-full rounded-md border bg-white p-2 text-center font-bold" />
+                    <p className="text-xs text-slate-600">비워 두면 강의명이 자동으로 들어갑니다.</p>
+                    <p>📅 {Object.values(webinarDisplay(d.course.free_webinar_at)).join(" ").trim() || "일정 미정"}</p>
+                    <input name="place" aria-label="진행 장소" defaultValue="온라인 무료 라이브" className="text-center" />
+                  </div>
+                  <div className="grid gap-3 rounded-2xl bg-[#eef3ff] p-4 text-slate-900">
+                    <strong>🎁 이번 라이브 참여 혜택</strong>
+                    <label>① 신청 혜택<input required name="first" placeholder="예) 실행 체크리스트 (1/6 메일 발송)" /></label>
+                    <label>② 끝까지 참여 혜택<input required name="second" placeholder="예) 포트폴리오 PPT 템플릿 + 특강 요약 자료집 PDF" /></label>
+                  </div>
+                  <button type="submit" className="rounded-lg bg-primary py-3 font-bold text-primary-foreground">두 상자 본문에 넣기</button>
+                </form>
+              </DialogContent>
+            </Dialog>
+            <button type="button" onClick={() => insertBlock(scheduleBox())}>강의 일정 상자</button>
+            <button type="button" onClick={() => insertBlock(benefitsBox())}>참여 혜택 상자</button>
             <button type="button" onClick={() => setGuideOpen(true)}>자료집 양식</button>
             <Dialog open={guideOpen} onOpenChange={open => { if (!addingGuide) setGuideOpen(open); }}>
               <DialogContent aria-describedby={undefined}>
