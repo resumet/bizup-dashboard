@@ -38,7 +38,7 @@ async function requireShortLinkCourse(courseId: string) {
   if (!z.uuid().safeParse(courseId).success) throw new ShortLinkError("강의 UUID가 올바르지 않습니다.", 400);
   const membership = await requireCourseOperationsMembership(user.id);
   const admin = createAdminClient();
-  const { data: course, error } = await admin.from("courses").select("id,name,free_kakao_room_1_link,free_kakao_room_2_link,course_viewing_link,encore_zoom_url,pre_question_form_link,pre_question_responses_link")
+  const { data: course, error } = await admin.from("courses").select("id,name,google_ad_short_link,naver_ad_short_link,kakao_ad_short_link,free_kakao_room_1_link,free_kakao_room_2_link,course_viewing_link,encore_zoom_url,pre_question_form_link,pre_question_responses_link")
     .eq("id", courseId).eq("workspace_id", membership.workspace_id).maybeSingle();
   if (error) throw new ShortLinkError("강의를 조회하지 못했습니다. 다시 시도해 주세요.", 503);
   if (!course) throw new ShortLinkError("강의를 찾을 수 없습니다.", 404);
@@ -66,6 +66,8 @@ export async function POST(request: Request, { params }: Context) {
     if (!parsed.success) return Response.json({ message: "발급할 링크와 연결 주소를 확인해 주세요." }, { status: 400, headers });
     const { field, destination_url: requestedUrl, idempotencyKey, reviewToken } = parsed.data;
     const config = ALL_COURSE_LINKS[field];
+    const adColumn = isAdShortLinkField(field) && "persistAdLink" in parsed.data && parsed.data.persistAdLink
+      ? `${AD_SHORT_LINKS[field].media}_ad_short_link` as const : null;
     let destination = requestedUrl;
     let surveyToken: string | undefined;
     if (isSurveyLinkField(field)) {
@@ -87,6 +89,9 @@ export async function POST(request: Request, { params }: Context) {
       const urls = await publishedAdUrls(course.id, membership.workspace_id);
       destination = urls[AD_SHORT_LINKS[field].media];
       if (!destination || destination !== requestedUrl) throw new ShortLinkError("공개된 광고 랜딩 주소를 확인하고 다시 시도해 주세요.", 409);
+      if (adColumn && course[adColumn]) {
+        return Response.json({ short_url: course[adColumn], existing: true }, { headers });
+      }
     } else if (field === "paymentGuideShortLink") {
       const guide = await loadPaymentGuideLink(course.id, membership.workspace_id);
       if (guide.failed) throw new ShortLinkError("결제 안내 주소를 확인하지 못했습니다. 다시 시도해 주세요.", 503);
@@ -114,6 +119,14 @@ export async function POST(request: Request, { params }: Context) {
         .eq("course_id", course.id).eq("token", surveyToken).is(column, null).select("token").maybeSingle();
       if (error) throw new ShortLinkError("발급된 단축 주소를 저장하지 못했습니다. 다시 시도해 주세요.", 500);
       if (!data) throw new ShortLinkError("설문 링크가 변경되었습니다. 새로고침해 주세요.", 409);
+    }
+    if (adColumn) {
+      const {data:saved,error} = await admin.from("courses")
+        .update({[adColumn]:result.short_url,updated_at:new Date().toISOString()})
+        .eq("workspace_id",membership.workspace_id).eq("id",course.id).eq(adColumn,"").select("id").maybeSingle();
+      if (error) throw new ShortLinkError("발급된 광고 단축링크를 저장하지 못했습니다. 다시 시도해 주세요.",500);
+      if (!saved) throw new ShortLinkError("다른 담당자가 단축링크를 저장했습니다. 새로고침해 주세요.",409);
+      invalidateCourseOperationsList();
     }
     let youtubeSyncWarning: string | undefined;
     let zoomSyncWarning: string | undefined;

@@ -3,6 +3,7 @@ import { formatApplicantDateTime } from "@/lib/free-students/model";
 import { landingMetrics, metricRate } from "@/lib/course-ad-landings/metrics";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
 import { AdLandingLinks } from "@/components/course-operations/ad-landing-links";
@@ -14,12 +15,13 @@ import { sourceLabel, variants, variantLabel } from "@/lib/course-ad-landings/mo
 export default async function CourseAdLandings({params}:{params:Promise<{courseId:string}>}) {
   const {courseId} = await params;
   const {admin,course} = await salesContext(courseId);
-  const [settings,metrics,snapshot] = await Promise.all([
+  const [settings,metrics,snapshot,links] = await Promise.all([
     admin.from("course_ad_landings").select("variant,published").eq("course_id",courseId),
     admin.from("course_landing_metrics").select("source,visits,clicks,started_at").eq("course_id",courseId),
     loadFreeStudents(admin,courseId),
+    admin.from("courses").select("google_ad_short_link,kakao_ad_short_link,naver_ad_short_link").eq("id",courseId).single(),
   ]);
-  if (settings.error || metrics.error) throw new Error("광고 랜딩페이지를 불러오지 못했습니다.");
+  if (settings.error || metrics.error || links.error) throw new Error("광고 랜딩페이지를 불러오지 못했습니다.");
   const {bySource,sum} = landingMetrics(metrics.data,snapshot?.rows ?? []);
   const count = (n:number) => n.toLocaleString("ko-KR");
   function cells(row:typeof sum) {
@@ -35,9 +37,14 @@ export default async function CourseAdLandings({params}:{params:Promise<{courseI
     <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold">{course.name} · 광고 랜딩페이지 관리</h1>
       <div className="flex flex-wrap items-center gap-2"><LandingDirectoryButton /><CourseHeaderActions courseId={courseId} /></div>
     </header>
-    <div className="grid gap-4 lg:grid-cols-2">{variants.map(variant => {
+    <Tabs defaultValue={settings.data.some(row=>row.variant==="domestic") ? "domestic" : settings.data.some(row=>row.variant==="google") ? "google" : "domestic"}>
+      <TabsList aria-label="랜딩페이지 유형">
+        <TabsTrigger value="domestic">국내매체</TabsTrigger>
+        <TabsTrigger value="google">구글</TabsTrigger>
+      </TabsList>
+      {variants.map(variant => {
       const landing = settings.data?.find(row => row.variant === variant);
-      return <section key={variant} className="min-w-0 space-y-3 rounded-xl border p-5">
+      return <TabsContent forceMount key={variant} value={variant} className="min-w-0 space-y-4 rounded-xl border p-5 data-[state=inactive]:hidden">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">{variantLabel[variant]} 랜딩 제작</h2>
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -45,12 +52,14 @@ export default async function CourseAdLandings({params}:{params:Promise<{courseI
             {variant === "domestic" && landing && <Button asChild size="sm" variant="outline">
               <Link href={`/services/course-operations/${courseId}/ad-landings/google/edit?copy=domestic`}>구글 전용으로 복사</Link>
             </Button>}
-            <Button asChild size="sm"><Link href={`/services/course-operations/${courseId}/ad-landings/${variant}/edit`}>만들기</Link></Button>
+            <Button asChild size="sm"><Link href={`/services/course-operations/${courseId}/ad-landings/${variant}/edit`}>{landing ? "수정하기" : "만들기"}</Link></Button>
           </div>
         </div>
-        {landing?.published && <AdLandingLinks {...{courseId,variant}} origin={publicLandingOrigin()} />}
-      </section>;
-    })}</div>
+        {landing?.published ? <AdLandingLinks {...{courseId,variant}} origin={publicLandingOrigin()}
+          saved={{naver:links.data.naver_ad_short_link,kakao:links.data.kakao_ad_short_link,google:links.data.google_ad_short_link}} />
+          : <p className="text-sm text-muted-foreground">랜딩페이지를 공개하면 매체별 UTM 주소와 단축링크를 만들 수 있습니다.</p>}
+      </TabsContent>;
+    })}</Tabs>
     <section className="space-y-3 rounded-xl border p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">매체별 랜딩 성과</h2>

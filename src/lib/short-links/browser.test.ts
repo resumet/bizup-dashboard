@@ -2,12 +2,28 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { issueCourseShortLink, ShortLinkIssueError } from "./browser";
 import { ALL_COURSE_LINKS, type CourseLinkField } from "./types";
+import { landingPath, paidLinkQuery, paidSources, variants } from "../course-ad-landings/model";
 
 const input = {
   course_id: "e226ccce-8d6c-47bf-92b8-0a8fe9c40cf3", field: "communicationRoomShortLink" as const,
   destination_url: "https://example.com/base", idempotencyKey: "106805b1-bef2-47b8-8141-c4209eec0361",
 };
 const success = { short_url: "https://bizup.im/result", existing: false };
+
+test("광고 랜딩 표는 각 매체의 공개 UTM 주소와 자동 저장 요청을 함께 보낸다", async () => {
+  for (const variant of variants) for (const source of paidSources[variant]) {
+    const destination_url = "https://bizupclass.net" + landingPath(input.course_id,variant) + "?" + paidLinkQuery(source);
+    const result = await issueCourseShortLink({
+      ...input, field: `${source}AdShortLink`, destination_url, persistAdLink:true,
+    }, async (_,options) => {
+      assert.deepEqual(JSON.parse(String(options?.body)), {
+        field: `${source}AdShortLink`, destination_url, persistAdLink:true, idempotencyKey:input.idempotencyKey,
+      });
+      return Response.json(success);
+    });
+    assert.deepEqual(result, success);
+  }
+});
 
 test("all course link fields use the authenticated dashboard endpoint with the supplied retry key", async () => {
   for (const field of Object.keys(ALL_COURSE_LINKS) as CourseLinkField[]) {

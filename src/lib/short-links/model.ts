@@ -15,6 +15,7 @@ export const courseFieldLinkRequest = z.object({
   })),
   idempotencyKey: z.string().uuid(),
   reviewToken: reviewTokenSchema.optional(),
+  persistAdLink: z.literal(true).optional(),
 }).strict();
 export type CourseFieldLinkRequest = z.input<typeof courseFieldLinkRequest>;
 
