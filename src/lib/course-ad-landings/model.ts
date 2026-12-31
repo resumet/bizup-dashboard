@@ -60,4 +60,4 @@ export function landingPath(courseId: string, variant: Variant) {
 export function isLandingImageUrl(url: string, folderUrl: string) {
   return url.startsWith(folderUrl) && /^[0-9a-f-]{36}\.(?:webp|gif|jpeg|png)$/.test(url.slice(folderUrl.length));
 }
-export type Landing = { variant: Variant; signup_url: string; signup_source: string | null; cover_image_url: string; image_url: string; additional_images: string[]; youtube_url: string; notice: string; published: boolean; revision: string };
+export type Landing = { variant: Variant; gtm_container_id: string; signup_url: string; signup_source: string | null; cover_image_url: string; image_url: string; additional_images: string[]; youtube_url: string; notice: string; published: boolean; revision: string };

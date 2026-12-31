@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { GripVertical, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { parseGtmInput } from "@/lib/course-ad-landings/gtm";
 import { youtubeId } from "@/lib/post-sales/model";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
@@ -17,6 +18,8 @@ export function AdLandingEditor({courseId,variant,courseLanding,name,instructorN
   const [notice,setNotice] = useState(landing?.notice || "");
   const [youtubeUrl,setYoutubeUrl] = useState(landing?.youtube_url || "");
   const invalidVideo = !!youtubeUrl.trim() && !youtubeId(youtubeUrl.trim());
+  const [gtmInput,setGtmInput] = useState(landing?.gtm_container_id ?? "");
+  const gtmId = parseGtmInput(gtmInput);
   const [signupUrl,setSignupUrl] = useState(landing?.signup_url || signupBase(courseLanding));
   const [preferred,setPreferred] = useState(signupSource(variant,landing?.signup_source));
   const signupHref = signupLink(signupUrl,preferred);
@@ -143,11 +146,13 @@ export function AdLandingEditor({courseId,variant,courseLanding,name,instructorN
     });
   }
   async function save() {
+    if (gtmId === null) return;
     if (copying && revision && !confirm("기존 구글 전용 랜딩의 이미지와 안내문을 현재 편집 내용으로 교체할까요?")) return;
     setBusy(true);
     try {
       const body = new FormData();
       body.set("images",JSON.stringify(images)); body.set("notice",notice); body.set("revision",revision);
+      body.set("gtmContainerId",gtmId);
       body.set("signupUrl",signupUrl.trim());
       body.set("signupSource",preferred);
       body.set("coverUrl",coverUrl);
@@ -157,6 +162,7 @@ export function AdLandingEditor({courseId,variant,courseLanding,name,instructorN
       const data = await res.json();
       if (!res.ok) throw new Error(data.message);
       setRevision(data.revision);
+      setGtmInput(gtmId);
       toast(published ? "공개 페이지에 반영했습니다." : "비공개로 저장했습니다.");
       if (copying) router.replace(`/services/course-operations/${courseId}/ad-landings/google/edit`);
       else router.refresh();
@@ -222,6 +228,21 @@ export function AdLandingEditor({courseId,variant,courseLanding,name,instructorN
           onChange={e=>{const file=e.target.files?.[0]; e.target.value=""; if(file) void uploadCover(file);}} />
         <Button type="button" variant="outline" onClick={()=>coverPicker.current?.click()}>{coverUrl ? "교체" : "대표이미지 추가"}</Button>
         {coverUrl && <Button type="button" variant="ghost" onClick={()=>setCoverUrl("")}>제거</Button>}
+      </div>
+      <div className="grid gap-2">
+        <label htmlFor="landing-gtm" className="font-medium">Google 태그 관리자 (GTM)</label>
+        <div className="flex gap-2">
+          <Input id="landing-gtm" value={gtmInput} maxLength={8192} aria-invalid={gtmId===null}
+            placeholder="GTM-XXXXXXX 또는 설치 코드 붙여넣기"
+            onChange={e=>setGtmInput(parseGtmInput(e.target.value) ?? e.target.value)}
+            onPaste={e=>{
+              const id=parseGtmInput(e.clipboardData.getData("text/plain"));
+              if(id){ e.preventDefault(); setGtmInput(id); }
+            }} />
+          {gtmInput && <Button type="button" variant="outline" onClick={()=>setGtmInput("")}>제거</Button>}
+        </div>
+        {gtmId===null ? <p className="text-sm text-destructive">GTM으로 시작하는 컨테이너 ID 한 개를 입력해 주세요.</p> :
+          <p className="text-xs text-muted-foreground">저장하면 이 랜딩의 공개 페이지에만 적용됩니다. 추적을 중단하려면 ID를 제거한 뒤 저장하세요.</p>}
       </div>
       <label className="grid gap-2 font-medium">유튜브 영상
         <Input type="url" maxLength={2048} value={youtubeUrl} onChange={event=>setYoutubeUrl(event.target.value)}
@@ -319,7 +340,7 @@ export function AdLandingEditor({courseId,variant,courseLanding,name,instructorN
       <label className="flex items-center gap-2"><input type="checkbox" checked={published} onChange={e=>setPublished(e.target.checked)} />페이지 공개</label>
       <div className="grid grid-cols-2 gap-3">
         <Button type="button" className="h-14 bg-violet-600 text-lg font-semibold text-white hover:bg-violet-700" disabled={!!progress || invalidVideo} onClick={openPreview}>미리보기</Button>
-        <Button type="button" className="h-14 text-lg font-semibold" disabled={!!progress || !images.length || !signupHref || invalidVideo} onClick={()=>void save()}>{busy ? "처리 중" : "저장하기"}</Button>
+        <Button type="button" className="h-14 text-lg font-semibold" disabled={!!progress || !images.length || !signupHref || gtmId===null || invalidVideo} onClick={()=>void save()}>{busy ? "처리 중" : "저장하기"}</Button>
       </div>
     </fieldset>
     <section className="flex min-h-0 flex-col gap-2 lg:sticky lg:top-20 lg:h-[calc(100dvh-7rem)]"><h2 className="text-lg font-semibold">미리보기</h2><div ref={preview} tabIndex={0} role="region" aria-label="랜딩페이지 미리보기" className="min-h-0 overflow-hidden rounded-xl border lg:overflow-y-auto lg:overscroll-contain">

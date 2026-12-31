@@ -1,3 +1,4 @@
+import { parseGtmInput } from "@/lib/course-ad-landings/gtm";
 import { randomUUID } from "node:crypto";
 import { uploadLandingImage } from "@/lib/course-ad-landings/upload";
 import { salesContext } from "@/lib/post-sales/server";
@@ -14,11 +15,13 @@ export async function POST(request: Request, { params }: { params: Promise<{cour
     const { admin, workspaceId } = await salesContext(courseId);
     const form = await request.formData();
     const published = form.get("published") === "on";
-    const current = await admin.from("course_ad_landings").select("revision,signup_url,signup_source,cover_image_url,image_url,additional_images,notice,youtube_url").eq("course_id", courseId).eq("variant", variant).maybeSingle();
+    const current = await admin.from("course_ad_landings").select("revision,gtm_container_id,signup_url,signup_source,cover_image_url,image_url,additional_images,notice,youtube_url").eq("course_id", courseId).eq("variant", variant).maybeSingle();
     if (current.error) throw new Error("랜딩페이지를 불러오지 못했습니다.");
     const conflict = () => Response.json({message:"다른 담당자가 수정했습니다. 새로고침 후 다시 저장해 주세요."}, {status:409});
     if ((current.data?.revision || "") !== form.get("revision")) return conflict();
     const revision = randomUUID();
+    const gtm_container_id = parseGtmInput(String(form.get("gtmContainerId") ?? current.data?.gtm_container_id ?? ""));
+    if (gtm_container_id === null) return Response.json({message:"GTM 컨테이너 ID를 확인해 주세요."},{status:400});
     const signup_url = signupBase(String(form.get("signupUrl") ?? current.data?.signup_url ?? ""));
     if (form.has("signupUrl") && !signup_url) throw new Error("비즈업클래스 무료 강의 신청 주소를 확인해 주세요.");
     const signup_source = signupSource(variant,String(form.get("signupSource") ?? current.data?.signup_source ?? ""));
@@ -65,7 +68,7 @@ export async function POST(request: Request, { params }: { params: Promise<{cour
     if (!images.length) throw new Error("상세 이미지를 선택해 주세요.");
     const notice = form.has("notice") ? String(form.get("notice")).trim() : current.data?.notice || "";
     const table = admin.from("course_ad_landings");
-    const values = {course_id:courseId, variant, signup_url, signup_source, cover_image_url, image_url:images[0], additional_images:images.slice(1), youtube_url, notice, published, revision};
+    const values = {course_id:courseId, variant, gtm_container_id, signup_url, signup_source, cover_image_url, image_url:images[0], additional_images:images.slice(1), youtube_url, notice, published, revision};
     const mutation = current.data ? table.update(values).eq("course_id",courseId).eq("variant",variant).eq("revision",current.data.revision) : table.insert(values);
     const saved = await mutation.select("revision").maybeSingle();
     if (saved.error?.code === "23505" || (!saved.error && !saved.data)) return conflict();
