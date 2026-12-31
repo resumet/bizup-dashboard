@@ -1,0 +1,160 @@
+{
+  "slides": [
+    {
+      "title": "초코라떼의 AI를 활용한 수동구매대행으로 월 500만원 벌기",
+      "image": "https://eipidkmfleirgetcwstu.supabase.co/storage/v1/object/public/images/image-7f6922e0-6414-4ed5-9d64-079f8ce5ad49-2026-12-18",
+      "imageMobile": "https://eipidkmfleirgetcwstu.supabase.co/storage/v1/object/public/images/image-0d1abc1e-b249-478f-b9aa-e5b5bff3d773-2026-12-18",
+      "isBlank": true,
+      "link": "https://www.bizupclass.com/free-courses/fa51c466-5177-430b-b1b8-9aa391341fa2"
+    },
+    {
+      "title": "조은정 대표 생필품 리셀",
+      "image": "https://eipidkmfleirgetcwstu.supabase.co/storage/v1/object/public/images/image-287e69e2-c825-4362-8e68-0cfb11169ee6-2026-12-23",
+      "imageMobile": "https://eipidkmfleirgetcwstu.supabase.co/storage/v1/object/public/images/image-68fd143a-444c-4430-a249-f7152f8d1d66-2026-12-23",
+      "isBlank": false,
+      "link": "https://www.bizupclass.com/free-courses/59beca4a-c365-4457-8437-02b47085ca34"
+    }
+  ],
+  "courses": [
+    {
+      "id": "fa51c466-5177-430b-b1b8-9aa391341fa2",
+      "title": "상품 12개로 연금만드는 해외구매대행 끝판왕",
+      "thumbnail": "https://eipidkmfleirgetcwstu.supabase.co/storage/v1/object/public/images/image-63c03c64-3d82-4929-b104-c894df1007d1-2026-12-18",
+      "category": {
+        "name": "이커머스"
+      },
+      "teachers": [
+        {
+          "name": "초코라떼"
+        }
+      ],
+      "productBadge": [
+        {
+          "name": "BEST",
+          "color": "#2755D6",
+          "textColor": "#ffffff"
+        },
+        {
+          "name": "인기폭발",
+          "color": "#1bd027",
+          "textColor": "#FFFFFF"
+        }
+      ]
+    },
+    {
+      "id": "59beca4a-c365-4457-8437-02b47085ca34",
+      "title": "50대 주부가 장보면서 월급만큼 버는 생필품 리셀 틈새시장 공략 노하우",
+      "thumbnail": "https://eipidkmfleirgetcwstu.supabase.co/storage/v1/object/public/images/image-cf07e6ec-1a85-41b1-8e35-689c5d55e2e3-2026-12-23",
+      "category": {
+        "name": "이커머스"
+      },
+      "teachers": [
+        {
+          "name": "조은정"
+        }
+      ],
+      "productBadge": [
+        {
+          "name": "BEST",
+          "color": "#2755D6",
+          "textColor": "#ffffff"
+        },
+        {
+          "name": "인기폭발",
+          "color": "#1bd027",
+          "textColor": "#FFFFFF"
+        }
+      ]
+    }
+  ],
+  "teachers": [
+    {
+      "id": "896a0982-e67a-4ef4-86e6-5a5689815e37",
+      "name": "조은정",
+      "profile": "https://eipidkmfleirgetcwstu.supabase.co/storage/v1/object/public/images/image-c278bb56-36a9-444c-ac25-f1bfb9ab40be-2026-11-27",
+      "category": {
+        "name": "이커머스"
+      }
+    },
+    {
+      "id": "3adfe931-6308-49ac-a048-b7578678c051",
+      "name": "초코라떼",
+      "profile": "https://eipidkmfleirgetcwstu.supabase.co/storage/v1/object/public/images/image-3be8aff1-6bce-47fb-be0d-dc1647d575ff-2026-11-04",
+      "category": {
+        "name": "이커머스"
+      }
+    },
+    {
+      "id": "6c3f22ff-5fe9-4502-b87a-cfba76ce94e9",
+      "name": "신예영",
+      "profile": "https://eipidkmfleirgetcwstu.supabase.co/storage/v1/object/public/images/image-8b7bc899-5c2b-41f6-b5d0-22a997671be2-2026-10-02",
+      "category": {
+        "name": "SNS마케팅"
+      }
+    },
+    {
+      "id": "bc5d41ea-7d94-4d3d-910f-9780b6e618c8",
+      "name": "김선아",
+      "profile": "https://eipidkmfleirgetcwstu.supabase.co/storage/v1/object/public/images/image-a5afad4c-d7fc-4fff-9798-b3409ff1287f-2026-11-04",
+      "category": {
+        "name": "SNS마케팅"
+      }
+    },
+    {
+      "id": "3bb0b361-ad4b-41ea-a458-8298cd91af5a",
+      "name": "라스트원",
+      "profile": "https://eipidkmfleirgetcwstu.supabase.co/storage/v1/object/public/images/image-f4864bf0-4ba1-4faf-a7a5-77a99ef4320d-2026-09-14",
+      "category": {
+        "name": "브랜드리셀"
+      }
+    },
+    {
+      "id": "026350fa-314b-42e0-b987-198201b3dfcb",
+      "name": "미닝",
+      "profile": "https://eipidkmfleirgetcwstu.supabase.co/storage/v1/object/public/images/image-ddf41c52-03ba-4120-8a30-c6d1571ed1e9-2026-08-19",
+      "category": {
+        "name": "SNS마케팅"
+      }
+    },
+    {
+      "id": "33fd0f0f-8da7-4c87-ab6f-046a30dc7d6c",
+      "name": "플랫폼트리x맹렬x멜빈",
+      "profile": "https://eipidkmfleirgetcwstu.supabase.co/storage/v1/object/public/images/image-30bf1148-f3db-44b1-9cdc-1ff82b2d1433-2026-08-05",
+      "category": null
+    },
+    {
+      "id": "3c2aca01-02a8-4e73-9ba8-3b07e9f96956",
+      "name": "김해준",
+      "profile": "https://eipidkmfleirgetcwstu.supabase.co/storage/v1/object/public/images/image-badd3647-2c0c-42da-83b8-4bf22cfea901-2026-04-29",
+      "category": {
+        "name": "마케팅"
+      }
+    },
+    {
+      "id": "f89c6027-65db-4a38-96ee-37aa3b681d6c",
+      "name": "엘플랑x두뜬",
+      "profile": "https://eipidkmfleirgetcwstu.supabase.co/storage/v1/object/public/images/image-5621bd18-46af-4ca1-86d7-75f56a1e3e4b-2026-04-15",
+      "category": {
+        "name": "마케팅"
+      }
+    }
+  ],
+  "reviews": [
+    {
+      "name": "김**",
+      "body": "회사 생활 적응도 벅찬 시기에 부업이 가능할까 걱정했는데, 비즈업클래스는 기초부터 차근차근 알려줘서 따라가기 쉬웠어요. 돈보다 ‘어떻게 돈을 벌어야 하는지’를 배운 게 가장 큰 수확입니다. 사회초년생에게 꼭 필요한 강의라고 느꼈어요."
+    },
+    {
+      "name": "천**",
+      "body": "월급만으로는 미래가 불안해 늘 고민이었는데, 비즈업클래스 강의 덕분에 돈 버는 구조를 처음으로 이해했습니다.  무작정이 아니라 단계별로 할 수 있어 부담이 없고, 실제로 수익이 나기 시작하니 생각이 완전히 달라졌어요. 적은 월급으로 뭐든 해야겠다는 생각만 하고 있었는데 듣길 정말 잘한 강의입니다."
+    },
+    {
+      "name": "세**",
+      "body": "아이들 키우며 경력 단절에 대한 불안이 컸는데, 비즈업클래스 강의가 집에서 할 수 있는 현실적인 부업 길을 열어줬어요. 어렵지 않게 따라갈 수 있고, 작은 성공 경험이 쌓이니 자신감도 생겼습니다. 다시 ‘나만의 일’을 시작한 느낌이라 정말 만족해요."
+    },
+    {
+      "name": "김**",
+      "body": "40대 직장인이라 늘 시간과 체력이 고민이었는데, 비즈업클래스 강의는 현실적인 부업 방향을 잡아줘서 정말 도움 됐습니다. 막연하던 생각이 실행 가능한 계획으로 바뀌었고, 지금은 퇴근 후 1~2시간으로도 꾸준히 수익을 만들고 있어요. 게다가 강사님과 코치진들의 적극적인 케어 덕분에 속도가 훨씬 빨라질거 같애요. 진작 들을 걸 싶을 만큼 만족합니다. "
+    }
+  ]
+}

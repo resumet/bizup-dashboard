@@ -1,0 +1,490 @@
+.home {
+  color: #111;
+  background: white;
+  --blue: #2755d6;
+  letter-spacing: -0.025em;
+}
+.wrap {
+  width: min(1200px, 100% - 80px);
+  margin-inline: auto;
+}
+.header {
+  position: sticky;
+  top: 0;
+  background: white;
+  border-bottom: 1px solid #e5e7eb;
+  z-index: 20;
+}
+.header .wrap,
+.header nav,
+.heading,
+.strip,
+.track,
+.badges,
+.dots,
+.marquee,
+.marquee > div {
+  display: flex;
+}
+.header .wrap {
+  height: 80px;
+  align-items: center;
+  gap: 64px;
+  justify-content: space-between;
+}
+.header nav {
+  font-size: 15px;
+  align-items: center;
+  gap: 28px;
+  flex: 1;
+}
+.header form {
+  margin-left: auto;
+  position: relative;
+}
+.header input {
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  border-radius: 4px;
+  font-size: 14px;
+  width: 205px;
+  height: 40px;
+  padding: 0 36px 0 12px;
+}
+.header form button {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+}
+.login,
+.about a,
+.heading button,
+.quick > * {
+  display: grid;
+  place-items: center;
+}
+.login {
+  margin-left: -16px;
+  background: var(--blue);
+  color: white;
+  width: 89px;
+  height: 40px;
+  border-radius: 4px;
+  font-weight: 700;
+}
+.toggle {
+  display: none;
+}
+.hero {
+  position: relative;
+  overflow: hidden;
+}
+.track {
+  transition: transform 0.5s ease;
+}
+.track a {
+  flex: none;
+  width: 100%;
+}
+.track img {
+  width: 100%;
+  aspect-ratio: 4.8;
+  object-fit: cover;
+}
+.dots {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 30px;
+  gap: 4px;
+}
+.dots button {
+  width: min(80px, 12vw);
+  padding-block: 10px;
+}
+.dots button:after {
+  content: "";
+  display: block;
+  height: 4px;
+  background: #ffffff80;
+}
+.dots button[aria-pressed="true"]:after {
+  background: var(--blue);
+}
+.courses {
+  padding-block: 80px 60px;
+}
+.home h2 {
+  font-size: 36px;
+  line-height: 48px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  margin-right: auto;
+}
+.home h2 span {
+  color: var(--blue);
+}
+.heading {
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+.heading button {
+  height: 40px;
+  width: 40px;
+  border-radius: 50%;
+}
+.courses button {
+  background: #f3f4f6;
+}
+.heading button:disabled {
+  color: #c4cad2;
+}
+.strip {
+  position: relative;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+  gap: 20px;
+}
+.strip a {
+  flex: 0 0 calc((100% - 40px) / 3);
+  scroll-snap-align: start;
+  min-width: 0;
+}
+.strip img {
+  width: 100%;
+  aspect-ratio: 16/9;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.badges {
+  margin-top: 20px;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.badges span {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  padding-inline: 6px;
+  border-radius: 99px;
+}
+.courses h3 {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 700;
+  margin-top: 8px;
+}
+.courses p {
+  margin-top: 8px;
+  color: #4b5563;
+}
+.reviews {
+  background: #f3f4f6;
+  height: 430px;
+  padding-top: 60px;
+}
+.marquee {
+  margin-top: 30px;
+  overflow: hidden;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 9%,
+    #000 91%,
+    transparent
+  );
+  padding-block: 8px;
+}
+.marquee > div {
+  flex: none;
+  gap: 16px;
+  padding-right: 16px;
+  animation: run 40s linear infinite;
+}
+@keyframes run {
+  to {
+    transform: translateX(-100%);
+  }
+}
+.marquee:hover > div {
+  animation-play-state: paused;
+}
+.marquee article {
+  width: 320px;
+  height: 196px;
+  background: white;
+  border-radius: 12px;
+  padding: 36px 18px;
+  font-weight: 700;
+}
+.marquee span {
+  color: #ffdf35;
+  letter-spacing: 1px;
+  margin-left: 8px;
+}
+.marquee p {
+  margin-top: 12px;
+  font-size: 17px;
+  line-height: 23px;
+  font-weight: 400;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.about {
+  padding-block: 60px;
+}
+.about > div {
+  background: #254bd1 url(/home/banner.png) center/cover;
+  height: 248px;
+  position: relative;
+  border-radius: 18px;
+  padding: 54px 50px;
+  overflow: hidden;
+}
+.about h3 {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.55;
+  color: white;
+  position: relative;
+  z-index: 1;
+}
+.about span {
+  color: #fff138;
+}
+.about a {
+  width: 112px;
+  height: 40px;
+  background: #fff138;
+  border-radius: 32px;
+  font-size: 14px;
+  margin-top: 20px;
+  font-weight: 700;
+}
+.about img {
+  position: absolute;
+  right: 40px;
+  height: 95%;
+  bottom: 0;
+}
+.teachers {
+  padding-block: 60px 120px;
+}
+.teachers .strip {
+  gap: 24px;
+}
+.teachers a {
+  position: relative;
+  flex-basis: calc((100% - 72px) / 4);
+  overflow: hidden;
+  border-radius: 18px;
+}
+.teachers img {
+  aspect-ratio: 282/409;
+}
+.teachers a div {
+  position: absolute;
+  inset: auto 0 0;
+  color: white;
+  background: linear-gradient(transparent, #000c);
+  padding: 90px 24px 24px;
+  font-weight: 700;
+  font-size: 22px;
+}
+.teachers p {
+  font-weight: 400;
+  color: #ddd;
+  font-size: 18px;
+  margin-top: 10px;
+}
+.quick {
+  position: fixed;
+  right: max(20px, (100vw - 1200px)/2);
+  bottom: 120px;
+  display: grid;
+  gap: 12px;
+  z-index: 10;
+}
+.quick > * {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: #f3f4f6;
+}
+.quick a {
+  background: var(--blue);
+  color: white;
+  font-weight: 700;
+  font-size: 12px;
+}
+.home > footer {
+  background: #e5e7eb;
+  padding: 40px max(40px, (100% - 1200px)/2) 50px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #4b5563;
+}
+.home > footer strong {
+  display: block;
+  width: 150px;
+  height: 28px;
+  background: url(/home/logo.png) left center/contain no-repeat;
+  color: transparent;
+  margin-bottom: 24px;
+}
+@media (max-width: 1279px) {
+  .toggle {
+    display: block;
+  }
+  .header nav {
+    display: none;
+  }
+  .header .open {
+    display: flex;
+    position: absolute;
+    inset: 100% 0 auto;
+    background: white;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 0 24px 24px;
+    max-height: 80dvh;
+    overflow: auto;
+  }
+  .header nav a:not(.login) {
+    line-height: 72px;
+    border-bottom: 1px solid #eee;
+    font-size: 18px;
+  }
+  .header form,
+  .login {
+    margin: 16px 0 0;
+  }
+  .header input,
+  .login {
+    width: 100%;
+  }
+  .dots {
+    bottom: 6px;
+  }
+  .reviews h2 {
+    text-align: center;
+  }
+  .about {
+    padding-block: 32px;
+  }
+  .teachers a {
+    flex-basis: 282px;
+  }
+}
+@media (max-width: 1024px) {
+  .courses a {
+    flex-basis: 375px;
+  }
+  .about > div {
+    height: 200px;
+    padding: 32px;
+  }
+  .about h3 {
+    font-size: 24px;
+  }
+}
+@media (max-width: 767px) {
+  .wrap {
+    width: calc(100% - 40px);
+  }
+  .header .wrap {
+    height: 72px;
+    gap: 12px;
+  }
+  .track img {
+    aspect-ratio: 16/9;
+  }
+  .dots {
+    bottom: 2px;
+  }
+  .courses {
+    padding-block: 40px;
+  }
+  .home h2 {
+    font-size: 24px;
+    line-height: 32px;
+  }
+  .heading {
+    margin-bottom: 16px;
+  }
+  .heading button {
+    display: none;
+  }
+  .strip {
+    margin-right: -20px;
+    padding-right: 20px;
+  }
+  .courses a {
+    flex-basis: min(288px, 82vw);
+  }
+  .courses h3 {
+    font-size: 18px;
+    line-height: 22px;
+  }
+  .reviews {
+    padding-top: 40px;
+    height: 332px;
+  }
+  .marquee {
+    margin-top: 16px;
+  }
+  .about {
+    padding-block: 20px;
+  }
+  .about > div {
+    height: 106px;
+    padding: 16px 20px;
+    border-radius: 10px;
+  }
+  .about h3 {
+    font-size: 15px;
+  }
+  .about a {
+    width: 68px;
+    height: 22px;
+    margin-top: 10px;
+    font-size: 9px;
+  }
+  .about img {
+    right: 8px;
+    max-width: 33%;
+    object-fit: contain;
+  }
+  .teachers {
+    padding-block: 32px 80px;
+  }
+  .teachers .strip {
+    gap: 16px;
+  }
+  .teachers a {
+    flex-basis: 240px;
+    scroll-snap-align: center;
+  }
+  .quick {
+    bottom: 60px;
+  }
+  .home > footer {
+    padding-inline: 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee > div {
+    animation: none;
+  }
+  .marquee {
+    overflow-x: auto;
+  }
+  .track {
+    transition: none;
+  }
+}
