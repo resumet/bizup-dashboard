@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attribution, isLandingImageUrl, paidLinkQuery, landingTrackingQuery, signupBase, signupLink, signupSource } from "./model";
+import { formatLandingSchedule, attribution, isLandingImageUrl, paidLinkQuery, landingTrackingQuery, signupBase, signupLink, signupSource } from "./model";
 
 test("신청 링크는 기존 추적값을 덮어쓰고 매체별 자동 신청 주소를 생성한다", () => {
   const base = "https://www.bizupclass.com/free-courses/fa51c466-5177-430b-b1b8-9aa391341fa2";
@@ -53,4 +53,11 @@ test("구형 UTM 링크는 매체로 분류하거나 신청 주소에 전달하�
   });
   assert.equal(landingTrackingQuery(old).size, 0);
   assert.equal(landingTrackingQuery({ ...old, channel: "ownpaid", media: "google" }).toString(), paidLinkQuery("google").toString());
+});
+
+test("공유 설명과 본문에 한국 시간 기준 일자와 시각을 표시한다", () => {
+  assert.equal(formatLandingSchedule("2027-01-07T10:30:00Z"), "2027년 1월 7일 (목) 19:30");
+  assert.equal(formatLandingSchedule("2026-12-31T15:00:00Z"), "2027년 1월 1일 (금) 00:00");
+  assert.equal(formatLandingSchedule(null), "");
+  assert.equal(formatLandingSchedule("invalid"), "");
 });

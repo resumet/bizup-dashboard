@@ -2,7 +2,7 @@
 import { CompanyFooter } from "./company-footer";
 import { Button } from "@/components/ui/button";
 import { youtubeId } from "@/lib/post-sales/model";
-import type { PaidSource } from "@/lib/course-ad-landings/model";
+import { formatLandingSchedule, type PaidSource } from "@/lib/course-ad-landings/model";
 import { LandingSignup } from "./landing-signup";
 import styles from "./ad-landing-actions.module.css";
 
@@ -14,10 +14,7 @@ export function AdLandingContent({name,images,notice,selectedImage,tracking,yout
   name:string; images:string[]; notice:string; selectedImage?:string | null;
 }) {
   const video = youtubeId(youtubeUrl?.trim() ?? "");
-  const date = webinarAt ? new Date(webinarAt) : null;
-  const when = date && Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat("ko-KR", {
-    timeZone:"Asia/Seoul",year:"numeric",month:"long",day:"numeric",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23",
-  }).format(date) : "";
+  const when = formatLandingSchedule(webinarAt);
   return <article className="mx-auto w-full max-w-2xl bg-background">
     {coverUrl && <img data-landing-cover="true" src={coverUrl} alt={name+" 대표 이미지"} className="block w-full" />}
     <header className="space-y-2 p-5">

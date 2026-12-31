@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { landingTags } from "@/lib/course-ad-landings/gtm";
 import { notFound } from "next/navigation";
-import { isVariant } from "@/lib/course-ad-landings/model";
+import { formatLandingSchedule, isVariant } from "@/lib/course-ad-landings/model";
 import { PublicAdLanding, type LandingPageProps } from "@/components/course-operations/public-ad-landing";
 import { getPublicData } from "../../../../../backend";
 
@@ -16,9 +16,9 @@ const loadLanding = cache(async (courseId: string, variant: string) => {
 
 export async function generateMetadata({params}: LandingPageProps) {
   const { courseId, variant } = await params;
-  if (variant !== "domestic") return {};
-  const {name} = await loadLanding(courseId, variant);
-  return { title: name, openGraph: { title: name } };
+  const { name, webinarAt } = await loadLanding(courseId, variant);
+  const description = formatLandingSchedule(webinarAt) || "웨비나 일정 미정";
+  return { title: name, description, openGraph: { title: name, description } };
 }
 
 export default async function Page({params, searchParams}: LandingPageProps) {

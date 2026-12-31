@@ -61,3 +61,14 @@ export function isLandingImageUrl(url: string, folderUrl: string) {
   return url.startsWith(folderUrl) && /^[0-9a-f-]{36}\.(?:webp|gif|jpeg|png)$/.test(url.slice(folderUrl.length));
 }
 export type Landing = { landing_title: string; variant: Variant; gtm_container_id: string; signup_url: string; signup_source: string | null; cover_image_url: string; image_url: string; additional_images: string[]; youtube_url: string; notice: string; published: boolean; revision: string };
+
+export function formatLandingSchedule(webinarAt?: string | null) {
+  const date = webinarAt ? new Date(webinarAt) : null;
+  if (!date || !Number.isFinite(date.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul", year: "numeric", month: "numeric", day: "numeric",
+    weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(date);
+  const {year, month, day, weekday, hour, minute} = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${year}년 ${month}월 ${day}일 (${weekday}) ${hour}:${minute}`;
+}
