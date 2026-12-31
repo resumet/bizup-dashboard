@@ -6,7 +6,7 @@ import {analyze} from "./report";
 import {funnel,exportHeaders,exportLine} from "./analytics";
 
 const course={id:crypto.randomUUID(),name:"수동구매대행",cohort:"3",instructor_name:"초코라떼",free_webinar_at:"2027-01-07T10:30:00Z",status:"ongoing"};
-const draft=()=>({...template(course),cover:"https://example.org/image.webp"});
+const draft=()=>template(course);
 test("추가 글은 일차 공개 전에는 숨기고 게시본의 본문만 개별 링크로 제공한다",()=>{
   const d=draft(),day=d.days[1];
   const article={id:crypto.randomUUID(),title:"준비 노트",content:[{

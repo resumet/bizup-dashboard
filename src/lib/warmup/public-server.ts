@@ -1,4 +1,5 @@
 import "server-only";
+import {COURSE_BANNER_BUCKET} from "@/lib/course-operations/banner";
 import { createHmac,randomBytes,randomUUID,timingSafeEqual } from "node:crypto";
 import { NextRequest,NextResponse } from "next/server";
 import { z } from "zod";
@@ -20,8 +21,9 @@ export function ready(){return !!settings().key;}
 export type Live = Pick<Campaign,"id"|"slug"|"version"> & {published:Snapshot;signupLink?:string;chatLink?:string};
 export async function live(slug:string,withLinks=false):Promise<Live|null>{
   if(!slugSchema.safeParse(slug).success)return null;
-  const table=createAdminClient().from("warmup_campaigns");
-  const query=withLinks?table.select("id,slug,published,status,scheduled_at,version,courses(free_kakao_room_1_short_link,landing_page_link)"):table.select("id,slug,published,status,scheduled_at,version");
+  const db=createAdminClient();
+  const table=db.from("warmup_campaigns");
+  const query=withLinks?table.select("id,slug,published,status,scheduled_at,version,courses(free_kakao_room_1_short_link,landing_page_link,banner_image_path)"):table.select("id,slug,published,status,scheduled_at,version");
   const {data,error}=await query.eq("slug",slug).in("status",["published","scheduled"]).maybeSingle();
   if(error)throw Error("campaign");
   if(!data?.published||statusAt(data)!=="published")return null;
@@ -29,7 +31,9 @@ export async function live(slug:string,withLinks=false):Promise<Live|null>{
   const links=Array.isArray(course)?course[0]:course;
   const link=links?.free_kakao_room_1_short_link?.trim();
   const signup=links?.landing_page_link?.trim();
-  return {...data,signupLink:signup&&safeUrl(signup)?signup:undefined,chatLink:link&&safeUrl(link)?link:undefined};
+  const path=links?.banner_image_path;
+  const cover=path?(await db.storage.from(COURSE_BANNER_BUCKET).createSignedUrl(path,3600)).data?.signedUrl??"":"";
+  return {...data,published:{...data.published,cover},signupLink:signup&&safeUrl(signup)?signup:undefined,chatLink:link&&safeUrl(link)?link:undefined};
 }
 function sign(value:string){
   return createHmac("sha256",process.env.SUPABASE_SERVICE_ROLE_KEY!).update("warmup-v1:"+value).digest("base64url");

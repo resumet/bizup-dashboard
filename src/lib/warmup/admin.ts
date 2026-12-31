@@ -30,7 +30,7 @@ export async function access(){
     questions:admin||data.role==="operator",export:admin||data.role==="operator"}};
 }
 type Access=Awaited<ReturnType<typeof access>>;
-const courseFields="id,name,instructor_name,cohort,free_webinar_at,status,free_kakao_room_1_short_link,landing_page_link";
+const courseFields="id,name,instructor_name,cohort,free_webinar_at,status,free_kakao_room_1_short_link,landing_page_link,banner_image_path,updated_at";
 export async function courses(a:Access){
   const {data,error}=await a.db.from("courses").select(courseFields).eq("workspace_id",a.workspace);
   if(error)throw error;
@@ -55,6 +55,7 @@ export async function change(a:Access,body:unknown,old:Campaign|null,action:stri
     throw new AdminError("캠페인명, 영문 소문자·숫자·하이픈 주소, HTTPS 링크와 각 입력 항목을 확인해 주세요.");
   }
   const {course_id,slug,draft,revision,scheduled_at}=parsed.data;
+  draft.cover="";
   if(Buffer.byteLength(JSON.stringify(draft))>1_800_000)throw new AdminError("추가 글을 포함한 캠페인 용량을 1.8MB 이내로 줄여 주세요.");
   if(old?.version&&(old.course_id!==course_id||old.slug!==slug))throw new AdminError("게시한 캠페인의 강의와 주소는 바꿀 수 없습니다. 복제를 이용해 주세요.");
   const c=(await courses(a)).find(item=>item.id===course_id);

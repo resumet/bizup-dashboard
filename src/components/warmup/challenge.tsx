@@ -231,7 +231,7 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
     {offline&&<p role="alert" className="mb-4 rounded-xl bg-amber-50 p-4">참여 기록을 불러오지 못했습니다. <button className="underline" onClick={()=>location.reload()}>다시 시도</button></p>}
     {!current?<div className="space-y-5">
       <h1 className="text-3xl font-bold leading-tight">{c.title}</h1>
-      {safeUrl(c.cover)&&<img src={c.cover} alt={c.title} className="max-h-80 w-full rounded-2xl object-cover"/>}
+      {(safeUrl(c.cover)||(preview&&c.cover.startsWith("/api/course-operations/")))&&<img src={c.cover} alt={c.title} className="max-h-80 w-full rounded-2xl object-cover"/>}
       {c.subtitle&&<p>{c.subtitle}</p>}
       {c.homeTitle&&<h2 className="text-xl font-bold">{c.homeTitle}</h2>}
       <MissionText value={c.intro} markdown={!!c.homeTitle}/>

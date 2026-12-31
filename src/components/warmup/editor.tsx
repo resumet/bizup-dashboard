@@ -5,7 +5,6 @@ import {ArrowDown,ArrowUp,GripVertical,Plus,Trash2,Upload} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {toast} from "@/components/ui/toast";
 import {block,choices,responses,labels,localTime,numbers,safeUrl,type Block,type Draft,type Kind} from "@/lib/warmup/model";
-import {QuestionImport} from "./question-import";
 import {api,box,input,message} from "./client";
 
 export const UploadState=createContext<(busy:boolean)=>void>(()=>{});
@@ -134,7 +133,6 @@ export function Editor({draft,course,update,n,select,children}:{draft:Draft;cour
     <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">7일 콘텐츠</h2>
       <div className="flex flex-wrap gap-1">{numbers.map(i=><Button key={i} variant={n===i?"default":"outline"} size="sm" aria-pressed={n===i} onClick={()=>select(i)}>D-{i}</Button>)}</div>
     </div>
-    <QuestionImport draft={draft} n={n} update={update}/>
     <label className="block font-semibold">제목<input aria-label="미션 제목" className={input+" mt-2"} value={day.title} maxLength={100} onChange={e=>edit({title:e.target.value})}/></label>
     <label className="block font-semibold">본문<textarea className={input+" mt-2"} rows={6} maxLength={4000} disabled={!body&&full} value={body?.text??""}
       onChange={e=>{const text=e.target.value;if(!text&&body)remove(body);else if(body)patch(body,{text});else edit({blocks:[block("text",text),...day.blocks]});}}/></label>

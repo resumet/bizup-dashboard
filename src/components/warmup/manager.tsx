@@ -11,7 +11,8 @@ import {sortByNearestWebinar} from "@/lib/course-operations/webinar-proximity";
 import {ko,localTime,numbers,states,statusAt,defaultTitle,template,unlockAt,type Campaign,type Course,type Draft} from "@/lib/warmup/model";
 import {Challenge} from "./challenge";
 import {api,box,input,message,table,type IndexData} from "./client";
-import {Editor,Picture,UploadState} from "./editor";
+import {courseBannerUrl} from "@/lib/course-operations/banner";
+import {Editor,UploadState} from "./editor";
 import {Results} from "./results";
 import {WarmupAiLink} from "./ai-link";
 import {readingReady} from "@/lib/warmup/model";
@@ -145,7 +146,7 @@ export function Manager({initialCourseId}:{initialCourseId?:string}){
   const state=edit.status?statusAt({status:edit.status,scheduled_at:edit.scheduled_at||null}):"draft";
   const isOpen=state==="published"||state==="scheduled";
   const locked=!!edit.version||!canEdit;
-  const preview={...d,signupLink:course.landing_page_link?.trim(),chatLink:course.free_kakao_room_1_short_link?.trim(),days:d.days.map(day=>({...day,readings:day.readings?.filter(readingReady)})),instructor:course.instructor_name||"",course:course.name,cohort:course.cohort||"",eventAt:course.free_webinar_at||d.days[0].unlock,slug:edit.slug,loginReady:true,version:0};
+  const preview={...d,cover:course.banner_image_path?courseBannerUrl(course.id,course.updated_at):"",signupLink:course.landing_page_link?.trim(),chatLink:course.free_kakao_room_1_short_link?.trim(),days:d.days.map(day=>({...day,readings:day.readings?.filter(readingReady)})),instructor:course.instructor_name||"",course:course.name,cohort:course.cohort||"",eventAt:course.free_webinar_at||d.days[0].unlock,slug:edit.slug,loginReady:true,version:0};
   return <div className="space-y-5 text-sm">
     <div className="flex flex-wrap items-center gap-2">
       <Button size="icon" variant="outline" aria-label="캠페인 목록" disabled={busy} onClick={()=>dirty?setModal("나가기"):list()}><ArrowLeft/></Button>
@@ -172,7 +173,6 @@ export function Manager({initialCourseId}:{initialCourseId?:string}){
         <label className="block">캠페인명<input className={input} maxLength={150} value={d.title} onChange={e=>modify({title:e.target.value})}/></label>
         <label className="block">공개 주소<input className={input} disabled={locked} placeholder="choco-3" value={edit.slug} maxLength={64} onChange={e=>patch({slug:e.target.value.trim().toLowerCase()})}/></label>
         <p className="break-all text-xs text-muted-foreground">{url}</p>
-        <div>대표 이미지<Picture course={course.id} url={d.cover} update={cover=>modify({cover})}/></div>
         <label className="block">인트로 문구<textarea className={input} rows={3} maxLength={1500} value={d.intro} onChange={e=>modify({intro:e.target.value})}/></label>
         <label className="block">CTA 문구<input className={input} maxLength={70} value={d.cta} onChange={e=>modify({cta:e.target.value})}/></label>
         {!data.ready&&<p className="break-keep text-amber-800">카카오 키 설정 전에는 익명 참여와 참석 예약만 가능합니다.</p>}

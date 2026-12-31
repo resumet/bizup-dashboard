@@ -13,7 +13,7 @@ export const responses: Kind[] = [...choices,"question"];
 export const statuses = ["미확인","확인","라이브 답변 예정","답변 완료"] as const;
 export const states = { draft:"초안", scheduled:"예약", published:"게시 중", archived:"종료" };
 export type State = keyof typeof states;
-export type Course = { free_kakao_room_1_short_link?:string|null; landing_page_link?:string|null; id:string; name:string; cohort:string|null; instructor_name:string|null; free_webinar_at:string|null; status:string };
+export type Course = { banner_image_path?:string|null; updated_at?:string; free_kakao_room_1_short_link?:string|null; landing_page_link?:string|null; id:string; name:string; cohort:string|null; instructor_name:string|null; free_webinar_at:string|null; status:string };
 export const slugSchema = z.string().min(2).max(64).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 export function safeUrl(value: string) {
   try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password; }
@@ -121,7 +121,7 @@ export function readingReady(r:Reading){
 }
 export function snapshot(draft:Draft,c:Course):Snapshot {
   if(!c.instructor_name?.trim() || !c.cohort?.trim() || !c.free_webinar_at) throw Error("강사, 기수, 무료특강 일시를 강의 정보에서 확인해 주세요.");
-  if(!draft.cover || !draft.intro.trim() || !draft.cta.trim()) throw Error("대표 이미지, 인트로 문구와 CTA 문구가 필요합니다.");
+  if(!draft.intro.trim() || !draft.cta.trim()) throw Error("인트로 문구와 CTA 문구가 필요합니다.");
   const summary={...draft,days:draft.days.map(day=>({...day,readings:day.readings?.map(({id,title})=>({id,title}))}))};
   if(JSON.stringify(summary).length>150000)
     throw Error("추가 글 본문을 제외한 캠페인 내용을 150,000자 이내로 줄여 주세요.");

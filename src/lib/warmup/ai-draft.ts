@@ -14,7 +14,7 @@ export function validateAiDraft(input: unknown, original: Draft) {
   }
   const draft = parsed.data;
   if (draft.cover !== original.cover || draft.title !== original.title)
-    throw Error("캠페인명과 대표 이미지는 관리자만 수정할 수 있습니다.");
+    throw Error("강의 대표 이미지는 자동으로 적용되며 캠페인명은 관리자만 수정할 수 있습니다.");
   for (const [i, day] of draft.days.entries()) {
     const before = original.days[i];
     if (day.unlock !== before.unlock)

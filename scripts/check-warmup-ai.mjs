@@ -148,10 +148,7 @@ try {
     await page.getByLabel("글 제목").fill("글 " + n);
     await page.getByLabel("글 본문").fill("본문 " + n);
   }
-  await click("미션·문항 일괄 등록");
-  await click("예시 불러오기");
-  assert.equal(await page.getByText("단일 선택 · 선택지 5개").count(),3);
-  await click("문항 추가");
+  assert.equal(await page.getByRole("button",{name:"미션·문항 일괄 등록"}).count(),0);
   await page.getByLabel("질문 유형").selectOption("objective");
   await click("질문 추가");
   await page.getByLabel("객관식 내용").fill("정답은?");
@@ -177,9 +174,6 @@ try {
       "본문 " + day.n,
     );
   }
-  const questions = published.days[6].blocks.filter(b=>b.type==="single");
-  assert.deepEqual(questions.map(q=>q.options.length),[5,5,5]);
-  assert.equal(questions[1].options[4],"500만원 이상");
   assert.equal(published.days[6].responseMessage,"제출 감사합니다.");
   assert.equal(published.days[6].completionImage,"https://example.org/done.jpg");
   assert.equal(published.days[6].blocks.find(b=>b.type==="objective").correctIndex,1);
@@ -187,15 +181,7 @@ try {
   assert.equal(item.comparison.rows[1].a,"16,900원");
   assert.equal(item.explanation,"먼저 경쟁 강도를 살펴보세요.");
   await click("D-4");
-  await click("미션·문항 일괄 등록");
-  await click("하루 전체 예시");
-  await page.getByText(/해당 날짜의 기존 문항 및 본문/).click();
-  await click("미션 적용");
-  assert.equal(await page.getByLabel("미션 제목").inputValue(),"나도 상품 하나 찾아보기");
-  await page.getByText("추가 설정",{exact:true}).click();
-  assert.match(await page.getByLabel("단톡방 발송 문구",{exact:true}).inputValue(),/챌린지 링크/);
-  assert.match(await page.getByLabel("미션 완료 문구",{exact:true}).inputValue(),/첫 상품 후보/);
-  assert.match(await page.getByLabel("글 제목").last().inputValue(),/첫 상품 힌트/);
+  await page.getByLabel("미션 완료 문구",{exact:true}).fill("첫 상품 후보를 찾았습니다.");
   const cookie = (await page.context().cookies(base))[0];
   assert.ok(cookie.httpOnly && cookie.secure);
   const patch = (revision, draft) =>
