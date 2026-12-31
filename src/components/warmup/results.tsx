@@ -61,7 +61,9 @@ function Analytics({report:r,published}:{report:Report;published?:Snapshot|null}
             <td>{percent(group.filter(x=>x.amount).length,group.length)}</td><td>{ko(group.reduce((sum,x)=>sum+x.amount,0))}원</td></tr>)}
         </tbody></table></section></div>
     <div className="grid gap-4 lg:grid-cols-3">
-      {[["primary_pain_point","D-7 주요 고민"],["objection","D-2 장애물"]].map(([field,title])=>{
+      {[["primary_pain_point","D-7 주요 고민"],["objection","D-2 장애물"],...(published?.days.flatMap(day=>day.blocks.flatMap(b=>b.type==="comparison"&&b.comparison?[
+        ["product_"+b.id,"D-"+day.n+" "+b.text],["reason_"+b.id,"D-"+day.n+" "+b.comparison.reason],
+      ]:[]))??[])].map(([field,title])=>{
         const answers=p.filter(x=>x.fields[field]?.length);
         const counts=new Map<string,number>();for(const a of answers)for(const k of a.fields[field])counts.set(k,(counts.get(k)||0)+1);
         return <section key={field} className={box}><h3 className="mb-4 text-base font-semibold">{title}</h3>

@@ -46,9 +46,21 @@ async function handle(req:NextRequest,{params}:Context){
     if(result==="limited")return error("잠시 후 다시 시도해 주세요.",429);
     if(result!=="ok")return error("새로고침 후 다시 참여해 주세요.",409);
     if(login&&ready())return startLogin(c,id,input.day!);
-    const quiz=event.name==="quiz_submit"?c.published.days.find(d=>d.n===event.day)?.blocks.find(b=>b.id===event.block):null;
+    const restored=event.name==="campaign_enter"&&prior?await readProgress(c,id):emptyProgress;
+    const feedback:Record<string,string>={};
+    if(event.name==="campaign_enter"&&prior){
+      for(const day of c.published.days){
+        if(Date.parse(day.unlock)>Date.now())continue;
+        for(const b of day.blocks){
+          const saved=restored.answers[b.id];
+          if(b.type==="comparison"&&b.explanation&&saved?.length===2&&b.options.includes(saved[0])&&b.comparison?.reasons.includes(saved[1]))
+            feedback[b.id]=b.explanation;
+        }
+      }
+    }
+    const quiz=event.name==="quiz_submit"||event.meta?.field==="comparison"?c.published.days.find(d=>d.n===event.day)?.blocks.find(b=>b.id===event.block):null;
     const res=json({ok:true,...(quiz?{correct:event.meta?.correct,explanation:quiz.explanation}:{}),
-      ...(event.name==="campaign_enter"?{progress:prior?await readProgress(c,id):emptyProgress}:{})});
+      ...(event.name==="campaign_enter"?{progress:restored,feedback}:{})});
     if(event.name==="campaign_enter")setVisitor(res,c,id);
     return res;
   } catch{return error("잠시 후 다시 시도해 주세요.",503);}

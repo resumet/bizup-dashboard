@@ -26,6 +26,27 @@ async function send(api:string,action:Action){
 function Prompt({block:b,selected,setSelected,disabled,feedback}:{
   block:Block;selected:string[];setSelected:(values:string[])=>void;disabled:boolean;feedback?:string;
 }){
+  if(b.type==="comparison"&&b.comparison){
+    const t=b.comparison;
+    return <section className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
+      <table className="w-full table-fixed text-left text-sm leading-6">
+        <caption className="pb-3 text-left text-lg font-bold">{t.title}</caption>
+        <thead className="bg-slate-100"><tr>{["구분",t.a,t.b].map((v,i)=>
+          <th key={i} scope="col" className={"p-2 "+(i===0?"w-1/4":"")}>{v}</th>)}</tr></thead>
+        <tbody>{(t.imageA||t.imageB)&&<tr><th scope="row" className="p-2">사진</th>
+          {[t.imageA,t.imageB].map((url,i)=><td key={i} className="p-1">{safeUrl(url)?<img src={url} alt={i?t.b:t.a} className="aspect-square w-full rounded-lg object-contain"/>:"—"}</td>)}</tr>}
+          {t.rows.map((row,i)=><tr key={i} className="border-b border-slate-200 align-top">
+            <th scope="row" className="p-2 font-medium">{row.label}</th><td className="p-2">{row.a}</td><td className="p-2">{row.b}</td>
+          </tr>)}
+        </tbody>
+      </table>
+      {t.note&&<p className="whitespace-pre-line text-sm text-slate-600">{t.note}</p>}
+      <Prompt block={{...b,type:"single",text:"1. "+b.text}} disabled={disabled} selected={[selected[0]]}
+        setSelected={([value])=>setSelected([value,selected[1]??""])}/>
+      <Prompt block={{...b,type:"single",id:b.id+"-reason",text:"2. "+t.reason,options:t.reasons}} disabled={disabled}
+        selected={[selected[1]]} setSelected={([value])=>setSelected([selected[0]??"",value])}/>
+    </section>;
+  }
   const multi=b.type==="multi",question=b.type==="question";
   return <fieldset disabled={disabled} className="space-y-3">
     <legend className="mb-3 text-lg font-bold">{b.text}{b.required&&" *"}</legend>
@@ -58,9 +79,9 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
   const pending=prompts.flatMap(b=>{
     const values=valuesFor(b).map(v=>v.trim()).filter(Boolean);
     const saved=p.answers[b.id]??[];
-    return values.length===saved.length&&values.every(v=>saved.includes(v))?[]:[{b,values}];
+    return values.length===saved.length&&values.every((v,i)=>b.type==="comparison"?saved[i]===v:saved.includes(v))?[]:[{b,values}];
   });
-  const missing=prompts.find(b=>(b.required||p.answers[b.id]?.length)&&!valuesFor(b).some(v=>v.trim()));
+  const missing=prompts.find(b=>b.type==="comparison"?(b.required||valuesFor(b).length)&&valuesFor(b).filter(v=>v.trim()).length!==2:(b.required||p.answers[b.id]?.length)&&!valuesFor(b).some(v=>v.trim()));
   const locked=current?.locked;
   const version=c.version;
   useEffect(()=>{
@@ -73,7 +94,7 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
     void started.current.then(result=>{
       if(cancelled)return;
       if(!result.progress){setOffline(true);return;}
-      setProgress(result.progress);setLoaded(true);
+      setProgress(result.progress);setFeedback(result.feedback??{});setLoaded(true);
       if(params.has("login")&&!result.progress.loggedIn)toast("로그인을 마치지 못했습니다. 기존 참여 기록은 유지됩니다.",{tone:"info"});
     });
     const back=()=>{setDay(Number(location.pathname.split("/day/")[1])||undefined);setFinished(false);};
@@ -126,6 +147,7 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
           const result=await submit(b,"response",values);
           if(result.error){errors.push(result.error);return;}
           setProgress(old=>({...old,answers:{...old.answers,[b.id]:values}}));
+          if(b.type==="comparison"&&result.explanation)setFeedback(old=>({...old,[b.id]:result.explanation}));
           if(b.type==="quiz")setFeedback(old=>({...old,[b.id]:(result.correct?"정답입니다. ":"아쉽게도 오답입니다. ")+(result.explanation||"")}));
         }));
       }
@@ -210,11 +232,15 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
         </section>}
         {render(b)}
         {prompts.at(-1)?.id===b.id&&<div className="space-y-2">
-          {loaded&&missing&&<p className="text-sm text-slate-600">{missing.required?"필수 질문에 모두 답해 주세요.":"이미 제출한 응답은 비워 둘 수 없습니다."}</p>}
+          {loaded&&missing&&<p className="text-sm text-slate-600">{missing.type==="comparison"?"상품과 선택 이유를 모두 선택해 주세요.":missing.required?"필수 질문에 모두 답해 주세요.":"이미 제출한 응답은 비워 둘 수 없습니다."}</p>}
           <button type="button" className="min-h-12 w-full rounded-xl bg-slate-900 px-4 py-3 font-semibold text-white disabled:opacity-50"
             disabled={!loaded||busy||!!missing||!pending.length} onClick={submitAnswers}>
             {!pending.length&&prompts.some(item=>p.answers[item.id]?.length)?"제출 완료":"응답 제출"}
           </button>
+          {prompts.map(q=>q.type==="comparison"&&feedback[q.id]&&!pending.some(item=>item.b.id===q.id)&&
+            <aside key={q.id} role="status" className="rounded-xl bg-blue-50 p-4 text-blue-950">
+              <strong>강사 해설</strong><p className="mt-2 whitespace-pre-line leading-7">{feedback[q.id]}</p>
+            </aside>)}
         </div>}
       </div>)}
     </article>}

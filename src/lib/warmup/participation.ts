@@ -26,6 +26,10 @@ export function progressOf(events:EventRow[],loggedIn:boolean):Progress {
   return {done:[...done],answers,videos:[...videos],intent,loggedIn};
 }
 function response(block:Block,values:string[]):Pick<Write,"name"|"meta">|null {
+  if(block.type==="comparison"){
+    if(values.length!==2||!block.options.includes(values[0])||!block.comparison?.reasons.includes(values[1]))return null;
+    return {name:"survey_submit",meta:{values,field:"comparison"}};
+  }
   if(!values.length||new Set(values).size!==values.length||(block.type!=="multi"&&values.length!==1))return null;
   const meta={values,field:block.field};
   if(block.type==="question")return {name:"question_submit",meta};

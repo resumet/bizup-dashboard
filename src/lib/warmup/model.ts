@@ -4,11 +4,11 @@ import { saveCourseDocumentSchema } from "@/lib/course-documents/validation";
 export const numbers = [7,6,5,4,3,2,1] as const;
 export const labels = {
   heading: "제목", text: "텍스트", image: "이미지", video: "영상", divider: "구분선", button: "버튼",
-  single: "단일 선택", multi: "복수 선택", quiz: "O/X 퀴즈", vote: "A/B 투표", question: "자유 질문",
+  single: "단일 선택", multi: "복수 선택", quiz: "O/X 퀴즈", vote: "A/B 투표", comparison:"상품 비교", question: "자유 질문",
   mission: "미션 완료", login: "카카오 로그인", intent: "참석 예약",
 };
 export type Kind = keyof typeof labels;
-export const choices: Kind[] = ["single","multi","quiz","vote"];
+export const choices: Kind[] = ["single","multi","quiz","vote","comparison"];
 export const responses: Kind[] = [...choices,"question"];
 export const statuses = ["미확인","확인","라이브 답변 예정","답변 완료"] as const;
 export const states = { draft:"초안", scheduled:"예약", published:"게시 중", archived:"종료" };
@@ -20,11 +20,16 @@ export function safeUrl(value: string) {
   catch { return false; }
 }
 const url = z.string().max(2048).refine(s => !s || safeUrl(s));
+const comparisonSchema=z.object({
+  title:z.string().max(160), a:z.string().max(80), b:z.string().max(80), imageA:url,imageB:url,
+  rows:z.array(z.object({label:z.string().max(80),a:z.string().max(240),b:z.string().max(240)})).min(1).max(20),
+  note:z.string().max(500), reason:z.string().max(240), reasons:z.array(z.string().max(160)).min(2).max(20),
+});
 const blockSchema = z.object({
   id:z.uuid(), type:z.enum(Object.keys(labels) as [Kind,...Kind[]]), text:z.string().max(4000),
   url, options:z.array(z.string().max(160)).max(20), answer:z.enum(["O","X"]).optional(),
-  explanation:z.string().max(1000).optional(), required:z.boolean(), field:z.string().regex(/^[a-z_]{0,50}$/),
-});
+  comparison:comparisonSchema.optional(), explanation:z.string().max(1000).optional(), required:z.boolean(), field:z.string().regex(/^[a-z_]{0,50}$/),
+}).refine(b=>b.type!=="comparison"||!!b.comparison,"상품 비교표가 필요합니다.");
 export type Block = z.infer<typeof blockSchema>;
 const readingSchema = saveCourseDocumentSchema.extend({ id:z.uuid() })
   .refine(article=>article.content.length>0,"글 본문을 입력해 주세요.");
@@ -57,6 +62,20 @@ export function unlockAt(iso:string,n:number) {
   return new Date(Date.parse(localTime(iso).slice(0,10)+"T00:00:00+09:00")-n*86400000).toISOString();
 }
 export function block(type:Kind, text="", options:string[]=[],field=""):Block {
+  if(type==="comparison")return {
+    id:crypto.randomUUID(),type,text:text||"어떤 상품을 먼저 조사하시겠어요?",field:"selected_product",url:"",required:true,
+    options:["A","B","아직 판단하기 어렵다"],
+    comparison:{title:"두 상품의 조건을 비교해 보세요",a:"상품 A",b:"상품 B",imageA:"",imageB:"",
+      rows:[
+        {label:"상품",a:"일반 노트북 거치대",b:"특정 규격의 대형 노트북용 거치대"},
+        {label:"판매가",a:"15,900원",b:"49,900원"},
+        {label:"검색 수요",a:"높음",b:"상대적으로 낮음"},
+        {label:"경쟁 상품",a:"많음",b:"상대적으로 적음"},
+        {label:"예상 주문당 잔액",a:"2,000원",b:"12,000원"},
+      ],note:"연습용 가상 데이터입니다.",reason:"그렇게 선택한 이유는 무엇인가요?",
+      reasons:["판매량","경쟁 강도","주문당 잔액","익숙한 상품","직감","정보 부족"]},
+    explanation:"저라면 B부터 조사해 보겠습니다. 필요한 사람이 분명하고 경쟁이 상대적으로 적으며 한 건당 남는 금액도 크기 때문입니다. 다만 실제 구매자가 충분한지는 더 알아봐야겠죠. 대형 노트북 사용자들이 어떤 규격을 찾는지, 기존 상품에 어떤 불편을 느끼는지 후기부터 읽어보겠습니다.",
+  };
   return { id:crypto.randomUUID(),type,text,field,url:"",required:["single","multi","quiz","vote"].includes(type),
     options: type==="quiz"?["O","X"]:options.length?options:choices.includes(type)?["선택지 A","선택지 B"]:[],
     ...(type==="quiz"?{answer:"O",explanation:""}:{}) };
@@ -104,11 +123,18 @@ export function snapshot(draft:Draft,c:Course):Snapshot {
       if(["image","video","button"].includes(b.type)&&!safeUrl(b.url)) throw invalid("HTTPS 주소가 필요합니다.");
       if(choices.includes(b.type)&&(b.options.length<2||b.options.some(o=>!o.trim())||new Set(b.options.map(o=>o.trim())).size!==b.options.length)) throw invalid("서로 다른 선택지를 2개 이상 입력해 주세요.");
       if(b.type==="quiz"&&(!b.answer||b.options.join(",")!=="O,X")) throw invalid("O/X 정답을 선택해 주세요.");
+      if(b.type==="comparison"){
+        const t=b.comparison;
+        if(!t||![t.title,t.a,t.b,t.reason,...t.rows.flatMap(r=>[r.label,r.a,r.b])].every(v=>v.trim()))
+          throw invalid("비교표와 선택 이유 질문을 모두 입력해 주세요.");
+        if(t.reasons.some(v=>!v.trim())||new Set(t.reasons.map(v=>v.trim())).size!==t.reasons.length)
+          throw invalid("선택 이유는 빈칸이나 중복 없이 입력해 주세요.");
+      }
       if(b.type==="vote"&&b.options.length!==2) throw invalid("A/B 투표는 두 가지 선택지가 필요합니다.");
       if(b.type==="intent"&&day.n!==1) throw invalid("참석 예약은 D-1에만 가능합니다.");
     }
   }
-  const days=draft.days.map(day=>({...day,blocks:day.blocks.map(b=>({...b,options:b.options.map(v=>v.trim())}))}));
+  const days=draft.days.map(day=>({...day,blocks:day.blocks.map(b=>({...b,...(b.comparison?{comparison:{...b.comparison,reasons:b.comparison.reasons.map(v=>v.trim())}}:{}),options:b.options.map(v=>v.trim())}))}));
   return {...draft,days,instructor:c.instructor_name,course:c.name,cohort:c.cohort,eventAt:c.free_webinar_at};
 }
 export function publicView(s:Snapshot,slug:string,version:number,loginReady:boolean,now=Date.now()):PublicCampaign {

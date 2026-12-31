@@ -147,6 +147,11 @@ try {
     await page.getByLabel("글 제목").fill("글 " + n);
     await page.getByLabel("글 본문").fill("본문 " + n);
   }
+  await page.getByLabel("블록 유형").selectOption("comparison");
+  await click("블록 추가");
+  await page.getByLabel("비교표 제목").fill("상품 조건 비교");
+  await page.getByLabel("2행 a").fill("16,900원");
+  await page.getByLabel("제출 후 공개할 강사 해설").fill("먼저 경쟁 강도를 살펴보세요.");
   await click("초안 저장");
   await page.getByText("챌린지 초안을 저장했습니다.").first().waitFor();
   assert.equal(row.draft.intro, "시작해요");
@@ -159,6 +164,9 @@ try {
       "본문 " + day.n,
     );
   }
+  const item = published.days[6].blocks.find(b=>b.type==="comparison");
+  assert.equal(item.comparison.rows[1].a,"16,900원");
+  assert.equal(item.explanation,"먼저 경쟁 강도를 살펴보세요.");
   const cookie = (await page.context().cookies(base))[0];
   assert.ok(cookie.httpOnly && cookie.secure);
   const patch = (revision, draft) =>

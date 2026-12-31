@@ -17,12 +17,14 @@ const campaign = {
   eventAt: "2027-01-01T10:30:00Z",
 };
 const quiz = block("quiz", "연습 퀴즈");
+const comparison = block("comparison");
 const extra = block("question", "자유 질문");
 campaign.days[0].blocks = [
   block("single", "단일 선택"),
   block("multi", "복수 선택"),
   quiz,
   extra,
+  comparison,
   block("mission", "미션 완료하기"),
 ];
 const bundle = await build({
@@ -66,6 +68,8 @@ try {
           status: 429,
           json: { error: "잠시 후 시도하세요." },
         });
+      if (action.block === comparison.id)
+        return route.fulfill({ json: { explanation: "비교 해설입니다." } });
       if (action.block === quiz.id)
         return route.fulfill({
           json: { correct: true, explanation: "퀴즈 해설" },
@@ -85,19 +89,26 @@ try {
   await page.getByRole("checkbox").first().check();
   await page.getByRole("radio", { name: "O", exact: true }).check();
   await page.getByRole("textbox").fill("추가 질문");
+  await page.getByRole("cell", {name:"49,900원"}).waitFor();
+  await page.getByRole("radio", {name:"경쟁 강도"}).check();
+  assert.ok(await submit.isDisabled());
+  await page.getByRole("radio", {name:"B",exact:true}).check();
+  assert.equal(await page.getByText("강사 해설").count(),0);
   assert.equal(sent.length, 0);
   await submit.click();
   await page.getByText(/정답입니다.*퀴즈 해설/).waitFor();
   assert.ok(await mission.isDisabled());
   await submit.click();
   await page.getByRole("button", { name: "제출 완료" }).waitFor();
-  assert.equal(sent.length, 5);
-  assert.equal(sent[4].block, extra.id);
+  await page.getByText("비교 해설입니다.").waitFor();
+  assert.deepEqual(sent.find(a=>a.block===comparison.id).values,["B","경쟁 강도"]);
+  assert.equal(sent.length, 6);
+  assert.equal(sent[5].block, extra.id);
   assert.ok(await mission.isEnabled());
   await page.getByRole("radio").nth(1).check();
   await submit.click();
   await page.getByRole("button", { name: "제출 완료" }).waitFor();
-  assert.equal(sent.length, 6);
+  assert.equal(sent.length, 7);
   await mission.click();
   await page.getByRole("heading", { name: "D-7 미션 완료" }).waitFor();
   console.log(

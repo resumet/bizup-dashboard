@@ -57,7 +57,10 @@ export function analyze(visitors:Visitor[],events:EventRow[],attendance:Checkin[
     const messages:string[]=[];
     for(const e of history){
       if(e.event_name==="day_open"&&e.day_number)opened.add(e.day_number);
-      if(e.metadata.field&&e.metadata.values)fields[e.metadata.field]=e.metadata.values;
+      if(e.metadata.field==="comparison"&&e.metadata.values&&e.block_id){
+        fields["product_"+e.block_id]=[e.metadata.values[0]];
+        fields["reason_"+e.block_id]=[e.metadata.values[1]];
+      }else if(e.metadata.field&&e.metadata.values)fields[e.metadata.field]=e.metadata.values;
       if(e.event_name==="question_submit"){
         const text=e.metadata.values?.[0]??"";messages.push(text);
         questions.push({visitor:e.visitor_id,id:e.id,person:name,day:e.day_number!,text,date:e.created_at,status:e.question_status});

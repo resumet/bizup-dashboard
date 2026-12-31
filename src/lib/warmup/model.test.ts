@@ -87,3 +87,17 @@ test("동일 계정의 익명 기록 통합, 중복 가점 방지, 전환과 다
   const other=analyze([v,{...v,id:"b",kakao_id:"101"}],events,attendance,paid);
   assert.equal(other.metrics.paid+other.metrics.attended,0);
 });
+
+test("상품 비교는 상품과 이유를 함께 검증하며 공개 데이터에 해설을 포함하지 않는다",()=>{
+  const d=draft(),b=block("comparison");
+  d.days[0].blocks.unshift(b);
+  const snap=snapshot(draftSchema.parse(d),course),now=Date.parse(course.free_webinar_at);
+  assert.equal(publicView(snap,"test",1,false,now).days[0].blocks[0].explanation,undefined);
+  const submit=(values:string[])=>validateAction(snap,{id:crypto.randomUUID(),version:1,name:"response",day:7,block:b.id,values},emptyProgress,now);
+  assert.equal(submit(["B"]),null);
+  assert.equal(submit(["경쟁 강도","B"]),null);
+  assert.equal(submit(["B","기타"]),null);
+  assert.deepEqual(submit(["B","경쟁 강도"])?.meta,{field:"comparison",values:["B","경쟁 강도"]});
+  b.comparison!.reasons=["직감"," 직감"];
+  assert.throws(()=>snapshot(d,course),/선택 이유/);
+});

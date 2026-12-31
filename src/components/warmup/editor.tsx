@@ -27,8 +27,35 @@ export function Picture({course,url,update}:{course:string;url:string;update:(va
   </div>;
 }
 
+function ComparisonFields({table:t,course,change}:{table:NonNullable<Block["comparison"]>;course:string;change:(patch:Partial<NonNullable<Block["comparison"]>>)=>void}){
+  return <div className="space-y-3">
+    <label>비교표 제목<input className={input} maxLength={160} value={t.title} onChange={e=>change({title:e.target.value})}/></label>
+    {(["a","b"] as const).map(k=>{
+      const image=k==="a"?"imageA":"imageB";
+      return <fieldset key={k} className="min-w-0 space-y-2"><legend>상품 {k.toUpperCase()} 이름 및 사진</legend>
+        <input className={input} maxLength={80} value={t[k]} aria-label={k+" 열 제목"} onChange={e=>change({[k]:e.target.value})}/>
+        <Picture course={course} url={t[image]} update={url=>change({[image]:url})}/>
+      </fieldset>;
+    })}
+    <div className="grid grid-cols-[1fr_1.4fr_1.4fr_2rem] gap-1 text-sm">
+      <strong>구분</strong><strong>{t.a}</strong><strong>{t.b}</strong><span/>
+      {t.rows.map((row,i)=><div className="contents" key={i}>
+        {(["label","a","b"] as const).map(k=><textarea key={k} className={input+" min-w-0"} rows={2} value={row[k]} aria-label={(i+1)+"행 "+k}
+          maxLength={k==="label"?80:240} onChange={e=>change({rows:t.rows.map((r,j)=>i===j?{...r,[k]:e.target.value}:r)})}/>)}
+        <Button variant="ghost" size="icon-sm" disabled={t.rows.length===1} aria-label="비교 항목 삭제" onClick={()=>change({rows:t.rows.filter((_,j)=>i!==j)})}><Trash2/></Button>
+      </div>)}
+    </div>
+    <Button size="sm" variant="outline" disabled={t.rows.length>=20} onClick={()=>change({rows:[...t.rows,{label:"",a:"",b:""}]})}><Plus/>비교 항목 추가</Button>
+    <label className="block">표 아래 안내 문구<input className={input} maxLength={500} value={t.note} onChange={e=>change({note:e.target.value})}/></label>
+    <strong>1. 상품 선택 질문</strong>
+  </div>;
+}
+
 function BlockFields({b,update,course}:{b:Block;update:(patch:Partial<Block>)=>void;course:string}){
+  const t=b.type==="comparison"?b.comparison:undefined;
+  function change(patch:Partial<NonNullable<Block["comparison"]>>){if(t)update({comparison:{...t,...patch}});}
   return <div className="space-y-2">
+    {t&&<ComparisonFields table={t} course={course} change={change}/>}
     {!["divider"].includes(b.type)&&<textarea rows={b.type==="text"?4:2} maxLength={4000} value={b.text} aria-label={labels[b.type]+" 내용"} className={input}
       placeholder={b.type==="image"?"이미지 설명":b.type==="video"?"영상 설명 및 대체 안내":"문구를 입력하세요."} onChange={e=>update({text:e.target.value})}/>}
     {b.type==="image"&&<Picture course={course} url={b.url} update={url=>update({url})}/>}
@@ -41,11 +68,20 @@ function BlockFields({b,update,course}:{b:Block;update:(patch:Partial<Block>)=>v
       </div>)}
       {b.type!=="vote"&&b.options.length<20&&<Button variant="outline" size="sm" onClick={()=>update({options:[...b.options,""]})}><Plus/>선택지 추가</Button>}
     </div>}
+    {t&&<>
+      <label className="block font-semibold">2. 선택 이유 질문<input value={t.reason} className={input} maxLength={240} onChange={e=>change({reason:e.target.value})}/></label>
+      {t.reasons.map((v,i)=><div className="flex items-center gap-2" key={i}>
+        <input className={input} value={v} aria-label={"선택 이유 "+(i+1)} maxLength={160} onChange={e=>change({reasons:t.reasons.map((r,j)=>i===j?e.target.value:r)})}/>
+        <Button variant="ghost" size="icon" disabled={t.reasons.length<=2} aria-label="선택 이유 삭제" onClick={()=>change({reasons:t.reasons.filter((_,j)=>i!==j)})}><Trash2/></Button>
+      </div>)}
+      <Button variant="outline" size="sm" disabled={t.reasons.length>=20} onClick={()=>change({reasons:[...t.reasons,""]})}><Plus/>선택 이유 추가</Button>
+      <label className="block">제출 후 공개할 강사 해설<textarea rows={5} maxLength={1000} className={input} value={b.explanation??""} onChange={e=>update({explanation:e.target.value})}/></label>
+    </>}
     {b.type==="quiz"&&<div className="flex gap-2">
       <select className={input+" max-w-28"} aria-label="정답" value={b.answer} onChange={e=>update({answer:e.target.value as "O"|"X"})}><option value="O">정답 O</option><option value="X">정답 X</option></select>
       <input className={input} value={b.explanation} placeholder="해설" onChange={e=>update({explanation:e.target.value})}/>
     </div>}
-    {[...choices,"question"].includes(b.type)&&<label className="flex items-center gap-3 text-sm">분석 항목
+    {!t&&[...choices,"question"].includes(b.type)&&<label className="flex items-center gap-3 text-sm">분석 항목
       <select className={input+" flex-1"} value={b.field} onChange={e=>update({field:e.target.value})}>
         {Object.entries({"":"기타",experience_level:"경험 수준",primary_pain_point:"주요 고민",customer_type:"고객 유형",difficult_stage:"어려운 단계",objection:"장애물",question:"질문",quiz_answer:"퀴즈",selected_product:"상품 투표"}).map(([k,t])=><option key={k} value={k}>{t}</option>)}
       </select></label>}
