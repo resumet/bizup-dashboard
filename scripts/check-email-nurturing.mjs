@@ -89,6 +89,11 @@ try {
       return route.fulfill({ json: { sent_body: "보관된 본문" } });
     if (req.method() === "GET") return route.fulfill({ json: data });
     const body = req.postDataJSON();
+    if (body.action==="import-md") {
+      const {importNurtureMarkdown}=require("../src/lib/email-nurturing/markdown-import.ts");
+      const {drafts}=importNurtureMarkdown(body.source,data.course.free_webinar_at,body.versions);
+      return route.fulfill({json:{templates:drafts.map(({content,schedule},i)=>({id:"md-"+i,content,draft_schedule:schedule}))}});
+    }
     if (body.action==="letters")return route.fulfill({json:{letters:[]}});
     if (body.action==="save-letter") {
       fullLetterSchema.parse(body.draft);
@@ -285,6 +290,17 @@ try {
   await button("메일에 전체 읽기 버튼 넣기").click();
   assert.ok((await page.getByLabel("이메일 본문").inputValue()).includes("/public/letters/001?src=email"));
   assert.deepEqual(errors, []);
+  if(process.env.EMAIL_MD){
+    if(!await stages.isVisible())await button("자동 발송").click();
+    await page.getByLabel("이메일 육성 MD 파일").setInputFiles(process.env.EMAIL_MD);
+    await button("초안 9개 저장").click();
+    await stages.getByText("즉시",{exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector("textarea")?.value.includes("[일정]"));
+    await stages.getByText("웰컴",{exact:true}).click();
+    assert.equal(await delay.inputValue(),"30");
+    assert.ok((await page.getByLabel("이메일 본문").inputValue()).includes("[비교]"));
+    assert.deepEqual(errors,[]);
+  }
   console.log("관리자 화면 모의 동작 검증 통과");
 } finally {
   await browser.close();

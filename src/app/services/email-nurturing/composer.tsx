@@ -34,6 +34,7 @@ function benefitsBox(first = "내용을 입력하세요.", second = "내용을 �
 }
 const empty = { subject: "", preview: "", body: "" };
 import styles from "./panel.module.css";
+import { MarkdownUpload } from "./markdown-upload";
 import { Rows } from "./rows";
 import { DeliveryTest } from "./delivery-test";
 
@@ -439,6 +440,7 @@ export function Composer({
         {automatic && (
           <>
             <div className={styles.sync}>
+              <MarkdownUpload d={d} act={act} />
               <label className="flex items-center gap-2">
                 <input
                   type="checkbox"

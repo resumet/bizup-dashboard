@@ -1,3 +1,4 @@
+import { importNurtureMarkdown } from "@/lib/email-nurturing/markdown-import";
 import {fullLetterSchema,readingUrl} from "@/lib/email-nurturing/full-letter";
 import { z } from "zod";
 import { createHash, randomBytes } from "node:crypto";
@@ -298,6 +299,7 @@ export async function GET(request: Request, ctx: Context) {
 }
 const delay = z.number().int().min(0).max(maxWelcomeDelay).optional();
 const schema = z.discriminatedUnion("action", [
+  z.object({action:z.literal("import-md"),source:z.string().max(512000),versions:z.record(z.enum(stages),z.iso.datetime({offset:true}).nullable())}),
   z.object({ action: z.literal("issue-ai-link") }),
   z.object({ action: z.literal("revoke-ai-link") }),
   z.object({
@@ -388,6 +390,12 @@ export async function POST(request: Request, ctx: Context) {
     }
     const input = schema.parse(await request.json());
     const ok = () => Response.json({ ok: true });
+    if (input.action === "import-md") {
+      const { drafts } = importNurtureMarkdown(input.source, course.free_webinar_at, input.versions);
+      const result = await admin.rpc("import_email_nurture_drafts", { p_course: courseId, p_drafts: drafts });
+      if (result.error?.code === "40001") throw new FreeStudentsError("초안이 변경되었습니다. 새로고침 후 다시 확인하세요.", 409);
+      return Response.json({ templates: checked(result) });
+    }
     if (input.action === "test-status" || input.action === "test-reset") {
       const scope = {admin_id:user.id,course_id:courseId,email:input.email};
       if (input.action === "test-reset") {

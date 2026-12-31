@@ -97,6 +97,7 @@ function Detail({ id, initialAutomatic }: { id: string; initialAutomatic: boolea
     open(2);
     window.scrollTo(0, 0);
   };
+  const [importRevision, imported] = useState(0);
   const [refresh, reload] = useState(0);
   useEffect(() => {
     let ignore = false;
@@ -120,7 +121,11 @@ function Detail({ id, initialAutomatic }: { id: string; initialAutomatic: boolea
       const result = await api(url, body);
       if (notice) {
         toast(notice);
-        if ("action" in body && body.action === "save" && result.template) {
+        if ("action" in body && body.action === "import-md" && result.templates) {
+          const ids = new Set(result.templates.map((v: {id:string}) => v.id));
+          set(current => current && ({ ...current, templates: [...result.templates, ...current.templates.filter(t => !ids.has(t.id))] }));
+          imported(n => n + 1);
+        } else if ("action" in body && body.action === "save" && result.template) {
           set(current => current && ({
             ...current,
             templates: [result.template, ...current.templates.filter(t => t.id !== result.id)],
@@ -189,7 +194,7 @@ function Detail({ id, initialAutomatic }: { id: string; initialAutomatic: boolea
       )}
       {(tab === 2 || tab === 3) && (
         <Composer
-          key={tab}
+          key={tab + "-" + importRevision}
           draft={draft}
           recipients={tab === 2 ? recipients : undefined}
           changeRecipients={setRecipients}
