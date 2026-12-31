@@ -10,10 +10,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Menu,
-  Search,
   X,
 } from "lucide-react";
-import type { HomeData } from "./home-data";
+import type content from "./home-content.json";
 import s from "./home.module.css";
 
 const nav = [
@@ -61,98 +60,12 @@ function Header({ origin }: { origin: string }) {
               {label}
             </a>
           ))}
-          <form action={origin + "/search"} role="search">
-            <input
-              type="search"
-              name="search"
-              aria-label="강의 검색"
-              placeholder="검색어를 입력하세요."
-              required
-            />
-            <button aria-label="검색">
-              <Search size={16} />
-            </button>
-          </form>
           <a className={s.login} href={origin + "/login?redirect=/"}>
             로그인
           </a>
         </nav>
       </div>
     </header>
-  );
-}
-
-function Hero({ slides }: { slides: HomeData["slides"] }) {
-  const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const x = useRef(0);
-  useEffect(() => {
-    if (
-      paused ||
-      slides.length < 2 ||
-      matchMedia("(prefers-reduced-motion: reduce)").matches
-    )
-      return;
-    const timer = setInterval(
-      () => setIndex((i) => (i + 1) % slides.length),
-      4500,
-    );
-    return () => clearInterval(timer);
-  }, [paused, slides.length]);
-  if (!slides.length) return null;
-  return (
-    <div
-      className={s.hero}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
-      onTouchStart={(e) => {
-        x.current = e.touches[0].clientX;
-      }}
-      onTouchEnd={(e) => {
-        const dx = x.current - e.changedTouches[0].clientX;
-        if (Math.abs(dx) > 40)
-          setIndex((index + Math.sign(dx) + slides.length) % slides.length);
-      }}
-    >
-      <div
-        className={s.track}
-        style={{ transform: "translateX(-" + index * 100 + "%)" }}
-      >
-        {slides.map((slide, i) => (
-          <a
-            key={slide.image}
-            tabIndex={index === i ? 0 : -1}
-            href={slide.link}
-            target={slide.isBlank ? "_blank" : undefined}
-            rel="noopener"
-          >
-            <picture>
-              <source
-                media="(max-width: 767px)"
-                srcSet={slide.imageMobile || slide.image}
-              />
-              <img
-                src={slide.image}
-                alt={slide.title}
-                fetchPriority={i === 0 ? "high" : "auto"}
-              />
-            </picture>
-          </a>
-        ))}
-      </div>
-      <div className={s.dots}>
-        {slides.map((item, i) => (
-          <button
-            key={item.image}
-            aria-label={item.title}
-            aria-pressed={i === index}
-            onClick={() => setIndex(i)}
-          />
-        ))}
-      </div>
-    </div>
   );
 }
 
@@ -240,18 +153,20 @@ export function Storefront({
   data,
   origin,
 }: {
-  data: HomeData;
+  data: typeof content;
   origin: string;
 }) {
   return (
     <>
       <Header origin={origin} />
       <main>
-        <Hero slides={data.slides} />
         {!!data.courses.length && (
           <Carousel>
             {data.courses.map((course) => (
-              <a href={origin + "/free-courses/" + course.id} key={course.id}>
+              <a
+                href={"/public/ad-landings/" + course.id + "/domestic"}
+                key={course.id}
+              >
                 <img src={course.thumbnail} alt={course.title} />
                 <div className={s.badges}>
                   {course.productBadge.map((b) => (
