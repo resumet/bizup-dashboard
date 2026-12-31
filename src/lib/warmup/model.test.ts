@@ -101,3 +101,26 @@ test("상품 비교는 상품과 이유를 함께 검증하며 공개 데이터�
   b.comparison!.reasons=["직감"," 직감"];
   assert.throws(()=>snapshot(d,course),/선택 이유/);
 });
+
+test("객관식 채점과 A/B 표, 응답 및 미션 완료 문구를 저장하고 정답을 숨긴다",()=>{
+  const d=draft(),day=d.days[0];
+  const graded={...block("objective","정답은?",["일","이"]),correctIndex:1,explanation:"설명"};
+  const vote={...block("vote","둘 중 하나",["가","나"]),voteRows:[{label:"가격",a:"1,000원",b:"2,000원"}]};
+  day.blocks.unshift(graded,vote);
+  day.responseMessage="응답 감사합니다.";
+  day.completionImage="https://example.org/done.jpg";
+  day.completion="오늘도 수고하셨어요.";
+  const s=snapshot(draftSchema.parse(d),course);
+  const view=publicView(s,"test",1,false,Infinity).days[0];
+  assert.equal(view.blocks[0].correctIndex,undefined);
+  assert.equal(view.blocks[0].explanation,undefined);
+  assert.deepEqual(view.blocks[1].voteRows,vote.voteRows);
+  assert.equal(view.responseMessage,day.responseMessage);
+  assert.equal(view.completionImage,day.completionImage);
+  const send=(b:typeof graded|typeof vote,values:string[])=>validateAction(s,{name:"response",id:crypto.randomUUID(),version:1,day:7,block:b.id,values},emptyProgress,Infinity);
+  assert.equal(send(graded,["이"])?.meta?.correct,true);
+  assert.equal(send(graded,["일"])?.meta?.correct,false);
+  assert.equal(send(vote,["가","나"]),null);
+  assert.equal(send(vote,["나"])?.name,"vote_submit");
+  assert.ok(d.days.every(day=>day.blocks.filter(b=>b.type==="mission").length===1));
+});

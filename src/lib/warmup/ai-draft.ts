@@ -21,7 +21,6 @@ export function validateAiDraft(input: unknown, original: Draft) {
       throw Error("공개 시각은 관리자만 변경할 수 있습니다.");
     if (
       day.blocks.filter((b) => b.type === "mission").length !== 1 ||
-      (day.n === 1 && !day.blocks.some((b) => b.type === "intent")) ||
       (day.n !== 1 && day.blocks.some((b) => b.type === "intent"))
     )
       throw Error(

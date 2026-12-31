@@ -19,6 +19,8 @@ const campaign = {
 const quiz = block("quiz", "연습 퀴즈");
 const comparison = block("comparison");
 const extra = block("question", "자유 질문");
+campaign.days[0].responseMessage = "응답 감사합니다.";
+campaign.days[0].completionImage = "https://example.org/done.jpg";
 campaign.days[0].completion = "첫 상품 후보를 찾으셨네요!";
 campaign.days[0].blocks = [
   block("single", "단일 선택"),
@@ -54,6 +56,8 @@ try {
   const sent = [];
   await page.route("**/*", async (route) => {
     const req = route.request();
+    if (req.resourceType() === "image")
+      return route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"/>'});
     if (req.resourceType() === "document")
       return route.fulfill({ contentType: "text/html", body: "<body></body>" });
     const action = req.postDataJSON();
@@ -80,7 +84,7 @@ try {
   });
   await page.goto("https://example.org/challenge/test/day/7");
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
-  const submit = page.getByRole("button", { name: "응답 제출", exact: true });
+  const submit = page.getByRole("button", { name: "응답 제출하기", exact: true });
   const mission = page.getByRole("button", { name: "미션 완료하기" });
   await submit.waitFor();
   assert.equal(await submit.count(), 1);
@@ -101,6 +105,7 @@ try {
   assert.ok(await mission.isDisabled());
   await submit.click();
   await page.getByRole("button", { name: "제출 완료" }).waitFor();
+  await page.getByText("응답 감사합니다.").waitFor();
   await page.getByText("비교 해설입니다.").waitFor();
   assert.deepEqual(sent.find(a=>a.block===comparison.id).values,["B","경쟁 강도"]);
   assert.equal(sent.length, 6);
@@ -112,6 +117,8 @@ try {
   assert.equal(sent.length, 7);
   await mission.click();
   await page.getByRole("heading", { name: "D-7 미션 완료" }).waitFor();
+  assert.equal(await page.getByAltText("미션 완료").getAttribute("src"),campaign.days[0].completionImage);
+  await page.getByAltText("미션 완료").evaluate(img=>img.decode());
   await page.getByText("첫 상품 후보를 찾으셨네요!").waitFor();
   console.log(
     "Single submit, validation, quiz, retry, edit and mission passed",

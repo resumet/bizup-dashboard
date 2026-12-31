@@ -4,7 +4,7 @@ import {createContext,useContext,useState,type ReactNode} from "react";
 import {ArrowDown,ArrowUp,GripVertical,Plus,Trash2,Upload} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {toast} from "@/components/ui/toast";
-import {block,choices,labels,localTime,numbers,safeUrl,type Block,type Draft,type Kind} from "@/lib/warmup/model";
+import {block,choices,responses,labels,localTime,numbers,safeUrl,type Block,type Draft,type Kind} from "@/lib/warmup/model";
 import {QuestionImport} from "./question-import";
 import {api,box,input,message} from "./client";
 
@@ -64,8 +64,10 @@ function BlockFields({b,update,course}:{b:Block;update:(patch:Partial<Block>)=>v
       placeholder={b.type==="video"?"YouTube, Vimeo 또는 직접 영상 HTTPS 주소":"https://"}/>}
     {choices.includes(b.type)&&b.type!=="quiz"&&<div className="space-y-2">
       {b.options.map((option,i)=><div key={i} className="flex items-center gap-2">
+        {b.type==="objective"&&<label className="flex shrink-0 items-center gap-1 text-sm"><input name={"answer-"+b.id} type="radio" checked={b.correctIndex===i} onChange={()=>update({correctIndex:i})}/>정답</label>}
+        {b.type==="vote"&&<strong>{i?"B":"A"}</strong>}
         <input value={option} className={input} aria-label={"선택지 "+(i+1)} maxLength={160} onChange={e=>update({options:b.options.map((v,j)=>i===j?e.target.value:v)})}/>
-        {b.options.length>2&&<Button variant="ghost" size="icon" aria-label="선택지 삭제" onClick={()=>update({options:b.options.filter((_,j)=>j!==i)})}><Trash2/></Button>}
+        {b.options.length>2&&<Button variant="ghost" size="icon" aria-label="선택지 삭제" onClick={()=>update({options:b.options.filter((_,j)=>j!==i),correctIndex:b.correctIndex===undefined?undefined:b.correctIndex===i?undefined:b.correctIndex>i?b.correctIndex-1:b.correctIndex})}><Trash2/></Button>}
       </div>)}
       {b.type!=="vote"&&b.options.length<20&&<Button variant="outline" size="sm" onClick={()=>update({options:[...b.options,""]})}><Plus/>선택지 추가</Button>}
     </div>}
@@ -78,60 +80,100 @@ function BlockFields({b,update,course}:{b:Block;update:(patch:Partial<Block>)=>v
       <Button variant="outline" size="sm" disabled={t.reasons.length>=20} onClick={()=>change({reasons:[...t.reasons,""]})}><Plus/>선택 이유 추가</Button>
       <label className="block">제출 후 공개할 강사 해설<textarea rows={5} maxLength={1000} className={input} value={b.explanation??""} onChange={e=>update({explanation:e.target.value})}/></label>
     </>}
+    {b.type==="objective"&&<input className={input} value={b.explanation??""} maxLength={1000} placeholder="정답 해설 (선택)" onChange={e=>update({explanation:e.target.value})}/>}
+    {b.type==="vote"&&<>
+      {b.voteRows?.map((row,i)=><div key={i} className="flex items-center gap-2">
+        {(["label","a","b"] as const).map(k=><input key={k} placeholder={k==="label"?"비교 항목":k.toUpperCase()} maxLength={k==="label"?80:240} className={input} value={row[k]} onChange={e=>update({voteRows:b.voteRows?.map((r,j)=>i===j?{...r,[k]:e.target.value}:r)})}/>)}
+        <Button variant="ghost" size="icon-sm" aria-label="비교 행 삭제" onClick={()=>update({voteRows:b.voteRows?.filter((_,j)=>i!==j)})}><Trash2/></Button>
+      </div>)}
+      <Button variant="outline" size="sm" disabled={b.voteRows?.length===20} onClick={()=>update({voteRows:[...(b.voteRows??[]),{label:"",a:"",b:""}]})}>비교 행 추가</Button>
+    </>}
     {b.type==="quiz"&&<div className="flex gap-2">
       <select className={input+" max-w-28"} aria-label="정답" value={b.answer} onChange={e=>update({answer:e.target.value as "O"|"X"})}><option value="O">정답 O</option><option value="X">정답 X</option></select>
       <input className={input} value={b.explanation} placeholder="해설" onChange={e=>update({explanation:e.target.value})}/>
     </div>}
-    {!t&&[...choices,"question"].includes(b.type)&&<label className="flex items-center gap-3 text-sm">분석 항목
+    {!t&&responses.includes(b.type)&&<details><summary className="cursor-pointer text-sm text-muted-foreground">응답 설정</summary>
+    <label className="flex items-center gap-3 text-sm">분석 항목
       <select className={input+" flex-1"} value={b.field} onChange={e=>update({field:e.target.value})}>
         {Object.entries({"":"기타",experience_level:"경험 수준",primary_pain_point:"주요 고민",customer_type:"고객 유형",difficult_stage:"어려운 단계",objection:"장애물",question:"질문",quiz_answer:"퀴즈",selected_product:"상품 투표",practice_choice:"실습 선택",product_candidate:"상품 후보",product_problem:"구매자 불편",quick_mission:"간편 미션"}).map(([k,t])=><option key={k} value={k}>{t}</option>)}
-      </select></label>}
-    {[...choices,"question","video","intent"].includes(b.type)&&<label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" checked={b.required} onChange={e=>update({required:e.target.checked})}/>미션 완료에 필수{b.type==="video"?" (70% 시청)":""}</label>}
+      </select></label>
+    <label className="flex items-center gap-2 text-sm">
+      <input type="checkbox" checked={b.required} onChange={e=>update({required:e.target.checked})}/>미션 완료에 필수</label>
+    </details>}
+    {["video","intent"].includes(b.type)&&<label><input type="checkbox" checked={b.required} onChange={e=>update({required:e.target.checked})}/> 미션 완료에 필수</label>}
   </div>;
 }
 
 export function Editor({draft,course,update,n,select,children}:{draft:Draft;course:string;update:(d:Draft)=>void;n:number;select:(n:number)=>void;children?:ReactNode}){
-  const [kind,setKind]=useState<Kind>("text");
+  const [kind,setKind]=useState<Kind>("single");
   const [drag,setDrag]=useState(-1);
   const day=draft.days.find(d=>d.n===n)!;
-  const video=({7:"강사 인사",6:"오해 깨기",4:"사례",1:"라이브 예고"} as Record<number,string>)[n];
   function edit(patch:Partial<typeof day>){update({...draft,days:draft.days.map(d=>d.n===n?{...d,...patch}:d)});}
-  function move(from:number,to:number){
-    if(from===to||from<0||to<0||to>=day.blocks.length)return;
-    const blocks=day.blocks.slice();blocks.splice(to,0,...blocks.splice(from,1));edit({blocks});
+  const questions=day.blocks.filter(b=>responses.includes(b.type));
+  const body=day.blocks.find(b=>b.type==="text");
+  const extras=day.blocks.filter(b=>b!==body&&!responses.includes(b.type)&&b.type!=="mission");
+  const patch=(b:Block,part:Partial<Block>)=>edit({blocks:day.blocks.map(x=>x===b?{...b,...part}:x)});
+  function add(type:Kind){
+    const next=block(type,type==="login"?"카카오로 로그인":type==="intent"?"참석 예약":"");
+    if(type==="question"){next.required=true;next.field="question";}
+    const blocks=day.blocks.slice();
+    const i=blocks.findIndex(b=>b.type==="mission");
+    blocks.splice(i<0?blocks.length:i,0,next);
+    edit({blocks});
   }
-  return <section className={box+" space-y-4"}>
+  function move(from:number,to:number){
+    if(from===to||from<0||to<0||to>=questions.length)return;
+    const sorted=questions.slice();sorted.splice(to,0,...sorted.splice(from,1));
+    let index=0;
+    edit({blocks:day.blocks.map(b=>responses.includes(b.type)?sorted[index++]:b)});
+  }
+  function remove(b:Block){edit({blocks:day.blocks.filter(x=>x!==b)});}
+  const full=day.blocks.length>=40;
+  const mission=day.blocks.find(b=>b.type==="mission");
+  return <section className={box+" space-y-5"}>
     <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">7일 콘텐츠</h2>
       <div className="flex flex-wrap gap-1">{numbers.map(i=><Button key={i} variant={n===i?"default":"outline"} size="sm" aria-pressed={n===i} onClick={()=>select(i)}>D-{i}</Button>)}</div>
     </div>
-    <div className="grid gap-3 sm:grid-cols-2"><label>미션 제목<input className={input} value={day.title} maxLength={100} onChange={e=>edit({title:e.target.value})}/></label>
-      <label>공개 시각 (한국시간)<input disabled={!course} type="datetime-local" className={input} value={localTime(day.unlock)} onChange={e=>{if(e.target.value)edit({unlock:new Date(e.target.value+"+09:00").toISOString()});}}/></label></div>
     <QuestionImport draft={draft} n={n} update={update}/>
-    <details className="rounded-xl border p-3 text-sm">
-      <summary className="cursor-pointer font-medium">단톡방 발송 문구 · 미션 완료 문구</summary>
-      <label className="mt-3 block">단톡방 발송 문구<textarea aria-label="단톡방 발송 문구" className={input} rows={8} maxLength={10000} value={day.chat??""} onChange={e=>edit({chat:e.target.value})}/></label>
-      <label className="mt-3 block">미션 완료 문구<textarea aria-label="미션 완료 문구" className={input} rows={3} maxLength={4000} value={day.completion??""} onChange={e=>edit({completion:e.target.value})}/></label>
+    <label className="block font-semibold">제목<input aria-label="미션 제목" className={input+" mt-2"} value={day.title} maxLength={100} onChange={e=>edit({title:e.target.value})}/></label>
+    <label className="block font-semibold">본문<textarea className={input+" mt-2"} rows={6} maxLength={4000} disabled={!body&&full} value={body?.text??""}
+      onChange={e=>{const text=e.target.value;if(!text&&body)remove(body);else if(body)patch(body,{text});else edit({blocks:[block("text",text),...day.blocks]});}}/></label>
+    <section className="space-y-3">
+      <h3 className="font-semibold">질문</h3>
+      {questions.map((b,i)=><div key={b.id} className={"space-y-2 rounded-xl border p-3 "+(drag===i?"opacity-50":"")}
+        onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();move(drag,i);setDrag(-1);}}>
+        <div className="flex items-center gap-1 text-sm">
+          <span draggable onDragStart={e=>{e.dataTransfer.setData("text/plain",b.id);setDrag(i);}} onDragEnd={()=>setDrag(-1)} className="cursor-grab"><GripVertical size={16}/></span>
+          <strong className="mr-auto">{i+1}. {labels[b.type]}</strong>
+          <Button size="icon-sm" variant="ghost" aria-label="위로" disabled={!i} onClick={()=>move(i,i-1)}><ArrowUp/></Button>
+          <Button size="icon-sm" variant="ghost" aria-label="아래로" disabled={i===questions.length-1} onClick={()=>move(i,i+1)}><ArrowDown/></Button>
+          <Button size="icon-sm" variant="ghost" aria-label="질문 삭제" onClick={()=>remove(b)}><Trash2/></Button>
+        </div>
+        <BlockFields b={b} course={course} update={part=>patch(b,part)}/>
+      </div>)}
+      <div className="flex gap-2"><select aria-label="질문 유형" className={input} value={kind} onChange={e=>setKind(e.target.value as Kind)}>
+        {(["objective","question","single","multi","quiz","vote"] as const).map(k=><option key={k} value={k}>{labels[k]}</option>)}
+      </select><Button disabled={full} onClick={()=>add(kind)}><Plus/>질문 추가</Button></div>
+    </section>
+    <label className="block font-semibold">응답 완료<textarea rows={3} className={input+" mt-2"} placeholder="응답 제출 후 보여줄 문구" maxLength={4000} value={day.responseMessage??""} onChange={e=>edit({responseMessage:e.target.value})}/></label>
+    <section className="space-y-3 border-t pt-4">
+      <h3 className="font-semibold">미션 완료</h3>
+      <label className="block text-sm">버튼 문구<input className={input} maxLength={100} value={mission?.text??"미션 완료하기"} onChange={e=>mission&&patch(mission,{text:e.target.value})}/></label>
+      <div className="text-sm">완료 화면 이미지<Picture course={course} url={day.completionImage??""} update={completionImage=>edit({completionImage})}/></div>
+      <label className="block text-sm">완료 화면 안내 문구<textarea aria-label="미션 완료 문구" className={input} rows={3} maxLength={4000} value={day.completion??""} onChange={e=>edit({completion:e.target.value})}/></label>
+    </section>
+    <details className="space-y-3 border-t pt-4 text-sm">
+      <summary className="cursor-pointer font-semibold">추가 설정</summary>
+      <label className="block">공개 시각 (한국시간)<input disabled={!course} type="datetime-local" className={input} value={localTime(day.unlock)} onChange={e=>{if(e.target.value)edit({unlock:new Date(e.target.value+"+09:00").toISOString()});}}/></label>
+      <label className="block">단톡방 발송 문구<textarea aria-label="단톡방 발송 문구" className={input} rows={8} maxLength={10000} value={day.chat??""} onChange={e=>edit({chat:e.target.value})}/></label>
+      {children}
+      {extras.map(b=><div key={b.id} className="rounded-xl border p-3">
+        <div className="flex items-center justify-between"><strong>{labels[b.type]}</strong>
+          <Button variant="ghost" size="icon-sm" aria-label="항목 삭제" onClick={()=>remove(b)}><Trash2/></Button></div>
+        <BlockFields b={b} course={course} update={part=>patch(b,part)}/>
+      </div>)}
+      <div className="flex flex-wrap gap-2">{(["video","image","button","comparison","login","intent"] as const).filter(k=>k!=="intent"||n===1).map(k=>
+        <Button key={k} size="sm" variant="outline" disabled={full||(["login","intent"].includes(k)&&extras.some(b=>b.type===k))} onClick={()=>add(k)}>{labels[k]} 추가</Button>)}</div>
     </details>
-    {children}
-    {video&&!day.blocks.some(b=>b.type==="video")&&<Button variant="outline" disabled={day.blocks.length>=40}
-      onClick={()=>edit({blocks:[block("video",video+" 영상"),...day.blocks]})}><Plus/>{video} 영상 추가</Button>}
-    {day.blocks.map((b,i)=><div key={b.id} className={"space-y-3 rounded-xl border bg-muted/20 p-3 "+(drag===i?"opacity-50":"")}
-      onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();move(drag,i);setDrag(-1);}}>
-      <div className="flex items-center gap-2"><span draggable onDragStart={e=>{e.dataTransfer.setData("text/plain",b.id);setDrag(i);}} onDragEnd={()=>setDrag(-1)} className="cursor-grab p-1 text-muted-foreground"><GripVertical size={18}/></span>
-        <strong className="mr-auto">{labels[b.type]}</strong>
-        <Button variant="ghost" size="icon-sm" disabled={i===0} aria-label="위로" onClick={()=>move(i,i-1)}><ArrowUp/></Button>
-        <Button variant="ghost" size="icon-sm" disabled={i===day.blocks.length-1} aria-label="아래로" onClick={()=>move(i,i+1)}><ArrowDown/></Button>
-        <Button variant="ghost" size="icon-sm" aria-label="블록 삭제" onClick={()=>edit({blocks:day.blocks.filter(x=>x.id!==b.id)})}><Trash2/></Button>
-      </div>
-      <BlockFields b={b} course={course} update={patch=>edit({blocks:day.blocks.map(x=>x.id===b.id?{...x,...patch}:x)})}/>
-    </div>)}
-    <div className="flex gap-2"><select className={input} value={kind} aria-label="블록 유형" onChange={e=>setKind(e.target.value as Kind)}>
-      {Object.entries(labels).filter(([k])=>k!=="intent"||n===1).map(([k,label])=><option key={k} value={k}>{label}</option>)}
-    </select><Button disabled={day.blocks.length>=40} onClick={()=>{
-      const blocks=day.blocks.slice(),i=blocks.findIndex(b=>b.type==="mission");
-      blocks.splice(i<0?blocks.length:i,0,block(kind,({login:"카카오로 로그인",intent:"참석 예약",mission:"미션 완료하기"} as Partial<Record<Kind,string>>)[kind]));
-      edit({blocks});
-    }}><Plus/>블록 추가</Button></div>
   </section>;
 }

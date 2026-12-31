@@ -47,6 +47,22 @@ function Prompt({block:b,selected,setSelected,disabled,feedback}:{
         selected={[selected[1]]} setSelected={([value])=>setSelected([selected[0]??"",value])}/>
     </section>;
   }
+  if(b.type==="vote")return <fieldset disabled={disabled} className="min-w-0 space-y-3">
+    <legend className="mb-3 text-lg font-bold">{b.text}{b.required&&" *"}</legend>
+    <table className="w-full table-fixed border-collapse text-center [overflow-wrap:anywhere]">
+      <thead><tr>{!!b.voteRows?.length&&<th className="w-1/4 border p-2">구분</th>}
+        {["A","B"].map(v=><th key={v} scope="col" className="border bg-slate-50 p-2">{v}</th>)}</tr></thead>
+      <tbody>{b.voteRows?.map((row,i)=><tr key={i}><th scope="row" className="border p-2">{row.label}</th><td className="border p-2">{row.a}</td><td className="border p-2">{row.b}</td></tr>)}
+        <tr>{!!b.voteRows?.length&&<th className="border p-2">선택</th>}
+          {b.options.map((option,i)=><td key={i} className={"border "+(selected[0]===option?"bg-blue-50 text-blue-900":"")}>
+            <label className="flex min-h-16 cursor-pointer flex-col items-center justify-center gap-2 p-3">
+              <input type="radio" name={b.id} checked={selected[0]===option} className="size-5 accent-blue-700" onChange={()=>setSelected([option])}/>{option}
+            </label>
+          </td>)}
+        </tr>
+      </tbody>
+    </table>
+  </fieldset>;
   const multi=b.type==="multi",question=b.type==="question";
   return <fieldset disabled={disabled} className="space-y-3">
     <legend className="mb-3 text-lg font-bold">{b.text}{b.required&&" *"}</legend>
@@ -74,7 +90,10 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
   const top=useRef<HTMLDivElement>(null);
   const today=c.days.filter(d=>!d.locked).at(-1);
   const current=c.days.find(d=>d.n===day);
-  const prompts=current?.blocks.filter(b=>responses.includes(b.type))??[];
+  const blocks=current?.blocks??[];
+  const prompts=blocks.filter(b=>responses.includes(b.type));
+  const ordered=[...blocks.filter(b=>!responses.includes(b.type)&&!["mission","login","intent"].includes(b.type)),...prompts,
+    ...blocks.filter(b=>["login","intent"].includes(b.type)),...blocks.filter(b=>b.type==="mission")];
   const valuesFor=(b:Block)=>edits[b.id]??p.answers[b.id]??[];
   const pending=prompts.flatMap(b=>{
     const values=valuesFor(b).map(v=>v.trim()).filter(Boolean);
@@ -132,7 +151,7 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
     setDay(n);setFinished(false);top.current?.scrollIntoView({block:"start"});
   }
   async function submit(b:Block,name:Action["name"],values?:string[]){
-    if(preview)return {correct:values?.[0]===b.answer,explanation:b.explanation};
+    if(preview)return {correct:values?.[0]===(b.type==="objective"?b.options[b.correctIndex!]:b.answer),explanation:b.explanation};
     const result=await send(api,{version,id:crypto.randomUUID(),name,day,block:b.id,values});
     if(result.error&&name!=="response")toast(result.error,{tone:"error"});
     return result;
@@ -148,7 +167,7 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
           if(result.error){errors.push(result.error);return;}
           setProgress(old=>({...old,answers:{...old.answers,[b.id]:values}}));
           if(b.type==="comparison"&&result.explanation)setFeedback(old=>({...old,[b.id]:result.explanation}));
-          if(b.type==="quiz")setFeedback(old=>({...old,[b.id]:(result.correct?"정답입니다. ":"아쉽게도 오답입니다. ")+(result.explanation||"")}));
+          if(b.type==="quiz"||b.type==="objective")setFeedback(old=>({...old,[b.id]:(result.correct?"정답입니다. ":"아쉽게도 오답입니다. ")+(result.explanation||"")}));
         }));
       }
       if(errors.length)toast(errors[0]+" 저장되지 않은 응답만 다시 제출해 주세요.",{tone:"error"});
@@ -215,13 +234,14 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
     </div>:current.locked?<p>{localTime(current.unlock).replace("T"," ")}에 공개됩니다.</p>:finished?<div className="space-y-6 py-10 text-center">
       <Check className="mx-auto size-14 rounded-full bg-blue-100 p-3 text-blue-700"/>
       <h1 className="text-2xl font-bold">{p.done.length===7?"7일 챌린지 완주!":"D-"+current.n+" 미션 완료"}</h1>
+      {current.completionImage&&safeUrl(current.completionImage)&&<img src={current.completionImage} alt="미션 완료" className="mx-auto h-auto w-full rounded-xl"/>}
       {current.completion&&<p className="whitespace-pre-line text-lg leading-8">{current.completion}</p>}
       <p>무료특강 {localTime(c.eventAt).replace("T"," ")}</p>
       <button className={primary} onClick={()=>move()}>참여 기록 보기</button>
     </div>:<article key={current.n} className="space-y-7">
       <h1 className="text-2xl font-bold">D-{current.n} · {current.title}</h1>
       {current.blocks.some(b=>b.field==="quick_mission")&&<p>직접 실습하거나 간편 미션에 답한 뒤 응답을 제출해 주세요.</p>}
-      {current.blocks.map(b=><div key={b.id} data-block={b.id} className="space-y-5">
+      {ordered.map(b=><div key={b.id} data-block={b.id} className="space-y-5">
         {b.type==="mission"&&!!current.readings?.length&&<section className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2">
           <h2 className="flex items-center gap-2 py-2 font-bold"><BookOpen size={18}/>추천 읽을거리</h2>
           <ul className="divide-y divide-slate-200">{current.readings.map(reading=>{
@@ -237,8 +257,9 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
           {loaded&&missing&&<p className="text-sm text-slate-600">{missing.type==="comparison"?"상품과 선택 이유를 모두 선택해 주세요.":missing.required?"필수 질문에 모두 답해 주세요.":"이미 제출한 응답은 비워 둘 수 없습니다."}</p>}
           <button type="button" className="min-h-12 w-full rounded-xl bg-slate-900 px-4 py-3 font-semibold text-white disabled:opacity-50"
             disabled={!loaded||busy||!!missing||!pending.length} onClick={submitAnswers}>
-            {!pending.length&&prompts.some(item=>p.answers[item.id]?.length)?"제출 완료":"응답 제출"}
+            {!pending.length&&prompts.some(item=>p.answers[item.id]?.length)?"제출 완료":"응답 제출하기"}
           </button>
+          {!busy&&!pending.length&&!missing&&current.responseMessage&&prompts.some(q=>p.answers[q.id]?.length)&&<p role="status" className="whitespace-pre-line rounded-xl bg-blue-50 p-4 text-blue-950">{current.responseMessage}</p>}
           {prompts.map(q=>q.type==="comparison"&&feedback[q.id]&&!pending.some(item=>item.b.id===q.id)&&
             <aside key={q.id} role="status" className="rounded-xl bg-blue-50 p-4 text-blue-950">
               <strong>강사 해설</strong><p className="mt-2 whitespace-pre-line leading-7">{feedback[q.id]}</p>

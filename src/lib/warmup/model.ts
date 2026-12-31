@@ -4,11 +4,11 @@ import { saveCourseDocumentSchema } from "@/lib/course-documents/validation";
 export const numbers = [7,6,5,4,3,2,1] as const;
 export const labels = {
   heading: "제목", text: "텍스트", image: "이미지", video: "영상", divider: "구분선", button: "버튼",
-  single: "단일 선택", multi: "복수 선택", quiz: "O/X 퀴즈", vote: "A/B 투표", comparison:"상품 비교", question: "자유 질문",
+  objective:"객관식", single: "단일 선택", multi: "복수 선택", quiz: "OX 퀴즈", vote: "A/B 투표", comparison:"상품 비교", question: "주관식",
   mission: "미션 완료", login: "카카오 로그인", intent: "참석 예약",
 };
 export type Kind = keyof typeof labels;
-export const choices: Kind[] = ["single","multi","quiz","vote","comparison"];
+export const choices: Kind[] = ["objective","single","multi","quiz","vote","comparison"];
 export const responses: Kind[] = [...choices,"question"];
 export const statuses = ["미확인","확인","라이브 답변 예정","답변 완료"] as const;
 export const states = { draft:"초안", scheduled:"예약", published:"게시 중", archived:"종료" };
@@ -28,6 +28,7 @@ const comparisonSchema=z.object({
 const blockSchema = z.object({
   id:z.uuid(), type:z.enum(Object.keys(labels) as [Kind,...Kind[]]), text:z.string().max(4000),
   url, options:z.array(z.string().max(160)).max(20), answer:z.enum(["O","X"]).optional(),
+  correctIndex:z.number().int().min(0).max(19).optional(), voteRows:z.array(comparisonSchema.shape.rows.element).max(20).optional(),
   comparison:comparisonSchema.optional(), explanation:z.string().max(1000).optional(), required:z.boolean(), field:z.string().regex(/^[a-z_]{0,50}$/),
 }).refine(b=>b.type!=="comparison"||!!b.comparison,"상품 비교표가 필요합니다.");
 export type Block = z.infer<typeof blockSchema>;
@@ -39,6 +40,7 @@ export const readingPath = (slug:string,id:string) => "/challenge/"+slug+"/read/
 export const draftSchema = z.object({
   title:z.string().trim().min(1).max(150), cover:url, intro:z.string().max(1500), cta:z.string().max(70),
   days:z.array(z.object({ n:z.number().int(), title:z.string().max(100), unlock:z.iso.datetime(),
+    responseMessage:z.string().max(4000).optional(),completionImage:url.optional(),
     chat:z.string().max(10000).optional(),completion:z.string().max(4000).optional(),
     readings:z.array(readingSchema).optional(), blocks:z.array(blockSchema).max(40) })).length(7),
 }).refine(d=>{
@@ -77,8 +79,9 @@ export function block(type:Kind, text="", options:string[]=[],field=""):Block {
       reasons:["판매량","경쟁 강도","주문당 잔액","익숙한 상품","직감","정보 부족"]},
     explanation:"저라면 B부터 조사해 보겠습니다. 필요한 사람이 분명하고 경쟁이 상대적으로 적으며 한 건당 남는 금액도 크기 때문입니다. 다만 실제 구매자가 충분한지는 더 알아봐야겠죠. 대형 노트북 사용자들이 어떤 규격을 찾는지, 기존 상품에 어떤 불편을 느끼는지 후기부터 읽어보겠습니다.",
   };
-  return { id:crypto.randomUUID(),type,text,field,url:"",required:["single","multi","quiz","vote"].includes(type),
+  return { id:crypto.randomUUID(),type,text,field,url:"",required:choices.includes(type),
     options: type==="quiz"?["O","X"]:options.length?options:choices.includes(type)?["선택지 A","선택지 B"]:[],
+    ...(type==="objective"?{correctIndex:0,explanation:""}:{}),
     ...(type==="quiz"?{answer:"O",explanation:""}:{}) };
 }
 export function defaultTitle(c:Course){
@@ -121,11 +124,12 @@ export function snapshot(draft:Draft,c:Course):Snapshot {
     if(time<=previous||time>=Date.parse(c.free_webinar_at)) throw invalid("공개 시각은 순서대로 특강 시작 전에 설정해 주세요.");
     previous=time;
     if(!day.title.trim()||day.blocks.filter(b=>b.type==="mission").length!==1||!day.blocks.some(b=>!["divider","mission","login"].includes(b.type))) throw invalid("제목과 콘텐츠, 미션 완료 버튼 1개가 필요합니다.");
-    if(day.n===1&&!day.blocks.some(b=>b.type==="intent")) throw invalid("참석 예약 블록을 넣어 주세요.");
     for(const b of day.blocks) {
       if(!["divider","image","video"].includes(b.type)&&!b.text.trim()) throw invalid(labels[b.type]+" 문구를 입력해 주세요.");
       if(["image","video","button"].includes(b.type)&&!safeUrl(b.url)) throw invalid("HTTPS 주소가 필요합니다.");
       if(choices.includes(b.type)&&(b.options.length<2||b.options.some(o=>!o.trim())||new Set(b.options.map(o=>o.trim())).size!==b.options.length)) throw invalid("서로 다른 선택지를 2개 이상 입력해 주세요.");
+      if(b.type==="objective"&&(b.correctIndex===undefined||!b.options[b.correctIndex])) throw invalid("객관식 정답을 선택해 주세요.");
+      if(b.type==="vote"&&b.voteRows?.some(row=>![row.label,row.a,row.b].every(v=>v.trim())))throw invalid("A/B 투표 표의 빈칸을 채워 주세요.");
       if(b.type==="quiz"&&(!b.answer||b.options.join(",")!=="O,X")) throw invalid("O/X 정답을 선택해 주세요.");
       if(b.type==="comparison"){
         const t=b.comparison;
@@ -145,8 +149,8 @@ export function publicView(s:Snapshot,slug:string,version:number,loginReady:bool
   return {...s,slug,version,loginReady,days:s.days.map(d=>{
     const locked=Date.parse(d.unlock)>now;
     const visible={...d};delete visible.chat;
-    return {...visible, completion:locked?undefined:d.completion, locked, title:locked?"":d.title,readings:locked?[]:d.readings?.map(({id,title})=>({id,title})),blocks:locked?[]:d.blocks.map(b=>{
-      const copy={...b}; delete copy.answer; delete copy.explanation;return copy;
+    return {...visible, completionImage:locked?undefined:d.completionImage,responseMessage:locked?undefined:d.responseMessage,completion:locked?undefined:d.completion, locked, title:locked?"":d.title,readings:locked?[]:d.readings?.map(({id,title})=>({id,title})),blocks:locked?[]:d.blocks.map(b=>{
+      const copy={...b}; delete copy.answer;delete copy.correctIndex; delete copy.explanation;return copy;
     })};
   })};
 }

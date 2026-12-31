@@ -35,6 +35,7 @@ function response(block:Block,values:string[]):Pick<Write,"name"|"meta">|null {
   if(block.type==="question"&&["product_candidate","product_problem"].includes(block.field))return {name:"survey_submit",meta};
   if(block.type==="question")return {name:"question_submit",meta};
   if(values.some(v=>!block.options.includes(v)))return null;
+  if(block.type==="objective")return {name:"quiz_submit",meta:{...meta,correct:values[0]===block.options[block.correctIndex!]}};
   if(block.type==="quiz")return {name:"quiz_submit",meta:{...meta,correct:values[0]===block.answer}};
   if(block.type==="vote")return {name:"vote_submit",meta};
   if(block.type==="single"||block.type==="multi")return {name:"survey_submit",meta};
