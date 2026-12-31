@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 
 const require = createRequire(import.meta.url);
@@ -61,6 +61,16 @@ globalThis.fetch = async (input, init) => {
   assert.equal(url.origin, "https://local.invalid");
   const path = url.pathname.split("/").pop();
   const args = init?.body ? JSON.parse(init.body) : {};
+  if (path === "email_test_runs") {
+    const id = url.searchParams.get("id").slice(3);
+    if (init.method === "PATCH") {
+      const [field] = Object.keys(args);
+      assert.ok(["opened_at","clicked_at","delivered_at","unsubscribed_at"].includes(field));
+      await query("update email_test_runs set "+field+"=$1 where id=$2", [args[field],id]);
+      return new Response(null,{status:204});
+    }
+    return Response.json(await query("select id,links from email_test_runs where id=$1 and reset_at is null",[id]));
+  }
   if (path === "email_enqueue")
     return Response.json((await query("select email_enqueue() id"))[0].id);
   if (path === "email_claim")
@@ -194,6 +204,30 @@ try {
       ctx("ses"),
     );
   assert.equal((await POST(req, ctx("ses"))).status, 403);
+  const tester = randomUUID(), run = randomUUID();
+  await db.exec(`create schema auth;create table auth.users(id uuid primary key);
+    insert into auth.users values('${tester}');`);
+  const migration = (await readdir("supabase/migrations")).find(name=>name.endsWith("_email_test_runs.sql"));
+  await db.exec(await readFile("supabase/migrations/"+migration,"utf8"));
+  const reserve = async () => (await query("select reserve_email_test($1,$2,$3,$4,$5) result",
+    [run,course,tester,"tester@example.org",JSON.stringify(["https://example.org/test"]) ]))[0].result;
+  assert.equal(await reserve(),"ok");
+  assert.equal(await reserve(),"recent");
+  const testToken = "test-"+run;
+  event.detail.mail.tags.job=[testToken];
+  assert.equal((await delivery()).status,204);
+  event.detail.mail.tags.job=[job.id];
+  await GET(req,ctx(testToken,"open"));
+  assert.equal((await GET(req,ctx(testToken,"click","0"))).headers.get("location"),"https://example.org/test");
+  await GET(req,ctx(testToken,"unsubscribe"));
+  assert.equal((await query("select unsubscribed_at from email_test_runs"))[0].unsubscribed_at,null);
+  await POST(req,ctx(testToken,"unsubscribe"));
+  assert.equal(await reserve(),"unsubscribed");
+  assert.equal((await query("select * from email_test_runs where delivered_at is not null and clicked_at is not null and opened_at is not null")).length,1);
+  assert.equal((await query("select * from email_suppressions")).length,0);
+  await query("update email_test_runs set reset_at=now()");
+  assert.equal((await POST(req,ctx(testToken,"unsubscribe"))).status,404);
+  assert.equal(await reserve(),"recent");
   assert.equal((await delivery()).status, 204);
   assert.equal((await delivery()).status, 204);
   assert.equal(

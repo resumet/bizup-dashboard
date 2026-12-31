@@ -120,6 +120,14 @@ export type Template = {
   draft_schedule?: Schedule | null;
   updated_at?: string;
 };
+export const seriesTestAddress = "resumet@gmail.com";
+// Both the dashboard and the server query drafts newest first, then by ID.
+export function testSeries(templates: Template[]) {
+  return stages.flatMap(step => {
+    const draft = templates.find(t => t.draft_schedule?.step === step);
+    return draft ? [{step, draft, label: stageName(step, draft.draft_schedule?.days)}] : [];
+  });
+}
 export type Campaign = {
   id: string;
   step: string;

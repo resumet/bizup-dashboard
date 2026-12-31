@@ -24,6 +24,8 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const data = {
+    testEmail: "admin@example.org",
+    live: true, configured: true,
     course: {
       id: "example",
       name: "테스트 강의",
@@ -107,14 +109,35 @@ try {
     if (file.path.endsWith(".js"))
       await page.addScriptTag({ content: file.text });
   const button = (name) => page.getByRole("button", { name, exact: true });
+  const original = data.people;
+  data.people = [{username:"미동의",email:"missing@example.org",eligible:false,reason:"동의 미확인"}];
+  await button("새로고침").click();
+  await button("수동발송").click();
+  await page.getByText("동의 미확인",{exact:true}).waitFor();
+  await button("직접 선택").click();
+  assert.ok(await page.getByLabel("미동의 수신").isDisabled());
+  assert.ok(await button("검색 결과 추가").isDisabled());
+  await page.getByLabel("수신자 검색").fill("another@example.org");
+  await page.getByText(/신청자 명단에 일치하는 사람이 없습니다/).waitFor();
+  await page.getByText("수신거부 테스트",{exact:true}).click();
+  await page.getByLabel("테스트 수신 주소").fill("another@example.org");
+  assert.ok(await button("테스트 메일 보내기").isDisabled());
+  await page.getByText("전체 이메일 순차 테스트",{exact:true}).click();
+  await page.getByText("resumet@gmail.com",{exact:true}).waitFor();
+  assert.ok(await button("전체 1통 테스트 발송").isEnabled());
+  page.once("dialog",dialog=>dialog.dismiss());
+  await button("전체 1통 테스트 발송").click();
+  data.people = original;
+  await button("대시보드").click();
+  await button("새로고침").click();
   await button("원래 제목").click();
   await button("미열람 1명").click();
   await button("발송 가능 1명에게 다시 쓰기").click();
-  assert.ok(await page.getByLabel("테스트 수신").isChecked());
+  assert.ok(await page.getByLabel("테스트 수신",{exact:true}).isChecked());
   await button("신청자").click();
   await page.getByLabel("테스트 선택").check();
   await button("선택한 1명에게 메일 작성").click();
-  assert.ok(await page.getByLabel("테스트 수신").isChecked());
+  assert.ok(await page.getByLabel("테스트 수신",{exact:true}).isChecked());
   await button("신청자").click();
   await button("테스트").click();
   await page.getByText("테스트 · 발송 1건 · 열람 0건 · 클릭 0건").waitFor();
@@ -187,9 +210,9 @@ try {
   assert.ok(data.templates[0].content.body.includes("{{application_link}}"));
   assert.ok(await button("단계 저장 및 활성화").isDisabled());
   assert.equal(await stages.getByText(/^D-(10|12)$/).count(), 0);
-  await page.getByText("D-Day 오전 10시", {exact:false}).click();
+  await stages.getByText("D-Day 오전 10시", {exact:true}).click();
   await page.getByText(/2027-01-07 10:00/).waitFor();
-  await page.getByText("D-Day 오후 7시", {exact:false}).click();
+  await stages.getByText("D-Day 오후 7시", {exact:true}).click();
   await page.getByText(/2027-01-07 19:00/).waitFor();
   await button("AI 연동").click();
   await button("일회용 인증 링크 생성").waitFor();

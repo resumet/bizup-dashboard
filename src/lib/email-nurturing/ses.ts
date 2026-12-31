@@ -72,7 +72,7 @@ export async function sendMail(
       Content: {
         Simple: {
           Subject: {
-            Data: (id ? "" : "[테스트] ") + mail.subject,
+            Data: (!id || id.startsWith("test-") ? "[테스트] " : "") + mail.subject,
             Charset: "UTF-8",
           },
           Headers: id

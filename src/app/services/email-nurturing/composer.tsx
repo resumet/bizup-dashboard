@@ -26,6 +26,7 @@ import type { Act } from "./manager";
 const empty = { subject: "", preview: "", body: "" };
 import styles from "./panel.module.css";
 import { Rows } from "./rows";
+import { DeliveryTest } from "./delivery-test";
 
 type Video = NonNullable<ReturnType<typeof emailVideo>>;
 function VideoPlayer({ video }: { video: Video }) {
@@ -103,9 +104,9 @@ export function Composer({
   const possible = d.people.filter((p) => p.eligible);
   const targets = possible.filter((p) => !selection || selection.has(p.email));
   const eligible = targets.length;
-  const visible = possible.filter(
+  const visible = d.people.filter(
     (p) =>
-      (!onlySelected || !selection || selection.has(p.email)) &&
+      (!onlySelected || !selection || (p.eligible && selection.has(p.email))) &&
       ((p.username || "") + " " + p.email)
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
@@ -456,7 +457,7 @@ export function Composer({
                     showSelected(false);
                   }}
                 >
-                  전체 {possible.length.toLocaleString("ko-KR")}명
+                  발송 가능 전체 {possible.length.toLocaleString("ko-KR")}명
                 </button>
                 <button
                   aria-pressed={!!selection}
@@ -469,12 +470,15 @@ export function Composer({
                   {selection ? eligible.toLocaleString("ko-KR") + "명" : ""}
                 </button>
               </div>
-              {selection && (
+              <p>신청자 {d.people.length.toLocaleString("ko-KR")}명 · 발송 가능 {possible.length.toLocaleString("ko-KR")}명 · 제외 {(d.people.length-possible.length).toLocaleString("ko-KR")}명</p>
+              {!d.people.length ? <p>저장된 신청자가 없습니다. 무료 신청자 명단을 먼저 갱신하세요.</p>
+                : !possible.length && <p>발송 가능한 주소가 없습니다. 신청자 탭에서 제외 사유를 확인하고 광고 이메일 수신 동의 증빙이 있는 경우에만 동의를 등록하세요.</p>}
+              {(selection || !possible.length) && d.people.length > 0 && (
                 <>
                   <div className="flex flex-wrap items-center gap-2">
                     <input
                       aria-label="수신자 검색"
-                      placeholder="이름 또는 이메일"
+                      placeholder="신청자 이름 또는 이메일 검색"
                       value={query}
                       onChange={(e) => search(e.target.value)}
                     />
@@ -482,23 +486,25 @@ export function Composer({
                       <input
                         type="checkbox"
                         checked={onlySelected}
+                        disabled={!selection}
                         onChange={(e) => showSelected(e.target.checked)}
                       />{" "}
                       선택한 사람만 보기
                     </label>
                     <button
-                      onClick={() =>
+                      disabled={!selection || !visible.some(p=>p.eligible)}
+                      onClick={() => selection &&
                         updateSelection([
                           ...new Set([
                             ...selection,
-                            ...visible.map((p) => p.email),
+                            ...visible.filter(p=>p.eligible).map((p) => p.email),
                           ]),
                         ])
                       }
                     >
                       검색 결과 추가
                     </button>
-                    <button
+                    <button disabled={!selection}
                       onClick={() => {
                         updateSelection([]);
                         showSelected(false);
@@ -508,8 +514,8 @@ export function Composer({
                     </button>
                   </div>
                   <div className="max-h-64 overflow-auto">
-                    <Rows
-                      heads={["선택", "이름", "이메일"]}
+                    {!visible.length ? <p>{onlySelected ? "선택한 사람만 보기 설정과 검색어를 확인하세요." : "신청자 명단에 일치하는 사람이 없습니다. 명단 밖 주소는 미리보기 아래 ‘수신거부 테스트’에서 입력하세요."}</p> : <Rows
+                      heads={["선택", "이름", "이메일", "발송 상태"]}
                       rows={visible.length}
                       render={(i) => {
                         const p = visible[i];
@@ -519,7 +525,8 @@ export function Composer({
                               <input
                                 type="checkbox"
                                 aria-label={(p.username || p.email) + " 수신"}
-                                checked={selection.has(p.email)}
+                                disabled={!selection || !p.eligible}
+                                checked={p.eligible && !!selection?.has(p.email)}
                                 onChange={() => {
                                   const next = new Set(selection);
                                   if (next.has(p.email)) next.delete(p.email);
@@ -530,10 +537,11 @@ export function Composer({
                             </td>
                             <td>{p.username}</td>
                             <td>{p.email}</td>
+                            <td>{p.eligible ? "발송 가능" : p.reason}</td>
                           </>
                         );
                       }}
-                    />
+                    />}
                   </div>
                 </>
               )}
@@ -835,6 +843,8 @@ export function Composer({
           >
             테스트 발송 · {d.testEmail}
           </button>
+          <DeliveryTest act={act} id={id} version={saved?.updated_at} templates={d.templates} seriesReady={d.live && !linksChanged}
+            ready={!!(d.live && preview && !dirty && !linksChanged && !issue)} />
           {!automatic && (
             <label>
               예약 일시 (비우면 즉시 발송)

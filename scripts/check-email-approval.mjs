@@ -21,17 +21,29 @@ const settings = { paused: true, chat: "https://example.org/chat", application: 
 const templates = [];
 const campaigns = [];
 const samples = [];
+const series = [];
 let live = false;
 stub("../src/lib/email-nurturing/ses.ts", {
   origin: () => "https://example.invalid",
   live: () => live,
   configured: () => true,
-  sendMail: async (to, mail) => {
+  sendMail: async (to, mail, tag) => {
+    if (tag) {
+      assert.match(tag,/^test-[a-f0-9-]{36}$/);
+      assert.ok(mail.unsubscribe.includes("/"+tag+"/unsubscribe"));
+      series.push({to,subject:mail.subject});
+      return;
+    }
     assert.equal(to, user.email);
     samples.push(mail);
   },
 });
 const admin = {
+  rpc(name, args) {
+    assert.equal(name,"reserve_email_test");
+    assert.equal(args.p_email,"resumet@gmail.com");
+    return {data:"ok"};
+  },
   auth: { admin: { getUserById: async () => ({ data: { user: { ...user, email_confirmed_at: "verified" } } }) } },
   from(table) {
     const rows = {
@@ -39,6 +51,7 @@ const admin = {
       email_settings: [settings],
       email_consents: [],
       email_suppressions: [],
+      email_test_runs: [],
       email_templates: templates,
       email_campaigns: campaigns,
     }[table];
@@ -46,6 +59,8 @@ const admin = {
     let matches = rows, change;
     return {
       select() { return this; },
+      or() {return this;},
+      limit() {return {data:[]};},
       order() { return this; },
       eq(key, value) {
         if (table === "email_templates") matches = matches.filter(row => row[key] === value);
@@ -53,6 +68,7 @@ const admin = {
       },
       range() { return { data: matches }; },
       insert(row) {
+        if (table==="email_test_runs") return {data:null};
         assert.equal(table, "email_templates");
         const next = { ...row, id: randomUUID() };
         templates.push(next);
@@ -139,3 +155,18 @@ await post({ ...save, schedule: instant, id: draft.id, version: activate.version
 await post({ ...activate, receiptConfirmed: true }, 409);
 assert.equal(campaigns[1].content.subject, custom.subject);
 console.log("관리자 모의 테스트, 지연 변경·이전 버전 차단, 승인본 보존 확인");
+const {testSeries,stages,seriesTestAddress} = require("../src/lib/email-nurturing/model.ts");
+for (const step of stages.slice(2)) templates.unshift({...templates[0],id:randomUUID(),draft_schedule:{step,days:Number(step)||0}});
+templates.push({...templates[0],id:randomUUID(),draft_schedule:null}, {...templates[0],id:randomUUID()});
+const plan = testSeries(templates);
+assert.deepEqual(plan.map(p=>p.step),stages);
+const batch = {action:"test-series",email:seriesTestAddress,confirmed:true,
+  drafts:plan.map(({draft})=>({id:draft.id,version:draft.updated_at}))};
+await post({...batch,email:"other@example.org"},400);
+await post({...batch,drafts:batch.drafts.slice(1)},409);
+assert.equal(series.length,0);
+assert.equal((await post(batch)).sent,"9");
+assert.deepEqual(series.map(s=>s.to),Array(9).fill("resumet@gmail.com"));
+assert.ok(series.every((s,i)=>s.subject.startsWith("["+(i+1)+"/9 "+plan[i].label+"]")));
+assert.equal(campaigns.length,2);
+console.log("고정 주소와 9단계 순차 모의 발송 검증 통과");

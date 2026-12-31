@@ -25,6 +25,12 @@ function page(body: string) {
 }
 const missing = () => new Response(null, { status: 404 });
 async function find(token: string) {
+  if (token?.startsWith("test-")) {
+    const id = token.slice(5);
+    if (!z.uuid().safeParse(id).success) return null;
+    return checked(await createAdminClient().from("email_test_runs").select("id,links")
+      .eq("id",id).is("reset_at",null).maybeSingle());
+  }
   if (!z.uuid().safeParse(token).success) return null;
   return checked(
     await createAdminClient()
@@ -42,11 +48,14 @@ export async function GET(_req: Request, ctx: Context) {
   if (!job) return missing();
   if (kind === "unsubscribe")
     return page(
+      (token.startsWith("test-") ? "테스트 주소에만 적용됩니다. 고객 수신 설정은 변경되지 않습니다." : "") +
       '<form method="post"><button type="submit">광고 이메일 수신거부</button></form>',
     );
   const db = createAdminClient();
   if (kind === "open") {
-    checked(await db.from("email_events").insert({ job_id: job.id, kind }));
+    if (token.startsWith("test-"))
+      checked(await db.from("email_test_runs").update({opened_at:new Date().toISOString()}).eq("id",job.id).is("opened_at",null));
+    else checked(await db.from("email_events").insert({ job_id: job.id, kind }));
     return new Response(
       Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", "base64"),
       { headers: { ...headers, "Content-Type": "image/gif" } },
@@ -55,6 +64,10 @@ export async function GET(_req: Request, ctx: Context) {
   if (kind !== "click" || !/^\d+$/.test(index) || !job.links[Number(index)])
     return missing();
   const url = new URL(link(job.links[Number(index)]));
+  if (token.startsWith("test-")) {
+    checked(await db.from("email_test_runs").update({clicked_at:new Date().toISOString()}).eq("id",job.id).is("clicked_at",null));
+    return new Response(null,{status:302,headers:{...headers,Location:url.href}});
+  }
   const id = crypto.randomUUID();
   checked(
     await db
@@ -106,7 +119,12 @@ export async function POST(request: Request, ctx: Context) {
       RenderingFailure: "failed",
       "Rendering Failure": "failed",
     };
-    if (
+    if (job?.startsWith("test-") && z.uuid().safeParse(job.slice(5)).success && Object.hasOwn(status,detail.eventType)) {
+      const state = status[detail.eventType];
+      const patch = state === "accepted" ? {accepted_at:time}
+        : state === "delivered" ? {delivered_at:time} : {failure:state};
+      checked(await db.from("email_test_runs").update(patch).eq("id",job.slice(5)));
+    } else if (
       job !== "test" &&
       z.uuid().safeParse(job).success &&
       Object.hasOwn(status, detail.eventType)
@@ -127,6 +145,11 @@ export async function POST(request: Request, ctx: Context) {
   if (kind !== "unsubscribe") return missing();
   const job = await find(token);
   if (!job) return missing();
+  if (token.startsWith("test-")) {
+    checked(await db.from("email_test_runs").update({unsubscribed_at:new Date().toISOString()})
+      .eq("id",job.id).is("reset_at",null).is("unsubscribed_at",null));
+    return page("테스트 수신거부가 완료되었습니다. 고객 수신 설정은 변경되지 않았습니다.");
+  }
   checked(
     await db.rpc("email_event", {
       job: job.id,

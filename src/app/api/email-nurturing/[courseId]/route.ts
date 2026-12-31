@@ -19,6 +19,8 @@ import {
 } from "@/lib/email-nurturing/analytics";
 import {
   contentSchema,
+  seriesTestAddress,
+  testSeries,
   dueAt,
   link,
   normalize,
@@ -320,6 +322,13 @@ const schema = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("preview"), step: z.enum([...stages, "manual"]).optional(), content: contentSchema }),
   z.object({ action: z.literal("test"), id: z.uuid(), version: z.iso.datetime({ offset: true }).optional() }),
+  z.object({ action: z.literal("test-status"), email: z.string().trim().toLowerCase().pipe(z.email().max(254)) }),
+  z.object({ action: z.literal("test-reset"), email: z.string().trim().toLowerCase().pipe(z.email().max(254)), confirmed: z.literal(true) }),
+  z.object({ action: z.literal("test-send"), email: z.string().trim().toLowerCase().pipe(z.email().max(254)), confirmed: z.literal(true), id: z.uuid(), version: z.iso.datetime({offset:true}) }),
+  z.object({
+    action: z.literal("test-series"), email: z.literal(seriesTestAddress), confirmed: z.literal(true),
+    drafts: z.array(z.object({id:z.uuid(),version:z.iso.datetime({offset:true})})).min(1).max(stages.length),
+  }),
   z.object({ action: z.literal("disable"), id: z.uuid() }),
   z.object({
     action: z.literal("consent"),
@@ -374,6 +383,22 @@ export async function POST(request: Request, ctx: Context) {
     }
     const input = schema.parse(await request.json());
     const ok = () => Response.json({ ok: true });
+    if (input.action === "test-status" || input.action === "test-reset") {
+      const scope = {admin_id:user.id,course_id:courseId,email:input.email};
+      if (input.action === "test-reset") {
+        const blocked = checked(await admin.from("email_test_runs").select("id").match(scope)
+          .is("reset_at",null).not("unsubscribed_at","is",null).limit(1));
+        if (!blocked?.length) throw new Error("초기화할 테스트 수신거부가 없습니다.");
+        checked(await admin.from("email_test_runs").update({reset_at:new Date().toISOString()}).match(scope).is("reset_at",null));
+      }
+      const run = checked(await admin.from("email_test_runs")
+        .select("created_at,accepted_at,delivered_at,opened_at,clicked_at,unsubscribed_at,reset_at,failure")
+        .match(scope).order("created_at",{ascending:false}).limit(1).maybeSingle());
+      const blocked = checked(await admin.from("email_test_runs").select("unsubscribed_at").match(scope)
+        .is("reset_at",null).not("unsubscribed_at","is",null).limit(1).maybeSingle());
+      const customer = checked(await admin.from("email_suppressions").select("reason").eq("email",input.email).maybeSingle());
+      return Response.json({run, blocked:blocked?.unsubscribed_at, customer:customer?.reason});
+    }
     if (input.action === "issue-ai-link" || input.action === "revoke-ai-link") {
       const table = admin.from("email_setup_keys");
       if (input.action === "revoke-ai-link") {
@@ -448,6 +473,57 @@ export async function POST(request: Request, ctx: Context) {
       return Response.json({ id: result.id, template: result });
     }
     const config = await settings(auth);
+    if (input.action === "test-send" || input.action === "test-series") {
+      if (!live()) throw new Error("운영 발송이 비활성화되어 있습니다.");
+      const drafts = await all<Template>((a,b)=>admin.from("email_templates")
+        .select("id,content,draft_schedule,updated_at").eq("course_id",courseId)
+        .order("updated_at",{ascending:false}).order("id").range(a,b));
+      const expected = input.action === "test-series" ? input.drafts : [input];
+      const plan = input.action === "test-series" ? testSeries(drafts)
+        : drafts.filter(t=>t.id===input.id).map(draft=>({draft,label:"단일 테스트"}));
+      if (plan.length !== expected.length || plan.some(({draft},i)=>
+        draft.id !== expected[i].id || draft.updated_at !== expected[i].version))
+        throw new FreeStudentsError("저장된 초안이 변경되었습니다. 새로고침 후 다시 확인하세요.",409);
+      // Validate every message before making the first SES request.
+      const messages = await Promise.all(plan.map(async ({draft,label},i)=>{
+        const receipt = draft.draft_schedule?.step === "welcome";
+        const issue = receipt && receiptIssue(draft.content);
+        if (issue) throw new Error(label+" · "+issue);
+        if (!draft.content.subject.trim() || !draft.content.body.trim()) throw new Error(label+" 제목과 본문을 확인하세요.");
+        const token = crypto.randomUUID();
+        const mail = await renderMail(draft.content,course,config,"테스트 수신자",origin(),!receipt,"test-"+token);
+        if (input.action === "test-series") mail.subject = "["+(i+1)+"/"+plan.length+" "+label+"] "+mail.subject;
+        return {token,mail,label};
+      }));
+      const scope = {course_id:courseId,admin_id:user.id,email:input.email};
+      let sent = 0;
+      for (const {token,mail,label} of messages) {
+        if (!sent) {
+          const result = checked(await admin.rpc("reserve_email_test", {
+            p_id:token,p_course:courseId,p_admin:user.id,p_email:input.email,p_links:mail.links,
+          }));
+          if (result === "recent") throw new Error("같은 주소로는 30초 후 다시 테스트하세요.");
+          if (result === "unsubscribed") throw new Error("테스트 수신거부 상태를 먼저 초기화하세요.");
+          if (result !== "ok") throw new Error("수신거부·반송·신고로 차단된 주소입니다.");
+        } else {
+          await new Promise(resolve=>setTimeout(resolve,1000));
+          const stopped = checked(await admin.from("email_test_runs").select("id")
+            .eq("email",input.email).or("failure.in.(complained,bounced),and(unsubscribed_at.not.is.null,reset_at.is.null,course_id.eq."+courseId+",admin_id.eq."+user.id+")").limit(1));
+          const suppressed = checked(await admin.from("email_suppressions").select("email").eq("email",input.email).limit(1));
+          if (stopped?.length || suppressed?.length) throw new Error(sent+"통 발송 후 수신 차단으로 중단했습니다.");
+          checked(await admin.from("email_test_runs").insert({...scope,id:token,links:mail.links}));
+        }
+        try {
+          await sendMail(input.email,mail,"test-"+token);
+        } catch {
+          await admin.from("email_test_runs").update({failure:"unknown"}).eq("id",token).is("failure",null).is("accepted_at",null);
+          throw new Error(sent+"통 접수 후 "+label+" 발송 결과를 확인하지 못했습니다. 재발송 전 수신함을 확인하세요.");
+        }
+        sent++;
+        checked(await admin.from("email_test_runs").update({accepted_at:new Date().toISOString()}).eq("id",token));
+      }
+      return Response.json({sent:String(sent)});
+    }
     const aud = await audience(auth);
     if ("revision" in input && input.revision !== aud.revision)
       throw new Error("신청자 명단이 변경되었습니다. 새로고침하세요.");
