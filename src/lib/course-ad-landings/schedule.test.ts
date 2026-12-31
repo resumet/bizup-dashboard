@@ -19,7 +19,7 @@ test("슝 대량 예약에 시간과 채널별 필드를 전달한다", () => {
 
 test("활성화 시각을 보존하고 해제 후에는 새로 계산한다", () => {
   const rows = editSchedule([]);
-  assert.equal(rows.length, 5);
+  assert.equal(rows.length, 7);
   rows[0].lmsEnabled = true;
   const first = stampSchedule(rows, [], "a");
   assert.equal(stampSchedule(rows, first, "b")[0].lmsSince, "a");
@@ -29,11 +29,23 @@ test("활성화 시각을 보존하고 해제 후에는 새로 계산한다", ()
   assert.ok(!scheduleInput.safeParse(rows).success);
 });
 
+test("기존 D-1 설정을 유지하고 새 시점은 비활성화한다", () => {
+  const old = stampSchedule(editSchedule([]), [], "a").filter(row => !["2","hour_before"].includes(row.slot));
+  const saved = old.find(row => row.slot === "1")!;
+  saved.time = "15:40";
+  saved.lmsSince = "a";
+  saved.lms = "before_day";
+  const next = scheduleInput.parse(editSchedule(old));
+  assert.deepEqual(next.filter(row => row.lmsEnabled).map(row => [row.slot,row.time,row.lms]), [["1","15:40","before_day"]]);
+  assert.equal(next.find(row => row.slot === "2")?.time,"10:00");
+  assert.equal(next.find(row => row.slot === "hour_before")?.alimtalkEnabled,false);
+});
+
 test("국내매체 예약 선점, 중복 방지, 해제와 일정 재계산", async () => {
   const db = new PGlite();
   try {
     await db.exec("create role anon; create role authenticated; create role service_role; create table courses(id uuid primary key,name text,free_webinar_at timestamptz,free_kakao_room_1_short_link text);");
-    for (const file of ["20261213071813_course_ad_landings","20261231001025_domestic_application_notifications","20261231012123_domestic_notification_schedule"]) {
+    for (const file of ["20261213071813_course_ad_landings","20261231001025_domestic_application_notifications","20261231012123_domestic_notification_schedule","20261231014600_ad_notice_hour_before_webinar"]) {
       await db.exec(await readFile("supabase/migrations/" + file + ".sql","utf8"));
     }
     await db.exec(`insert into courses values(gen_random_uuid(),'test',now()+interval '1 day 6 minutes','https://bizup.im/example');
@@ -58,6 +70,12 @@ test("국내매체 예약 선점, 중복 방지, 해제와 일정 재계산", as
     await db.query("select release_cancelled_ad_notice($1)",[next?.id]);
     assert.equal((await claim())?.people.length,2);
     assert.equal(await claim(),null);
+    await db.exec(`update courses set free_webinar_at='2035-01-01 00:30:00+09';
+      update course_ad_landings set notification_schedule='[
+        {"slot":"2","time":"10:00","lms":"example","lmsSince":"2026-01-01T00:00:00Z"},
+        {"slot":"hour_before","time":"10:00","lms":"example","lmsSince":"2026-01-01T00:00:00Z"}]'`);
+    const times = await db.query("select to_char(fixed_at at time zone 'Asia/Seoul','YYYY-MM-DD HH24:MI') as local_time from ad_notice_rules order by fixed_at");
+    assert.deepEqual(times.rows, [{local_time:"2034-12-30 10:00"}, {local_time:"2034-12-31 23:30"}]);
     await db.exec("set role anon");
     await assert.rejects(db.query("select claim_ad_notice()"),/permission denied/);
   } finally { await db.close(); }

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
+import { slotLabel } from "@/lib/course-ad-landings/schedule";
 
 const status = { preparing: "등록 중", reserved: "슝 접수", checking: "확인 중", done: "처리 완료", failed: "실패", unknown: "확인 필요", cancelled: "취소" };
 type Key = { slot: string; channel: string };
@@ -11,7 +12,7 @@ type Results = {
   history: (Key & { state: keyof typeof status; due_at: string; recipients: number; sent: number; failed: number; group_id: string | null })[];
   more: boolean;
 };
-const label = (row: Key) => (row.slot === "60" ? "60분 후" : "D-" + row.slot) + (row.channel === "alimtalk" ? " 알림톡" : " 문자");
+const label = (row: Key) => slotLabel(row.slot) + (row.channel === "alimtalk" ? " 알림톡" : " 문자");
 const count = (n: number) => n.toLocaleString("ko-KR") + "명";
 export function NotificationHistory({ courseId }: { courseId: string }) {
   const [data, setData] = useState<Results | null>(null);

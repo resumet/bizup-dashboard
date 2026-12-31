@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
-import { editSchedule, type SavedRule } from "@/lib/course-ad-landings/schedule";
+import { editSchedule, slotLabel, type SavedRule } from "@/lib/course-ad-landings/schedule";
 import { NotificationHistory } from "./notification-history";
 
 const labels = { alimtalk: "알림톡", lms: "문자(LMS)" };
@@ -54,14 +54,14 @@ export function AdLandingNotifications({ courseId, initial, saved }: {
         onChange={event => setSettings({ ...settings, code: event.target.value })} />
     </label>
     <div className="flex flex-wrap gap-1.5">
-      {["신청 직후", "60분 후", "D-7", "D-5", "D-3", "D-1"].map((label,i) => {
+      {["신청 직후", ...schedule.map(row => slotLabel(row.slot))].map((label,i) => {
         const row = schedule[i-1];
         const active = row ? row.alimtalkEnabled || row.lmsEnabled : settings.alimtalk || settings.lms;
         return <Button key={label} size="sm" aria-pressed={index === i-1} variant={index === i-1 ? "default" : "outline"}
           onClick={() => setIndex(i-1)}>{active && <span aria-label="활성" className="size-2 rounded-full bg-emerald-400" />}{label}</Button>;
       })}
     </div>
-    {current && current.slot !== "60" && <label className="flex items-center gap-3">웨비나 {current.slot}일 전 (한국 시간)
+    {current && current.slot !== "60" && current.slot !== "hour_before" && <label className="flex items-center gap-3">웨비나 {current.slot}일 전 (한국 시간)
       <Input className="w-36" type="time" value={current.time} onChange={e => update({ time: e.target.value })} /></label>}
     <p className="text-xs leading-relaxed text-muted-foreground">{current && current.slot !== "60" ? "기존 국내매체 신청자도 포함됩니다. 지난 시점은 제외합니다." : "저장 이후 신규 신청자에게 적용됩니다."} 테스트는 010-2378-7490으로만 발송합니다.</p>
     {(["alimtalk", "lms"] as const).map(channel => <div key={channel} className="flex flex-wrap items-center gap-2">
