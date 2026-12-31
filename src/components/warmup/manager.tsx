@@ -13,6 +13,7 @@ import {api,box,input,message,table,type IndexData} from "./client";
 import {Editor,Picture,UploadState} from "./editor";
 import {Results} from "./results";
 import {WarmupAiLink} from "./ai-link";
+import {readingReady} from "@/lib/warmup/model";
 import {ReadingEditor} from "./reading-editor";
 import {ReadingArticle} from "./reading";
 import type {Reading} from "@/lib/warmup/model";
@@ -24,8 +25,8 @@ function rebase(draft:Draft,c:Course,clone=false):Draft{
     readings:clone?d.readings?.map(r=>({...r,id:crypto.randomUUID()})):d.readings,
     blocks:clone?d.blocks.map(b=>({...b,id:crypto.randomUUID()})):d.blocks}))};
 }
-async function copy(value:string){
-  try{await navigator.clipboard.writeText(value);toast("주소를 복사했습니다.");}
+async function copy(value:string,kind="주소"){
+  try{await navigator.clipboard.writeText(value);toast(kind+"를 복사했습니다.");}
   catch{toast("주소를 선택해 직접 복사해 주세요.",{tone:"error"});}
 }
 export function Manager({initialCourseId}:{initialCourseId?:string}){
@@ -143,7 +144,7 @@ export function Manager({initialCourseId}:{initialCourseId?:string}){
   const state=edit.status?statusAt({status:edit.status,scheduled_at:edit.scheduled_at||null}):"draft";
   const isOpen=state==="published"||state==="scheduled";
   const locked=!!edit.version||!canEdit;
-  const preview={...d,instructor:course.instructor_name||"",course:course.name,cohort:course.cohort||"",eventAt:course.free_webinar_at||d.days[0].unlock,slug:edit.slug,loginReady:true,version:0};
+  const preview={...d,days:d.days.map(day=>({...day,readings:day.readings?.filter(readingReady)})),instructor:course.instructor_name||"",course:course.name,cohort:course.cohort||"",eventAt:course.free_webinar_at||d.days[0].unlock,slug:edit.slug,loginReady:true,version:0};
   return <div className="space-y-5 text-sm">
     <div className="flex flex-wrap items-center gap-2">
       <Button size="icon" variant="outline" aria-label="캠페인 목록" disabled={busy} onClick={()=>dirty?setModal("나가기"):list()}><ArrowLeft/></Button>
@@ -202,7 +203,9 @@ export function Manager({initialCourseId}:{initialCourseId?:string}){
           </Dialog>}
         </>:modal==="단톡방 링크"?numbers.map(i=><div key={i} className="flex items-center gap-2"><strong className="shrink-0">D-{i}</strong>
           <input readOnly className={input} aria-label={"D-"+i+" 링크"} value={url+"?src=kakao_d"+i} onFocus={e=>e.target.select()}/>
-          <Button variant="outline" onClick={()=>copy(url+"?src=kakao_d"+i)}><Copy/>복사</Button></div>):modal==="나가기"?<>
+          <Button variant="outline" onClick={()=>copy(url+"?src=kakao_d"+i)}><Copy/>복사</Button>
+          {d.days.find(day=>day.n===i)?.chat&&<Button variant="outline" onClick={()=>copy(d.days.find(day=>day.n===i)!.chat!.replaceAll("[챌린지 링크]",url+"/day/"+i+"?src=kakao_d"+i),"발송 문구")}>문구 복사</Button>}
+        </div>):modal==="나가기"?<>
           <p>저장하지 않은 변경 사항을 버리고 목록으로 이동할까요?</p><Button onClick={list}>목록으로 이동</Button></>:modal==="게시"?<>
           <p className="break-all">{url}</p>{state!=="published"&&<label>예약 게시 시각 (한국시간, 비워두면 즉시 게시)<input className={input} type="datetime-local" value={schedule} onChange={e=>setSchedule(e.target.value)}/></label>}
           <Button disabled={busy} onClick={()=>save("publish")}>{schedule?"예약 게시":"지금 게시"}</Button>

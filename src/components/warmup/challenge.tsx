@@ -215,10 +215,12 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
     </div>:current.locked?<p>{localTime(current.unlock).replace("T"," ")}에 공개됩니다.</p>:finished?<div className="space-y-6 py-10 text-center">
       <Check className="mx-auto size-14 rounded-full bg-blue-100 p-3 text-blue-700"/>
       <h1 className="text-2xl font-bold">{p.done.length===7?"7일 챌린지 완주!":"D-"+current.n+" 미션 완료"}</h1>
+      {current.completion&&<p className="whitespace-pre-line text-lg leading-8">{current.completion}</p>}
       <p>무료특강 {localTime(c.eventAt).replace("T"," ")}</p>
       <button className={primary} onClick={()=>move()}>참여 기록 보기</button>
     </div>:<article key={current.n} className="space-y-7">
       <h1 className="text-2xl font-bold">D-{current.n} · {current.title}</h1>
+      {current.blocks.some(b=>b.field==="quick_mission")&&<p>직접 실습하거나 간편 미션에 답한 뒤 응답을 제출해 주세요.</p>}
       {current.blocks.map(b=><div key={b.id} data-block={b.id} className="space-y-5">
         {b.type==="mission"&&!!current.readings?.length&&<section className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2">
           <h2 className="flex items-center gap-2 py-2 font-bold"><BookOpen size={18}/>추천 읽을거리</h2>

@@ -1,5 +1,6 @@
 "use client";
 
+import {readingReady} from "@/lib/warmup/model";
 import { ProductionEditor } from "@/components/course-documents/production-editor";
 import { useState } from "react";
 import { BookOpen, Copy, Plus, Trash2 } from "lucide-react";
@@ -55,7 +56,7 @@ export function ReadingEditor({ day, course, slug, origin, save }: Props) {
       <Button size="sm" variant="outline" disabled={saving} onClick={()=>edit()}><Plus/>글 작성</Button>
     </div>
     {readings.map(r => <div key={r.id} className="mt-2 flex items-center gap-1 border-t pt-2">
-      <button type="button" className="min-w-0 flex-1 py-1 text-left font-medium text-blue-700 hover:underline [overflow-wrap:anywhere]" onClick={()=>edit(r)}>{r.title}</button>
+      <button type="button" className="min-w-0 flex-1 py-1 text-left font-medium text-blue-700 hover:underline [overflow-wrap:anywhere]" onClick={()=>edit(r)}>{r.title}{!readingReady(r)&&" (본문 미작성)"}</button>
       <Button size="sm" variant="ghost" onClick={()=>copy(r)}><Copy/>링크 복사</Button>
       <Button size="icon-sm" variant="ghost" aria-label={r.title+" 삭제"} disabled={saving} onClick={()=>remove(r)}><Trash2/></Button>
     </div>)}

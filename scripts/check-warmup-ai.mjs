@@ -174,6 +174,16 @@ try {
   const item = published.days[6].blocks.find(b=>b.type==="comparison");
   assert.equal(item.comparison.rows[1].a,"16,900원");
   assert.equal(item.explanation,"먼저 경쟁 강도를 살펴보세요.");
+  await click("D-4");
+  await click("미션·문항 일괄 등록");
+  await click("하루 전체 예시");
+  await page.getByText(/해당 날짜의 기존 문항 및 본문/).click();
+  await click("미션 적용");
+  assert.equal(await page.getByLabel("미션 제목").inputValue(),"나도 상품 하나 찾아보기");
+  await page.getByText("단톡방 발송 문구 · 미션 완료 문구").click();
+  assert.match(await page.getByLabel("단톡방 발송 문구",{exact:true}).inputValue(),/챌린지 링크/);
+  assert.match(await page.getByLabel("미션 완료 문구",{exact:true}).inputValue(),/첫 상품 후보/);
+  assert.match(await page.getByLabel("글 제목").last().inputValue(),/첫 상품 힌트/);
   const cookie = (await page.context().cookies(base))[0];
   assert.ok(cookie.httpOnly && cookie.secure);
   const patch = (revision, draft) =>
@@ -185,6 +195,10 @@ try {
   role = "viewer";
   assert.equal((await patch(2, row.draft)).status, 401);
   role = "marketer";
+  await click("D-1");
+  await click("초안 저장");
+  await page.getByText("저장된 초안",{exact:true}).waitFor();
+  assert.match(row.draft.days[3].completion,/첫 상품 후보/);
   await click("다시 불러오기");
   await page.getByLabel("글 본문").waitFor();
   await click("연동 종료");

@@ -34,6 +34,7 @@ export function validateAiDraft(input: unknown, original: Draft) {
     );
     for (const reading of day.readings ?? []) {
       const previous = old.get(reading.id);
+      if (!previous && reading.content.length===1 && reading.content[0].type==="paragraph" && reading.content[0].content==="") continue;
       if (isDeepStrictEqual(reading, previous)) continue;
       if (
         previous &&

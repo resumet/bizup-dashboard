@@ -19,6 +19,7 @@ const campaign = {
 const quiz = block("quiz", "연습 퀴즈");
 const comparison = block("comparison");
 const extra = block("question", "자유 질문");
+campaign.days[0].completion = "첫 상품 후보를 찾으셨네요!";
 campaign.days[0].blocks = [
   block("single", "단일 선택"),
   block("multi", "복수 선택"),
@@ -111,6 +112,7 @@ try {
   assert.equal(sent.length, 7);
   await mission.click();
   await page.getByRole("heading", { name: "D-7 미션 완료" }).waitFor();
+  await page.getByText("첫 상품 후보를 찾으셨네요!").waitFor();
   console.log(
     "Single submit, validation, quiz, retry, edit and mission passed",
   );

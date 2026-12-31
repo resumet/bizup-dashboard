@@ -39,6 +39,7 @@ export const readingPath = (slug:string,id:string) => "/challenge/"+slug+"/read/
 export const draftSchema = z.object({
   title:z.string().trim().min(1).max(150), cover:url, intro:z.string().max(1500), cta:z.string().max(70),
   days:z.array(z.object({ n:z.number().int(), title:z.string().max(100), unlock:z.iso.datetime(),
+    chat:z.string().max(10000).optional(),completion:z.string().max(4000).optional(),
     readings:z.array(readingSchema).optional(), blocks:z.array(blockSchema).max(40) })).length(7),
 }).refine(d=>{
   const ids=d.days.flatMap(day=>[...day.blocks,...(day.readings??[])].map(item=>item.id));
@@ -104,6 +105,9 @@ export function template(c:Course):Draft {
   return {title:defaultTitle(c),cover:"",intro:"하루 한 가지 미션으로 무료특강을 준비해 보세요.",cta:"오늘의 미션 시작하기",
     days:numbers.map((n,i)=>({n,title:content[i][0],unlock:unlockAt(c.free_webinar_at!,n),blocks:[...content[i][1],block("mission","미션 완료하기")]}))};
 }
+export function readingReady(r:Reading){
+  return r.content.some(b=>b.type!=="paragraph"||!!b.content.trim());
+}
 export function snapshot(draft:Draft,c:Course):Snapshot {
   if(!c.instructor_name?.trim() || !c.cohort?.trim() || !c.free_webinar_at) throw Error("강사, 기수, 무료특강 일시를 강의 정보에서 확인해 주세요.");
   if(!draft.cover || !draft.intro.trim() || !draft.cta.trim()) throw Error("대표 이미지, 인트로 문구와 CTA 문구가 필요합니다.");
@@ -134,13 +138,14 @@ export function snapshot(draft:Draft,c:Course):Snapshot {
       if(b.type==="intent"&&day.n!==1) throw invalid("참석 예약은 D-1에만 가능합니다.");
     }
   }
-  const days=draft.days.map(day=>({...day,blocks:day.blocks.map(b=>({...b,...(b.comparison?{comparison:{...b.comparison,reasons:b.comparison.reasons.map(v=>v.trim())}}:{}),options:b.options.map(v=>v.trim())}))}));
+  const days=draft.days.map(day=>({...day,readings:day.readings?.filter(readingReady),blocks:day.blocks.map(b=>({...b,...(b.comparison?{comparison:{...b.comparison,reasons:b.comparison.reasons.map(v=>v.trim())}}:{}),options:b.options.map(v=>v.trim())}))}));
   return {...draft,days,instructor:c.instructor_name,course:c.name,cohort:c.cohort,eventAt:c.free_webinar_at};
 }
 export function publicView(s:Snapshot,slug:string,version:number,loginReady:boolean,now=Date.now()):PublicCampaign {
   return {...s,slug,version,loginReady,days:s.days.map(d=>{
     const locked=Date.parse(d.unlock)>now;
-    return {...d, locked, title:locked?"":d.title,readings:locked?[]:d.readings?.map(({id,title})=>({id,title})),blocks:locked?[]:d.blocks.map(b=>{
+    const visible={...d};delete visible.chat;
+    return {...visible, completion:locked?undefined:d.completion, locked, title:locked?"":d.title,readings:locked?[]:d.readings?.map(({id,title})=>({id,title})),blocks:locked?[]:d.blocks.map(b=>{
       const copy={...b}; delete copy.answer; delete copy.explanation;return copy;
     })};
   })};
@@ -157,5 +162,8 @@ export function statusAt(c:Pick<Campaign,"status"|"scheduled_at">,now=Date.now()
   return c.status==="scheduled"&&c.scheduled_at&&Date.parse(c.scheduled_at)<=now?"published":c.status;
 }
 export function canComplete(day:Pick<Day,"blocks">,p:Progress) {
+  const practice=day.blocks.filter(b=>["practice_choice","product_candidate","product_problem"].includes(b.field));
+  const quick=day.blocks.find(b=>b.field==="quick_mission");
+  if(practice.length&&!practice.every(b=>p.answers[b.id]?.length)&&!(quick&&p.answers[quick.id]?.length))return false;
   return day.blocks.every(b=>!b.required || (b.type==="video"?p.videos.includes(b.id):b.type==="intent"?p.intent:b.type==="login"?p.loggedIn:!responses.includes(b.type)||!!p.answers[b.id]?.length));
 }

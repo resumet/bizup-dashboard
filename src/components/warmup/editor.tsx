@@ -84,7 +84,7 @@ function BlockFields({b,update,course}:{b:Block;update:(patch:Partial<Block>)=>v
     </div>}
     {!t&&[...choices,"question"].includes(b.type)&&<label className="flex items-center gap-3 text-sm">분석 항목
       <select className={input+" flex-1"} value={b.field} onChange={e=>update({field:e.target.value})}>
-        {Object.entries({"":"기타",experience_level:"경험 수준",primary_pain_point:"주요 고민",customer_type:"고객 유형",difficult_stage:"어려운 단계",objection:"장애물",question:"질문",quiz_answer:"퀴즈",selected_product:"상품 투표"}).map(([k,t])=><option key={k} value={k}>{t}</option>)}
+        {Object.entries({"":"기타",experience_level:"경험 수준",primary_pain_point:"주요 고민",customer_type:"고객 유형",difficult_stage:"어려운 단계",objection:"장애물",question:"질문",quiz_answer:"퀴즈",selected_product:"상품 투표",practice_choice:"실습 선택",product_candidate:"상품 후보",product_problem:"구매자 불편",quick_mission:"간편 미션"}).map(([k,t])=><option key={k} value={k}>{t}</option>)}
       </select></label>}
     {[...choices,"question","video","intent"].includes(b.type)&&<label className="flex items-center gap-2 text-sm">
       <input type="checkbox" checked={b.required} onChange={e=>update({required:e.target.checked})}/>미션 완료에 필수{b.type==="video"?" (70% 시청)":""}</label>}
@@ -108,6 +108,11 @@ export function Editor({draft,course,update,n,select,children}:{draft:Draft;cour
     <div className="grid gap-3 sm:grid-cols-2"><label>미션 제목<input className={input} value={day.title} maxLength={100} onChange={e=>edit({title:e.target.value})}/></label>
       <label>공개 시각 (한국시간)<input disabled={!course} type="datetime-local" className={input} value={localTime(day.unlock)} onChange={e=>{if(e.target.value)edit({unlock:new Date(e.target.value+"+09:00").toISOString()});}}/></label></div>
     <QuestionImport draft={draft} n={n} update={update}/>
+    <details className="rounded-xl border p-3 text-sm">
+      <summary className="cursor-pointer font-medium">단톡방 발송 문구 · 미션 완료 문구</summary>
+      <label className="mt-3 block">단톡방 발송 문구<textarea aria-label="단톡방 발송 문구" className={input} rows={8} maxLength={10000} value={day.chat??""} onChange={e=>edit({chat:e.target.value})}/></label>
+      <label className="mt-3 block">미션 완료 문구<textarea aria-label="미션 완료 문구" className={input} rows={3} maxLength={4000} value={day.completion??""} onChange={e=>edit({completion:e.target.value})}/></label>
+    </details>
     {children}
     {video&&!day.blocks.some(b=>b.type==="video")&&<Button variant="outline" disabled={day.blocks.length>=40}
       onClick={()=>edit({blocks:[block("video",video+" 영상"),...day.blocks]})}><Plus/>{video} 영상 추가</Button>}

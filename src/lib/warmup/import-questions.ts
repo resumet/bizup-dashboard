@@ -17,8 +17,8 @@ export const questionExample = `페이지 미션 · 문항별 하나씩 선택
    - 배워도 수익이 나지 않을까 봐 걱정돼요.`;
 
 type Question = Pick<Block,"text"|"options"|"answer"|"explanation"> & {type:"single"|"multi"|"question"|"quiz"};
-type Group = {n:number; title?:string; questions:Question[]};
-export function parseQuestions(source:string, selected:number):Group[] {
+type Group = {n:number; title?:string; questions:Question[]; chat?:string; completion?:string; reading?:string; mission?:string; steps?:string; quick?:Question; practice?:boolean};
+function parseNumbered(source:string, selected:number):Group[] {
   const groups:Group[]=[];
   let group:Group={n:selected,questions:[]};
   let mode:Question["type"]="single";
@@ -86,18 +86,81 @@ export function parseQuestions(source:string, selected:number):Group[] {
   return groups;
 }
 
+function parseDay(raw:string,selected:number):Group{
+  const date=raw.match(/^D-([1-7])(?:[ ·:|]+(.*))?(?:\n|$)/i);
+  const n=date?Number(date[1]):selected;
+  const title=date?.[2]?.split(/[|｜]/).at(-1)?.trim();
+  const body=raw.slice(date?.[0].length??0).trim();
+  const parts=body.split(/(?=^(?:단톡방 발송 문구|페이지 미션|간편 미션|완료(?:\s*\d+\s*\/\s*7| 문구)|추천 읽을거리))/m);
+  if(!parts.some(p=>/^(단톡방 발송 문구|간편 미션|완료|추천 읽을거리)/.test(p))&&!date?.[2]?.includes("|")&&!/^페이지 미션.*\n1[.)].+ \/ /m.test(body))
+    return parseNumbered(raw,selected)[0];
+  const section=(name:string)=>parts.find(p=>p.startsWith(name))?.slice(name.length).replace(/^[\s·:：]+/,"").trim();
+  const chat=section("단톡방 발송 문구"),reading=section("추천 읽을거리");
+  const completion=section("완료")?.replace(/^(?:\d+\s*\/\s*7|문구)[\s·:：]*/,"");
+  const page=section("페이지 미션");
+  if(!page)throw Error("D-"+n+" · 페이지 미션을 입력해 주세요.");
+  if((chat?.length??0)>10000||(completion?.length??0)>4000||(title?.length??0)>100||(reading?.length??0)>200)
+    throw Error("제목 100자, 발송 문구 10,000자, 완료 문구 4,000자, 읽을거리 제목 200자 이내로 입력해 주세요.");
+  const g:Group={n,title,chat,completion,reading,questions:[]};
+  const quick=section("간편 미션");
+  if(quick){
+    const [text,...options]=quick.split(/[①-⑳]/).map(v=>v.trim());
+    if(!text||options.length<2||options.some(v=>!v||v.length>160)||new Set(options).size!==options.length)
+      throw Error("간편 미션의 질문과 ① ② 형식 선택지를 확인해 주세요.");
+    g.quick={text,options,type:"single"};
+  }
+  const [heading,...lines]=page.split("\n");
+  const numbered=/^1[.)]/.test(heading);
+  const content=numbered?page:lines.join("\n").trim();
+  if(!numbered&&!/하나씩 선택|단일 선택|복수 선택|주관식|O\/?X/i.test(heading))g.mission=heading;
+  if(!g.mission&&!/^1[.)].+ \/ /.test(content)){
+    g.questions=parseNumbered(numbered?page:"페이지 미션 · "+page,n)[0].questions;
+    return g;
+  }
+  const steps:string[]=[];
+  for(const line of content.split("\n")){
+    const match=line.match(/^\d+[.)]\s*(.+?[.?？!])\s+(.+ \/ .+)$/);
+    if(!match){steps.push(line);continue;}
+    const q=parseNumbered("1. "+match[1]+"\n- "+match[2],n)[0].questions[0];
+    g.questions.push(q);
+  }
+  g.steps=steps.join("\n").trim();
+  g.practice=/상품 후보/.test(g.steps)&&/불편/.test(g.steps)&&/적고|적어|작성/.test(g.steps);
+  if(!g.steps&&!g.questions.length)throw Error("페이지 미션 내용을 입력해 주세요.");
+  if(g.steps.length>4000)throw Error("실습 안내는 4,000자까지 입력해 주세요.");
+  return g;
+}
+
+export function parseQuestions(source:string,selected:number):Group[]{
+  const clean=source.replace(/\r\n?/g,"\n").split("\n").map(v=>v.trim().replace(/^#+\s+|^>\s?/,"").replaceAll("**","")).filter(v=>!v.startsWith("~~~")&&!v.startsWith(String.fromCharCode(96).repeat(3))).join("\n").trim();
+  if(!clean)throw Error("미션과 문항을 입력해 주세요.");
+  const groups=clean.split(/(?=^D-[1-7](?:\s|$))/im).map(raw=>parseDay(raw.trim(),selected));
+  if(new Set(groups.map(g=>g.n)).size!==groups.length)throw Error("같은 날짜가 두 번 나옵니다.");
+  return groups;
+}
+
 export function importQuestions(draft:Draft, groups:Group[], replace:boolean):Draft{
   return {...draft,days:draft.days.map(day=>{
     const group=groups.find(g=>g.n===day.n);
     if(!group)return day;
-    const blocks=day.blocks.filter(b=>!replace||!responses.includes(b.type));
-    const questions=group.questions.map(q=>{
+    const blocks=day.blocks.filter(b=>!replace||(!responses.includes(b.type)&&!(group.mission&&["heading","text"].includes(b.type))));
+    const questions:Block[]=group.questions.map(q=>{
       const field=q.type==="quiz"?"quiz_answer":q.type==="question"?"question":"";
       return {...block(q.type,q.text,q.options,field),...q,required:true};
     });
+    if(group.mission)questions.unshift(block("heading",group.mission));
+    if(group.steps)questions.push(block("text",group.steps));
+    if(group.practice){
+      questions.push(block("question","상품 후보",[],"product_candidate"),block("question","구매자가 불편해하는 점",[],"product_problem"));
+    }
+    if(group.quick)questions.push({...block("single","간편 미션 · "+group.quick.text,group.quick.options,"quick_mission"),required:false});
+    if(group.quick||group.practice)for(const b of questions)if(b.type==="single"&&b.field!=="quick_mission"){b.field="practice_choice";b.required=false;}
     if(blocks.length+questions.length>40)throw Error("D-"+day.n+"의 블록은 최대 40개입니다.");
     const index=blocks.findIndex(b=>["login","intent","mission"].includes(b.type));
     blocks.splice(index<0?blocks.length:index,0,...questions);
-    return {...day,title:group.title||day.title,blocks};
+    const readings=[...(day.readings??[])];
+    if(group.reading&&!readings.some(r=>r.title===group.reading))
+      readings.push({id:crypto.randomUUID(),title:group.reading,content:[{id:crypto.randomUUID(),type:"paragraph",content:""}]});
+    return {...day,title:group.title||day.title,blocks,readings,chat:group.chat??day.chat,completion:group.completion??day.completion};
   })};
 }
