@@ -150,7 +150,7 @@ export function Composer({
       if (!controller.signal.aborted) setPreviewStatus(error.message);
     }), dirty ? 450 : 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [dirty, preview, content, d.course.id, stage, issue]);
+  }, [dirty, preview, content, d.course.id, d.settings.chat, d.settings.application, stage, issue]);
   function reset(value: Content, next = "") {
     setId(next);
     setContent(value);
@@ -337,13 +337,13 @@ export function Composer({
     }
     if (insertBlock(images.join("\n"), selection.start, selection.end)) toast("이미지를 추가했습니다.");
   }
-  async function save(clone = false) {
+  async function save() {
     const result = await act(
       {
         action: "save",
         content,
-        id: clone ? undefined : id || undefined,
-        version: clone ? undefined : saved?.updated_at,
+        id: id || undefined,
+        version: saved?.updated_at,
         schedule: automatic
           ? { step: stage, days: Number(days), time: time + ":00", ...(nurture && { delayMinutes: Number(delay) }) }
           : undefined,
@@ -682,7 +682,7 @@ export function Composer({
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <p>광고 수신 미동의자에게도 발송됩니다. 신청 내역과 참여 방법만 작성하세요.</p>
               <button type="button" disabled={isDefaultReceipt(content)}
-                onClick={() => { if (confirm("현재 편집 내용을 기본 안내문으로 바꾸시겠습니까? 임시 저장 전까지 저장본은 유지됩니다.")) reset(welcome, id); }}>
+                onClick={() => { if (confirm("현재 편집 내용을 기본 안내문으로 바꾸시겠습니까? 저장 전까지 저장본은 유지됩니다.")) reset(welcome, id); }}>
                 기본 안내문 복원
               </button>
             </div>
@@ -935,19 +935,7 @@ export function Composer({
           </>}
           {issue && <p role="alert" className="text-sm text-red-600">{issue}</p>}
           <div className="flex flex-wrap gap-2">
-            <button disabled={!validDelay || !!issue} onClick={() => save()}>임시 저장</button>
-            <button disabled={!id || !validDelay || stage === "welcome"} onClick={() => save(true)}>
-              복제
-            </button>
-            <button
-              aria-pressed
-              disabled={!!issue}
-              onClick={async () =>
-                show(await act({ action: "preview", content, step: stage }))
-              }
-            >
-              미리보기
-            </button>
+            <button type="button" disabled={!validDelay || !!issue} onClick={() => void save()}>저장</button>
           </div>
         </section>
         <section className={styles.preview}>

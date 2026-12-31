@@ -165,7 +165,7 @@ try {
   );
   const manual = page.getByRole("navigation", {name:"수동발송 콘텐츠"});
   await page.frameLocator("iframe").getByText("확인").waitFor();
-  await button("임시 저장").click();
+  await button("저장").click();
   const savedMail = manual.getByRole("button", {name:/테스트 강의 신청 안내/});
   await savedMail.waitFor();
   await manual.getByText("새 메일 작성").click();
@@ -176,7 +176,8 @@ try {
   await manual.getByText("새 메일 작성").click();
   assert.equal(await page.locator("textarea").inputValue(), "작성 중인 메일");
   await savedMail.click();
-  await button("미리보기").click();
+  assert.equal(await button("미리보기").count(), 0);
+  assert.equal(await button("복제").count(), 0);
   await button("모바일").click();
   await page.frameLocator("iframe").getByText("확인").waitFor();
   assert.ok(await button("즉시 발송").isDisabled());
@@ -184,6 +185,8 @@ try {
   const stages = page.getByRole("navigation",{name:"자동 발송 일정"});
   assert.equal(await stages.getByRole("button").count(), 9);
   await stages.getByText("웰컴", {exact:true}).click();
+  assert.equal(await button("미리보기").count(), 0);
+  assert.equal(await button("복제").count(), 0);
   const delay = page.getByLabel("웰컴 발송 지연 시간");
   assert.equal(await delay.inputValue(), "10");
   assert.equal(await button("기존 신청 안내를 웰컴 초안으로 복사").count(),0);
@@ -199,7 +202,7 @@ try {
   await button("단톡방 버튼").click();
   await Promise.all([
     page.waitForResponse(r=>r.request().method()==="POST" && r.request().postDataJSON().action==="save"),
-    button("임시 저장").click(),
+    button("저장").click(),
   ]);
   assert.equal(data.templates[0].draft_schedule.delayMinutes, 1200);
   assert.equal(data.templates[0].draft_schedule.step, "welcome_nurture");
@@ -214,12 +217,12 @@ try {
   await page.getByLabel("제목", { exact: true }).fill("무료특강 신청 안내");
   await page.getByLabel("미리보기 문구").fill("강의 일정");
   await page.getByLabel("이메일 본문").fill("https://example.org/offer");
-  assert.ok(await button("임시 저장").isDisabled());
+  assert.ok(await button("저장").isDisabled());
   await page.getByLabel("이메일 본문").fill("신청이 완료되었습니다.");
   await button("신청 정보 링크").click();
   await Promise.all([
     page.waitForResponse(r => r.request().method() === "POST" && r.request().postDataJSON().action === "save"),
-    button("임시 저장").click(),
+    button("저장").click(),
   ]);
   assert.equal(data.templates[0].id, "old");
   assert.equal(data.templates[0].draft_schedule.step, "welcome");
