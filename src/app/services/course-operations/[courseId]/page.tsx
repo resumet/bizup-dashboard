@@ -7,8 +7,7 @@ import Link from "next/link";
 import { PaidRosterSummaryCards } from "@/components/jobs/paid-roster-summary-cards";
 import { CardContent } from "@/components/ui/card";
 import { CourseSummaryCard } from "@/components/course-operations/course-summary-card";
-import { loadFreeStudents, loadLandingApplications } from "@/lib/free-students/server";
-import { combineApplicants } from "@/lib/free-students/landing-roster";
+import { loadFreeStudents } from "@/lib/free-students/server";
 import { courseApplicantCounts } from "@/lib/free-students/summary";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadJobEnrollmentRows } from "@/lib/jobs/server";
@@ -54,11 +53,11 @@ type ServerSupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
 async function FreeApplicantSummary({ courseId }: { courseId: string }) {
   const admin = createAdminClient();
-  const result = await Promise.all([loadFreeStudents(admin, courseId), loadLandingApplications(admin, courseId)]).catch(() => null);
+  const result = await Promise.all([loadFreeStudents(admin, courseId)]).catch(() => null);
   if (!result) {
     return <p role="alert" className="text-sm text-destructive">무료강의 신청자 수를 불러오지 못했습니다.</p>;
   }
-  const { all } = combineApplicants(result[0]?.rows ?? [], result[1], "");
+  const all = result[0]?.rows ?? [];
   const { paid, organic, topChannels } = courseApplicantCounts(all);
   const cards = [
     { title: "메타/구글 신청자", total: paid.메타 + paid.구글, channels: Object.entries(paid) },

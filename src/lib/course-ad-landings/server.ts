@@ -20,9 +20,6 @@ export async function publishedAdUrls(courseId: string, workspaceId: string) {
   return { google: url("google", "google"), kakao: url("domestic", "kakao"), naver: url("domestic", "naver") };
 }
 
-export function kakaoReady() {
-  return Boolean(process.env.COURSE_AD_KAKAO_REST_KEY && process.env.COURSE_AD_KAKAO_CLIENT_SECRET);
-}
 export async function publicLanding(courseId: string, variant: string) {
   if (!z.uuid().safeParse(courseId).success || !isVariant(variant)) return null;
   const { data, error } = await createAdminClient().from("course_ad_landings")

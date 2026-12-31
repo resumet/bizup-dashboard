@@ -1,6 +1,7 @@
+import { loadFreeStudents } from "@/lib/free-students/server";
+import { formatApplicantDateTime } from "@/lib/free-students/model";
+import { landingMetrics, metricRate } from "@/lib/course-ad-landings/metrics";
 import Link from "next/link";
-import { AdLandingNotifications } from "@/components/course-operations/ad-landing-notifications";
-import { templates } from "@/lib/course-ad-landings/notification-content";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CourseHeaderActions } from "@/components/course-operations/course-header-actions";
@@ -8,30 +9,30 @@ import { AdLandingLinks } from "@/components/course-operations/ad-landing-links"
 import { LandingDirectoryButton } from "@/components/course-operations/landing-directory-button";
 import { salesContext } from "@/lib/post-sales/server";
 import { publicLandingOrigin } from "@/lib/course-ad-landings/server";
-import { sourceLabel, variants, variantLabel, type Variant } from "@/lib/course-ad-landings/model";
+import { sourceLabel, variants, variantLabel } from "@/lib/course-ad-landings/model";
 
-function statusLabel(value: string | null) {
-  return value === "accepted" ? "접수" : value === "failed" ? "실패" : value === "unknown" ? "확인 필요" : "—";
-}
-
-export default async function CourseAdLandings({params, searchParams}: {
-  params: Promise<{courseId:string}>; searchParams: Promise<{page?:string}>;
-}) {
+export default async function CourseAdLandings({params}:{params:Promise<{courseId:string}>}) {
   const {courseId} = await params;
   const {admin,course} = await salesContext(courseId);
-  const page = Math.max(1, Math.min(Number.parseInt((await searchParams).page || "1",10) || 1, 1_000_000));
-  const limit = 50;
-  const [settings, notices, applicants] = await Promise.all([
+  const [settings,metrics,snapshot] = await Promise.all([
     admin.from("course_ad_landings").select("variant,published").eq("course_id",courseId),
-    admin.from("course_ad_notice_settings").select("started_at,revision,notify_alimtalk,notify_lms,alimtalk_template,lms_template,free_chat_code,notification_schedule").eq("course_id",courseId).maybeSingle(),
-    admin.from("course_ad_applications").select("applied_at,applicant_name,phone,variant,source,medium,campaign,placement,marketing_consent,alimtalk_status,lms_status,alimtalk_template_error,lms_template_error",{count:"exact"})
-      .eq("course_id",courseId).order("applied_at",{ascending:false}).order("kakao_id").range((page-1)*limit,page*limit-1),
+    admin.from("course_landing_metrics").select("source,visits,clicks,started_at").eq("course_id",courseId),
+    loadFreeStudents(admin,courseId),
   ]);
-  if (settings.error || notices.error || applicants.error) throw new Error("랜딩페이지와 신청 명단을 불러오지 못했습니다.");
-  const config = notices.data;
-  const date = new Intl.DateTimeFormat("ko-KR",{timeZone:"Asia/Seoul",dateStyle:"short",timeStyle:"medium"});
+  if (settings.error || metrics.error) throw new Error("광고 랜딩페이지를 불러오지 못했습니다.");
+  const {bySource,sum} = landingMetrics(metrics.data,snapshot?.rows ?? []);
+  const count = (n:number) => n.toLocaleString("ko-KR");
+  function cells(row:typeof sum) {
+    return <>
+      <td>{count(row.visits)}회</td><td>{count(row.clicks)}회</td>
+      <td>{metricRate(row.clicks,row.visits)}</td>
+      <td>{snapshot ? count(row.total)+"명" : "—"}</td>
+      <td>{snapshot && (row.visits || row.clicks) ? count(row.conversions)+"명" : "—"}</td>
+      <td>{snapshot ? metricRate(row.conversions,row.clicks) : "—"}</td>
+    </>;
+  }
   return <main className="mx-auto max-w-7xl space-y-6 px-4 py-6">
-    <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold">{course.name} · 광고 랜딩</h1>
+    <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold">{course.name} · 광고 랜딩페이지 관리</h1>
       <div className="flex flex-wrap items-center gap-2"><LandingDirectoryButton /><CourseHeaderActions courseId={courseId} /></div>
     </header>
     <div className="grid gap-4 lg:grid-cols-2">{variants.map(variant => {
@@ -50,15 +51,30 @@ export default async function CourseAdLandings({params, searchParams}: {
         {landing?.published && <AdLandingLinks {...{courseId,variant}} origin={publicLandingOrigin()} />}
       </section>;
     })}</div>
-    <AdLandingNotifications courseId={courseId} initialRunning={!!config?.started_at} initialRevision={config?.revision ?? null} saved={config?.notification_schedule ?? []} initial={{
-      alimtalk: config?.notify_alimtalk ?? false, lms: config?.notify_lms ?? false, code: config?.free_chat_code ?? "",
-      immediate: { alimtalk: config?.alimtalk_template ?? templates.alimtalk, lms: config?.lms_template ?? templates.lms },
-    }} />
-    <section className="space-y-3"><h2 className="text-xl font-semibold">광고 랜딩 신청자 ({(applicants.count || 0).toLocaleString("ko-KR")}명)</h2>
-      <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{["신청 일시","이름","전화번호","랜딩","유입 매체","UTM 매체 유형","캠페인","광고 지면","마케팅 수신","알림톡","문자"].map(label=><th key={label} className="whitespace-nowrap border-b p-2">{label}</th>)}</tr></thead>
-      <tbody>{applicants.data?.map((row,index)=><tr key={index}>{[date.format(new Date(row.applied_at)),row.applicant_name,row.phone,variantLabel[row.variant as Variant],sourceLabel[row.source],row.medium,row.campaign,row.placement,row.marketing_consent ? "동의" : "미동의",row.alimtalk_template_error ? <span className="block w-52 whitespace-normal text-destructive">{row.alimtalk_template_error}</span> : statusLabel(row.alimtalk_status),row.lms_template_error ? <span className="block w-52 whitespace-normal text-destructive">{row.lms_template_error}</span> : statusLabel(row.lms_status)].map((value,i)=><td key={i} className="whitespace-nowrap border-b p-2">{value || "—"}</td>)}</tr>)}</tbody></table></div>
-      {!applicants.data?.length && <p>접수된 신청이 없습니다.</p>}
-      <nav className="flex gap-4">{page > 1 && <Link href={`?page=${page-1}`}>이전</Link>}{page*limit < (applicants.count || 0) && <Link href={`?page=${page+1}`}>다음</Link>}</nav>
+    <section className="space-y-3 rounded-xl border p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">매체별 랜딩 성과</h2>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span className="text-muted-foreground">{snapshot ? "명단 갱신 "+formatApplicantDateTime(snapshot.updated_at) : "명단 미등록"}</span>
+          <Button asChild variant="outline" size="sm"><Link href={`/services/course-operations/${courseId}/free-students`}>무료수강생 관리</Link></Button>
+        </div>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full whitespace-nowrap text-right text-sm tabular-nums [&_td]:p-3 [&_th]:p-3">
+          <thead className="bg-muted"><tr>
+            <th className="text-left">매체 / 측정 시작</th><th>방문</th><th>신청 버튼 클릭</th><th>클릭률</th>
+            <th>노바 전체 신청</th><th>측정 후 신청</th><th>클릭 대비 전환율</th>
+          </tr></thead>
+          <tbody>{bySource.map(row=><tr className="border-b" key={row.source}>
+            <th className="text-left">{sourceLabel[row.source]}
+              <span className="block text-xs font-normal text-muted-foreground">{row.started ? formatApplicantDateTime(row.started) : "측정 전"}</span>
+            </th>{cells(row)}
+          </tr>)}</tbody>
+          <tfoot className="bg-muted/50 font-semibold"><tr><th className="text-left">합계</th>{cells(sum)}</tr></tfoot>
+        </table>
+      </div>
+      <p className="text-xs leading-5 text-muted-foreground">클릭률은 방문 대비 클릭 횟수입니다. 전환율은 매체별 측정 시작 이후 신청자 수를 클릭 횟수로 나눈 추정치입니다.
+        같은 UTM을 쓰는 다른 경로의 신청도 포함될 수 있으며, 신청 시각이 없는 경우 전체 신청에만 포함합니다. 신청 수는 무료수강생 명단을 업데이트하면 반영됩니다.</p>
     </section>
   </main>;
 }

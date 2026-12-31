@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attribution, freeChatUrl, isLandingImageUrl, paidLinkQuery, landingTrackingQuery, signupBase, signupLink, signupSource } from "./model";
+import { attribution, isLandingImageUrl, paidLinkQuery, landingTrackingQuery, signupBase, signupLink, signupSource } from "./model";
 
 test("신청 링크는 기존 추적값을 덮어쓰고 매체별 자동 신청 주소를 생성한다", () => {
   const base = "https://www.bizupclass.com/free-courses/fa51c466-5177-430b-b1b8-9aa391341fa2";
@@ -19,15 +19,6 @@ test("유효한 광고 유입을 우선하고 잘못된 매체는 해당 랜딩�
   assert.equal(signupSource("domestic","kakao",paidLinkQuery("google")),"kakao");
   assert.equal(signupSource("google","naver",paidLinkQuery("naver")),"google");
   assert.equal(signupSource("domestic"),"naver");
-});
-
-test("신청 완료 시 저장된 짧은 주소만 허용한다", () => {
-  for (const link of ["https://bizup.im/example", "https://m.site.naver.com/example"]) {
-    assert.equal(freeChatUrl(link), link);
-  }
-  for (const link of [null, "https://open.kakao.com/o/example", "https://bizup.im.example.org/test", "javascript:alert(1)"]) {
-    assert.equal(freeChatUrl(link), "");
-  }
 });
 
 test("비즈업 공통 유료 매체 코드를 정확히 생성하고 강의 랜딩에 귀속한다", () => {

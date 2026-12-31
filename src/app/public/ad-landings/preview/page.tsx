@@ -6,7 +6,7 @@ import { AdLandingContent } from "@/components/course-operations/ad-landing-cont
 
 const draft = z.object({
   signupHref:z.string().optional(), name:z.string(), images:z.array(z.string()), coverUrl:z.string(), notice:z.string(),
-  instructorName:z.string().nullish(), webinarAt:z.string().nullish(), youtubeUrl:z.string(), ready:z.boolean(),
+  instructorName:z.string().nullish(), webinarAt:z.string().nullish(), youtubeUrl:z.string(),
 });
 const subscribe = () => () => {};
 function snapshot() {

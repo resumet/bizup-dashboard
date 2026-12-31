@@ -10,7 +10,7 @@ import { toast } from "@/components/ui/toast";
 import { AdLandingContent } from "./ad-landing-content";
 import { paidSources, signupBase, signupLink, signupSource, sourceLabel, type Landing, type Variant } from "@/lib/course-ad-landings/model";
 
-export function AdLandingEditor({courseId,variant,courseLanding,name,instructorName,webinarAt,landing,ready,previewChat,copying}:{courseId:string;variant:Variant;courseLanding:string|null;name:string;instructorName:string|null;webinarAt:string|null;landing?:Landing;ready:boolean;previewChat:string;copying?:boolean}) {
+export function AdLandingEditor({courseId,variant,courseLanding,name,instructorName,webinarAt,landing,copying}:{courseId:string;variant:Variant;courseLanding:string|null;name:string;instructorName:string|null;webinarAt:string|null;landing?:Landing;copying?:boolean}) {
   const [coverUrl,setCoverUrl] = useState(landing?.cover_image_url ?? "");
   const coverPicker = useRef<HTMLInputElement>(null);
   const [images,setImages] = useState<string[]>(landing ? [landing.image_url,...landing.additional_images] : []);
@@ -43,7 +43,7 @@ export function AdLandingEditor({courseId,variant,courseLanding,name,instructorN
   const [revision,setRevision] = useState(landing?.revision || "");
   const router = useRouter();
   const api = `/api/course-operations/${courseId}/ad-landings/${variant}`;
-  const draft = {signupHref,name,instructorName,webinarAt,coverUrl,images,notice,youtubeUrl,ready};
+  const draft = {signupHref,name,instructorName,webinarAt,coverUrl,images,notice,youtubeUrl};
   function openPreview() {
     const popup = window.open("about:blank","_blank","popup,width=720,height=900,scrollbars=yes,resizable=yes");
     if (!popup) return toast("브라우저에서 팝업을 허용해 주세요.",{tone:"error"});
@@ -323,7 +323,7 @@ export function AdLandingEditor({courseId,variant,courseLanding,name,instructorN
       </div>
     </fieldset>
     <section className="flex min-h-0 flex-col gap-2 lg:sticky lg:top-20 lg:h-[calc(100dvh-7rem)]"><h2 className="text-lg font-semibold">미리보기</h2><div ref={preview} tabIndex={0} role="region" aria-label="랜딩페이지 미리보기" className="min-h-0 overflow-hidden rounded-xl border lg:overflow-y-auto lg:overscroll-contain">
-      <AdLandingContent {...draft} selectedImage={selectedImage} previewChat={previewChat} />
+      <AdLandingContent {...draft} selectedImage={selectedImage} />
     </div></section>
   </div>;
 }

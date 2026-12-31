@@ -3,22 +3,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import type { FreeStudentsSnapshot } from "./model";
-import type { LandingApplication } from "./landing-roster";
-
-export async function loadLandingApplications(admin: ReturnType<typeof createAdminClient>, courseId: string) {
-  const rows: LandingApplication[] = [];
-  const size = 500;
-  for (;;) {
-    const { data, error } = await admin.from("course_ad_applications")
-      .select("applicant_name,phone,applied_at,variant,source,medium,campaign,placement")
-      .eq("course_id", courseId).order("applied_at").order("kakao_id")
-      .range(rows.length, rows.length + size - 1);
-    if (error) throw new FreeStudentsError("bizupclass.net 신청자를 불러오지 못했습니다.", 500);
-    rows.push(...data as LandingApplication[]);
-    if (data.length < size) return rows;
-  }
-}
-
 export class FreeStudentsError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
 }

@@ -34,7 +34,7 @@ export function getCourseMenuItems(courseId: string): CourseMenuItem[] {
       kind: "preparation", label: "강의준비", children: [
         { kind: "intake", label: "강사정보 받기", href: `/services/instructor-intakes?courseId=${id}` },
         { kind: "information", label: "강의정보 받기", href: `${detail}/information` },
-        { kind: "ad-landings", label: "구글/국내매체 전용 랜딩 제작", href: `${detail}/ad-landings` },
+        { kind: "ad-landings", label: "광고 랜딩페이지 관리", href: `${detail}/ad-landings` },
         { kind: "wbs", label: "강의별 해야 할 일", href: `/services/course-wbs?courseId=${id}` },
       ],
     },

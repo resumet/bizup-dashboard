@@ -33,10 +33,10 @@ test("기본 랜딩 약칭과 전체 이름이 같은 강사의 기본 랜딩페
     assert.equal(intent?.topic.label, "기본 랜딩페이지");
   }
   assert.equal(courseQuestion("조은정 광고 랜딩")?.topic.kind, "ad-landings");
-  for (const label of ["구글/국내매체 전용 랜딩 제작", "광고 랜딩·신청자", "광고/랜딩 신청자"]) {
+  for (const label of ["광고 랜딩페이지 관리", "광고 랜딩·신청자", "광고/랜딩 신청자"]) {
     const result = courseQuestion(`조은정 ${label}`);
     assert.equal(result?.subject, "조은정");
-    assert.equal(result?.topic.label, "구글/국내매체 전용 랜딩 제작");
+    assert.equal(result?.topic.label, "광고 랜딩페이지 관리");
     assert.equal(result?.topic.href("abc"), "/services/course-operations/abc/ad-landings");
   }
 });

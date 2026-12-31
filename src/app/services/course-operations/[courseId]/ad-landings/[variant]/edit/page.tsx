@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { salesContext } from "@/lib/post-sales/server";
-import { freeChatUrl, isVariant, variantLabel } from "@/lib/course-ad-landings/model";
-import { kakaoReady } from "@/lib/course-ad-landings/server";
+import { isVariant, variantLabel } from "@/lib/course-ad-landings/model";
 import { AdLandingEditor } from "@/components/course-operations/ad-landing-editor";
 
 export default async function EditAdLanding({params,searchParams}:{params:Promise<{courseId:string;variant:string}>;searchParams:Promise<{copy?:string}>}) {
@@ -18,9 +17,8 @@ export default async function EditAdLanding({params,searchParams}:{params:Promis
   if (copying && !source) notFound();
   const landing = source && { ...source, variant, revision: target?.revision ?? "", published: target?.published ?? false };
   return <main className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-6">
-    <Link href={`/services/course-operations/${courseId}/ad-landings`} className="text-sm underline">광고 랜딩·신청자 목록</Link>
+    <Link href={`/services/course-operations/${courseId}/ad-landings`} className="text-sm underline">광고 랜딩페이지 관리</Link>
     <h1 className="text-2xl font-semibold">{course.name} · {variantLabel[variant]} 랜딩 제작</h1>
-    <AdLandingEditor key={copying ? "copy" : variant} {...{courseId,variant,copying}} courseLanding={course.landing_page_link} name={course.name} instructorName={course.instructor_name} webinarAt={course.free_webinar_at} landing={landing} ready={kakaoReady()}
-      previewChat={freeChatUrl(course.free_kakao_room_1_short_link)} />
+    <AdLandingEditor key={copying ? "copy" : variant} {...{courseId,variant,copying}} courseLanding={course.landing_page_link} name={course.name} instructorName={course.instructor_name} webinarAt={course.free_webinar_at} landing={landing} />
   </main>;
 }

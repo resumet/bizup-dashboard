@@ -1,28 +1,18 @@
 /* eslint-disable @next/next/no-img-element -- Operator-uploaded artwork keeps its original aspect ratio. */
 import { CompanyFooter } from "./company-footer";
-import { TestApplication } from "./ad-landing-completion";
 import { Button } from "@/components/ui/button";
-import { marketingText } from "@/lib/course-ad-landings/model";
 import { youtubeId } from "@/lib/post-sales/model";
+import type { PaidSource } from "@/lib/course-ad-landings/model";
+import { LandingSignup } from "./landing-signup";
 import styles from "./ad-landing-actions.module.css";
 
-export function AdLandingContent({name,images,notice,ready,action,selectedImage,previewChat,youtubeUrl,coverUrl,instructorName,webinarAt,popupPreview,signupHref}:{
+export function AdLandingContent({name,images,notice,selectedImage,tracking,youtubeUrl,coverUrl,instructorName,webinarAt,popupPreview,signupHref}:{
   signupHref?: string;
   coverUrl?: string; instructorName?: string | null; webinarAt?: string | null; popupPreview?: boolean;
   youtubeUrl?: string;
-  previewChat?: string;
-  name:string; images:string[]; notice:string; ready:boolean; action?:string; selectedImage?:string | null;
+  tracking?: { courseId:string; source: PaidSource };
+  name:string; images:string[]; notice:string; selectedImage?:string | null;
 }) {
-  function signupButton(label: string, size: string) {
-    const className = size + " w-full bg-[#fee500] font-bold text-black hover:bg-[#f5db00]";
-    if (signupHref && action) return <Button asChild className={className}>
-      <a href={signupHref} rel="nofollow">{label}</a>
-    </Button>;
-    return <Button type="submit" form="ad-landing-application" disabled={!action || !ready} className={className}>{label}</Button>;
-  }
-  const guidance = signupHref && <p className="text-xs leading-5 text-muted-foreground">
-    로그인 상태에서는 누르면 바로 신청이 진행됩니다. 비로그인 상태에서는 카카오 로그인 후 신청이 진행됩니다. 비즈업클래스는 무료 강의 신청 시 개인정보 수집 및 마케팅 메시지 수신에 동의한 것으로 간주합니다.
-  </p>;
   const video = youtubeId(youtubeUrl?.trim() ?? "");
   const date = webinarAt ? new Date(webinarAt) : null;
   const when = date && Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat("ko-KR", {
@@ -34,10 +24,6 @@ export function AdLandingContent({name,images,notice,ready,action,selectedImage,
       <h1 className="break-keep text-2xl font-bold leading-snug">{name}</h1>
       {instructorName && <p className="font-semibold">{instructorName}</p>}
       {when && <time className="block text-sm text-muted-foreground" dateTime={webinarAt ?? undefined}>{when}</time>}
-      <div className="space-y-2 pt-3">
-        {signupButton("지금 바로 신청하기","h-14 text-lg")}
-        {guidance}
-      </div>
     </header>
     {video && <iframe className="block aspect-video w-full border-0 bg-black" title={name + " 소개 영상"}
       src={`https://www.youtube-nocookie.com/embed/${video}?playsinline=1`}
@@ -47,13 +33,12 @@ export function AdLandingContent({name,images,notice,ready,action,selectedImage,
     {images.map((url,index)=><img data-detail-image="true" key={url} src={url} alt={name + " 상세 이미지 " + (index+1).toLocaleString("ko-KR")}
       className={url === selectedImage ? "block w-full bg-blue-200 p-2 outline-2 -outline-offset-2 outline-blue-500" : "block w-full"} />)}
     {notice && <p className="whitespace-pre-wrap break-words px-5 py-4">{notice}</p>}
-    <form id="ad-landing-application" method="post" action={action} className={`space-y-3 border-t bg-background p-5 ${action || popupPreview ? styles.dock : ""}`}>
-      {!signupHref && ready && <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="marketing" disabled={!action} className="mt-1"/>{marketingText}</label>}
-      {signupHref && <p className="text-xs leading-5 text-muted-foreground">신청 시 개인정보 수집 및 마케팅 메시지 수신에 동의한 것으로 간주합니다.</p>}
-      {signupButton(ready || signupHref ? "카카오톡으로 신청하기" : "카카오 신청 준비 중","h-12 text-base")}
-      {previewChat !== undefined && <div id="test-application"><TestApplication name={name} chat={previewChat} /></div>}
-    </form>
-    {(action || popupPreview) && <a className={styles.chat} href="http://pf.kakao.com/_xomzxgn/chat" target="_blank" rel="noopener noreferrer" aria-label="카카오톡 채널 상담하기 (새 창)" title="카카오톡 상담">
+    <div className={`space-y-3 border-t bg-background p-5 ${tracking || popupPreview ? styles.dock : ""}`}>
+      <p className="text-xs leading-5 text-muted-foreground">신청 시 개인정보 수집 및 마케팅 메시지 수신에 동의한 것으로 간주합니다.</p>
+      {tracking ? <LandingSignup {...tracking} href={signupHref || ""} /> :
+        <Button type="button" disabled className="h-12 w-full bg-[#fee500] text-base font-bold text-black">카카오톡으로 신청하기</Button>}
+    </div>
+    {(tracking || popupPreview) && <a className={styles.chat} href="http://pf.kakao.com/_xomzxgn/chat" target="_blank" rel="noopener noreferrer" aria-label="카카오톡 채널 상담하기 (새 창)" title="카카오톡 상담">
       <svg aria-hidden="true" viewBox="0 0 32 32" width="30" height="30">
         <path fill="#351d1c" d="M16 4C8.3 4 2 8.8 2 14.8c0 3.8 2.6 7.1 6.5 9l-1.4 5.1c-.1.5.3.7.7.4l6.1-3.9 2.1.2c7.7 0 14-4.8 14-10.8S23.7 4 16 4Z"/>
         {[10,16,22].map(cx=><circle key={cx} cx={cx} cy="15" r="1.6" fill="#fee500"/>)}
