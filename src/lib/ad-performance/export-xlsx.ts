@@ -87,7 +87,7 @@ export function adPerformanceExportRows(
       ? { value, type: String }
       : numberCell(format === "won" && value !== null ? Math.round(value) : value, format === "won" ? WON_FORMAT : format === "percent" ? "0.00%" : "#,##0"));
   }
-  const dataRows = adPerformanceDataRows(state.sourceRows, startDate, includeGoogleDedicated ? state.tracking : null);
+  const dataRows = adPerformanceDataRows(state.sourceRows, startDate, includeGoogleDedicated ? state.tracking : null, state.manualInputs);
   const totals = exportCells(adPerformanceTableTotals(dataRows, startDate, state, includeGoogleDedicated))
     .map((item) => item ? { ...item, fontWeight: "bold" as const, backgroundColor: "#E0E7FF" } : null);
   return [top, bottom, totals, ...dataRows.map((row) => exportCells(adPerformanceTableRow(row, startDate, state, includeGoogleDedicated).cells))];

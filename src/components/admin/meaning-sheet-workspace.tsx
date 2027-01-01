@@ -62,6 +62,7 @@ import {
 import {
   AD_PERFORMANCE_VISIBLE_SOURCE_COLUMN_COUNT,
   adPerformanceDataRows,
+  firstAdSpendDate,
   canonicalGoogleSpreadsheetUrl,
   extractGoogleSpreadsheetId,
 } from "@/lib/ad-performance/sheet-workspace";
@@ -208,7 +209,8 @@ export function MeaningSheetWorkspace({
     .slice(0, HEADER_ROW_COUNT)
     .map((row) => row.slice(0, AD_PERFORMANCE_VISIBLE_SOURCE_COLUMN_COUNT));
   const headers = buildAdPerformanceTableHeaders(headerRows, unifiedUpdate);
-  const dataRows = adPerformanceDataRows(sourceRows, dashboardStartDate, unifiedUpdate ? sheetState?.tracking : null);
+  const dataRows = adPerformanceDataRows(sourceRows, dashboardStartDate, unifiedUpdate ? sheetState?.tracking : null, sheetState?.manualInputs);
+  const spendStart = unifiedUpdate ? firstAdSpendDate(dataRows, dashboardStartDate) : "";
   const totals = adPerformanceTableTotals(dataRows, dashboardStartDate, sheetState, unifiedUpdate);
   const pageCount = Math.max(1, Math.ceil(dataRows.length / PAGE_SIZE));
   const start = (page - 1) * PAGE_SIZE;
@@ -889,7 +891,8 @@ export function MeaningSheetWorkspace({
               {visibleRows.map((row, rowIndex) => {
                 const sourceRow = start + rowIndex + HEADER_ROW_COUNT + 1;
                 const { metricDate, cells } = adPerformanceTableRow(row, dashboardStartDate, sheetState, unifiedUpdate);
-                return <TableRow key={sourceRow} style={{ height: tableTextSize.bodyRow }}>
+                const early = metricDate && metricDate < spendStart;
+                return <TableRow key={sourceRow} className={early ? "[&>td]:bg-gray-100 dark:[&>td]:bg-zinc-800" : undefined} style={{ height: tableTextSize.bodyRow }}>
                   {cells.map((item, columnIndex) => {
                     const displayCell = formatAdPerformanceTableCell(item);
                     return columnIndex === 0 ? <TableCell key={columnIndex} className="sticky left-0 z-10 min-w-18 border-r-2 bg-background shadow-[2px_0_0_0_var(--border)]">
@@ -897,7 +900,7 @@ export function MeaningSheetWorkspace({
                         className="h-5 w-full justify-between gap-0.5 px-0.5 font-semibold text-primary hover:text-primary"
                         style={{ fontSize: "inherit" }}
                         title="톡방누적인원 입력" onClick={() => openManualInput(displayCell, metricDate)}>
-                        <span className="whitespace-nowrap">{displayCell}</span><PencilLine className="size-3 opacity-60" />
+                        <span className="whitespace-nowrap">{displayCell}{early && <span className="ml-1 text-xs text-muted-foreground">광고 전</span>}</span><PencilLine className="size-3 opacity-60" />
                       </Button> : <span className="block px-0.5 py-0">{displayCell}</span>}
                     </TableCell> : <TableCell key={columnIndex}
                       className={cn("whitespace-nowrap border-r text-right align-middle leading-tight", metricCellClass(columnIndex, organicChannels.length, unifiedUpdate))}

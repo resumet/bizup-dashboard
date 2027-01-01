@@ -1,7 +1,8 @@
-import { calculateDailyAdSpend } from "./calculation";
+import { calculateDailyAdSpend, firstPaidMetricDate } from "./calculation";
 import type { AdPerformanceDailyMetric } from "./types";
 
 export function adPerformanceTrend(metrics: AdPerformanceDailyMetric[], excludedDate?: string) {
+  const start = excludedDate ? firstPaidMetricDate(metrics) ?? excludedDate : undefined;
   let cumulativeAdLeads = 0;
   return calculateDailyAdSpend(metrics).map((row) => {
     const adLeads = row.googleAdLeads + row.metaAdLeads;
@@ -14,5 +15,5 @@ export function adPerformanceTrend(metrics: AdPerformanceDailyMetric[], excluded
       chatRoomEntrantCost: row.chatRoomEntrantCost,
       chatMembers: row.chatRoomMembers,
     };
-  }).filter(row => row.date !== excludedDate);
+  }).filter(row => !start || row.date > start);
 }

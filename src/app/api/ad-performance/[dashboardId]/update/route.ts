@@ -78,7 +78,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ das
       },
     });
     if (current.tracking?.sourceStoragePath) await removeAdPerformanceTrackingFile(current.tracking.sourceStoragePath);
-    const latestMetricDate = adPerformanceDataRows(next.sourceRows, context.startDate, next.tracking)
+    const latestMetricDate = adPerformanceDataRows(next.sourceRows, context.startDate, next.tracking, next.manualInputs)
       .map(row => resolveAdPerformanceSourceDate(row[0], context.startDate))
       .filter((date): date is string => Boolean(date)).sort().at(-1);
     return Response.json({ saved: true, ...saved,

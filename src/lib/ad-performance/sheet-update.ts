@@ -18,7 +18,7 @@ export function applyTrackingToSheet(
   if (tracking.applicationCountsByDate) {
     // The application list is a complete snapshot: dates without applications become zero.
     next.tracking = { ...tracking, dailyByDate: { ...tracking.dailyByDate } };
-    const dataRows = adPerformanceDataRows(state.sourceRows, startDate, tracking);
+    const dataRows = adPerformanceDataRows(state.sourceRows, startDate, tracking, state.manualInputs);
     for (const row of dataRows) {
       const date = resolveAdPerformanceSourceDate(row[0], startDate);
       if (!date || date > through) continue;

@@ -20,9 +20,15 @@ export function summarizeOrganicChannels(metrics: AdPerformanceDailyMetric[], ch
   let total = 0;
   let instagram = 0;
   let unknown = 0;
+  const other = new Map<string, number>();
   for (const metric of metrics) {
     for (const [id, count] of Object.entries(metric.organicLeads)) {
-      const group = organicChannelGroup(names.get(id) ?? id);
+      const name = names.get(id) ?? id;
+      if (name.startsWith("오가닉 · ")) {
+        other.set(name, (other.get(name) ?? 0) + count);
+        continue;
+      }
+      const group = organicChannelGroup(name);
       total += count;
       if (group === "instagram") instagram += count;
       else if (group === "unknown") unknown += count;
@@ -32,6 +38,7 @@ export function summarizeOrganicChannels(metrics: AdPerformanceDailyMetric[], ch
   return [
     { id: "instagram", name: "인스타", count: instagram },
     { id: "youtube", name: "유튜브", count: total - instagram - unknown },
+    ...Array.from(other, ([name, count]) => ({ id: name, name, count })),
     { id: "unknown", name: "경로불명", count: unknown },
   ];
 }
@@ -95,6 +102,10 @@ export function chatRoomTarget(metrics: AdPerformanceDailyMetric[], totalBudget:
   return totalBudget > 0 && cpl !== null && cpl > 0 ? Math.ceil(totalBudget / cpl) : null;
 }
 
+export function firstPaidMetricDate(metrics: AdPerformanceDailyMetric[]) {
+  return metrics.filter(m => m.googleSpend + m.metaSpend > 0).map(m => m.metricDate).sort()[0];
+}
+
 export function summarizeAdPerformance(
   metrics: AdPerformanceDailyMetric[],
   totalBudget: number,
@@ -133,6 +144,11 @@ export function summarizeAdPerformance(
   const clicks = total.googleClicks + total.metaClicks;
   const adLeads = total.googleAdLeads + total.metaAdLeads;
   const dailyMetrics = calculateDailyAdSpend(metrics);
+  const firstPaid = firstPaidMetricDate(metrics);
+  const before = dailyMetrics.filter(row => firstPaid && row.metricDate < firstPaid);
+  const priorChat = before.findLast(row => row.chatRoomMembers != null)?.chatRoomMembers ?? 0;
+  const priorPaid = before.reduce((sum, row) => sum + row.googleLandingLeads + row.metaLandingLeads, 0);
+  const priorAds = before.reduce((sum, row) => sum + row.googleAdLeads + row.metaAdLeads, 0);
   const latestMetric = dailyMetrics.at(-1);
   const latestChatRoomMembers = dailyMetrics
     .findLast((metric) => metric.chatRoomMembers !== null)
@@ -146,7 +162,7 @@ export function summarizeAdPerformance(
     totalDatabaseLeads: total.paidLandingLeads + total.organicLandingLeads,
     adminCumulativeLeads: latestMetric?.adminCumulativeLeads ?? 0,
     latestChatRoomMembers,
-    chatRoomEntrantCost: unitCost(total.spend, latestChatRoomMembers),
+    chatRoomEntrantCost: unitCost(total.spend, latestChatRoomMembers - priorChat),
     remainingBudget: totalBudget - total.spend,
     googleClickConversionRate: ratio(total.googleClicks, total.googleImpressions),
     clickConversionRate: ratio(clicks, impressions),
@@ -154,7 +170,7 @@ export function summarizeAdPerformance(
     googleLandingConversionRate: ratio(total.googleAdLeads, total.googleClicks),
     landingConversionRate: ratio(adLeads, clicks),
     metaLandingConversionRate: ratio(total.metaAdLeads, total.metaClicks),
-    adLeadCost: unitCost(total.spend, adLeads),
-    paidLandingLeadCost: unitCost(total.spend, total.paidLandingLeads),
+    adLeadCost: unitCost(total.spend, adLeads - priorAds),
+    paidLandingLeadCost: unitCost(total.spend, total.paidLandingLeads - priorPaid),
   };
 }

@@ -232,3 +232,12 @@ test("어드민 누적 DB는 날짜가 가장 최신인 직접 입력값을 사�
   const older = { ...metric, metricDate: "2026-09-22", adminCumulativeLeads: 20 };
   assert.equal(summarizeAdPerformance([metric, older], 0).adminCumulativeLeads, 28);
 });
+
+test("광고 전 신청은 전체 인원에 포함하되 광고비 단가와 톡방 유입단가에서는 제외한다", () => {
+  const early = { ...metric, metricDate:"2026-09-20", googleSpend:0, metaSpend:0, chatRoomMembers:100 };
+  const result = summarizeAdPerformance([early, {...metric, chatRoomMembers:120}], 1000000);
+  assert.equal(result.paidLandingLeads, 50);
+  assert.equal(result.paidLandingLeadCost, 20000);
+  assert.equal(result.chatRoomEntrantCost, 25000);
+  assert.equal(result.spend, 500000);
+});

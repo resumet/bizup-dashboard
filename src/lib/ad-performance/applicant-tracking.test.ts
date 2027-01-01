@@ -52,7 +52,7 @@ test("오가닉 유튜브 매체명과 UTM 코드를 기존 채널에 합산하�
   ].map(([source, medium]) => applicant("2026-12-24T14:59:59Z", source, medium));
   rows.push(applicant("2026-12-24T15:00:00Z", "오가닉", "유튜브-오늘의사장님"));
   const tracking = trackingFromApplicants(rows, day, []);
-  assert.deepEqual(tracking.organicChannels, ["오늘의사장님", "퇴근후부업", "새 채널", "인스타", "경로불명"]);
+  assert.deepEqual(tracking.organicChannels, ["오늘의사장님", "퇴근후부업", "새 채널", "오가닉 · 미등록코드", "인스타", "경로불명"]);
   assert.equal(tracking.bizupDbCumulativeCount, 9);
   assert.equal(tracking.dailyByDate["12-25"].organicByChannel.오늘의사장님, 1);
   const metrics = buildAdPerformanceMetricSnapshot({
@@ -61,7 +61,7 @@ test("오가닉 유튜브 매체명과 UTM 코드를 기존 채널에 합산하�
   assert.equal(metrics.length, 1);
   assert.equal(metrics[0].googleLandingLeads, 1);
   assert.deepEqual(metrics[0].organicLeadsByName, {
-    오늘의사장님: 3, 퇴근후부업: 2, "새 채널": 1, 인스타: 0, 경로불명: 0,
+    오늘의사장님: 3, 퇴근후부업: 2, "새 채널": 1, "오가닉 · 미등록코드": 1, 인스타: 0, 경로불명: 0,
   });
 });
 
@@ -99,7 +99,7 @@ test("잘못된 신청일은 일부 명단으로 집계하지 않고 중단한�
   assert.throws(() => trackingFromApplicants([applicant("bad-date", "", "")]), /신청일/);
 });
 
-test("내부광고는 원본에 없는 기본 랜딩·오가닉 신청일도 시작일부터 어제까지 날짜순으로 한 번씩 반영한다", () => {
+test("내부광고는 원본에 없는 기본 랜딩·오가닉 신청일도 광고 시작 전부터 어제까지 날짜순으로 한 번씩 반영한다", () => {
   const start = "2026-08-14";
   const sourceRows = [["일자"], [""], ["8월19일", "", "", "", "", "", "", "", "", "", "700"]];
   const tracking = trackingFromApplicants([
@@ -115,14 +115,14 @@ test("내부광고는 원본에 없는 기본 랜딩·오가닉 신청일도 시
     tracking: null, trackingFileName: null, manualInputs: { [start]: { bizupDbCumulative: null, chatMembersCumulative: 9 } },
   }, tracking, start);
   assert.deepEqual(adPerformanceDataRows(sourceRows, start, next.tracking).map(row => row[0]),
-    [start, "2026-08-18", "8월19일", "2026-08-20"]);
+    ["2026-08-13", start, "2026-08-15", "2026-08-16", "2026-08-17", "2026-08-18", "8월19일", "2026-08-20"]);
   assert.equal(sourceRows.length, 3);
   const metrics = buildAdPerformanceMetricSnapshot({ ...next, dashboardStartDate: start, exclusiveEndDate: "2026-08-21" });
   assert.deepEqual(metrics.map(row => [row.googleLandingLeads, row.metaLandingLeads, row.adminCumulativeLeads]),
-    [[0, 1, 2], [0, 0, 3], [1, 0, 4], [1, 0, 5]]);
-  assert.equal(metrics[0].chatRoomMembers, 9);
-  assert.equal(metrics[1].organicLeadsByName["채널"], 1);
-  assert.equal(metrics[2].googleSpend, 700);
+    [[0, 1, 1], [0, 1, 2], [0, 0, 2], [0, 0, 2], [0, 0, 2], [0, 0, 3], [1, 0, 4], [1, 0, 5]]);
+  assert.equal(metrics[1].chatRoomMembers, 9);
+  assert.equal(metrics[5].organicLeadsByName["채널"], 1);
+  assert.equal(metrics[6].googleSpend, 700);
 });
 
 test("구글전용 페이지 신청은 한국 날짜 기준 전날까지 구글 접수와 누적에만 더한다", () => {
@@ -136,4 +136,21 @@ test("구글전용 페이지 신청은 한국 날짜 기준 전날까지 구글 
   assert.deepEqual(result.googleDedicatedCountsByDate, { "2026-11-15": 2 });
   assert.equal(trackingFromApplicants([], "2026-11-16", google).bizupDbCumulativeCount, 2);
   assert.throws(() => trackingFromApplicants(base, "2026-11-16", [applicant("invalid", "", "")]), /신청일/);
+});
+
+test("연말 광고 전 강사인스타그램과 톡방 기록은 재집계 후에도 유지된다", () => {
+  const tracking = trackingFromApplicants([
+    applicant("2026-12-29T01:00Z", "오가닉", "강사인스타그램"),
+    applicant("2026-12-30T01:00Z", "유입정보 없음", ""),
+  ], "2027-01-01", []);
+  const state = applyTrackingToSheet({
+    spreadsheetId:"test", spreadsheetUrl:"", sheetName:"test", version:1, updatedAt:"",
+    sourceRows:[[],[],["2026-12-31","100"]], trackingFileName:null, tracking:null,
+    manualInputs:{"2026-12-28":{chatMembersCumulative:72,bizupDbCumulative:null}},
+  }, tracking, "2026-12-31");
+  const refreshed = applyTrackingToSheet(state, tracking, "2026-10-01");
+  assert.deepEqual(refreshed.manualInputs, state.manualInputs);
+  assert.equal(refreshed.manualInputs["2026-12-28"].chatMembersCumulative,72);
+  assert.equal(refreshed.manualInputs["2026-12-30"].bizupDbCumulative,2);
+  assert.equal(refreshed.tracking?.dailyByDate["12-29"].organicByChannel.인스타,1);
 });

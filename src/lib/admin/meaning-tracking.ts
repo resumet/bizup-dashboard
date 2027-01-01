@@ -195,6 +195,7 @@ export function parseMeaningTrackingApplyList(
   rows: readonly (readonly unknown[])[],
   todayDate = currentSeoulDate(),
   paidLandingRules: MeaningTrackingPaidLandingRules = DEFAULT_PAID_LANDING_RULES,
+  includeOrganicMedia = false,
 ): MeaningTrackingImport {
   const paidLandingDate = previousIsoDate(todayDate);
   const paidLandingChannels = new Set(
@@ -245,12 +246,17 @@ export function parseMeaningTrackingApplyList(
     }
 
     let channel = youtubeChannelName(row[columns.channel], row[columns.media]);
+    const organic = /^(오가닉|organic|비즈업클래스|자연유입)$/u.test(normalizedChannel);
+    const instagram = media === "인스타그램" || (includeOrganicMedia && /^(강사)?(인스타그램|인스타|instagram)$/u.test(media));
+    if (!channel && includeOrganicMedia && organic && media && !instagram) {
+      channel = "오가닉 · " + cellText(row[columns.media]);
+    }
     if (channel && channel !== "-") {
       if (!knownYoutubeChannels.has(channel)) {
         knownYoutubeChannels.add(channel);
         youtubeChannels.push(channel);
       }
-    } else if (media === "인스타그램") {
+    } else if (instagram) {
       channel = INSTAGRAM_ORGANIC_CHANNEL;
     } else if (!media) {
       channel = UNKNOWN_ORGANIC_CHANNEL;

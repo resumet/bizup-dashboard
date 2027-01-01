@@ -1,7 +1,7 @@
 import { buildMeaningSheetHeaders } from "@/lib/admin/meaning-sheet-headers";
 import { formatMeaningSheetWon, parseMeaningSheetMetricNumber } from "@/lib/admin/meaning-sheet-metrics";
 import { adPerformanceSheetRow } from "./sheet-row";
-import { AD_PERFORMANCE_VISIBLE_SOURCE_COLUMN_COUNT } from "./sheet-workspace";
+import { firstAdSpendDate, AD_PERFORMANCE_VISIBLE_SOURCE_COLUMN_COUNT } from "./sheet-workspace";
 import type { AdPerformanceSheetState } from "./types";
 
 export type AdPerformanceTableCell = {
@@ -90,12 +90,15 @@ export function adPerformanceTableTotals(rows: string[][], startDate: string, st
   setRatio(8, 14, 4);
   const shift = includeGoogleDedicated ? 1 : 0;
   setRatio(9, 15, 5);
-  setRatio(12, 10, 14);
-  setRatio(13, 11, 15);
   const offset = (state?.tracking?.organicChannels.length ?? 0) + shift;
-  const googleLanding = sumPresent(numeric(16), includeGoogleDedicated ? numeric(17) : null);
+  const spendStart = includeGoogleDedicated ? firstAdSpendDate(rows, startDate) : "";
+  const duringAds = datedRows.filter(row => row.metricDate! >= spendStart);
+  const during = (index: number) => duringAds.reduce((sum, row) => sum + Number(row.cells[index].value ?? 0), 0);
+  totals[12].value = divide(numeric(10), during(14));
+  totals[13].value = divide(numeric(11), during(15));
+  const googleLanding = during(16) + (includeGoogleDedicated ? during(17) : 0);
   totals[21 + offset].value = divide(numeric(10), googleLanding);
-  setRatio(22 + offset, 11, 17 + shift);
+  totals[22 + offset].value = divide(numeric(11), during(17 + shift));
   for (const [target, first, second] of [[23 + offset, 12, 21 + offset], [24 + offset, 13, 22 + offset]]) {
     const a = numeric(first), b = numeric(second);
     totals[target].value = a === null || b === null ? null : a - b;
@@ -103,10 +106,10 @@ export function adPerformanceTableTotals(rows: string[][], startDate: string, st
   for (const index of [25 + offset, 26 + offset]) {
     totals[index].value = datedRows.findLast((row) => row.cells[index].value !== null)?.cells[index].value ?? null;
   }
-  const adLeads = sumPresent(numeric(14), numeric(15));
+  const adLeads = during(14) + during(15);
   totals[28 + offset].value = divide(sumPresent(numeric(10), numeric(11)), adLeads);
-  setRatio(29 + offset, 1, 18 + shift);
-  setRatio(30 + offset, 1, 27 + offset);
+  totals[29 + offset].value = divide(numeric(1), during(18 + shift));
+  totals[30 + offset].value = divide(numeric(1), during(27 + offset));
   return totals;
 }
 

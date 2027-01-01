@@ -84,7 +84,9 @@ test("내부광고의 구글전용 열에는 전용 랜딩 접수만 표시하�
   assert.match(xml, /<mergeCell ref="O1:P1"\s*\/>/u);
   assert.match(xml, /<mergeCell ref="Q1:S1"\s*\/>/u);
   const [sheet] = await readXlsxFile(buffer);
-  const [top, labels, totals, firstDay, dedicatedOnly] = sheet.data;
+  const [top, labels, totals, priorChat, firstDay, dedicatedOnly] = sheet.data;
+  assert.equal(priorChat[0], "2026-10-13");
+  assert.ok(priorChat.includes(90));
   assert.equal(top[14], "광고접수 DB");
   assert.equal(top[16], "랜딩페이지 접수된DB");
   assert.deepEqual(labels.slice(14, 19), ["구글광고", "메타광고", "구글", "구글전용", "메타"]);
@@ -98,7 +100,7 @@ test("내부광고의 구글전용 열에는 전용 랜딩 접수만 표시하�
   const snapshot = buildAdPerformanceMetricSnapshot({
     ...state, dashboardStartDate: "2026-10-01", exclusiveEndDate: "2026-10-16",
   });
-  assert.deepEqual(snapshot.map(day => [day.googleAdLeads, day.googleLandingLeads]), [[10, 5], [0, 3]]);
+  assert.deepEqual(snapshot.map(day => [day.googleAdLeads, day.googleLandingLeads]), [[0, 0], [10, 5], [0, 3]]);
 });
 
 test("페이지 크기를 넘는 전체 행과 마지막 행을 내보낸다", async () => {

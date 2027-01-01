@@ -14,7 +14,7 @@ export function trackingFromApplicants(rows: readonly Applicant[], todayDate?: s
     values.push([date, DEFAULT_PAID_LANDING_RULES.channel, DEFAULT_PAID_LANDING_RULES.googleMedia]);
     counts[date] = (counts[date] ?? 0) + 1;
   }
-  const tracking = parseMeaningTrackingApplyList([["신청일", "유입경로", "진행매체"], ...values], todayDate);
+  const tracking = parseMeaningTrackingApplyList([["신청일", "유입경로", "진행매체"], ...values], todayDate, DEFAULT_PAID_LANDING_RULES, true);
   if (!googleRows) return tracking;
   return { ...tracking, googleDedicatedCountsByDate: Object.fromEntries(
     Object.entries(counts).filter(([date]) => date <= tracking.bizupDbCumulativeDate!),

@@ -197,9 +197,21 @@ export function googleDedicatedLandingCount(tracking: MeaningTrackingImport | Ad
   return nonnegativeInteger(tracking.googleDedicatedCountsByDate[date]);
 }
 
+// Use actual spend when the configured start was moved back to see early signups.
+export function firstAdSpendDate(rows: readonly (readonly string[])[], startDate: string) {
+  let first: string | undefined;
+  for (const row of rows) {
+    if (![1, 10, 11].some(i => (parseMeaningSheetMetricNumber(row[i]) ?? 0) > 0)) continue;
+    const date = resolveAdPerformanceSourceDate(row[0], startDate);
+    if (date && (!first || date < first)) first = date;
+  }
+  return first ?? startDate;
+}
+
 export function adPerformanceDataRows<T extends readonly string[]>(
   sourceRows: readonly T[], startDate: string,
   tracking?: MeaningTrackingImport | AdPerformanceTrackingImport | null,
+  manualInputs: Readonly<Record<string, AdPerformanceSheetManualInput>> = {},
 ) {
   const rows = sourceRows.slice(2);
   if (!tracking || !("googleDedicatedCountsByDate" in tracking) || !tracking.googleDedicatedCountsByDate) return rows;
@@ -209,9 +221,21 @@ export function adPerformanceDataRows<T extends readonly string[]>(
   const existingDates = new Set(dated.map(item => item.date));
   const counts = tracking.applicationCountsByDate ?? {};
   const dates = new Set([...Object.keys(counts), ...Object.keys(tracking.googleDedicatedCountsByDate)]);
-  const missing = [...dates].filter(date => validIsoDate(date) && date >= startDate
+  const chatDates = Object.keys(manualInputs).filter(date => manualInputs[date].chatMembersCumulative != null);
+  chatDates.forEach(date => dates.add(date));
+  // Keep empty days between the first signup and the ad sheet so staff can record chat totals.
+  const first = [...dates].filter(date => validIsoDate(date) && (counts[date] > 0 || manualInputs[date]?.chatMembersCumulative != null)).sort()[0];
+  const through = tracking.bizupDbCumulativeDate;
+  const spendStart = firstAdSpendDate(rows, startDate);
+  if (first && through && first < spendStart) {
+    const end = Math.min(Date.parse(through), Date.parse(spendStart) - 86400000);
+    if ((end - Date.parse(first)) / 86400000 < AD_PERFORMANCE_MAX_SOURCE_ROWS) {
+      for (let ms = Date.parse(first); ms <= end; ms += 86400000) dates.add(new Date(ms).toISOString().slice(0, 10));
+    }
+  }
+  const missing = [...dates].filter(date => validIsoDate(date)
     && tracking.bizupDbCumulativeDate && date <= tracking.bizupDbCumulativeDate && !existingDates.has(date)
-    && (counts[date] > 0 || (googleDedicatedLandingCount(tracking, date) ?? 0) > 0));
+    && (date < spendStart || manualInputs[date]?.chatMembersCumulative != null || counts[date] > 0 || (googleDedicatedLandingCount(tracking, date) ?? 0) > 0));
   if (!missing.length) return rows;
   return [...dated, ...missing.map(date => ({ date, row: [date] }))]
     .sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""))
@@ -227,7 +251,7 @@ export function buildAdPerformanceMetricSnapshot(input: {
 }) {
   const metrics = new Map<string, AdPerformanceMetricSnapshot>();
   const exclusiveEndDate = input.exclusiveEndDate ?? currentSeoulDate();
-  for (const row of adPerformanceDataRows(input.sourceRows, input.dashboardStartDate, input.tracking)) {
+  for (const row of adPerformanceDataRows(input.sourceRows, input.dashboardStartDate, input.tracking, input.manualInputs)) {
     const metricDate = resolveAdPerformanceSourceDate(
       row[0],
       input.dashboardStartDate,

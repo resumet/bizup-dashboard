@@ -1,4 +1,5 @@
 import "server-only";
+import { applyTrackingToSheet } from "./sheet-update";
 
 import { randomUUID } from "node:crypto";
 import { parse as parseCsv } from "csv-parse/sync";
@@ -202,7 +203,7 @@ export async function loadAdPerformanceSheetState(
   }
   if (!data) return null;
   const state = toAdPerformanceSheetState(data as SheetStateRow);
-  return dashboardStartDate
+  const filtered = dashboardStartDate
     ? {
         ...state,
         sourceRows: filterAdPerformanceSourceRowsBeforeDate(
@@ -211,6 +212,9 @@ export async function loadAdPerformanceSheetState(
         ),
       }
     : state;
+  return dashboardStartDate && filtered.tracking?.googleDedicatedCountsByDate
+    ? applyTrackingToSheet(filtered, filtered.tracking, dashboardStartDate)
+    : filtered;
 }
 
 export async function loadAdPerformanceSheetSyncState(dashboardId: string) {
