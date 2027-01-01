@@ -1,5 +1,6 @@
 "use client";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Save } from "lucide-react";
 import { GroupedNumberInput } from "@/components/ui/grouped-number-input";
 import { toast } from "@/components/ui/toast";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -875,9 +876,9 @@ export function Composer({
           </Dialog>
           </>}
           {issue && <p role="alert" className="text-sm text-red-600">{issue}</p>}
-          <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={!validDelay || !!issue} onClick={() => void save()}>저장</button>
-          </div>
+          <button type="button" className={styles.saveDraft} disabled={!validDelay || !!issue} onClick={() => void save()}>
+            <Save size={17} aria-hidden /> 저장
+          </button>
         </section>
         <section className={styles.preview}>
           <div className="flex flex-wrap items-center gap-2">
@@ -939,7 +940,7 @@ export function Composer({
           >
             테스트 발송 · {d.testEmail}
           </button>
-          <DeliveryTest act={act} id={id} version={saved?.updated_at} templates={d.templates} seriesReady={d.live}
+          <DeliveryTest act={act} id={id} version={saved?.updated_at}
             ready={!!(d.live && preview && !dirty && !issue)} />
           {!automatic && (
             <label>

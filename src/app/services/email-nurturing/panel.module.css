@@ -161,6 +161,26 @@
 .workspace section button {
   padding: 6px 10px;
 }
+.panel button.saveDraft {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  font-weight: 600;
+  background: #1d56bb;
+  border-color: #1d56bb;
+  color: white;
+  transition: background-color 150ms;
+}
+.panel button.saveDraft:hover:not(:disabled) {
+  background: #1746a4;
+}
+.panel button.saveDraft:focus-visible {
+  outline: 2px solid #1d56bb;
+  outline-offset: 2px;
+}
 @container (max-width: 940px) {
   .workspace { grid-template-columns: 172px minmax(0, 1fr); }
   .sidebar { grid-row: span 2; }

@@ -19,10 +19,9 @@ type Result = {
   customer?: string;
 };
 
-export function DeliveryTest({act, id, version, ready, templates, seriesReady}: {
-  act: Act; id: string; version?: string; ready: boolean; templates: Template[]; seriesReady: boolean;
+export function SeriesTest({act, templates, ready}: {
+  act: Act; templates: Template[]; ready: boolean;
 }) {
-  const [address, setAddress] = useState(seriesTestAddress);
   const [sending, setSending] = useState(false);
   const plan = testSeries(templates);
   const missing = stages.filter(step=>!plan.some(item=>item.step===step));
@@ -33,12 +32,35 @@ export function DeliveryTest({act, id, version, ready, templates, seriesReady}: 
       const result = await act({action:"test-series",email:seriesTestAddress,confirmed:true,
         drafts:plan.map(({draft})=>({id:draft.id,version:draft.updated_at}))});
       if(result) toast("테스트 메일 "+result.sent+"통을 발송했습니다.");
-      setAddress(seriesTestAddress);
-      setStatus(undefined);
     } finally {
       setSending(false);
     }
   }
+  return (
+    <details className="min-w-0 rounded-lg border p-3 text-sm">
+      <summary className="cursor-pointer font-medium">전체 이메일 순차 테스트</summary>
+      <div className="mt-3 grid min-w-0 gap-3 wrap-anywhere">
+        <p><strong>{seriesTestAddress}</strong> 한 곳에 단계별 최신 저장본을 1초 이상 간격으로 보냅니다. 수동 초안과 저장하지 않은 내용은 제외합니다.</p>
+        <ol className="space-y-2">
+          {plan.map(({draft,step,label},i)=><li key={step}>
+            <strong>{i+1}. {label}</strong> · {draft.content.subject || "제목 없음"}
+          </li>)}
+        </ol>
+        {missing.length>0 && <p>저장본이 없어 건너뛰는 단계 · {missing.map(s=>stageName(s)).join(", ")}</p>}
+        {!ready && <p>운영 발송 상태와 링크 저장 여부를 확인하세요.</p>}
+        <button type="button" className="rounded-md border px-3 py-2 font-medium enabled:cursor-pointer enabled:hover:bg-muted disabled:opacity-50"
+          onClick={sendSeries} disabled={sending || !ready || !plan.length}>
+          {sending ? "차례로 발송 중…" : "전체 "+plan.length+"통 테스트 발송"}
+        </button>
+      </div>
+    </details>
+  );
+}
+
+export function DeliveryTest({act, id, version, ready}: {
+  act: Act; id: string; version?: string; ready: boolean;
+}) {
+  const [address, setAddress] = useState(seriesTestAddress);
   const [status, setStatus] = useState<Result>();
   const email = address.trim().toLowerCase();
   const valid = validEmail(email);
@@ -57,24 +79,7 @@ export function DeliveryTest({act, id, version, ready, templates, seriesReady}: 
     if (result) toast("수신거부 테스트 메일을 발송했습니다.");
     await check();
   }
-  return <>
-    <details className="rounded-lg border p-3">
-      <summary>전체 이메일 순차 테스트</summary>
-      <div className="mt-3 grid gap-3">
-        <p><strong>{seriesTestAddress}</strong> 한 곳에 단계별 최신 저장본을 1초 이상 간격으로 보냅니다. 수동 초안과 저장하지 않은 내용은 제외합니다.</p>
-        <ol className="space-y-2">
-          {plan.map(({draft,step,label},i)=><li key={step} className="break-words">
-            <strong>{i+1}. {label}</strong> · {draft.content.subject || "제목 없음"}
-          </li>)}
-        </ol>
-        {missing.length>0 && <p>저장본이 없어 건너뛰는 단계 · {missing.map(s=>stageName(s)).join(", ")}</p>}
-        {!seriesReady && <p>운영 발송 상태와 링크 저장 여부를 확인하세요.</p>}
-        <button type="button" onClick={sendSeries} disabled={sending || !seriesReady || !plan.length}>
-          {sending ? "차례로 발송 중…" : "전체 "+plan.length+"통 테스트 발송"}
-        </button>
-      </div>
-    </details>
-    <details className="rounded-lg border p-3">
+  return <details className="rounded-lg border p-3">
     <summary>수신거부 테스트</summary>
     <div className="mt-3 grid gap-3">
       <label>테스트 수신 주소
@@ -104,5 +109,5 @@ export function DeliveryTest({act, id, version, ready, templates, seriesReady}: 
         {status.blocked && <button type="button" onClick={()=>check(true)}>테스트 수신거부 초기화</button>}
       </div>}
     </div>
-  </details></>;
+  </details>;
 }

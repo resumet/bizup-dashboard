@@ -4,6 +4,7 @@ import { toast } from "@/components/ui/toast";
 import type { Dashboard } from "@/lib/email-nurturing/dashboard";
 import { Rows } from "./rows";
 import { DeliveryStatus } from "./delivery-status";
+import { SeriesTest } from "./delivery-test";
 import { SendPerformance, type ComposeFor } from "./send-performance";
 import {
   deliveryRates,
@@ -100,12 +101,14 @@ export function Manager({
   );
 }
 type OptionProps = {open:boolean; change:(value:boolean)=>void; selector:React.ReactNode};
-function Options({open, change, selector, children}:OptionProps & {children?:React.ReactNode}) {
+function Options({open, change, selector, children, busy}:OptionProps & {children?:React.ReactNode; busy?:boolean}) {
   return <Dialog open={open} onOpenChange={change}>
     <DialogContent aria-describedby={undefined} className="max-h-[90dvh] min-w-0 overflow-y-auto sm:max-w-xl">
       <DialogHeader><DialogTitle>이메일 육성 옵션</DialogTitle></DialogHeader>
-      {selector}
-      {children}
+      <fieldset disabled={busy} className="grid min-w-0 gap-4">
+        {selector}
+        {children}
+      </fieldset>
     </DialogContent>
   </Dialog>;
 }
@@ -229,9 +232,10 @@ function Detail({ id, initialAutomatic, options, showOptions, selector, header }
       wait(false);
     }
   };
-  const dialog = <Options open={options} change={showOptions} selector={selector}>
+  const dialog = <Options open={options} change={showOptions} selector={selector} busy={busy}>
     {data && !error && <>
       <MarkdownUpload d={data} act={act}/>
+      <SeriesTest act={act} templates={data.templates} ready={data.live} />
       <LinkSettings d={data} act={act} close={()=>showOptions(false)}/>
     </>}
   </Options>;
