@@ -3,6 +3,7 @@ import { useEffect, useState, useMemo } from "react";
 import { toast } from "@/components/ui/toast";
 import type { Dashboard } from "@/lib/email-nurturing/dashboard";
 import { Rows } from "./rows";
+import { DeliveryStatus } from "./delivery-status";
 import { SendPerformance, type ComposeFor } from "./send-performance";
 import {
   deliveryRates,
@@ -735,7 +736,7 @@ function History({
                 {kst(j.sent_at)}
               </td>
               <td>
-                {statusNames[j.status]} {j.error}
+                <DeliveryStatus status={j.status} error={j.error} />
               </td>
               {["open", "click"].map((kind) => (
                 <td key={kind}>
