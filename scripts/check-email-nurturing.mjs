@@ -89,6 +89,11 @@ try {
       return route.fulfill({ json: { sent_body: "보관된 본문" } });
     if (req.method() === "GET") return route.fulfill({ json: data });
     const body = req.postDataJSON();
+    if (body.action==="settings") {
+      assert.equal(body.paused,true);
+      data.settings={...data.settings,chat:body.chat,application:body.application,sync_by:body.sync?"tester":null};
+      return route.fulfill({json:{ok:true}});
+    }
     if (body.action==="import-md") {
       const {importNurtureMarkdown}=require("../src/lib/email-nurturing/markdown-import.ts");
       const {drafts}=importNurtureMarkdown(body.source,data.course.free_webinar_at,body.versions);
@@ -128,7 +133,15 @@ try {
   const button = (name) => page.getByRole("button", { name, exact: true });
   const original = data.people;
   data.people = [{username:"미동의",email:"missing@example.org",eligible:false,reason:"동의 미확인"}];
-  await button("새로고침").click();
+  await button("수동발송").waitFor();
+  assert.equal(await page.getByRole("combobox",{name:"강의 연결"}).count(),0);
+  assert.equal(await button("새로고침").count(),0);
+  await button("옵션").click();
+  assert.equal(await page.getByLabel("강의 연결").inputValue(),"example");
+  await page.getByLabel("무료 단톡방",{exact:true}).fill("https://example.org/chat");
+  await page.getByLabel("신청 정보 확인 주소").fill("https://example.org/apply");
+  await page.getByText("무료 신청자 명단 자동 갱신",{exact:false}).first().click();
+  await button("옵션 저장").click();
   await button("수동발송").click();
   await page.getByText("동의 미확인",{exact:true}).waitFor();
   await button("직접 선택").click();
@@ -146,7 +159,11 @@ try {
   await button("전체 1통 테스트 발송").click();
   data.people = original;
   await button("대시보드").click();
-  await button("새로고침").click();
+  await button("옵션").click();
+  assert.equal(await page.getByLabel("무료 단톡방",{exact:true}).inputValue(),"https://example.org/chat");
+  assert.ok(await page.getByRole("switch").isChecked());
+  await page.getByText("무료 신청자 명단 자동 갱신",{exact:false}).first().click();
+  await button("옵션 저장").click();
   await button("원래 제목").click();
   await button("미열람 1명").click();
   await button("발송 가능 1명에게 다시 쓰기").click();
@@ -163,6 +180,8 @@ try {
   await page.getByText("보관된 본문").waitFor();
   await button("수동발송").click();
   await page.getByLabel("제목", { exact: true }).fill("테스트 강의 신청 안내");
+  assert.equal(await button("group_chat_link").isVisible(),false);
+  await page.getByText("변수 및 블록 구성",{exact:true}).click();
   await button("group_chat_link").click();
   assert.equal(
     await page.locator("textarea").inputValue(),
@@ -204,6 +223,8 @@ try {
   await stages.getByText("웰컴", {exact:true}).click();
   assert.equal(await delay.inputValue(), "1,200");
   await page.getByLabel("제목", { exact: true }).fill("웰컴 제목");
+  assert.equal(await button("단톡방 버튼").isVisible(),false);
+  await page.getByText("변수 및 블록 구성",{exact:true}).click();
   await button("단톡방 버튼").click();
   await Promise.all([
     page.waitForResponse(r=>r.request().method()==="POST" && r.request().postDataJSON().action==="save"),
@@ -216,9 +237,7 @@ try {
   assert.equal(await button("단계 저장 및 활성화").isDisabled(), true);
   await stages.getByText("즉시", {exact:true}).click();
   assert.equal(await button("유튜브 영상 · MP4").count(), 0);
-  page.once("dialog", dialog => dialog.accept());
-  await button("기본 안내문 복원").click();
-  assert.equal(await page.getByLabel("제목", { exact: true }).inputValue(), "{{course_name}} 신청 완료");
+  assert.equal(await button("기본 안내문 복원").count(),0);
   await page.getByLabel("제목", { exact: true }).fill("무료특강 신청 안내");
   await page.getByLabel("미리보기 문구").fill("강의 일정");
   await page.getByLabel("이메일 본문").fill("https://example.org/offer");
@@ -238,9 +257,7 @@ try {
   await page.getByText(/2027-01-07 10:00/).waitFor();
   await stages.getByText("D-Day 오후 7시", {exact:true}).click();
   await page.getByText(/2027-01-07 19:00/).waitFor();
-  await button("AI 연동").click();
-  await button("일회용 인증 링크 생성").waitFor();
-  await page.keyboard.press("Escape");
+  assert.equal(await button("AI 연동").count(),0);
   await stages.getByText("D-15",{exact:true}).click();
   assert.equal(await page.getByLabel("며칠 전").inputValue(), "15");
   await page.getByText(/2026-12-23 10:00/).waitFor();

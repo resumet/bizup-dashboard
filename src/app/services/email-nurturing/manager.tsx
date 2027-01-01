@@ -16,7 +16,8 @@ import {
   dueAt,
 } from "@/lib/email-nurturing/model";
 import { Composer } from "./composer";
-import { AiLink } from "./ai-link";
+import { Settings2 } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import styles from "./panel.module.css";
 const tabs = [
   "대시보드",
@@ -60,29 +61,75 @@ export function Manager({
   const [id, choose] = useState(initialCourseId
     ? courses.find(c => c.id === initialCourseId)?.id ?? ""
     : courses[0]?.id ?? "");
+  const [options, showOptions] = useState(false);
+  const selector = (
+    <label className="grid min-w-0 gap-2 text-sm font-medium">강의 연결
+      <select aria-label="강의 연결" className="w-full min-w-0 rounded-md border bg-background p-2" value={id}
+        onChange={e => {
+          const next = e.target.value;
+          if (id && !confirm("다른 강의로 전환하면 저장하지 않은 내용이 사라집니다. 전환할까요?")) return;
+          choose(next);
+          const url = new URL(window.location.href);
+          url.searchParams.set("courseId", next);
+          window.history.replaceState(null, "", url);
+        }}>
+        {!id && <option value="">강의 선택</option>}
+        {courses.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+      </select>
+    </label>
+  );
   return (
     <main className={styles.panel}>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold">이메일 육성</h1>
-        <select
-          className="w-full max-w-xl"
-          aria-label="강의"
-          value={id}
-          onChange={(e) => choose(e.target.value)}
-        >
-          {!id && <option value="">강의 선택</option>}
-          {courses.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.label}
-            </option>
-          ))}
-        </select>
+        <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{courses.find(c => c.id === id)?.label}</span>
+        <button type="button" className="inline-flex items-center gap-2" onClick={() => showOptions(true)}><Settings2 size={16}/>옵션</button>
       </header>
-      {id ? <Detail key={id} id={id} initialAutomatic={initialAutomatic} /> : <p>{initialCourseId ? "해당 강의는 이메일 육성을 시작할 수 없습니다." : "선택 가능한 강의가 없습니다."}</p>}
+      {id ? <Detail key={id} id={id} initialAutomatic={initialAutomatic} options={options} showOptions={showOptions} selector={selector} /> :
+        <><p>{initialCourseId ? "해당 강의는 이메일 육성을 시작할 수 없습니다." : "선택 가능한 강의가 없습니다."}</p>
+        <Options open={options} change={showOptions} selector={selector}/></>}
     </main>
   );
 }
-function Detail({ id, initialAutomatic }: { id: string; initialAutomatic: boolean }) {
+type OptionProps = {open:boolean; change:(value:boolean)=>void; selector:React.ReactNode};
+function Options({open, change, selector, children}:OptionProps & {children?:React.ReactNode}) {
+  return <Dialog open={open} onOpenChange={change}>
+    <DialogContent aria-describedby={undefined} className="max-h-[90dvh] min-w-0 overflow-y-auto sm:max-w-xl">
+      <DialogHeader><DialogTitle>이메일 육성 옵션</DialogTitle></DialogHeader>
+      {selector}
+      {children}
+    </DialogContent>
+  </Dialog>;
+}
+function LinkSettings({d,act,close}:{d:Dashboard;act:Act;close:()=>void}) {
+  const {settings}=d;
+  const [chat,setChat]=useState(settings.chat);
+  const [application,setApplication]=useState(settings.application);
+  const [sync,setSync]=useState(!!settings.sync_by);
+  const [saving,setSaving]=useState(false);
+  return <form className="grid min-w-0 gap-4 text-sm" onSubmit={async e=>{
+    e.preventDefault();
+    if(saving)return;
+    setSaving(true);
+    const saved=await act({action:"settings",chat:chat.trim(),application:application.trim(),paused:settings.paused,
+      ...(sync!==!!settings.sync_by?{sync}:{})},"옵션을 저장했습니다.");
+    setSaving(false);
+    if(saved)close();
+  }}>
+    <label className="grid gap-2">무료 단톡방<input className="min-w-0 rounded-md border p-2" type="url" value={chat} onChange={e=>setChat(e.target.value)}/></label>
+    <label className="grid gap-2">신청 정보 확인 주소<input className="min-w-0 rounded-md border p-2" type="url" value={application} onChange={e=>setApplication(e.target.value)}/></label>
+    <div>
+      <label className="flex cursor-pointer items-center justify-between gap-3 font-medium">무료 신청자 명단 자동 갱신
+        <input type="checkbox" role="switch" className="peer sr-only" checked={sync} onChange={e=>setSync(e.target.checked)}/>
+        <span aria-hidden className="rounded-full bg-gray-200 px-3 py-1 text-xs text-gray-800 peer-checked:bg-blue-600 peer-checked:text-white peer-focus-visible:ring-2">{sync?"ON":"OFF"}</span>
+      </label>
+      {sync && <p className="mt-1 text-xs text-muted-foreground">자동 발송 중 시스템노바 명단을 갱신합니다. {settings.synced_at?"최근 확인 "+kst(settings.synced_at):""}</p>}
+      {settings.sync_error && <p className="text-red-600">{settings.sync_error}</p>}
+    </div>
+    <button className="justify-self-end rounded-md bg-blue-600 px-4 py-2 text-white" disabled={saving}>{saving?"저장 중":"옵션 저장"}</button>
+  </form>;
+}
+function Detail({ id, initialAutomatic, options, showOptions, selector }: { id: string; initialAutomatic: boolean; options:boolean; showOptions:OptionProps["change"]; selector:React.ReactNode }) {
   const url = "/api/email-nurturing/" + id;
   const [data, set] = useState<Dashboard>(),
     [error, fail] = useState(""),
@@ -142,15 +189,19 @@ function Detail({ id, initialAutomatic }: { id: string; initialAutomatic: boolea
       wait(false);
     }
   };
+  const dialog = <Options open={options} change={showOptions} selector={selector}>
+    {data && !error && <LinkSettings d={data} act={act} close={()=>showOptions(false)}/>}
+  </Options>;
   if (error)
     return (
-      <p>
+      <>{dialog}<p>
         {error} <button onClick={() => reload((x) => x + 1)}>다시 시도</button>
-      </p>
+      </p></>
     );
-  if (!data) return <p>신청자와 발송 이력을 불러오는 중입니다.</p>;
+  if (!data) return <>{dialog}<p>신청자와 발송 이력을 불러오는 중입니다.</p></>;
   return (
     <fieldset disabled={busy} className="min-w-0 space-y-4">
+      {dialog}
       <nav className="flex flex-wrap gap-2">
         {tabs.map((t, i) => (
           <button
@@ -168,10 +219,7 @@ function Detail({ id, initialAutomatic }: { id: string; initialAutomatic: boolea
             {t}
           </button>
         ))}
-        <AiLink act={act} courseId={id} />
-        <button onClick={() => reload((x) => x + 1)}>
-          새로고침
-        </button>
+
       </nav>
       {!data.live && (
         <p className="rounded-lg bg-amber-50 p-3 text-amber-900">

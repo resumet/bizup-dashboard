@@ -13,7 +13,6 @@ import {
   stages,
   dayTime,
   onApplication,
-  isDefaultReceipt,
   receiptIssue,
   defaultWelcomeDelay,
   maxWelcomeDelay,
@@ -68,8 +67,7 @@ export function Composer({
   recipients,
   changeRecipients,
 }: Props) {
-  const [chat, setChat] = useState(d.settings.chat),
-    [application, setApp] = useState(d.settings.application);
+
   // The API returns templates newest first. Explicit recipient workflows start a new message.
   const latest = automatic
     ? d.templates.find(t => stages.some(step => step === t.draft_schedule?.step))
@@ -125,8 +123,15 @@ export function Composer({
     request.current = "";
     changeRecipients(next);
   }
-  const linksChanged =
-    chat !== d.settings.chat || application !== d.settings.application;
+  const [previewStatus, setPreviewStatus] = useState("");
+  const links = JSON.stringify([d.settings.chat, d.settings.application]);
+  const [previewLinks, setPreviewLinks] = useState(links);
+  if (links !== previewLinks) {
+    setPreviewLinks(links);
+    show(null);
+    confirmTest(false);
+    setPreviewStatus("");
+  }
   const saved = d.templates.find((t) => t.id === id);
   const dirty =
     !saved || (nurture && (!validDelay || saved.draft_schedule?.delayMinutes !== Number(delay))) ||
@@ -134,7 +139,6 @@ export function Composer({
       (k) => saved.content[k] !== content[k],
     );
   const issue = receipt ? receiptIssue(content) : "";
-  const [previewStatus, setPreviewStatus] = useState("");
   useEffect(() => {
     if (issue || preview || !content.subject.trim() || !content.body.trim()) return;
     const controller = new AbortController();
@@ -405,7 +409,7 @@ export function Composer({
   }
   const settings = (paused: boolean) =>
     act(
-      { action: "settings", chat, application, paused },
+      { action: "settings", chat: d.settings.chat, application: d.settings.application, paused },
       "설정을 저장했습니다.",
     );
   return (
@@ -421,68 +425,13 @@ export function Composer({
             강의 일정 수정 ↗
           </a>
         </div>
-        <div className={styles.links}>
-          <label className="min-w-0 flex-1">
-            무료 단톡방
-            <input value={chat} onChange={(e) => setChat(e.target.value)} />
-          </label>
-          <label className="min-w-0 flex-1">
-            신청 정보 확인 주소
-            <input
-              value={application}
-              onChange={(e) => setApp(e.target.value)}
-            />
-          </label>
-          <button onClick={() => void settings(d.settings.paused)}>
-            링크 저장
-          </button>
-        </div>
         {automatic && (
-          <>
-            <div className={styles.sync}>
-              <MarkdownUpload d={d} act={act} />
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={!!d.settings.sync_by}
-                  onChange={(e) => {
-                    const sync = e.target.checked;
-                    if (
-                      sync &&
-                      !confirm(
-                        "자동 발송 중 시스템노바에서 무료 신청자를 주기적으로 가져와 이 강의의 무료수강생 명단을 갱신할까요?",
-                      )
-                    )
-                      return;
-                    void act(
-                      {
-                        action: "settings",
-                        chat: d.settings.chat,
-                        application: d.settings.application,
-                        paused: d.settings.paused,
-                        sync,
-                      },
-                      "명단 갱신 설정을 저장했습니다.",
-                    );
-                  }}
-                />
-                무료 신청자 명단 자동 갱신
-              </label>
-              {d.settings.sync_by && (
-                <span>
-                  {d.settings.synced_at
-                    ? "최근 확인 " + kst(d.settings.synced_at)
-                    : "첫 갱신 대기"}
-                </span>
-              )}
-              {d.settings.sync_error && (
-                <span className="text-red-600">{d.settings.sync_error}</span>
-              )}
-              <button onClick={() => void settings(!d.settings.paused)}>
-                {d.settings.paused ? "자동 발송 재개" : "자동 발송 일시정지"}
-              </button>
-            </div>
-          </>
+          <div className={styles.sync}>
+            <MarkdownUpload d={d} act={act} />
+            <button onClick={() => void settings(!d.settings.paused)}>
+              {d.settings.paused ? "자동 발송 재개" : "자동 발송 일시정지"}
+            </button>
+          </div>
         )}
       </section>
       <div className={styles.workspace}>
@@ -680,15 +629,7 @@ export function Composer({
               </div>
             )}
           </> : <h2>이메일 콘텐츠</h2>}
-          {receipt && (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <p>광고 수신 미동의자에게도 발송됩니다. 신청 내역과 참여 방법만 작성하세요.</p>
-              <button type="button" disabled={isDefaultReceipt(content)}
-                onClick={() => { if (confirm("현재 편집 내용을 기본 안내문으로 바꾸시겠습니까? 저장 전까지 저장본은 유지됩니다.")) reset(welcome, id); }}>
-                기본 안내문 복원
-              </button>
-            </div>
-          )}
+
           <label>
             제목
             <input
@@ -709,7 +650,9 @@ export function Composer({
               }
             />
           </label>
-          <div className="flex flex-wrap gap-1">
+          <details className="rounded-lg border px-3 py-2">
+            <summary className="text-sm">변수 및 블록 구성</summary>
+          <div className="mt-3 flex flex-wrap gap-1">
             {variables.filter(v => !receipt || v !== "unsubscribe_link").map((v) => (
               <button key={v} onClick={() => insert("{{" + v + "}}")}>
                 {v}
@@ -893,6 +836,7 @@ export function Composer({
             </label>
             </>}
           </div>
+          </details>
           <textarea
             ref={body}
             rows={13}
@@ -986,11 +930,9 @@ export function Composer({
               모의 계산
             </p>
           )}
-          {linksChanged && (
-            <p>변경한 링크를 저장한 뒤 미리보기를 다시 확인하세요.</p>
-          )}
+
           <button
-            disabled={!d.configured || !preview || dirty || linksChanged || !!issue}
+            disabled={!d.configured || !preview || dirty || !!issue}
             onClick={async () =>
               confirmTest(
                 !!(await act(
@@ -1002,8 +944,8 @@ export function Composer({
           >
             테스트 발송 · {d.testEmail}
           </button>
-          <DeliveryTest act={act} id={id} version={saved?.updated_at} templates={d.templates} seriesReady={d.live && !linksChanged}
-            ready={!!(d.live && preview && !dirty && !linksChanged && !issue)} />
+          <DeliveryTest act={act} id={id} version={saved?.updated_at} templates={d.templates} seriesReady={d.live}
+            ready={!!(d.live && preview && !dirty && !issue)} />
           {!automatic && (
             <label>
               예약 일시 (비우면 즉시 발송)
@@ -1024,7 +966,6 @@ export function Composer({
               !tested ||
               !d.live ||
               dirty ||
-              linksChanged ||
               (!automatic && (!eligible || !d.revision))
             }
             onClick={approve}
