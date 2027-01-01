@@ -62,6 +62,12 @@ for (const size of process.env.EMAIL_LOAD ? [3000, 10000, 30000] : [12])
         [{ email: "1@example.org" }, { email: "2@example.org" }],
       );
       await db.query("delete from email_campaigns where id=$1", [selected]);
+      await db.exec(await readFile("supabase/migrations/20270101141937_fix_email_claim_dispatch_guard.sql", "utf8"));
+      // PGlite does not load the production safe-update guard. Check the installed SQL as well as the throttle.
+      const definition = await db.query<{body:string}>(
+        "select pg_get_functiondef('public.email_claim(integer)'::regprocedure) as body",
+      );
+      assert.match(definition.rows[0].body, /update public\.email_dispatch\s+set [^;]+where singleton is true;/i);
       const jobs = (
         await db.query<{ id: string; lease: string }>(
           "select * from email_claim(5)",
@@ -199,7 +205,7 @@ for (const size of process.env.EMAIL_LOAD ? [3000, 10000, 30000] : [12])
       if (process.env.EMAIL_LOAD) {
         await db.exec(`update email_jobs set leased_until=null where status='queued';
  do $$ declare n int;begin loop
- update email_dispatch set available_at=clock_timestamp();
+ update email_dispatch set available_at=clock_timestamp() where singleton is true;
  with claimed as (select * from email_claim(50))
  select count(*) into n from claimed;
  exit when n=0;

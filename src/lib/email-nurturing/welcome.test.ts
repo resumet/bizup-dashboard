@@ -16,7 +16,7 @@ test("기존 발송 이력 보존, 신청별 예약, 승인·동의·일시정�
       join email_campaigns c on c.id=j.campaign_id where ${where}`)).rows[0].n;
   const run = () => db.exec("select email_enqueue();select email_enqueue();select email_enqueue();");
   const claim = async () => {
-    await db.exec("update email_dispatch set available_at=now()");
+    await db.exec("update email_dispatch set available_at=now() where singleton is true");
     return (await db.query<{id:string;lease:string;email:string;step:string}>(`
       select j.id,j.lease,j.email,c.step from email_claim(50) j join email_campaigns c on c.id=j.campaign_id
     `)).rows;
@@ -60,6 +60,7 @@ test("기존 발송 이력 보존, 신청별 예약, 승인·동의·일시정�
         from unnest(array['new','old','blocked','dup','alt','ready','revoke']) e;`);
     const prior = await history();
     await db.exec(await sql(migration));
+    await db.exec(await sql("supabase/migrations/20270101141937_fix_email_claim_dispatch_guard.sql"));
     await db.exec(await sql(rollback));
     await db.exec(await sql(migration));
     assert.deepEqual(await history(),prior);

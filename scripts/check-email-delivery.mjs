@@ -149,6 +149,7 @@ try {
     ),
   );
   await db.exec(await readFile("supabase/migrations/20261230152601_email_welcome_nurture.sql", "utf8"));
+  await db.exec(await readFile("supabase/migrations/20270101141937_fix_email_claim_dispatch_guard.sql", "utf8"));
   await db.exec(`insert into email_settings(course_id,chat,paused) values('${course}','https://open.kakao.com/o/example',${!nurture});
  insert into email_templates(id,course_id,content) values('${template}','${course}','{}');
  insert into email_consents(course_id,email,granted_at,source,version,recorded_by) select '${course}',i||'@example.org',now()-interval '5 minutes','fixture','v1',gen_random_uuid() from generate_series(1,${total}) i;
@@ -166,7 +167,7 @@ try {
   await enqueue();
   for (let i = 0; i < Math.ceil(total / 50) + 3; i++) {
     await db.exec(
-      "update email_dispatch set available_at=now();update email_jobs set leased_until=now() where status='queued' and attempts>0;",
+      "update email_dispatch set available_at=now() where singleton is true;update email_jobs set leased_until=now() where status='queued' and attempts>0;",
     );
     if (!(await dispatch(50))) break;
   }
