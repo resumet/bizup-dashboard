@@ -322,6 +322,7 @@ createServer(async (req, res) => {
       Object.assign(
         d.settings,
         { paused: b.paused, chat: b.chat, application: b.application },
+        b.highlight_color ? {highlight_color:b.highlight_color,button_color:b.button_color} : {},
         b.sync === undefined ? {} : { sync_by: b.sync ? "local" : null },
       );
     if (b.action === "consent")

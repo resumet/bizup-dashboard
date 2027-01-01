@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element, @next/next/no-head-element -- Standalone email HTML has no Next.js runtime. */
 import * as React from "react";
 import { render, toPlainText } from "@react-email/render";
-import { contrast } from "./letter-colors";
+import { contrast, emailColors, highlightStyle } from "./letter-colors";
 import { emailVideo } from "./video";
 import { fill, link, type Course, type Content, type Settings } from "./model";
 
@@ -19,6 +19,7 @@ export async function renderMail(
     link(base).replace(/\/$/, "") + "/api/email-public/" + (token || "preview");
   const unsubscribe = root + "/unsubscribe";
   const mail = fill(content, course, settings, name, unsubscribe);
+  const { highlight_color: highlight, button_color: buttonColor } = emailColors(settings);
   const links: string[] = [];
   function track(href: string) {
     const url = link(href);
@@ -106,8 +107,8 @@ export async function renderMail(
                       ? {
                           display: "block",
                           textAlign: "center",
-                          backgroundColor: button[1] || "#d6f25b",
-                          color: button[1] ? contrast(button[1]) : "#101e39",
+                          backgroundColor: button[1] || buttonColor,
+                          color: contrast(button[1] || buttonColor),
                           padding: "16px 12px",
                           margin: "24px 0 8px",
                           fontSize: 17,
@@ -129,7 +130,7 @@ export async function renderMail(
                 </a>
               );
             if (part.startsWith("**") && part.endsWith("**"))
-              return <strong key={j} style={{color:"#142238", fontWeight:700, backgroundImage:"linear-gradient(transparent 58%, #ffd09a 58%)", boxShadow:"inset 0 -0.42em #ffd09a"}}>{part.slice(2, -2)}</strong>;
+              return <strong key={j} style={{...highlightStyle(highlight), fontWeight:700}}>{part.slice(2, -2)}</strong>;
             return part;
           })
         ) : (
@@ -155,7 +156,7 @@ export async function renderMail(
             return <Cell key={c} style={{backgroundColor:bg,color:!r&&c===2?table[2]:contrast(bg),
               fontSize:14,textAlign:"left",padding:"12px 8px",lineHeight:1.7,overflowWrap:"anywhere",wordBreak:"keep-all",
               fontWeight:!r||c!==1?700:400,borderTop:r?"1px solid #dbe0ee":0,borderLeft:r&&c?"1px solid #dbe0ee":0}}>
-              {value.trim().split(/(\*\*[^*]+\*\*)/g).map((part,k)=>part.startsWith("**")&&part.endsWith("**")?<strong key={k} style={{backgroundColor:"#ffd09a",color:"#142238"}}>{part.slice(2,-2)}</strong>:part)}
+              {value.trim().split(/(\*\*[^*]+\*\*)/g).map((part,k)=>part.startsWith("**")&&part.endsWith("**")?<strong key={k} style={highlightStyle(highlight, true)}>{part.slice(2,-2)}</strong>:part)}
             </Cell>;
           })}</tr>)}</tbody></table>);
         i=closing;

@@ -13,6 +13,7 @@ import {
 import { hasAdminAccess } from "@/lib/admin/access";
 import { checked } from "@/lib/email-nurturing/worker";
 import { configured, live, sendMail, origin } from "@/lib/email-nurturing/ses";
+import { defaultColors, emailColors, hexPattern } from "@/lib/email-nurturing/letter-colors";
 import { renderMail } from "@/lib/email-nurturing/render";
 import {
   conversions,
@@ -80,7 +81,7 @@ async function settings({
     checked(
       await admin
         .from("email_settings")
-        .select("chat,application,paused,sync_by,synced_at,sync_error")
+        .select("chat,application,paused,highlight_color,button_color,sync_by,synced_at,sync_error")
         .eq("course_id", courseId)
         .maybeSingle(),
     ) ?? {
@@ -307,6 +308,8 @@ const schema = z.discriminatedUnion("action", [
     chat: z.string().max(2000),
     application: z.string().max(2000),
     paused: z.boolean(),
+    highlight_color: z.string().regex(hexPattern).toLowerCase().optional(),
+    button_color: z.string().regex(hexPattern).toLowerCase().optional(),
     sync: z.boolean().optional(),
   }),
   z.object({
@@ -443,6 +446,8 @@ export async function POST(request: Request, ctx: Context) {
           chat: input.chat ? link(input.chat) : "",
           application: input.application ? link(input.application) : "",
           paused: input.paused,
+          ...(input.highlight_color && { highlight_color: input.highlight_color }),
+          ...(input.button_color && { button_color: input.button_color }),
           ...(input.sync === undefined
             ? {}
             : {
@@ -633,6 +638,7 @@ export async function POST(request: Request, ctx: Context) {
     const savedStep = template.draft_schedule?.step;
     const mail = await preview(template.content, savedStep);
     const nurture = savedStep === "welcome_nurture";
+    const colors = emailColors(config);
     const hash = createHash("sha256")
       .update(
         JSON.stringify([
@@ -640,6 +646,8 @@ export async function POST(request: Request, ctx: Context) {
           ...(nurture ? [savedStep, template.draft_schedule.delayMinutes] : []),
           config.chat,
           config.application,
+          // Preserve existing test approvals when the original palette is used.
+          ...(colors.highlight_color === defaultColors.highlight_color && colors.button_color === defaultColors.button_color ? [] : [colors]),
           course.name,
           course.instructor_name,
           course.free_webinar_at,

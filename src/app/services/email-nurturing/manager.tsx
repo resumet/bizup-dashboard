@@ -15,6 +15,8 @@ import {
   statusNames,
   dueAt,
 } from "@/lib/email-nurturing/model";
+import { MarkdownUpload } from "./markdown-upload";
+import { contrast, defaultColors, emailColors, highlightStyle, hexPattern } from "@/lib/email-nurturing/letter-colors";
 import { Composer } from "./composer";
 import { Settings2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -78,15 +80,20 @@ export function Manager({
       </select>
     </label>
   );
-  return (
-    <main className={styles.panel}>
-      <header className="flex flex-wrap items-center justify-between gap-3">
+  const header = (action?: React.ReactNode) => (
+      <header className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-bold">이메일 육성</h1>
         <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{courses.find(c => c.id === id)?.label}</span>
-        <button type="button" className="inline-flex items-center gap-2" onClick={() => showOptions(true)}><Settings2 size={16}/>옵션</button>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {action}
+          <button type="button" className="inline-flex items-center gap-2" onClick={() => showOptions(true)}><Settings2 size={16}/>옵션</button>
+        </div>
       </header>
-      {id ? <Detail key={id} id={id} initialAutomatic={initialAutomatic} options={options} showOptions={showOptions} selector={selector} /> :
-        <><p>{initialCourseId ? "해당 강의는 이메일 육성을 시작할 수 없습니다." : "선택 가능한 강의가 없습니다."}</p>
+  );
+  return (
+    <main className={styles.panel}>
+      {id ? <Detail header={header} key={id} id={id} initialAutomatic={initialAutomatic} options={options} showOptions={showOptions} selector={selector} /> :
+        <>{header()}<p>{initialCourseId ? "해당 강의는 이메일 육성을 시작할 수 없습니다." : "선택 가능한 강의가 없습니다."}</p>
         <Options open={options} change={showOptions} selector={selector}/></>}
     </main>
   );
@@ -101,8 +108,25 @@ function Options({open, change, selector, children}:OptionProps & {children?:Rea
     </DialogContent>
   </Dialog>;
 }
+function ColorField({label, value, change}: {label: string; value: string; change: (color: string) => void}) {
+  const valid = hexPattern.test(value);
+  return <div className="grid min-w-0 gap-1.5">
+    <label className="font-medium" htmlFor={label}>{label}</label>
+    <div className="flex items-center gap-2">
+      <input type="color" id={label} value={valid ? value.toLowerCase() : "#000000"}
+        className="h-9 w-10 shrink-0 cursor-pointer rounded-md border bg-background p-1"
+        onChange={e => change(e.target.value)} />
+      <input aria-label={label+" 코드"} className="h-9 w-full min-w-0 rounded-md border px-2 font-mono uppercase"
+        value={value} maxLength={7} pattern="#[a-fA-F0-9]{6}" required aria-invalid={!valid}
+        onChange={e => change(e.target.value.replace(/^([a-fA-F0-9])/, "#$1"))} />
+    </div>
+    {!valid && <span className="text-xs text-red-600">#과 여섯 자리 색상 코드를 입력하세요.</span>}
+  </div>;
+}
 function LinkSettings({d,act,close}:{d:Dashboard;act:Act;close:()=>void}) {
   const {settings}=d;
+  const [colors,setColors]=useState(()=>emailColors(settings));
+  const palette=emailColors({...settings,...colors});
   const [chat,setChat]=useState(settings.chat);
   const [application,setApplication]=useState(settings.application);
   const [sync,setSync]=useState(!!settings.sync_by);
@@ -111,13 +135,28 @@ function LinkSettings({d,act,close}:{d:Dashboard;act:Act;close:()=>void}) {
     e.preventDefault();
     if(saving)return;
     setSaving(true);
-    const saved=await act({action:"settings",chat:chat.trim(),application:application.trim(),paused:settings.paused,
+    const saved=await act({action:"settings",...palette,chat:chat.trim(),application:application.trim(),paused:settings.paused,
       ...(sync!==!!settings.sync_by?{sync}:{})},"옵션을 저장했습니다.");
     setSaving(false);
     if(saved)close();
   }}>
     <label className="grid gap-2">무료 단톡방<input className="min-w-0 rounded-md border p-2" type="url" value={chat} onChange={e=>setChat(e.target.value)}/></label>
     <label className="grid gap-2">신청 정보 확인 주소<input className="min-w-0 rounded-md border p-2" type="url" value={application} onChange={e=>setApplication(e.target.value)}/></label>
+    <fieldset className="grid min-w-0 gap-3 rounded-xl border p-3">
+      <div className="flex items-center justify-between gap-3">
+        <strong>이메일 색상</strong>
+        <button type="button" className="rounded border px-2 py-1 text-xs" onClick={()=>setColors(defaultColors)}>기본색 복원</button>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <ColorField label="강조색" value={colors.highlight_color} change={highlight_color=>setColors({...colors,highlight_color})}/>
+        <ColorField label="버튼색" value={colors.button_color} change={button_color=>setColors({...colors,button_color})}/>
+      </div>
+      <div className="flex flex-wrap items-center justify-center gap-3 rounded-lg border bg-white p-3 text-center">
+        <strong style={highlightStyle(palette.highlight_color)}>강조 문구</strong>
+        <span className="rounded-lg px-4 py-2 font-semibold" style={{backgroundColor:palette.button_color,color:contrast(palette.button_color)}}>단톡방 입장</span>
+      </div>
+      <p className="text-xs text-muted-foreground">이 강의의 수동·자동 메일에 적용됩니다. 버튼별로 지정한 색은 유지됩니다.</p>
+    </fieldset>
     <div>
       <label className="flex cursor-pointer items-center justify-between gap-3 font-medium">무료 신청자 명단 자동 갱신
         <input type="checkbox" role="switch" className="peer sr-only" checked={sync} onChange={e=>setSync(e.target.checked)}/>
@@ -129,7 +168,7 @@ function LinkSettings({d,act,close}:{d:Dashboard;act:Act;close:()=>void}) {
     <button className="justify-self-end rounded-md bg-blue-600 px-4 py-2 text-white" disabled={saving}>{saving?"저장 중":"옵션 저장"}</button>
   </form>;
 }
-function Detail({ id, initialAutomatic, options, showOptions, selector }: { id: string; initialAutomatic: boolean; options:boolean; showOptions:OptionProps["change"]; selector:React.ReactNode }) {
+function Detail({ id, initialAutomatic, options, showOptions, selector, header }: { header:(action?:React.ReactNode)=>React.ReactNode; id: string; initialAutomatic: boolean; options:boolean; showOptions:OptionProps["change"]; selector:React.ReactNode }) {
   const url = "/api/email-nurturing/" + id;
   const [data, set] = useState<Dashboard>(),
     [error, fail] = useState(""),
@@ -190,16 +229,25 @@ function Detail({ id, initialAutomatic, options, showOptions, selector }: { id: 
     }
   };
   const dialog = <Options open={options} change={showOptions} selector={selector}>
-    {data && !error && <LinkSettings d={data} act={act} close={()=>showOptions(false)}/>}
+    {data && !error && <>
+      <MarkdownUpload d={data} act={act}/>
+      <LinkSettings d={data} act={act} close={()=>showOptions(false)}/>
+    </>}
   </Options>;
   if (error)
     return (
-      <>{dialog}<p>
+      <>{header()}{dialog}<p>
         {error} <button onClick={() => reload((x) => x + 1)}>다시 시도</button>
       </p></>
     );
-  if (!data) return <>{dialog}<p>신청자와 발송 이력을 불러오는 중입니다.</p></>;
+  if (!data) return <>{header()}{dialog}<p>신청자와 발송 이력을 불러오는 중입니다.</p></>;
   return (
+    <>
+    {header(<button type="button" disabled={busy} onClick={() => void act({
+      action: "settings", chat: data.settings.chat, application: data.settings.application, paused: !data.settings.paused,
+    }, data.settings.paused ? "자동 발송을 재개했습니다." : "자동 발송을 일시정지했습니다.")}>
+      {data.settings.paused ? "자동 발송 재개" : "자동 발송 일시정지"}
+    </button>)}
     <fieldset disabled={busy} className="min-w-0 space-y-4">
       {dialog}
       <nav className="flex flex-wrap gap-2">
@@ -242,7 +290,7 @@ function Detail({ id, initialAutomatic, options, showOptions, selector }: { id: 
       )}
       {(tab === 2 || tab === 3) && (
         <Composer
-          key={tab + "-" + importRevision}
+          key={tab === 3 ? "auto-" + importRevision : "manual"}
           draft={draft}
           recipients={tab === 2 ? recipients : undefined}
           changeRecipients={setRecipients}
@@ -253,6 +301,7 @@ function Detail({ id, initialAutomatic, options, showOptions, selector }: { id: 
       )}
       {tab === 4 && <History d={data} initial={email} act={act} />}
     </fieldset>
+    </>
   );
 }
 function Cards({ items }: { items: Record<string, string | number> }) {

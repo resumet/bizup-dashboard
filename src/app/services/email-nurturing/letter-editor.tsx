@@ -8,11 +8,11 @@ import {type SavedLetter,readingUrl} from "@/lib/email-nurturing/full-letter";
 import {contrast} from "@/lib/email-nurturing/letter-colors";
 import type {Act} from "./manager";
 
-export default function LetterEditor({initial,signup,act,close,insert}:{initial:SavedLetter[];signup:string;act:Act;close:()=>void;insert:(url:string)=>boolean}) {
+export default function LetterEditor({initial,signup,buttonColor,act,close,insert}:{initial:SavedLetter[];buttonColor:string;signup:string;act:Act;close:()=>void;insert:(url:string)=>boolean}) {
  const [list,setList]=useState(initial);
  const [key,setKey]=useState(initial[0]?.id || "");
  const current=list.find(row=>row.id===key);
- const [fields,setFields]=useState(current?.draft ?? {signup,label:"무료 라이브 신청하기 →",color:"#d6f25b",title:"",content:[]});
+ const [fields,setFields]=useState(current?.draft ?? {signup,label:"무료 라이브 신청하기 →",color:buttonColor,title:"",content:[]});
  const [dirty,setDirty]=useState(false);
  const [busy,setBusy]=useState(false);
  const controls=useRef<Controls>(null);
@@ -24,7 +24,7 @@ export default function LetterEditor({initial,signup,act,close,insert}:{initial:
  function select(next:string){
    if(busy || (dirty && !confirm("저장하지 않은 변경을 버릴까요?"))) return;
    const chosen=list.find(row=>row.id===next);
-   setFields(chosen?.draft ?? {signup,label:"무료 라이브 신청하기 →",color:"#d6f25b",title:"",content:[]});
+   setFields(chosen?.draft ?? {signup,label:"무료 라이브 신청하기 →",color:buttonColor,title:"",content:[]});
    setDirty(false);
    setKey(next);
  }

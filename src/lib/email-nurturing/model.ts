@@ -98,6 +98,8 @@ export type Course = {
   landing_page_link?: string | null;
 };
 export type Settings = {
+  highlight_color?: string;
+  button_color?: string;
   chat: string;
   application: string;
   paused: boolean;

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 const bundle = await build({
   stdin: {
     contents:
-      'import {createRoot} from "react-dom/client"; import {Manager} from "./src/app/services/email-nurturing/manager"; createRoot(document.body).render(<Manager courses={[{id:"example",label:"테스트 강의"}]}/>);',
+      'import {createRoot} from "react-dom/client"; import {Manager} from "./src/app/services/email-nurturing/manager"; createRoot(document.body).render(<Manager courses={[{id:"example",label:"테스트 강의"},{id:"other",label:"두 번째 강의"}]}/>);',
     loader: "tsx",
     resolveDir: process.cwd(),
   },
@@ -87,11 +87,14 @@ try {
       });
     if (req.url().endsWith("?job=job"))
       return route.fulfill({ json: { sent_body: "보관된 본문" } });
+    if (req.method() === "GET" && req.url().endsWith("/other"))
+      return route.fulfill({json:{...data,course:{...data.course,id:"other"},settings:{paused:true,chat:"",application:""}}});
     if (req.method() === "GET") return route.fulfill({ json: data });
     const body = req.postDataJSON();
     if (body.action==="settings") {
-      assert.equal(body.paused,true);
-      data.settings={...data.settings,chat:body.chat,application:body.application,sync_by:body.sync?"tester":null};
+      data.settings={...data.settings,paused:body.paused,chat:body.chat,application:body.application,
+        ...(body.highlight_color ? {highlight_color:body.highlight_color,button_color:body.button_color} : {}),
+        ...(body.sync === undefined ? {} : {sync_by:body.sync?"tester":null})};
       return route.fulfill({json:{ok:true}});
     }
     if (body.action==="import-md") {
@@ -136,7 +139,20 @@ try {
   await button("수동발송").waitFor();
   assert.equal(await page.getByRole("combobox",{name:"강의 연결"}).count(),0);
   assert.equal(await button("새로고침").count(),0);
+  const header = page.locator("header").filter({has:button("옵션")});
+  await header.getByText("자동 발송 재개").click();
+  await header.getByText("자동 발송 일시정지").click();
+  await header.getByText("자동 발송 재개").waitFor();
+  assert.equal(await button("MD 일괄 등록").count(),0);
   await button("옵션").click();
+  await button("MD 일괄 등록").waitFor();
+  const highlight = page.getByLabel("강조색", {exact:true});
+  const color = page.getByLabel("버튼색", {exact:true});
+  assert.equal(await highlight.inputValue(),"#ffd09a");
+  assert.equal(await color.inputValue(),"#d6f25b");
+  await highlight.fill("#fedcaa");
+  await page.getByLabel("버튼색 코드").fill("2653bc");
+  assert.equal(await color.inputValue(),"#2653bc");
   assert.equal(await page.getByLabel("강의 연결").inputValue(),"example");
   await page.getByLabel("무료 단톡방",{exact:true}).fill("https://example.org/chat");
   await page.getByLabel("신청 정보 확인 주소").fill("https://example.org/apply");
@@ -162,6 +178,15 @@ try {
   await button("옵션").click();
   assert.equal(await page.getByLabel("무료 단톡방",{exact:true}).inputValue(),"https://example.org/chat");
   assert.ok(await page.getByRole("switch").isChecked());
+  assert.equal(await highlight.inputValue(),"#fedcaa");
+  assert.equal(await color.inputValue(),"#2653bc");
+  page.once("dialog",d=>d.accept());
+  await page.getByLabel("강의 연결").selectOption("other");
+  await page.waitForFunction(()=>document.getElementById("버튼색")?.value==="#d6f25b");
+  assert.equal(await highlight.inputValue(),"#ffd09a");
+  page.once("dialog",d=>d.accept());
+  await page.getByLabel("강의 연결").selectOption("example");
+  await page.waitForFunction(()=>document.getElementById("버튼색")?.value==="#2653bc");
   await page.getByText("무료 신청자 명단 자동 갱신",{exact:false}).first().click();
   await button("옵션 저장").click();
   await button("원래 제목").click();
@@ -208,6 +233,15 @@ try {
   await button("자동 발송").click();
   const stages = page.getByRole("navigation",{name:"자동 발송 일정"});
   assert.equal(await stages.getByRole("button").count(), 9);
+  assert.equal(await page.getByText(/강의 일정 수정/).count(),0);
+  assert.equal(await button("MD 일괄 등록").count(),0);
+  const dateCard = page.getByText("웨비나 일시 · 한국 시간").locator("..");
+  assert.match(await dateCard.innerText(),/2027-01-07.*목[\s\S]*저녁 7시 30분/);
+  for(const width of [390,1280]){
+    await page.setViewportSize({width,height:820});
+    const card=await dateCard.boundingBox(), first=await stages.getByRole("button").first().boundingBox();
+    assert.ok(card.y+card.height <= first.y && Math.abs(card.x-first.x)<2);
+  }
   await stages.getByText("웰컴", {exact:true}).click();
   assert.equal(await button("미리보기").count(), 0);
   assert.equal(await button("복제").count(), 0);
@@ -285,8 +319,16 @@ try {
   assert.ok(combined.includes("**〈AI 시대 살아남는 프리랜서**\n**차별화·수익화 전략〉**"));
   assert.ok(combined.includes("[/상자]\n[혜택]") && combined.includes("**① 신청 혜택:** 실행 체크리스트"));
   assert.ok(combined.includes("[버튼:무료강의 단톡방에서 만나기]({{group_chat_link}})"));
+  assert.equal(await page.getByLabel("무료강의 단톡방에서 만나기 버튼 색상").first().inputValue(),"#2653bc");
   await page.getByLabel("무료강의 단톡방에서 만나기 버튼 색상").first().fill("#123456");
   assert.ok((await page.getByLabel("이메일 본문").inputValue()).includes("[버튼#123456:무료강의"));
+  await button("무료강의 단톡방에서 만나기 강의 기본색 적용").click();
+  assert.ok(!(await page.getByLabel("이메일 본문").inputValue()).includes("[버튼#123456:"));
+  await button("옵션").click();
+  await button("기본색 복원").click();
+  await button("옵션 저장").click();
+  await page.waitForFunction(()=>document.querySelector('input[aria-label="무료강의 단톡방에서 만나기 버튼 색상"]')?.value==="#d6f25b");
+  assert.equal(await page.getByLabel("이메일 본문").inputValue(),combined);
   await button("비포·애프터").click();
   await page.getByLabel("BEFORE",{exact:true}).fill("이전");
   await page.getByLabel("AFTER",{exact:true}).fill("이후");
@@ -309,8 +351,11 @@ try {
   assert.deepEqual(errors, []);
   if(process.env.EMAIL_MD){
     if(!await stages.isVisible())await button("자동 발송").click();
+    await button("옵션").click();
     await page.getByLabel("이메일 육성 MD 파일").setInputFiles(process.env.EMAIL_MD);
     await button("초안 9개 저장").click();
+    await button("옵션 저장").waitFor();
+    await page.keyboard.press("Escape");
     await stages.getByText("즉시",{exact:true}).click();
     await page.waitForFunction(()=>document.querySelector("textarea")?.value.includes("[일정]"));
     await stages.getByText("웰컴",{exact:true}).click();

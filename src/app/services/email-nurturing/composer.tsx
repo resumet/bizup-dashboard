@@ -33,7 +33,7 @@ function benefitsBox(first = "내용을 입력하세요.", second = "내용을 �
 }
 const empty = { subject: "", preview: "", body: "" };
 import styles from "./panel.module.css";
-import { MarkdownUpload } from "./markdown-upload";
+import { emailColors } from "@/lib/email-nurturing/letter-colors";
 import { Rows } from "./rows";
 import { DeliveryTest } from "./delivery-test";
 
@@ -124,10 +124,11 @@ export function Composer({
     changeRecipients(next);
   }
   const [previewStatus, setPreviewStatus] = useState("");
-  const links = JSON.stringify([d.settings.chat, d.settings.application]);
-  const [previewLinks, setPreviewLinks] = useState(links);
-  if (links !== previewLinks) {
-    setPreviewLinks(links);
+  const colors = emailColors(d.settings);
+  const previewKey = JSON.stringify([d.settings.chat, d.settings.application, colors]);
+  const [lastPreviewKey, setPreviewKey] = useState(previewKey);
+  if (previewKey !== lastPreviewKey) {
+    setPreviewKey(previewKey);
     show(null);
     confirmTest(false);
     setPreviewStatus("");
@@ -155,7 +156,7 @@ export function Composer({
       if (!controller.signal.aborted) setPreviewStatus(error.message);
     }), dirty ? 450 : 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [dirty, preview, content, d.course.id, d.settings.chat, d.settings.application, stage, issue]);
+  }, [dirty, preview, content, d.course.id, previewKey, stage, issue]);
   function reset(value: Content, next = "") {
     setId(next);
     setContent(value);
@@ -407,34 +408,16 @@ export function Composer({
     );
     if (result) reset(content, id);
   }
-  const settings = (paused: boolean) =>
-    act(
-      { action: "settings", chat: d.settings.chat, application: d.settings.application, paused },
-      "설정을 저장했습니다.",
-    );
+  const {webinar_date, webinar_time} = webinarDisplay(d.course.free_webinar_at);
   return (
     <>
-      <section className={styles.shared}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <b>웨비나 {Object.values(webinarDisplay(d.course.free_webinar_at)).join(" ").trim() || "미정"} (한국 시간)</b>
-          <a
-            href={"/services/course-operations/" + d.course.id}
-            target="_blank"
-            rel="noreferrer"
-          >
-            강의 일정 수정 ↗
-          </a>
-        </div>
-        {automatic && (
-          <div className={styles.sync}>
-            <MarkdownUpload d={d} act={act} />
-            <button onClick={() => void settings(!d.settings.paused)}>
-              {d.settings.paused ? "자동 발송 재개" : "자동 발송 일시정지"}
-            </button>
-          </div>
-        )}
-      </section>
       <div className={styles.workspace}>
+        <div className={styles.sidebar}>
+          <div className={styles.webinar}>
+            <span>웨비나 일시 · 한국 시간</span>
+            <strong>{webinar_date || "미정"}</strong>
+            {webinar_time && <strong>{webinar_time}</strong>}
+          </div>
         {!automatic && (
           <nav className={styles.stages} aria-label="수동발송 콘텐츠">
             <button type="button" aria-pressed={!manualKey} aria-controls="email-stage-settings"
@@ -480,6 +463,7 @@ export function Composer({
             })}
           </nav>
         )}
+        </div>
         <section id="email-stage-settings">
           {!automatic && (
             <>
@@ -689,7 +673,7 @@ export function Composer({
               const response=await act({action:"letters"});
               if(response && Array.isArray(response.letters)) setFullLetters(response.letters);
             }}>레터 전체 읽기</button>
-            {fullLetters && <Suspense fallback={<span>편집기 여는 중…</span>}><LetterEditor initial={fullLetters} act={act}
+            {fullLetters && <Suspense fallback={<span>편집기 여는 중…</span>}><LetterEditor initial={fullLetters} act={act} buttonColor={colors.button_color}
               signup={d.course.landing_page_link || d.settings.application || ""} close={()=>setFullLetters(null)}
               insert={url=>insertBlock("[버튼:레터 전체 읽기 →]("+url+")")}/></Suspense>}
             {["이전 레터 다시 읽기","비포·애프터","질문 카드","성과표"].map(item=>
@@ -854,14 +838,18 @@ export function Composer({
             onChange={(e) => reset({ ...content, body: e.target.value }, id)}
           />
           {buttons.length>0 && <div className="flex flex-wrap items-center gap-2"><span className="text-sm">버튼 색상</span>
-            {buttons.map(match=><label key={match.index} className="flex max-w-full items-center gap-2 rounded-lg border px-2 py-1 text-sm">
-              <input aria-label={match[2]+" 버튼 색상"} type="color" className="h-8 w-10 cursor-pointer" value={match[1]||"#d6f25b"}
+            {buttons.map(match=><div key={match.index} className="flex max-w-full items-center gap-2 rounded-lg border px-2 py-1 text-sm">
+              <input aria-label={match[2]+" 버튼 색상"} type="color" className="h-8 w-10 cursor-pointer" value={match[1]||colors.button_color}
                 onChange={e=>{
                   const start=match.index!+3;
                   reset({...content,body:content.body.slice(0,start)+e.target.value+content.body.slice(start+(match[1]?.length||0))},id);
                 }}/>
               <span className="truncate">{match[2]}</span>
-            </label>)}
+              {match[1] && <button type="button" aria-label={match[2]+" 강의 기본색 적용"} className="shrink-0 text-xs" onClick={()=>{
+                const start=match.index!+3;
+                reset({...content,body:content.body.slice(0,start)+content.body.slice(start+7)},id);
+              }}>기본색</button>}
+            </div>)}
           </div>}
           {!receipt && <>
           <p className="text-sm text-muted-foreground">메일 안에서 재생하려면 MP4 주소를 한 줄에 붙여넣거나 영상 삽입에서 유튜브 주소와 함께 입력하세요.</p>

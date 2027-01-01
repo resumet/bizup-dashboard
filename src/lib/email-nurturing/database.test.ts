@@ -29,6 +29,16 @@ for (const size of process.env.EMAIL_LOAD ? [3000, 10000, 30000] : [12])
  insert into email_campaigns(id,course_id,template_id,content,step,due,approved_by)
  values('${campaign}','${course}','${template}','{}','manual:1',now(),gen_random_uuid());
  select email_enqueue();select email_enqueue();`);
+      await db.exec(await readFile("supabase/migrations/20270101132922_email_course_colors.sql", "utf8"));
+      const other = randomUUID();
+      await db.query("insert into courses(id) values($1)",[other]);
+      await db.query("insert into email_settings(course_id,highlight_color,button_color) values($1,'#123456','#FFEEDD')",[other]);
+      assert.deepEqual((await db.query("select paused,highlight_color,button_color from email_settings order by paused")).rows, [
+        {paused:false,highlight_color:"#ffd09a",button_color:"#d6f25b"},
+        {paused:true,highlight_color:"#123456",button_color:"#FFEEDD"},
+      ]);
+      await assert.rejects(db.query("update email_settings set button_color='blue'"),/check constraint/);
+      await assert.rejects(db.query("update email_settings set highlight_color='#1234567'"),/check constraint/);
       async function count(where = "true") {
         return (
           await db.query<{ n: number }>(

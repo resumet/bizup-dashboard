@@ -6,6 +6,26 @@ import {PGlite} from "@electric-sql/pglite";
 import {fullLetterSchema,readingUrl,liveUrl} from "./full-letter";
 import {renderMail} from "./render";
 
+test("강의별 기본색, 표 강조, 개별 버튼 우선순위와 잘못된 색상 대체",async()=>{
+ const id=randomUUID();
+ const course={name:"강의",id,instructor_name:null,free_webinar_at:null};
+ const body=["**문구**","[표 #101010 #ffffff #eeeeee]","가 | 나 | 다","**표** | 중간 | 끝","[/상자]",
+   "[버튼:기본]({{group_chat_link}})","[버튼#123456:지정]({{group_chat_link}})"].join("\n");
+ const render=(highlight_color:string,button_color:string,token?:string)=>renderMail(
+   {subject:"안내",preview:"",body},course,{chat:"https://example.org",application:"",paused:true,highlight_color,button_color},
+   "수강생","https://example.org",true,token);
+ for(const token of [undefined,id]){
+   const {html}=await render("#ffddee","#1257ab",token);
+   assert.match(html,/gradient\(transparent 58%, #ffddee 58%\)/);
+   assert.match(html,/background-color:#ffddee/);
+   assert.match(html,/background-color:#1257ab;color:#ffffff/);
+   assert.match(html,/background-color:#123456/);
+ }
+ assert.match((await render("#101010","#ffffaa")).html,/background-color:#101010;color:#ffffff/);
+ const fallback=await render("red;display:none","invalid");
+ assert.match(fallback.html,/#ffd09a/);
+ assert.match(fallback.html,/#d6f25b/);
+});
 test("레터 편집 요소, 버튼별 색상과 신청 추적",async()=>{
  const id=randomUUID();
  const url=readingUrl("https://example.org",id);

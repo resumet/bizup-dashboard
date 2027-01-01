@@ -113,7 +113,7 @@ async function handle(request: Request) {
   }
   const settings = await db
     .from("email_settings")
-    .select("chat,application,paused")
+    .select("chat,application,paused,highlight_color,button_color")
     .eq("course_id", id)
     .maybeSingle();
   if (settings.error) throw settings.error;

@@ -79,7 +79,8 @@ const admin = {
         return this;
       },
       update(row) { change = row; return this; },
-      upsert(row) {
+      upsert(row,options) {
+        if (table === "email_settings" && !options?.ignoreDuplicates) Object.assign(settings,row);
         if (table === "email_campaigns") campaigns.push(structuredClone(row));
         return { data: null };
       },
@@ -132,6 +133,16 @@ await post(approve, 400);
 await post({ action: "test", id, version: template.updated_at });
 assert.equal(samples.length, 1);
 assert.equal(samples[0].subject, "(광고) 환영합니다");
+const options={action:"settings",paused:true,chat:settings.chat,application:settings.application};
+await post({...options,button_color:"#abcd"},400);
+await post({...options,highlight_color:"invalid"},400);
+await post({...options,button_color:"#2653BC",highlight_color:"#ffeeaa"});
+await post(options);
+assert.equal(settings.button_color,"#2653bc");
+assert.equal(settings.highlight_color,"#ffeeaa");
+assert.match((await post(approve,400)).error,/테스트 이메일/);
+assert.match((await post({action:"preview",step:"welcome_nurture",content})).html,/#2653bc/);
+await post({...options,button_color:"#d6f25b",highlight_color:"#ffd09a"});
 await post({ ...approve, delayMinutes: 1 }, 400);
 assert.equal(campaigns.length, 0);
 await post(approve);

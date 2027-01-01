@@ -81,6 +81,7 @@ export function MarkdownUpload({ d, act }: { d: Dashboard; act: Act }) {
       />
       <button
         type="button"
+        className="inline-flex items-center justify-center gap-2 rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted"
         disabled={busy}
         onClick={() => file.current?.click()}
       >
