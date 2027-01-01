@@ -696,10 +696,10 @@ export async function POST(request: Request, ctx: Context) {
     if (
       !course.free_webinar_at ||
       !due ||
-      Date.parse(due) < Date.parse(now) ||
+      (manual && Date.parse(due) < Date.parse(now)) ||
       Date.parse(due) >= Date.parse(course.free_webinar_at)
     )
-      throw new Error("현재부터 웨비나 시작 전까지의 시간을 선택하세요.");
+      throw new Error(manual ? "현재부터 웨비나 시작 전까지의 시간을 선택하세요." : "웨비나 일정과 시작 전 발송 시각을 확인하세요.");
     const selected = input.recipients && new Set(input.recipients);
     const targets = aud.people.filter(p => p.eligible && (!selected || selected.has(p.email)));
     if (selected && (!manual || selected.size !== targets.length))
@@ -726,6 +726,7 @@ export async function POST(request: Request, ctx: Context) {
       at_time: manual || onApplication(input.step) ? null : input.time,
       ...(nurture ? { delay_minutes: input.delayMinutes } : {}),
       due: manual ? due : null,
+      // email_enqueue only accepts schedules due at or after the approval instant.
       activated: now,
       approved_by: user.id,
       enabled: true,

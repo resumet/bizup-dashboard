@@ -190,3 +190,31 @@ assert.deepEqual(series.map(s=>s.to),Array(9).fill("resumet@gmail.com"));
 assert.ok(series.every((s,i)=>s.subject.startsWith("["+(i+1)+"/9 "+plan[i].label+"]")));
 assert.equal(campaigns.length,2);
 console.log("고정 주소와 9단계 순차 모의 발송 검증 통과");
+
+// The webinar is tomorrow. A D-7 approval must keep its original date, not trigger a send.
+const lateSchedule = { step:"7", days:7, time:"10:00:00" };
+const late = await post({ ...save, schedule:lateSchedule });
+const lateApprove = { ...approve,...lateSchedule,delayMinutes:undefined,id:late.id,version:late.template.updated_at };
+await post(lateApprove,400);
+await post({action:"test",id:late.id,version:late.template.updated_at});
+const beforeApproval = Date.now();
+await post(lateApprove);
+const activated = campaigns.at(-1);
+assert.equal(activated.enabled,true);
+assert.equal(activated.step,"7");
+assert.equal(activated.days,7);
+assert.equal(activated.at_time,"10:00:00");
+assert.equal(activated.due,null);
+assert.ok(Date.parse(activated.activated)>=beforeApproval);
+assert.match((await post({...lateApprove,step:"manual",due:new Date(Date.now()-60000).toISOString()},400)).error,/현재부터/);
+
+const kstToday = new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+course.free_webinar_at = kstToday + "T19:30:00+09:00";
+for (const [step,time] of [["0","10:00:00"],["0-pm","19:00:00"]]) {
+  const day = {step,days:0,time};
+  const saved = await post({...save,schedule:day});
+  await post({action:"test",id:saved.id,version:saved.template.updated_at});
+  await post({...lateApprove,...day,id:saved.id,version:saved.template.updated_at});
+  assert.equal(campaigns.at(-1).at_time,time);
+}
+console.log("지난 단계 승인, 수동 과거 예약 차단, 당일 일정 보존 검증 통과");

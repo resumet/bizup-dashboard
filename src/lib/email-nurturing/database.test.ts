@@ -122,6 +122,17 @@ for (const size of process.env.EMAIL_LOAD ? [3000, 10000, 30000] : [12])
           );
         assert.equal(await stageCount("welcome"), 0);
         assert.equal(await stageCount("15"), 0);
+        // A new approval inside the 30-minute cron grace period must not cause catch-up.
+        await db.exec(`
+          insert into email_campaigns(course_id,template_id,content,step,days,at_time,activated,approved_by)
+          select '${course}','${template}','{}','5',
+            (free_webinar_at at time zone 'Asia/Seoul')::date -
+              ((now()-interval '1 minute') at time zone 'Asia/Seoul')::date,
+            ((now()-interval '1 minute') at time zone 'Asia/Seoul')::time,now(),gen_random_uuid()
+          from courses where id='${course}';
+          select email_enqueue(); select email_enqueue();
+        `);
+        assert.equal(await stageCount("5"), 0);
         assert.equal(await stageCount("7"), size - 3);
         const claim = async () =>
           (await db.query("select * from email_sync_claim()")).rows.length;

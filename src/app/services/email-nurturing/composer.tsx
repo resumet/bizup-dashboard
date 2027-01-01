@@ -371,9 +371,14 @@ export function Composer({
       request.current = "";
     }
   }
-  async function approve() {
+  async function approve(now: number) {
+    const scheduledFor = automatic && !onApplication(stage) && days && time
+      ? dueAt(d.course.free_webinar_at, Number(days), time)
+      : "";
+    const past = scheduledFor && Date.parse(scheduledFor) < now;
     if (
       !confirm(
+        (past ? `예약 시각(${kst(scheduledFor)}, 한국 시간)이 지났습니다. 이 단계를 활성화해도 지난 일정은 소급 발송되지 않습니다.\n\n` : "") +
         (automatic
           ? receipt
             ? "광고 수신 미동의자에게도 발송됩니다. 광고성 내용이 없는지 확인하셨나요?\n신청 완료 안내 자동 발송을 설정"
@@ -445,6 +450,8 @@ export function Composer({
           <nav className={styles.stages} aria-label="자동 발송 일정">
             {stages.map((step, i) => {
               const campaign = d.campaigns.find(c => c.step === step);
+              const late = campaign?.enabled && campaign.days != null && campaign.at_time &&
+                Date.parse(dueAt(d.course.free_webinar_at, campaign.days, campaign.at_time)) < Date.parse(campaign.activated);
               const draft = d.templates.find(t => t.draft_schedule?.step === step)?.draft_schedule;
               const selected = stage === step;
               const offset = selected ? days : edits[step]?.days ?? draft?.days ?? campaign?.days;
@@ -455,7 +462,7 @@ export function Composer({
                   onClick={() => selectStage(step)}>
                   <span className="flex flex-wrap items-center justify-between gap-1">
                     <strong>{label}</strong>
-                    <small data-active={!!campaign?.enabled}>{campaign?.enabled ? "활성" : editing ? "작성 중" : draft ? "초안" : "꺼짐"}</small>
+                    <small data-active={!!campaign?.enabled}>{late ? "활성 · 시각 경과" : campaign?.enabled ? "활성" : editing ? "작성 중" : draft ? "초안" : "꺼짐"}</small>
                   </span>
                   <span>{labels[i]}</span>
                 </button>
@@ -956,7 +963,7 @@ export function Composer({
               dirty ||
               (!automatic && (!eligible || !d.revision))
             }
-            onClick={approve}
+            onClick={() => void approve(Date.now())}
           >
             {automatic
               ? "단계 저장 및 활성화"

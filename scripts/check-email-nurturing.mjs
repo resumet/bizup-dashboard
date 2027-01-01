@@ -118,6 +118,12 @@ try {
       data.templates.push({ id: "draft", content: body.content });
       return route.fulfill({ json: { id: "draft" } });
     }
+    if (body.action === "test") return route.fulfill({json:{ok:true}});
+    if (body.action === "approve") {
+      assert.equal(body.step,"15");
+      data.campaigns.push({step:body.step,days:body.days,at_time:body.time,activated:"2027-01-01T00:00:00Z",enabled:true});
+      return route.fulfill({json:{ok:true}});
+    }
     if (body.action === "preview")
       return route.fulfill({
         json: { html: "<p>확인</p>", subject: body.content.subject },
@@ -349,6 +355,19 @@ try {
   await button("메일에 전체 읽기 버튼 넣기").click();
   assert.ok((await page.getByLabel("이메일 본문").inputValue()).includes("/public/letters/001?src=email"));
   assert.deepEqual(errors, []);
+  await page.clock.setFixedTime(new Date("2027-01-01T00:00:00Z"));
+  await stages.getByText("D-15",{exact:true}).click();
+  await page.getByLabel("제목",{exact:true}).fill("지난 단계");
+  await page.getByLabel("이메일 본문").fill("지난 일정 안내");
+  await button("저장").click();
+  await button("테스트 발송 · admin@example.org").click();
+  let confirmation;
+  page.once("dialog",dialog=>{ confirmation=dialog.message(); return dialog.accept(); });
+  await button("단계 저장 및 활성화").click();
+  assert.match(confirmation,/소급 발송되지 않습니다/);
+  await stages.getByText("활성 · 시각 경과").waitFor();
+  assert.ok(data.settings.paused);
+  assert.deepEqual(errors,[]);
   if(process.env.EMAIL_MD){
     if(!await stages.isVisible())await button("자동 발송").click();
     await button("옵션").click();
