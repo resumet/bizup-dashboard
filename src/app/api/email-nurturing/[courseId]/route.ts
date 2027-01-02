@@ -122,7 +122,7 @@ async function all<T>(
 }
 async function audience(access: Access) {
   const { admin, courseId } = access;
-  const [snapshot, consents, suppressed, domains] = await Promise.all([
+  const [snapshot, consents, suppressed, domains, holds] = await Promise.all([
     loadFreeStudents(admin, courseId),
     all<{ email: string }>((a, b, options) =>
       admin
@@ -140,7 +140,10 @@ async function audience(access: Access) {
         .range(a, b),
     ),
     excludedDomains(admin),
+    all<{email:string}>((a,b,options) =>
+      admin.from("email_account_holds").select("email",options).order("email").range(a,b)),
   ]);
+  const held = new Set(holds.map(row => row.email));
   const yes = new Set(consents.map((c) => c.email)),
     blocked = new Map(suppressed.map((s) => [s.email, s.reason]));
   const rows = (snapshot?.rows ?? []) as Person[];
@@ -156,6 +159,8 @@ async function audience(access: Access) {
         ? "중복 주소"
         : blocked.has(email)
           ? "차단 · " + blocked.get(email)
+          : held.has(email)
+            ? "보류 · 발신 계정 중지"
           : !applicantTimestamp(p.appliedAt ?? null)
             ? "신청일 미확인"
             : !consent
@@ -284,7 +289,9 @@ export async function GET(request: Request, ctx: Context) {
       ]);
     const sales = conversions(aud.people, orders, jobs, events);
     const stopped = (await safetyCheck()) !== "allow";
+    const windowCounts = checked(await admin.rpc("email_window_counts").single()) as { sent: number; hard: number };
     return dashboardResponse({
+      windowCounts,
       course,
       settings: config,
       revision: aud.revision,

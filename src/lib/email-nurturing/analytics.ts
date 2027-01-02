@@ -93,7 +93,7 @@ export function emailSummary(jobs: Pick<Job, "id" | "email" | "status" | "sent_a
     .slice(0, 5);
   return {...totals, bounceDomains, delivered:unique.delivered.size, bounced:unique.bounced.size, complained:unique.complained.size,
     unsubscribed:unique.unsubscribed.size, openRate:rate(unique.open.size), clickRate:rate(unique.click.size),
-    bounceRate:rate(unique.bounced.size), deliveryRate:rate(unique.delivered.size)};
+    deliveryRate:rate(unique.delivered.size)};
 }
 
 export function sendKey(job: Job) {

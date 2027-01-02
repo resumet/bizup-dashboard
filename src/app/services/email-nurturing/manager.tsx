@@ -335,7 +335,7 @@ function Overview({ d, compose }: { d: Dashboard; compose: ComposeFor }) {
   const items = [
     ["전체 발송", stats.sent, "통", "text-blue-700 dark:text-blue-300"],
     ["전달 성공",stats.delivered,"통","text-emerald-700 dark:text-emerald-300",percent(stats.deliveryRate)],
-    ["반송",stats.bounced,"통","text-orange-700 dark:text-orange-300",percent(stats.bounceRate)],
+    ["누적 반송",stats.bounced,"통","text-orange-700 dark:text-orange-300"],
     ["발송 실패",stats.failed,"건","text-red-700 dark:text-red-300"],
     ["예약 취소",stats.canceled,"건",""],
     ["발송 제외",stats.excluded,"건",""],
@@ -356,6 +356,16 @@ function Overview({ d, compose }: { d: Dashboard; compose: ComposeFor }) {
   return (
     <>
       <section aria-label="이메일 발송 요약">
+        {d.windowCounts && (
+          <div className="mb-3 rounded-lg border p-3 text-sm">
+            <strong>전체 강의 영구 반송률 · 재개 후 최근 24시간</strong>
+            <p className="mt-1 tabular-nums">
+              {d.windowCounts.sent ? percent(Math.round(10000 * d.windowCounts.hard / d.windowCounts.sent) / 100) : "집계 대상 없음"}
+              {" · 영구 반송 "}{n(d.windowCounts.hard)}건 / 발송 {n(d.windowCounts.sent)}건
+            </p>
+            <p className="text-muted-foreground">발신 계정 중지 건은 제외합니다. 100건 미만은 영구 반송 3건부터, 100건 이상은 2.5%부터 전체 발송을 중지합니다.</p>
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2>이메일 발송 요약</h2>
           <span className="text-sm text-muted-foreground">SES 수락 후 결과 대기 {n(stats.accepted)}통</span>

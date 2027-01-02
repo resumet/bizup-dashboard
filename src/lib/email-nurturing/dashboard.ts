@@ -24,6 +24,7 @@ export type Dashboard = {
   sales: ReturnType<typeof conversions>;
   configured: boolean;
   stopped?: boolean;
+  windowCounts?: { sent: number; hard: number };
   live: boolean;
   testEmail: string;
   revision: string | null;

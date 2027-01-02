@@ -75,7 +75,60 @@ try {
   assert.equal((await one("select count(*)::int n from email_suppressions")).n,2);
   await deliverEvent("Permanent","test","legacy-event");
   assert.equal((await one("select count(*)::int n from email_bounce_details")).n,4);
-  console.log("SES bounce webhook and database checks passed (offline)");
+  const migrate = async name => db.exec(await readFile("supabase/migrations/"+name+".sql","utf8"));
+  await migrate("20270102053731_email_domain_policy");
+  await migrate("20270102085315_email_safety");
+  const addJobs = (first,last) => db.exec(`insert into email_jobs(course_id,campaign_id,applicant,email,template_id,content_title,due,status,sent_at,ses_id)
+    select course_id,id,i::text,i||'@example.org',template_id,'demo',now(),'accepted',clock_timestamp(),'msg-'||i
+    from email_campaigns cross join generate_series(${first},${last}) i where step='a'`);
+  const bounce = async (i, sub="General") => db.query(
+    "select record_ses_bounce(id::text,$1,clock_timestamp(),ses_id,jsonb_build_object('bounceType','Permanent','bounceSubType',$2::text)) from email_jobs where ses_id=$3",
+    ["bounce-"+i+sub, sub, "msg-"+i]);
+  const stopped = async () => (await one("select stopped from email_safety")).stopped;
+  const counts = () => one("select sent::int,hard::int from email_window_counts()");
+  await addJobs(1,4);
+  await bounce(1,"AccountSuspended");
+  await bounce(2,"AccountSuspended");
+  await bounce(2);
+  await db.exec("insert into email_suppressions(email,reason) values('3@example.org','complained')");
+  await bounce(3,"AccountSuspended");
+  await migrate("20270102113023_email_resume_window");
+  assert.equal(await stopped(),true);
+  assert.deepEqual(await counts(),{sent:0,hard:0});
+  const resume = () => db.exec("update email_safety set stopped=false where singleton");
+  await resume();
+  const policy = async i => (await one(`select email_safety_check('${i}@example.org') v`)).v;
+  assert.equal(await policy(1),"held");
+  assert.equal(await policy(2),"excluded");
+  assert.equal(await policy(3),"excluded");
+  await bounce(4); // Late event from the preceding run.
+  await addJobs(5,104);
+  await bounce(5,"AccountSuspended");
+  assert.equal(await policy(5),"held");
+  await bounce(6);
+  await bounce(7);
+  assert.deepEqual(await counts(),{sent:99,hard:2});
+  assert.equal(await stopped(),false);
+  await bounce(8);
+  assert.equal(await stopped(),true);
+  await resume();
+  await addJobs(105,225);
+  await bounce(105);
+  await bounce(106);
+  await bounce(107);
+  assert.deepEqual(await counts(),{sent:121,hard:3});
+  assert.equal(await stopped(),false);
+  await db.exec("update email_jobs set sent_at=now()-interval '25 hours' where ses_id='msg-225'");
+  assert.deepEqual(await counts(),{sent:120,hard:3});
+  assert.equal((await one("select email_safety_check() v")).v,"stopped");
+  await resume();
+  await addJobs(226,325);
+  await bounce(226);
+  await bounce(227);
+  assert.equal(await stopped(),false);
+  await bounce(228);
+  assert.equal(await stopped(),true);
+  console.log("SES bounce webhook, account holds, resume window and thresholds passed (offline)");
 } finally {
   await db.close();
 }

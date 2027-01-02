@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 
-test("전체 중지, Gmail 전달 이력, 미확인 반송과 영구 반송률 1.8% 차단", async () => {
+test("초기 안전 정책 마이그레이션의 전체 중지, Gmail 전달 이력과 미확인 반송", async () => {
   const db = new PGlite();
   try {
     await db.exec(`create role anon; create role authenticated; create role service_role;

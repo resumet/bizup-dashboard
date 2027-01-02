@@ -310,7 +310,7 @@ test("발송 요약은 반복 이벤트와 예약 취소, 반송 후 제외를 �
    id:String(i),job_id:kind==="bounced"?"b":"a",kind,link:null,occurred_at:"2027-01-01"
  }));
  assert.deepEqual(emailSummary(jobs,events),{sent:2,delivered:1,bounced:1,failed:1,excluded:2,canceled:1,queued:0,sending:0,accepted:0,
-   bounceDomains:[["example.org",1]],opens:2,clicks:1,unsubscribed:0,complained:0,openRate:50,clickRate:50,bounceRate:50,deliveryRate:50});
+   bounceDomains:[["example.org",1]],opens:2,clicks:1,unsubscribed:0,complained:0,openRate:50,clickRate:50,deliveryRate:50});
  assert.equal(emailSummary([],events).deliveryRate,null);
 });
 
