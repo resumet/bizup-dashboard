@@ -143,6 +143,10 @@ try {
   const original = data.people;
   data.people = [{username:"미동의",email:"missing@example.org",eligible:false,reason:"동의 미확인"}];
   await button("수동발송").waitFor();
+  const summary = page.getByRole("region",{name:"이메일 발송 요약"});
+  await summary.getByText("전체 발송",{exact:true}).waitFor();
+  assert.equal(await summary.getByText("1통",{exact:true}).count(),2);
+  await summary.getByText("예약 취소",{exact:true}).waitFor();
   assert.equal(await page.getByRole("combobox",{name:"강의 연결"}).count(),0);
   assert.equal(await button("새로고침").count(),0);
   const header = page.locator("header").filter({has:button("옵션")});
@@ -152,6 +156,11 @@ try {
   assert.equal(await button("MD 일괄 등록").count(),0);
   await button("옵션").click();
   await button("MD 일괄 등록").waitFor();
+  await page.getByText("전체 이메일 순차 테스트",{exact:true}).click();
+  await page.getByText("resumet@gmail.com",{exact:true}).waitFor();
+  assert.ok(await button("전체 1통 테스트 발송").isEnabled());
+  page.once("dialog",dialog=>dialog.dismiss());
+  await button("전체 1통 테스트 발송").click();
   const highlight = page.getByLabel("강조색", {exact:true});
   const color = page.getByLabel("버튼색", {exact:true});
   assert.equal(await highlight.inputValue(),"#ffd09a");
@@ -174,11 +183,6 @@ try {
   await page.getByText("수신거부 테스트",{exact:true}).click();
   await page.getByLabel("테스트 수신 주소").fill("another@example.org");
   assert.ok(await button("테스트 메일 보내기").isDisabled());
-  await page.getByText("전체 이메일 순차 테스트",{exact:true}).click();
-  await page.getByText("resumet@gmail.com",{exact:true}).waitFor();
-  assert.ok(await button("전체 1통 테스트 발송").isEnabled());
-  page.once("dialog",dialog=>dialog.dismiss());
-  await button("전체 1통 테스트 발송").click();
   data.people = original;
   await button("대시보드").click();
   await button("옵션").click();

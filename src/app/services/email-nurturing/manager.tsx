@@ -7,7 +7,7 @@ import { DeliveryStatus } from "./delivery-status";
 import { SeriesTest } from "./delivery-test";
 import { SendPerformance, type ComposeFor } from "./send-performance";
 import {
-  deliveryRates,
+  emailSummary,
   engagement,
   group,
 } from "@/lib/email-nurturing/analytics";
@@ -325,18 +325,22 @@ function Cards({ items }: { items: Record<string, string | number> }) {
 }
 function Overview({ d, compose }: { d: Dashboard; compose: ComposeFor }) {
   const { people, jobs, events, sales: s } = d;
-  const count = (status: string) =>
-    jobs.filter((j) => j.status === status).length;
-  const delivered = new Set(
-    events.filter((e) => e.kind === "delivered").map((e) => e.job_id),
-  );
-  const bounced = new Set(
-    events.filter((e) => e.kind === "bounced").map((e) => e.job_id),
-  );
-  const complained = new Set(
-    events.filter((e) => e.kind === "complained").map((e) => e.job_id),
-  );
-  const { open, click, sent } = deliveryRates(jobs, events);
+  const stats = useMemo(() => emailSummary(jobs, events), [jobs, events]);
+  const percent = (v:number|null) => v === null ? "—" : v.toLocaleString("ko-KR")+"%";
+  const items = [
+    ["전체 발송", stats.sent, "통", "text-blue-700 dark:text-blue-300"],
+    ["전달 성공",stats.delivered,"통","text-emerald-700 dark:text-emerald-300",percent(stats.deliveryRate)],
+    ["반송",stats.bounced,"통","text-orange-700 dark:text-orange-300",percent(stats.bounceRate)],
+    ["발송 실패",stats.failed,"건","text-red-700 dark:text-red-300"],
+    ["예약 취소",stats.canceled,"건",""],
+    ["발송 제외",stats.excluded,"건",""],
+    ["발송 대기",stats.queued,"건",""],
+    ["처리 중",stats.sending,"건",""],
+    ["수신거부",stats.unsubscribed,"통",""],
+    ["스팸 신고",stats.complained,"통",""],
+    ["열람 추정",stats.opens,"회","",percent(stats.openRate)],
+    ["클릭",stats.clicks,"회","",percent(stats.clickRate)],
+  ] as const;
   const links = group(
     events.filter((e) => e.kind === "click"),
     (e) => e.link || "",
@@ -346,33 +350,37 @@ function Overview({ d, compose }: { d: Dashboard; compose: ComposeFor }) {
     s.hasOrders ? n(s.counts[key]) + "건 · " + money(s[key]) : "주문 미확인";
   return (
     <>
-      <Cards
-        items={{
-          "무료 신청자": people.length,
-          "수신 동의": people.filter((p) => p.consent).length,
-          "광고 발송 가능": people.filter((p) => p.eligible).length,
-          "발송 대기": count("queued"),
-          "누적 발송": n(sent) + "건",
-          "전달 성공": delivered.size,
-          "실패 / 반송": n(count("failed")) + " / " + n(bounced.size),
-          "스팸 신고": complained.size,
-          "평균 열람률 (추정)": open === null ? "—" : open + "%",
-          "평균 클릭률": click === null ? "—" : click + "%",
-          "결제 고객": s.hasOrders ? s.buyers : "주문 미확인",
-          순결제: money(s.net),
-        }}
-      />
-      <p>
-        열람 추정과 클릭은 이미지 차단·보안 프록시·자동 링크 검사에 영향을
-        받습니다. 평균은 전체 발송 건 중 한 번 이상 열람하거나 클릭한 메일의
-        비율입니다.
-      </p>
+      <section aria-label="이메일 발송 요약">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2>이메일 발송 요약</h2>
+          <span className="text-sm text-muted-foreground">SES 수락 후 결과 대기 {n(stats.accepted)}통</span>
+        </div>
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+          {items.map(([label,value,unit,color,rate]) => (
+            <div key={label} className={"rounded-lg border p-3 "+(label==="전체 발송"?"border-blue-200 bg-blue-50 dark:bg-blue-950/50":"")}>
+              <div className="text-sm text-muted-foreground">{label}</div>
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
+                <strong className={"text-xl tabular-nums "+color}>{n(value)}<span className="ml-0.5 text-sm">{unit}</span></strong>
+                {rate && <span className="text-xs tabular-nums text-muted-foreground">{rate}</span>}
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="text-muted-foreground">전체 발송은 발송 시각이 기록된 메일 기준입니다. 열람·클릭 횟수는 반복을 포함하며, 비율은 전체 발송 중 한 번 이상 해당 이벤트가 발생한 메일 기준입니다.</p>
+      </section>
+      <Cards items={{
+        "무료 신청자": people.length,
+        "수신 동의": people.filter((p) => p.consent).length,
+        "광고 발송 가능": people.filter((p) => p.eligible).length,
+        "결제 고객": s.hasOrders ? s.buyers : "주문 미확인",
+      }} />
       <SendPerformance d={d} compose={compose} />
       <section>
         <h2>ERP 결제 성과</h2>
         <Cards
           items={{
             "총 결제": money(s.gross),
+            순결제: money(s.net),
             취소: money(s.cancel),
             환불: money(s.refund),
             "미매칭 주문": s.unmatched,
@@ -740,7 +748,7 @@ function History({
                 {kst(j.sent_at)}
               </td>
               <td>
-                <DeliveryStatus status={j.status} error={j.error} />
+                <DeliveryStatus status={j.status} error={j.error} sent_at={j.sent_at} />
               </td>
               {["open", "click"].map((kind) => (
                 <td key={kind}>

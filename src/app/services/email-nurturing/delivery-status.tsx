@@ -1,3 +1,4 @@
+import { deliveryState } from "@/lib/email-nurturing/analytics";
 import { Badge } from "@/components/ui/badge";
 import { statusNames, type Job } from "@/lib/email-nurturing/model";
 
@@ -12,7 +13,9 @@ const colors: Record<string, string> = {
   unsubscribed: "bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200",
 };
 
-export function DeliveryStatus({ status, error }: Pick<Job, "status" | "error">) {
+export function DeliveryStatus(job: Pick<Job, "status" | "error" | "sent_at">) {
+  const {status,error}=job;
+  const state=deliveryState(job);
   let reason = error === status ? null : error;
   if (status === "failed" && error === "bounced") {
     reason = "이전 메일 반송으로 발송 제외";
@@ -22,8 +25,8 @@ export function DeliveryStatus({ status, error }: Pick<Job, "status" | "error">)
 
   return (
     <>
-      <Badge variant="secondary" className={colors[status]}>
-        {statusNames[status] ?? status}
+      <Badge variant="secondary" className={colors[state] ?? colors.unsubscribed}>
+        {state==="canceled"?"예약 취소":state==="excluded"?"발송 제외":statusNames[status] ?? status}
       </Badge>
       {reason && (
         <div className="mt-1 min-w-28 max-w-64 text-xs text-muted-foreground">

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { conversions, engagement, deliveryRates, sendKey } from "./analytics";
+import { conversions, engagement, deliveryRates, sendKey, emailSummary } from "./analytics";
 import { fill, dueAt, welcome, type Job } from "./model";
 import { emailVideo, youtubeStartSeconds } from "./video";
 
@@ -295,4 +295,21 @@ test("일정과 참여 혜택 상자의 치환 및 본문 보존", {skip:process
   assert.match(mail.html, /#eef3ff/);
   assert.ok(mail.text.includes("저녁 7시 30분") && mail.text.includes("다음 문단"));
   assert.doesNotMatch(mail.html, /\[(일정|혜택|\/상자)\]/);
+});
+
+test("발송 요약은 반복 이벤트와 예약 취소, 반송 후 제외를 구분한다",()=>{
+ const jobs=[
+   {id:"a",status:"delivered",sent_at:"2027-01-01"},
+   {id:"b",status:"bounced",sent_at:"2027-01-01"},
+   {id:"c",status:"failed",error:"웰컴 단계 중지 또는 재승인으로 예약 취소"},
+   {id:"d",status:"failed",error:"bounced"},
+   {id:"e",status:"failed",error:"MessageRejected"},
+   {id:"f",status:"unsubscribed",error:"unsubscribed"},
+ ].map(job=>({error:null,sent_at:null,...job}));
+ const events=["open","open","click","delivered","delivered","bounced","bounced"].map((kind,i)=>({
+   id:String(i),job_id:kind==="bounced"?"b":"a",kind,link:null,occurred_at:"2027-01-01"
+ }));
+ assert.deepEqual(emailSummary(jobs,events),{sent:2,delivered:1,bounced:1,failed:1,excluded:2,canceled:1,queued:0,sending:0,accepted:0,
+   opens:2,clicks:1,unsubscribed:0,complained:0,openRate:50,clickRate:50,bounceRate:50,deliveryRate:50});
+ assert.equal(emailSummary([],events).deliveryRate,null);
 });

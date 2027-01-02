@@ -52,6 +52,41 @@ export function engagement(jobs: Job[], events: Reaction[]) {
   }
   return { sent: sent.size, open: count("open"), click: count("click") };
 }
+export function deliveryState(job: Pick<Job, "status" | "sent_at" | "error">) {
+  const {status, sent_at, error} = job;
+  if (status === "cancelled" || status === "canceled" ||
+      (status === "failed" && !sent_at && error?.includes("예약 취소"))) return "canceled";
+  if (!sent_at && (status === "unsubscribed" ||
+    (status === "failed" && (["bounced","complained","unsubscribed","광고 이메일 수신 동의 미확인"].includes(error ?? "") || error?.includes("발송 대상에서 제외"))))) return "excluded";
+  return status;
+}
+
+export function emailSummary(jobs: Pick<Job, "id" | "status" | "sent_at" | "error">[], events: Reaction[]) {
+  const totals = {sent:0, queued:0, sending:0, accepted:0, failed:0, canceled:0, excluded:0, opens:0, clicks:0};
+  const ids = new Set<string>();
+  const unique = {delivered:new Set<string>(), bounced:new Set<string>(), complained:new Set<string>(),
+    unsubscribed:new Set<string>(), open:new Set<string>(), click:new Set<string>()};
+  for (const job of jobs) {
+    const state = deliveryState(job);
+    if (state === "failed" || state === "canceled" || state === "excluded" || state === "queued" || state === "sending") totals[state]++;
+    if (!job.sent_at) continue;
+    ids.add(job.id);
+    if (state === "accepted") totals.accepted++;
+    if (state === "delivered" || state === "bounced" || state === "complained" || state === "unsubscribed") unique[state].add(job.id);
+  }
+  totals.sent = ids.size;
+  for (const {job_id,kind} of events) {
+    if (!ids.has(job_id)) continue;
+    if (kind === "open") totals.opens++;
+    if (kind === "click") totals.clicks++;
+    if (Object.hasOwn(unique,kind)) unique[kind as keyof typeof unique].add(job_id);
+  }
+  const rate = (count:number) => totals.sent ? Math.round(count * 10000 / totals.sent) / 100 : null;
+  return {...totals, delivered:unique.delivered.size, bounced:unique.bounced.size, complained:unique.complained.size,
+    unsubscribed:unique.unsubscribed.size, openRate:rate(unique.open.size), clickRate:rate(unique.click.size),
+    bounceRate:rate(unique.bounced.size), deliveryRate:rate(unique.delivered.size)};
+}
+
 export function sendKey(job: Job) {
   return JSON.stringify([
     job.campaign_id,
