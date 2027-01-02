@@ -3,7 +3,8 @@ import { relativeApplicationDayLabel } from "@/lib/course-operations/closing-rep
 import { useMemo, type ReactNode } from "react";
 import type { Applicant } from "@/lib/free-students/model";
 import { summarizeApplicants } from "@/lib/free-students/summary";
-import { rosterMembership } from "@/lib/free-students/membership";
+import { membershipByChannel } from "@/lib/free-students/membership";
+import { ChannelMembership } from "./channel-membership";
 import { ApplicantMembership } from "./applicant-membership";
 
 const number = new Intl.NumberFormat("ko-KR");
@@ -22,9 +23,10 @@ function CategoryCounts({ title, counts, total }: { title: string; counts: [stri
 
 export function FreeStudentsSummary({ rows, liveDay }: { rows: Applicant[]; liveDay: string | null }) {
   const summary = useMemo(() => summarizeApplicants(rows, liveDay, "pair"), [rows, liveDay]);
-  const counts = useMemo(() => rosterMembership(rows), [rows]);
+  const { all, channels } = useMemo(() => membershipByChannel(rows), [rows]);
   return <FreeApplicationSummary summary={summary} total={rows.length} liveDay={liveDay}>
-    <ApplicantMembership counts={counts} unit="명" />
+    <ApplicantMembership counts={all} unit="명" />
+    <ChannelMembership channels={channels} unit="명" />
   </FreeApplicationSummary>;
 }
 

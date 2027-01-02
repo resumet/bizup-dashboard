@@ -20,7 +20,7 @@ function ranked(counts: Map<string, number>) {
   return Array.from(counts).sort(([a, aCount], [b, bCount]) => bCount - aCount || a.localeCompare(b, "ko"));
 }
 
-function paidApplicantChannel(source: string, medium: string) {
+export function paidApplicantChannel(source: string, medium: string): "메타" | "구글" | null {
   const path = source.replace(/\s/gu, "").toLowerCase();
   const platform = ["그로스임팩트", "grossimpact", "퍼널", "자체광고", "광고", "bizupclass.net"].includes(path)
     ? medium.replace(/\s/gu, "").toLowerCase() : path;

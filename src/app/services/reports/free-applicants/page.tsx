@@ -2,11 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ApplicantMembership } from "@/components/course-operations/applicant-membership";
+import { ChannelMembership, MembershipBar } from "@/components/course-operations/channel-membership";
 import { BackLink } from "@/components/layout/back-link";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDashboardCohort, formatDashboardWebinarDate } from "@/lib/dashboard/course-metadata";
-import { existingRate } from "@/lib/free-students/membership";
+import { adPlatforms, existingRate } from "@/lib/free-students/membership";
 import { loadFreeApplicantReport } from "@/lib/reports/free-applicants-server";
 
 async function Analysis() {
@@ -17,6 +18,7 @@ async function Analysis() {
   return (
     <>
       <ApplicantMembership counts={total} unit="건" />
+      <ChannelMembership channels={report.channels} unit="건" />
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">강의별 신청 현황 ({rows.length.toLocaleString("ko-KR")}개)</h2>
         <div className="overflow-hidden rounded-xl border">
@@ -27,6 +29,8 @@ async function Analysis() {
                 <TableHead>웨비나</TableHead>
                 {["전체 신청", "기가입자", "신규 가입자", "미확인", "기가입자 비율"].map(label =>
                   <TableHead key={label} className="text-right">{label}</TableHead>)}
+                {adPlatforms.map(platform =>
+                  <TableHead key={platform} className="text-center">{platform} · 신규 / 기가입</TableHead>)}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -44,6 +48,9 @@ async function Analysis() {
                     {[row.total, row.existing, row.joined, row.unknown].map((value, i) =>
                       <TableCell key={i} className="text-right">{value.toLocaleString("ko-KR")}명</TableCell>)}
                     <TableCell className="text-right font-semibold text-sky-700 dark:text-sky-300">{existingRate(row)}</TableCell>
+                    {adPlatforms.map(platform => (
+                      <TableCell key={platform}><MembershipBar counts={row.channels[platform]} unit="명" compact /></TableCell>
+                    ))}
                   </TableRow>
                 );
               })}
