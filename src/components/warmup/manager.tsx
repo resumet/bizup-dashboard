@@ -12,7 +12,8 @@ import {ko,localTime,numbers,states,statusAt,defaultTitle,template,unlockAt,type
 import {Challenge} from "./challenge";
 import {api,box,input,message,table,type IndexData} from "./client";
 import {courseBannerUrl} from "@/lib/course-operations/banner";
-import {Editor,UploadState} from "./editor";
+import {campaignShare,safeUrl} from "@/lib/warmup/model";
+import {Editor,Picture,UploadState} from "./editor";
 import {Results} from "./results";
 import {WarmupAiLink} from "./ai-link";
 import {readingReady} from "@/lib/warmup/model";
@@ -147,6 +148,8 @@ export function Manager({initialCourseId}:{initialCourseId?:string}){
   const isOpen=state==="published"||state==="scheduled";
   const locked=!!edit.version||!canEdit;
   const preview={...d,cover:course.banner_image_path?courseBannerUrl(course.id,course.updated_at):"",signupLink:course.landing_page_link?.trim(),chatLink:course.free_kakao_room_1_short_link?.trim(),days:d.days.map(day=>({...day,readings:day.readings?.filter(readingReady)})),instructor:course.instructor_name||"",course:course.name,cohort:course.cohort||"",eventAt:course.free_webinar_at||d.days[0].unlock,slug:edit.slug,loginReady:true,version:0};
+  const share=campaignShare(preview);
+  const og=d.og??{title:"",description:"",image:""};
   return <div className="space-y-5 text-sm">
     <div className="flex flex-wrap items-center gap-2">
       <Button size="icon" variant="outline" aria-label="캠페인 목록" disabled={busy} onClick={()=>dirty?setModal("나가기"):list()}><ArrowLeft/></Button>
@@ -175,6 +178,24 @@ export function Manager({initialCourseId}:{initialCourseId?:string}){
         <p className="break-all text-xs text-muted-foreground">{url}</p>
         <label className="block">인트로 문구<textarea className={input} rows={3} maxLength={1500} value={d.intro} onChange={e=>modify({intro:e.target.value})}/></label>
         <label className="block">CTA 문구<input className={input} maxLength={70} value={d.cta} onChange={e=>modify({cta:e.target.value})}/></label>
+        <details className="border-t pt-4">
+          <summary className="cursor-pointer font-semibold">공유 미리보기 (OG 설정)</summary>
+          <div className="mt-4 grid gap-3">
+            <div>미리보기 이미지<Picture course={course.id} url={og.image} update={image=>modify({og:{...og,image}})}/></div>
+            {og.image&&!safeUrl(og.image)&&<p role="alert" className="text-xs text-red-600">이미지 주소는 HTTPS로 입력해 주세요.</p>}
+            <label>공유 제목<input className={input} maxLength={150} placeholder={d.title} value={og.title} onChange={e=>modify({og:{...og,title:e.target.value}})}/></label>
+            <label>공유 설명<textarea className={input} rows={3} maxLength={300} placeholder={d.subtitle||d.intro} value={og.description} onChange={e=>modify({og:{...og,description:e.target.value}})}/></label>
+            <p className="text-xs text-muted-foreground">빈 항목에는 강의 대표이미지, 캠페인명, 부제 또는 인트로 문구가 적용됩니다.</p>
+            <div className="min-w-0 overflow-hidden rounded-xl border bg-background">
+              {share.image&&(!og.image||safeUrl(og.image))&&<img src={share.image} alt="공유 미리보기" className="aspect-[1.91] w-full object-cover"/>}
+              <div className="space-y-1 p-3">
+                <strong className="line-clamp-2 break-all">{share.title}</strong>
+                <p className="line-clamp-2 break-all text-muted-foreground">{share.description}</p>
+                <span className="text-xs text-muted-foreground">bizupclass.net</span>
+              </div>
+            </div>
+          </div>
+        </details>
         {!data.ready&&<p className="break-keep text-amber-800">카카오 키 설정 전에는 익명 참여와 참석 예약만 가능합니다.</p>}
         {isOpen&&<p className="text-muted-foreground">초안을 저장한 후 다시 게시하면 고객 화면에 반영됩니다.</p>}
       </section>

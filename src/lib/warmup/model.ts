@@ -41,6 +41,7 @@ export type Reading = z.infer<typeof readingSchema>;
 export type PublicReading = Reading & { day:number };
 export const readingPath = (slug:string,id:string) => "/challenge/"+slug+"/read/"+id;
 export const draftSchema = z.object({
+  og:z.object({title:z.string().trim().max(150),description:z.string().trim().max(300),image:url}).optional(),
   title:z.string().trim().min(1).max(150), cover:url, intro:z.string().max(1500), cta:z.string().max(70),
   homeTitle:z.string().max(150).optional(),subtitle:z.string().max(250).optional(),
   finale:z.object({title:z.string().max(200),message:z.string().max(4000),image:url,alt:z.string().max(300),next:z.string().max(100)}).optional(),
@@ -152,6 +153,11 @@ export function snapshot(draft:Draft,c:Course):Snapshot {
   }
   const days=draft.days.map(day=>({...day,readings:day.readings?.filter(readingReady),blocks:day.blocks.map(b=>({...b,...(b.comparison?{comparison:{...b.comparison,reasons:b.comparison.reasons.map(v=>v.trim())}}:{}),options:b.options.map(v=>v.trim())}))}));
   return {...draft,days,instructor:c.instructor_name,course:c.name,cohort:c.cohort,eventAt:c.free_webinar_at};
+}
+export function campaignShare(c:Pick<Draft,"og"|"title"|"cover"|"intro"|"subtitle">) {
+  const title=c.og?.title.trim()||c.title;
+  const description=c.og?.description.trim()||c.subtitle?.trim()||c.intro.replace(/\s+/g," ").trim().slice(0,160)||title;
+  return {title,description,image:c.og?.image||c.cover};
 }
 export function publicView(s:Snapshot,slug:string,version:number,loginReady:boolean,now=Date.now()):PublicCampaign {
   return {...s,finale:Date.parse(s.days[6].unlock)<=now?s.finale:undefined,slug,version,loginReady,days:s.days.map(d=>{

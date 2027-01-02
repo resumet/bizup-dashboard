@@ -57,5 +57,5 @@ export function validateAiDraft(input: unknown, original: Draft) {
   }
   if (Buffer.byteLength(JSON.stringify(draft)) > 1800000)
     throw Error("초안 용량을 1.8MB 이내로 줄여 주세요.");
-  return draft;
+  return {...draft,og:original.og};
 }

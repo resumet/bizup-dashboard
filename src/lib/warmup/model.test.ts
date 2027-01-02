@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {block,template,publicView,publicReading,snapshot,statusAt,emptyProgress,draftSchema,localTime} from "./model";
+import {campaignShare,block,template,publicView,publicReading,snapshot,statusAt,emptyProgress,draftSchema,localTime} from "./model";
 import {validateAction,engagement,progressOf,type EventRow} from "./participation";
 import {analyze} from "./report";
 import {funnel,exportHeaders,exportLine} from "./analytics";
@@ -123,4 +123,17 @@ test("객관식 채점과 A/B 표, 응답 및 미션 완료 문구를 저장하�
   assert.equal(send(vote,["가","나"]),null);
   assert.equal(send(vote,["나"])?.name,"vote_submit");
   assert.ok(d.days.every(day=>day.blocks.filter(b=>b.type==="mission").length===1));
+});
+
+test("공유 설정은 게시본에만 반영하고 빈 값은 캠페인과 강의에서 가져온다",()=>{
+  const original=draft();
+  const cover="https://example.org/course.jpg";
+  const og={title:"참여 안내",description:"오늘부터 시작해요",image:"https://example.org/share.jpg"};
+  const published=snapshot(draftSchema.parse({...original,og}),course);
+  const visible=publicView({...published,cover},"share",1,false);
+  assert.deepEqual(campaignShare(visible),og);
+  assert.equal(visible.cover,cover);
+  assert.deepEqual(campaignShare({...original,cover,subtitle:"부제"}),{title:original.title,description:"부제",image:cover});
+  assert.equal(campaignShare({...original,og:{...og,image:""},cover}).image,cover);
+  assert.equal(draftSchema.safeParse({...original,og:{...og,image:"javascript:void(0)"}}).success,false);
 });

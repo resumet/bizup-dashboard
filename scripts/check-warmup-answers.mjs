@@ -129,8 +129,12 @@ try {
   assert.equal(await chat.getAttribute("target"),"_blank");
   await page.getByAltText("미션 완료").evaluate(img=>img.decode());
   await page.getByText("첫 상품 후보를 찾으셨네요!").waitFor();
-  assert.equal(await page.getByRole("button",{name:/챌린지 홈/}).count(),0);
+  assert.equal(await page.locator("header").getByText("비즈업클래스").count(),0);
+  assert.equal(await page.locator("footer a + p").textContent(),"비즈업클래스");
   assert.equal(await signup.locator("..").getByRole("link").count(),2);
+  await page.locator("header").getByRole("button",{name:"챌린지 홈으로 돌아가기"}).click();
+  await page.getByRole("heading",{name:campaign.title,exact:true}).waitFor();
+  assert.equal(new URL(page.url()).pathname,"/challenge/test");
   console.log(
     "Single submit, validation, quiz, retry, edit and mission passed",
   );

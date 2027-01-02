@@ -2,12 +2,26 @@ import {notFound} from "next/navigation";
 import {getPublicData} from "../../../../backend";
 import {Challenge} from "@/components/warmup/challenge";
 import {ReadingArticle} from "@/components/warmup/reading";
-import type {PublicCampaign,PublicReading} from "@/lib/warmup/model";
+import type {Metadata} from "next";
+import {cache} from "react";
+import {campaignShare,safeUrl,type PublicCampaign,type PublicReading} from "@/lib/warmup/model";
 import {ArrowLeft} from "lucide-react";
 import {z} from "zod";
 
-export const metadata={title:"7일 챌린지 | 비즈업클래스",robots:{index:false,follow:false}};
-export default async function Page({params}:{params:Promise<{slug:string;day?:string[]}>}){
+type Props={params:Promise<{slug:string;day?:string[]}>};
+const loadCampaign=cache((slug:string)=>getPublicData<PublicCampaign>("warmup/"+slug));
+export async function generateMetadata({params}:Props):Promise<Metadata>{
+  const {slug}=await params;
+  const robots={index:false,follow:false};
+  const campaign=/^[a-z0-9-]{2,64}$/.test(slug)?await loadCampaign(slug):null;
+  if(!campaign)return {title:"7일 챌린지 | 비즈업클래스",robots};
+  const {title,description,image}=campaignShare(campaign);
+  const images=safeUrl(image)?[image]:[];
+  return {title,description,robots,
+    openGraph:{title,description,images,type:"website",locale:"ko_KR",siteName:"비즈업클래스"},
+    twitter:{card:images.length?"summary_large_image":"summary",title,description,images}};
+}
+export default async function Page({params}:Props){
   const {slug,day}=await params;
   if(!/^[a-z0-9-]{2,64}$/.test(slug))notFound();
   if(day?.length===2&&day[0]==="read"&&z.uuid().safeParse(day[1]).success){
@@ -23,7 +37,7 @@ export default async function Page({params}:{params:Promise<{slug:string;day?:st
     </main>;
   }
   if(day&&!/^day\/[1-7]$/.test(day.join("/")))notFound();
-  const campaign=await getPublicData<PublicCampaign>("warmup/"+slug);
+  const campaign=await loadCampaign(slug);
   if(!campaign)notFound();
   return <main className="min-h-dvh bg-slate-50">
     <Challenge campaign={campaign} initialDay={day?Number(day[1]):undefined}/>

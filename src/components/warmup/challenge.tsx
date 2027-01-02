@@ -225,8 +225,8 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
   }
   return <div ref={top} className="mx-auto min-h-full w-full max-w-[600px] break-keep bg-white px-5 pb-10 pt-5 text-base text-slate-950 [overflow-wrap:anywhere]">
     <header className="mb-6 flex items-center justify-between gap-2 font-bold">
-      {day&&!finished?<button className="flex min-h-11 items-center gap-1" onClick={()=>move()}><ArrowLeft size={18}/> 챌린지 홈</button>:<span>비즈업클래스</span>}
-      <span className="text-blue-700">{loaded?p.done.length+"/7 완료":"기록 확인 중"}</span>
+      {day&&<button type="button" aria-label="챌린지 홈으로 돌아가기" title="챌린지 홈으로 돌아가기" className="flex min-h-11 min-w-11 items-center gap-1 rounded-full hover:bg-slate-100" onClick={()=>move()}><ArrowLeft size={finished?24:18}/>{!finished&&"챌린지 홈"}</button>}
+      <span className="ml-auto text-blue-700">{loaded?p.done.length+"/7 완료":"기록 확인 중"}</span>
     </header>
     {offline&&<p role="alert" className="mb-4 rounded-xl bg-amber-50 p-4">참여 기록을 불러오지 못했습니다. <button className="underline" onClick={()=>location.reload()}>다시 시도</button></p>}
     {!current?<div className="space-y-5">
@@ -289,6 +289,6 @@ export function Challenge({campaign:c,initialDay,preview=false,onPreviewReading}
         </div>}
       </div>)}
     </article>}
-    <footer className="mt-10 border-t pt-5 text-center text-slate-600"><a href={preview?"https://bizupclass.net/public/policies/privacy":"/public/policies/privacy"} target="_blank" rel="noopener noreferrer" className="underline">개인정보 보호방침</a></footer>
+    <footer className="mt-10 border-t pt-5 text-center text-slate-600"><a href={preview?"https://bizupclass.net/public/policies/privacy":"/public/policies/privacy"} target="_blank" rel="noopener noreferrer" className="underline">개인정보 보호방침</a><p className="mt-2 text-sm font-semibold">비즈업클래스</p></footer>
   </div>;
 }
