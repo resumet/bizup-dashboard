@@ -113,17 +113,34 @@ export async function POST(request: Request, ctx: Context) {
             messageId: z.string().min(1),
             tags: z.object({ job: z.array(z.string()) }).passthrough(),
           }),
-          bounce: z.object({ bounceType: z.string() }).optional(),
+          bounce: z.object({
+            bounceType: z.string().min(1),
+            bounceSubType: z.string().nullish(),
+            bouncedRecipients: z.array(z.object({
+              emailAddress: z.string().nullish(),
+              status: z.string().nullish(),
+              diagnosticCode: z.string().nullish(),
+            })).optional(),
+          }).optional(),
         }),
       })
       .safeParse(await request.json());
     if (!event.success) return new Response(null, { status: 400 });
     const { detail, id, time } = event.data;
     const job = detail.mail.tags.job[0];
+    if (detail.eventType === "Bounce") {
+      if (!detail.bounce) return new Response(null, { status: 400 });
+      if (job === "test" || z.uuid().safeParse(job?.replace(/^test-/, "")).success) {
+        checked(await db.rpc("record_ses_bounce", {
+          p_tag: job, p_event: id, p_time: time,
+          p_message: detail.mail.messageId, p_bounce: detail.bounce,
+        }));
+      }
+      return new Response(null, { status: 204 });
+    }
     const status: Record<string, string> = {
       Send: "accepted",
       Delivery: "delivered",
-      Bounce: "bounced",
       Complaint: "complained",
       Reject: "failed",
       RenderingFailure: "failed",
@@ -146,7 +163,7 @@ export async function POST(request: Request, ctx: Context) {
           event_time: time,
           event_key: id,
           message_id: detail.mail.messageId,
-          hard: detail.bounce?.bounceType === "Permanent",
+          hard: false,
         }),
       );
     }

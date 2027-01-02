@@ -668,6 +668,9 @@ export async function POST(request: Request, ctx: Context) {
         account.data.user.email !== user.email
       )
         throw new Error("관리자 이메일을 확인하세요.");
+      const blocked = checked(await admin.from("email_suppressions")
+        .select("reason").eq("email", normalize(user.email)).eq("reason", "bounced").limit(1));
+      if (blocked?.length) throw new Error("영구 반송으로 발송이 제외된 주소입니다.");
       await sendMail(user.email, mail);
       checked(
         await admin
