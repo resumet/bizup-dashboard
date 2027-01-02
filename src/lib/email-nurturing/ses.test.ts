@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   SESv2Client,
   SendEmailCommand,
+  GetEmailAddressInsightsCommand,
   GetAccountCommand,
 } from "@aws-sdk/client-sesv2";
 
@@ -23,12 +24,22 @@ test(
       EMAIL_LIVE: "false",
       VERCEL_ENV: "production",
       EMAIL_PER_SECOND: "10",
+      NEXT_PUBLIC_SUPABASE_URL: "https://local.invalid",
+      SUPABASE_SERVICE_ROLE_KEY: "test",
     };
     t.after(() => {
       process.env = original;
     });
     const sends: SendEmailCommand[] = [];
+    let verdict = "HIGH";
+    let policy = "allow";
+    t.mock.method(globalThis, "fetch", async () => Response.json(policy));
     t.mock.method(SESv2Client.prototype, "send", async (command: unknown) => {
+      if (command instanceof GetEmailAddressInsightsCommand) {
+        if (verdict === "error") throw new Error("unavailable");
+        if (verdict === "trip") { policy = "stopped"; verdict = "HIGH"; }
+        return { MailboxValidation: { IsValid: { ConfidenceVerdict: verdict } } };
+      }
       if (command instanceof GetAccountCommand)
         return {
           ProductionAccessEnabled: true,
@@ -83,5 +94,11 @@ test(
       request.Content?.Simple?.Headers?.[1].Value,
       "List-Unsubscribe=One-Click",
     );
+    for (const value of ["MEDIUM", "LOW", "", "error", "trip"]) {
+      verdict = value;
+      await assert.rejects(sendMail("admin@example.org", mail), { status: value === "LOW" ? "excluded" : "held" });
+    }
+    await assert.rejects(sendMail("customer@example.org", mail, "job"), { status: "held" });
+    assert.equal(sends.length, 2);
   },
 );

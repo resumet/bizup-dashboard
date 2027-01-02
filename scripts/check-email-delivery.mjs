@@ -33,6 +33,8 @@ const { SESv2Client, SendEmailCommand } = require("@aws-sdk/client-sesv2");
 const accepted = new Set(),
   attempts = new Map();
 SESv2Client.prototype.send = async (command) => {
+  if (command instanceof require("@aws-sdk/client-sesv2").GetEmailAddressInsightsCommand)
+    return { MailboxValidation: { IsValid: { ConfidenceVerdict: "HIGH" } } };
   assert.ok(command instanceof SendEmailCommand);
   const { Content, Destination, EmailTags } = command.input;
   const email = Destination.ToAddresses[0];
@@ -60,6 +62,7 @@ globalThis.fetch = async (input, init) => {
   const url = new URL(input);
   assert.equal(url.origin, "https://local.invalid");
   const path = url.pathname.split("/").pop();
+  if (path === "email_safety_check") return Response.json("allow");
   const args = init?.body ? JSON.parse(init.body) : {};
   if (path === "email_test_runs") {
     const id = url.searchParams.get("id").slice(3);

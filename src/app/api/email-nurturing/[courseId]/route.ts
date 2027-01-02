@@ -1,5 +1,6 @@
 import { importNurtureMarkdown } from "@/lib/email-nurturing/markdown-import";
 import { excludedDomains } from "@/lib/email-nurturing/domain-policy";
+import { safetyCheck } from "@/lib/email-nurturing/safety";
 import { domainExcluded } from "@/lib/email-nurturing/domains";
 import {fullLetterSchema,readingUrl} from "@/lib/email-nurturing/full-letter";
 import { z } from "zod";
@@ -282,6 +283,7 @@ export async function GET(request: Request, ctx: Context) {
         ),
       ]);
     const sales = conversions(aud.people, orders, jobs, events);
+    const stopped = (await safetyCheck()) !== "allow";
     return dashboardResponse({
       course,
       settings: config,
@@ -301,8 +303,9 @@ export async function GET(request: Request, ctx: Context) {
       jobs,
       events,
       sales,
-      configured: configured(),
-      live: live(),
+      stopped,
+      configured: configured() && !stopped,
+      live: live() && !stopped,
       testEmail: user.email || "",
     } satisfies Dashboard);
   } catch (e) {
@@ -403,6 +406,9 @@ export async function POST(request: Request, ctx: Context) {
       return Response.json({ url });
     }
     const input = schema.parse(await request.json());
+    if ((input.action === "approve" || input.action === "test" || input.action === "test-send" ||
+      input.action === "test-series" || (input.action === "settings" && !input.paused)) &&
+      (await safetyCheck()) !== "allow") throw new Error("전체 이메일 발송이 중지되었습니다.");
     const ok = () => Response.json({ ok: true });
     if (input.action === "import-md") {
       const { drafts } = importNurtureMarkdown(input.source, course.free_webinar_at, input.versions);

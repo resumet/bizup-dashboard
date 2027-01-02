@@ -23,6 +23,7 @@ export type Dashboard = {
   events: Reaction[];
   sales: ReturnType<typeof conversions>;
   configured: boolean;
+  stopped?: boolean;
   live: boolean;
   testEmail: string;
   revision: string | null;

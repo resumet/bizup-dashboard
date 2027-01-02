@@ -281,7 +281,7 @@ function Detail({ viewer, id, initialAutomatic, options, showOptions, selector, 
       </nav>
       {!data.live && (
         <p className="rounded-lg bg-amber-50 p-3 text-amber-900">
-          {data.configured
+          {data.stopped ? "전체 이메일 발송이 중지되었습니다. 자동·예약·수동·테스트 발송과 재시도가 모두 중지됩니다." : data.configured
             ? "테스트 발송만 가능합니다."
             : "SES 설정 전입니다. 실제 이메일은 발송되지 않습니다."}
         </p>

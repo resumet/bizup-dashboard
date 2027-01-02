@@ -165,6 +165,8 @@ export type Reaction = {
 };
 export const statusNames: Record<string, string> = {
   domain_excluded: "도메인 제외",
+  held: "발송 보류",
+  excluded: "발송 제외",
   queued: "대기",
   sending: "처리 중",
   accepted: "SES 수락",

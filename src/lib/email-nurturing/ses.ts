@@ -3,7 +3,9 @@ import {
   SESv2Client,
   SendEmailCommand,
   GetAccountCommand,
+  GetEmailAddressInsightsCommand,
 } from "@aws-sdk/client-sesv2";
+import { DeliveryBlocked, requireSafety } from "./safety";
 import { link } from "./model";
 import type { renderMail } from "./render";
 const address = "bizupclass@bizupclass.com";
@@ -62,6 +64,19 @@ export async function sendMail(
 ) {
   if (!configured() || (id && !live()))
     throw new Error("SES 발송 설정이 필요합니다.");
+  to = to.trim().toLowerCase();
+  await requireSafety(to);
+  let verdict;
+  try {
+    const insights = await client.send(new GetEmailAddressInsightsCommand({ EmailAddress: to }));
+    verdict = insights.MailboxValidation?.IsValid?.ConfidenceVerdict;
+  } catch {
+    throw new DeliveryBlocked("held", "SES 주소 검증 오류로 보류했습니다.");
+  }
+  if (verdict === "LOW") throw new DeliveryBlocked("excluded", "SES 주소 검증 LOW로 제외했습니다.");
+  if (verdict !== "HIGH") throw new DeliveryBlocked("held", "SES 주소 검증 결과가 HIGH가 아니어서 보류했습니다.");
+  // The stop latch or suppression list may change during the SES lookup.
+  await requireSafety(to);
   const result = await client.send(
     new SendEmailCommand({
       FromEmailAddress: "비즈업클래스 <" + address + ">",

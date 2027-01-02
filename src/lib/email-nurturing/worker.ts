@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { type Campaign, type Settings, type Course, approvedReceipt, validEmail } from "./model";
 import { capacity, origin, sendMail } from "./ses";
 import { renderMail } from "./render";
+import { DeliveryBlocked, safetyCheck } from "./safety";
 
 export function checked<T>(result: {
   data: T;
@@ -12,6 +13,7 @@ export function checked<T>(result: {
   return result.data;
 }
 export async function enqueue() {
+  if ((await safetyCheck()) !== "allow") return;
   const db = createAdminClient();
   for (let i = 0; i < 12; i++)
     if (!checked(await db.rpc("email_enqueue"))) break;
@@ -27,6 +29,7 @@ type Claim = {
   attempts: number;
 };
 export async function dispatch(limit: number) {
+  if ((await safetyCheck()) !== "allow") return 0;
   const db = createAdminClient();
   const jobs = checked(
     await db.rpc("email_claim", { batch_size: limit }),
@@ -127,12 +130,13 @@ export async function dispatch(limit: number) {
           await db
             .from("email_jobs")
             .update({
-              status: retry ? "queued" : "failed",
+              status: err instanceof DeliveryBlocked ? err.status : retry ? "queued" : "failed",
               error:
-                code === "TooManyRequestsException"
+                err instanceof DeliveryBlocked ? err.message : code === "TooManyRequestsException"
                   ? "SES 한도 초과"
                   : code + " · SES 이벤트 대조 필요",
-              leased_until: new Date(Date.now() + 60000).toISOString(),
+              lease: null,
+              leased_until: retry ? new Date(Date.now() + 60000).toISOString() : null,
             })
             .eq("id", job.id)
             .eq("status", "sending"),

@@ -1,7 +1,7 @@
 "use server";
 
 import { policyAdmin } from "../landing-policies/access";
-import { parseDomains } from "@/lib/email-nurturing/domains";
+import { defaultExcludedDomains, parseDomains } from "@/lib/email-nurturing/domains";
 
 export async function saveDomains(value: string) {
   const admin = await policyAdmin();
@@ -9,6 +9,8 @@ export async function saveDomains(value: string) {
   let domains: string[];
   try {
     domains = parseDomains(value);
+    if (defaultExcludedDomains.some(domain => !domains.includes(domain)))
+      return { error: "카카오, 다음, 한메일, 네이트 도메인은 필수 제외 대상입니다." };
   } catch (error) {
     return { error: (error as Error).message };
   }
