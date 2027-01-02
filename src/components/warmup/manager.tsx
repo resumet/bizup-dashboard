@@ -30,7 +30,32 @@ function rebase(draft:Draft,c:Course,clone=false):Draft{
 }
 async function copy(value:string,kind="주소"){
   try{await navigator.clipboard.writeText(value);toast(kind+"를 복사했습니다.");}
-  catch{toast("주소를 선택해 직접 복사해 주세요.",{tone:"error"});}
+  catch{toast(kind+"를 선택해 직접 복사해 주세요.",{tone:"error"});}
+}
+function ChatNotice({title,url,state}:{title:string;url:string;state:Campaign["status"]}){
+  const notice=`📌 무료특강이 끝나고 “아, 이걸 물어볼걸!” 하고 후회한 적 있으세요?
+
+이번엔 질문 1개를 미리 준비해 오세요.
+〈${title}〉에서 하루에 미션 1개씩, 딱 7일만 함께해요.
+
+미션을 먼저 해보면 내가 어디서 막히는지 알게 돼요. 그냥 들었다면 지나쳤을 설명이 내 문제를 푸는 힌트가 됩니다.
+
+✅ 매일 미션 1개를 끝내고 완료 버튼 누르기
+✅ 막힌 부분은 한 줄로 적어두기
+✅ 마지막 7일차까지 빠짐없이 참여하기
+
+하루 놓치셨어도 괜찮아요. 빠진 미션부터 이어서 해보세요. 7일차까지 해보고 오시면 무료특강에서 훨씬 더 많은 걸 얻어 가실 수 있어요. 🙌
+
+👇 오늘의 미션 시작하기
+${url}?src=kakao_notice`;
+  return <div className="space-y-3 border-t pt-4">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="font-semibold">단톡방 참여 안내문</h3>
+      <Button type="button" onClick={()=>copy(notice,"링크가 포함된 안내 문구")}><Copy/>안내문과 링크 복사</Button>
+    </div>
+    {state!=="published"&&<p className="text-sm text-amber-700">현재 공개 전이거나 종료된 캠페인입니다. 게시 상태를 확인한 후 공유해 주세요.</p>}
+    <div className="select-text whitespace-pre-wrap break-words rounded-xl bg-muted/50 p-4 leading-6">{notice}</div>
+  </div>;
 }
 export function Manager({initialCourseId}:{initialCourseId?:string}){
   const [index,setIndex]=useState<IndexData>();
@@ -210,6 +235,7 @@ export function Manager({initialCourseId}:{initialCourseId?:string}){
         <Button variant="outline" onClick={()=>copy(url)}><Copy/>링크 복사</Button>
         {state==="published"&&<Button asChild variant="outline"><a href={url} target="_blank" rel="noopener noreferrer"><ExternalLink/>페이지 열기</a></Button>}</div>
       {canEdit&&isOpen&&<div className="flex gap-2"><Button variant="outline" disabled={dirty} onClick={()=>setModal("게시 해제")}>게시 해제</Button><Button disabled={dirty} variant="destructive" onClick={()=>setModal("종료")}>캠페인 종료</Button></div>}
+      <ChatNotice title={(isOpen&&edit.published?.title)||d.title} url={url} state={state}/>
     </section>:edit.id&&<Results published={edit.published} id={edit.id} title={d.title} tab={tab} permissions={data.permissions}/>}
     <Dialog open={!!modal} onOpenChange={value=>{if(!value&&!busy)setModal("");}}>
       <DialogContent aria-describedby={undefined} className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"><DialogTitle>{modal}</DialogTitle>
