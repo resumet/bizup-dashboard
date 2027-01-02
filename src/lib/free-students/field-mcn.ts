@@ -1,5 +1,6 @@
 import { maskOrderStudentName, maskOrderStudentPhone } from "@/lib/course-orders/student-roster";
 import { applicantValue, type Applicant } from "./model";
+import { membership } from "./membership";
 
 export const isFieldMcnApplicant = (row: Applicant) => String(row.inflowPath ?? "").trim() === "현장속으로_자체MCN";
 
@@ -20,13 +21,6 @@ function maskEmail(value: string) {
   if (!parts) return "****";
   const local = Array.from(parts[1]);
   return local.slice(0, -4).join("") + "*".repeat(Math.min(4, local.length)) + parts[2];
-}
-
-function membership(value: Applicant["isNewUser"]) {
-  const flag = String(value ?? "").trim().toLowerCase();
-  if (["true", "1", "y", "yes", "예", "신규", "신규회원"].includes(flag)) return "신규회원";
-  if (["false", "0", "n", "no", "아니오", "아니요", "기존", "기존회원"].includes(flag)) return "기존회원";
-  return "미확인";
 }
 
 export function fieldMcnRows(applicants: Applicant[], masked: boolean) {

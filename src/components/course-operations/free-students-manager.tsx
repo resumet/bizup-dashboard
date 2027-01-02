@@ -16,6 +16,7 @@ import { ToastNotice } from "@/components/ui/toast";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 const pageSize = 100;
+const pair = (row: FreeStudentsSnapshot["rows"][number]) => (String(row.inflowPath ?? "").trim() || "유입정보 없음")+" · "+(String(row.mediaChannel ?? "").trim() || "미기재");
 
 export function FreeStudentsManager({ courseId, liveDay, landingPageLink, initialSnapshot, initialApplicantIndex = null, staleSelection = false }: {
   courseId: string; liveDay: string | null; landingPageLink: string; initialSnapshot: FreeStudentsSnapshot | null;
@@ -34,7 +35,6 @@ export function FreeStudentsManager({ courseId, liveDay, landingPageLink, initia
   const router = useRouter();
   const [channel, setChannel] = useState("");
   const all = useMemo(()=>snapshot?.rows ?? [],[snapshot]);
-  const pair = (row:typeof all[number]) => (String(row.inflowPath ?? "").trim() || "유입정보 없음")+" · "+(String(row.mediaChannel ?? "").trim() || "미기재");
   const channels = useMemo(()=>{
     const counts = new Map<string,number>();
     for (const row of all) counts.set(pair(row),(counts.get(pair(row)) ?? 0)+1);
@@ -109,7 +109,7 @@ export function FreeStudentsManager({ courseId, liveDay, landingPageLink, initia
         {channels.map(([key,count])=><option key={key} value={key}>{key} ({count.toLocaleString("ko-KR")}명)</option>)}
       </select>
     </div>
-    <FreeStudentsSummary rows={displayed} liveDay={liveDay} />
+    <FreeStudentsSummary rows={rows} liveDay={liveDay} />
     {stale ? <p role="status" className="text-sm text-muted-foreground">이 검색 결과의 행을 찾을 수 없습니다. 현재 명단에서 다시 검색해 주세요.</p> : null}
     <div className="flex flex-wrap justify-between gap-2 text-sm text-muted-foreground"><span>전체 {all.length.toLocaleString("ko-KR")}명 · 필터 결과 {rows.length.toLocaleString("ko-KR")}명</span>{snapshot ? <span>최근 가져오기 {applicantValue("appliedAt", snapshot.updated_at)}</span> : null}</div>
     <div className="rounded-lg border"><Table><TableHeader><TableRow>{applicantColumns.map(([key, label]) => <TableHead key={key}>{label}</TableHead>)}</TableRow></TableHeader>
