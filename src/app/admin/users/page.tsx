@@ -193,6 +193,7 @@ export default async function AdminUsersPage({
       <div className="mx-auto max-w-[1900px] space-y-6 px-5 py-8 lg:px-8">
         <section><div className="mb-3 flex items-center justify-between"><h2 className="text-xl font-semibold">완료된 사전 준비 알림</h2><Button asChild variant="outline" size="sm"><Link href="/admin/dashboard-alerts">더보기</Link></Button></div><Card><CardContent className="p-5"><DashboardAlertCompletions initialItems={completedAlerts} /></CardContent></Card></section>
         <Button asChild variant="outline"><Link href="/admin/landing-settings">국내매체 랜딩페이지 설정</Link></Button>
+        <Button asChild variant="outline"><Link href="/admin/email-nurturing">이메일 육성 설정</Link></Button>
         <CommonLinksManager />
         <ShortUrlKeyManager />
         <RequiredPhoneSalesContacts />

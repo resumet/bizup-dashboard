@@ -14,6 +14,7 @@ export const ADMIN_ACCOUNT_MENU_ITEMS: readonly AdminAccountMenuItem[] = [
   { label: "비품 관리", href: "/admin/supplies" },
   { label: "캘린더 항목 관리", href: "/admin/calendar" },
   { label: "국내매체 랜딩페이지 설정", href: "/admin/landing-settings" },
+  { label: "이메일 육성 설정", href: "/admin/email-nurturing" },
   { label: "랜딩 정책 관리", href: "/admin/landing-policies" },
   { label: "실험실", href: "/admin/labs" },
 ] as const;

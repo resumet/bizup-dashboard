@@ -68,6 +68,7 @@ export function emailSummary(jobs: Pick<Job, "id" | "email" | "status" | "sent_a
     unsubscribed:new Set<string>(), open:new Set<string>(), click:new Set<string>()};
   for (const job of jobs) {
     const state = deliveryState(job);
+    if (state === "domain_excluded") totals.excluded++;
     if (state === "failed" || state === "canceled" || state === "excluded" || state === "queued" || state === "sending") totals[state]++;
     if (!job.sent_at) continue;
     recipients.set(job.id, job.email);

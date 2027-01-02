@@ -1,4 +1,6 @@
 import { importNurtureMarkdown } from "@/lib/email-nurturing/markdown-import";
+import { excludedDomains } from "@/lib/email-nurturing/domain-policy";
+import { domainExcluded } from "@/lib/email-nurturing/domains";
 import {fullLetterSchema,readingUrl} from "@/lib/email-nurturing/full-letter";
 import { z } from "zod";
 import { createHash, randomBytes } from "node:crypto";
@@ -119,7 +121,7 @@ async function all<T>(
 }
 async function audience(access: Access) {
   const { admin, courseId } = access;
-  const [snapshot, consents, suppressed] = await Promise.all([
+  const [snapshot, consents, suppressed, domains] = await Promise.all([
     loadFreeStudents(admin, courseId),
     all<{ email: string }>((a, b, options) =>
       admin
@@ -136,6 +138,7 @@ async function audience(access: Access) {
         .order("email")
         .range(a, b),
     ),
+    excludedDomains(admin),
   ]);
   const yes = new Set(consents.map((c) => c.email)),
     blocked = new Map(suppressed.map((s) => [s.email, s.reason]));
@@ -146,6 +149,8 @@ async function audience(access: Access) {
       consent = yes.has(email);
     const reason = !validEmail(email)
       ? "주소 확인"
+      : domainExcluded(email, domains)
+        ? "도메인 제외"
       : byEmail.get(email)?.length !== 1
         ? "중복 주소"
         : blocked.has(email)
@@ -558,6 +563,8 @@ export async function POST(request: Request, ctx: Context) {
       const scope = {course_id:courseId,admin_id:user.id,email:input.email};
       let sent = 0;
       for (const {token,mail,label} of messages) {
+        if (domainExcluded(input.email, await excludedDomains(admin)))
+          throw new Error("도메인 제외 · 테스트 이메일을 발송할 수 없습니다.");
         if (!sent) {
           const result = checked(await admin.rpc("reserve_email_test", {
             p_id:token,p_course:courseId,p_admin:user.id,p_email:input.email,p_links:mail.links,
@@ -668,6 +675,8 @@ export async function POST(request: Request, ctx: Context) {
         account.data.user.email !== user.email
       )
         throw new Error("관리자 이메일을 확인하세요.");
+      if (domainExcluded(user.email, await excludedDomains(admin)))
+        throw new Error("도메인 제외 · 테스트 이메일을 발송할 수 없습니다.");
       const blocked = checked(await admin.from("email_suppressions")
         .select("reason").eq("email", normalize(user.email)).eq("reason", "bounced").limit(1));
       if (blocked?.length) throw new Error("영구 반송으로 발송이 제외된 주소입니다.");

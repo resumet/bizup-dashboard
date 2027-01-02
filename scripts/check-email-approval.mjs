@@ -50,6 +50,7 @@ const admin = {
     const rows = {
       workspace_members: [{ role: "admin" }],
       email_settings: [settings],
+      email_domain_policy: [{ domains: ["kakao.com","daum.net","hanmail.net","nate.com"] }],
       email_consents: [],
       email_suppressions: [],
       email_test_runs: [],
