@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { preloadEmailDashboard } from "@/lib/email-nurturing/preload";
 import { Mail, Sprout } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useId, useRef, useState } from "react";
@@ -81,9 +82,16 @@ export function CourseManagementMenu({ courseId, align = "end", itemClassName, r
   }
   function renderLink(item: CourseNavigationItem) {
     const Icon = courseMenuIcons[item.kind];
+    const prepare = item.kind === "email-nurturing" && !openLinksInNewTab
+      ? () => {
+          router.prefetch(item.href);
+          preloadEmailDashboard(courseId);
+        }
+      : undefined;
     return (
       <DropdownMenuItem key={item.kind} asChild className={itemClassName}>
         <Link href={item.href} prefetch={item.prefetch}
+          onMouseEnter={prepare} onFocus={prepare} onTouchStart={prepare}
           target={openLinksInNewTab ? "_blank" : undefined} rel={openLinksInNewTab ? "noopener noreferrer" : undefined}>
           <Icon aria-hidden="true" />{item.label}
         </Link>

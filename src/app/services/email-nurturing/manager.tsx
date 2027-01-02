@@ -1,5 +1,7 @@
 "use client";
-import { useEffect, useState, useMemo } from "react";
+import { lazy, Suspense, useEffect, useState, useMemo } from "react";
+import { takeEmailDashboard } from "@/lib/email-nurturing/preload";
+import { SummaryLoading } from "./summary-loading";
 import { toast } from "@/components/ui/toast";
 import type { Dashboard } from "@/lib/email-nurturing/dashboard";
 import { Rows } from "./rows";
@@ -19,10 +21,10 @@ import {
 } from "@/lib/email-nurturing/model";
 import { MarkdownUpload } from "./markdown-upload";
 import { contrast, defaultColors, emailColors, highlightStyle, hexPattern } from "@/lib/email-nurturing/letter-colors";
-import { Composer } from "./composer";
 import { Settings2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import styles from "./panel.module.css";
+const Composer = lazy(() => import("./composer").then(m => ({ default: m.Composer })));
 const tabs = [
   "대시보드",
   "신청자",
@@ -54,11 +56,13 @@ async function api(url: string, body?: object) {
   return result;
 }
 export function Manager({
+  viewer = "",
   courses,
   initialCourseId,
   initialAutomatic = false,
 }: {
   initialAutomatic?: boolean;
+  viewer?: string;
   initialCourseId?: string;
   courses: { id: string; label: string }[];
 }) {
@@ -94,7 +98,7 @@ export function Manager({
   );
   return (
     <main className={styles.panel}>
-      {id ? <Detail header={header} key={id} id={id} initialAutomatic={initialAutomatic} options={options} showOptions={showOptions} selector={selector} /> :
+      {id ? <Detail viewer={viewer} header={header} key={id} id={id} initialAutomatic={initialAutomatic} options={options} showOptions={showOptions} selector={selector} /> :
         <>{header()}<p>{initialCourseId ? "해당 강의는 이메일 육성을 시작할 수 없습니다." : "선택 가능한 강의가 없습니다."}</p>
         <Options open={options} change={showOptions} selector={selector}/></>}
     </main>
@@ -172,7 +176,7 @@ function LinkSettings({d,act,close}:{d:Dashboard;act:Act;close:()=>void}) {
     <button className="justify-self-end rounded-md bg-blue-600 px-4 py-2 text-white" disabled={saving}>{saving?"저장 중":"옵션 저장"}</button>
   </form>;
 }
-function Detail({ id, initialAutomatic, options, showOptions, selector, header }: { header:(action?:React.ReactNode)=>React.ReactNode; id: string; initialAutomatic: boolean; options:boolean; showOptions:OptionProps["change"]; selector:React.ReactNode }) {
+function Detail({ viewer, id, initialAutomatic, options, showOptions, selector, header }: { viewer:string; header:(action?:React.ReactNode)=>React.ReactNode; id: string; initialAutomatic: boolean; options:boolean; showOptions:OptionProps["change"]; selector:React.ReactNode }) {
   const url = "/api/email-nurturing/" + id;
   const [data, set] = useState<Dashboard>(),
     [error, fail] = useState(""),
@@ -191,7 +195,8 @@ function Detail({ id, initialAutomatic, options, showOptions, selector, header }
   const [refresh, reload] = useState(0);
   useEffect(() => {
     let ignore = false;
-    api(url)
+    const load = async () => (!refresh && await takeEmailDashboard(id, viewer)) || api(url);
+    load()
       .then((d) => {
         if (!ignore) {
           set(d);
@@ -204,7 +209,7 @@ function Detail({ id, initialAutomatic, options, showOptions, selector, header }
     return () => {
       ignore = true;
     };
-  }, [url, refresh]);
+  }, [url, refresh, id, viewer]);
   const act: Act = async (body, notice) => {
     wait(true);
     try {
@@ -245,7 +250,7 @@ function Detail({ id, initialAutomatic, options, showOptions, selector, header }
         {error} <button onClick={() => reload((x) => x + 1)}>다시 시도</button>
       </p></>
     );
-  if (!data) return <>{header()}{dialog}<p>신청자와 발송 이력을 불러오는 중입니다.</p></>;
+  if (!data) return <>{header()}{dialog}<SummaryLoading /></>;
   return (
     <>
     {header(<button type="button" disabled={busy} onClick={() => void act({
@@ -294,7 +299,7 @@ function Detail({ id, initialAutomatic, options, showOptions, selector, header }
         />
       )}
       {(tab === 2 || tab === 3) && (
-        <Composer
+        <Suspense fallback={<p>편집기를 불러오는 중입니다.</p>}><Composer
           key={tab === 3 ? "auto-" + importRevision : "manual"}
           draft={draft}
           recipients={tab === 2 ? recipients : undefined}
@@ -302,7 +307,7 @@ function Detail({ id, initialAutomatic, options, showOptions, selector, header }
           d={data}
           act={act}
           automatic={tab === 3}
-        />
+        /></Suspense>
       )}
       {tab === 4 && <History d={data} initial={email} act={act} />}
     </fieldset>

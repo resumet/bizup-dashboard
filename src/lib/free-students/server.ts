@@ -15,10 +15,10 @@ export async function authorizeFreeStudents(courseId: string) {
   const { data: course, error } = await admin.from("courses").select("id,name,instructor_name,free_webinar_at,webinar_youtube_live_url,free_kakao_room_1_link,free_kakao_room_1_short_link,course_viewing_link,encore_zoom_url,cohort,workspace_id,landing_page_link,google_landing_page_link").eq("id", courseId).maybeSingle();
   if (error) throw new FreeStudentsError("강의를 조회하지 못했습니다.", 500);
   if (!course) throw new FreeStudentsError("강의를 찾을 수 없습니다.", 404);
-  const member = await admin.from("workspace_members").select("user_id").eq("workspace_id", course.workspace_id).eq("user_id", user.id).maybeSingle();
+  const member = await admin.from("workspace_members").select("user_id,role").eq("workspace_id", course.workspace_id).eq("user_id", user.id).maybeSingle();
   if (member.error) throw new FreeStudentsError("접근 권한을 확인하지 못했습니다.", 500);
   if (!member.data) throw new FreeStudentsError("강의 명단을 관리할 권한이 없습니다.", 403);
-  return { admin, user, course };
+  return { admin, user, course, memberRole: member.data.role };
 }
 
 export async function loadFreeStudents(admin: ReturnType<typeof createAdminClient>, courseId: string): Promise<FreeStudentsSnapshot | null> {

@@ -48,15 +48,7 @@ type Context = { params: Promise<{ courseId: string }> };
 async function access(ctx: Context) {
   const { courseId } = await ctx.params;
   const data = await authorizeFreeStudents(courseId);
-  const role = checked(
-    await data.admin
-      .from("workspace_members")
-      .select("role")
-      .eq("user_id", data.user.id)
-      .eq("workspace_id", data.course.workspace_id)
-      .single(),
-  );
-  if (!hasAdminAccess(data.user.email, role?.role))
+  if (!hasAdminAccess(data.user.email, data.memberRole))
     throw new FreeStudentsError("관리자만 사용할 수 있습니다.", 403);
   return { ...data, courseId };
 }
@@ -98,36 +90,49 @@ async function all<T>(
   fetchPage: (
     from: number,
     to: number,
+    options: { count?: "exact" },
   ) => PromiseLike<{
     data: unknown[] | null;
+    count?: number | null;
     error: { message: string } | null;
   }>,
 ) {
-  const rows: T[] = [];
-  for (;;) {
-    const page = checked(
-      await fetchPage(rows.length, rows.length + 499),
-    ) as T[];
-    rows.push(...page);
-    if (page.length < 500) return rows;
+  const first = await fetchPage(0, 999, { count: "exact" });
+  const rows = checked(first) as T[];
+  if (first.count == null) {
+    while (rows.length && rows.length % 1000 === 0) {
+      const page = checked(await fetchPage(rows.length, rows.length + 999, {})) as T[];
+      rows.push(...page);
+      if (page.length < 1000) break;
+    }
+    return rows;
   }
+  const size = rows.length;
+  if (!size) return rows;
+  for (let start = size; start < first.count; start += size * 3) {
+    const batch = [];
+    for (let i = start; i < first.count && i < start + size * 3; i += size)
+      batch.push(fetchPage(i, i + size - 1, {}));
+    for (const result of await Promise.all(batch)) rows.push(...checked(result) as T[]);
+  }
+  return rows;
 }
 async function audience(access: Access) {
   const { admin, courseId } = access;
   const [snapshot, consents, suppressed] = await Promise.all([
     loadFreeStudents(admin, courseId),
-    all<{ email: string }>((a, b) =>
+    all<{ email: string }>((a, b, options) =>
       admin
         .from("email_consents")
-        .select("email")
+        .select("email", options)
         .eq("course_id", courseId)
         .order("id")
         .range(a, b),
     ),
-    all<{ email: string; reason: string }>((a, b) =>
+    all<{ email: string; reason: string }>((a, b, options) =>
       admin
         .from("email_suppressions")
-        .select("email,reason")
+        .select("email,reason", options)
         .order("email")
         .range(a, b),
     ),
@@ -239,21 +244,22 @@ export async function GET(request: Request, ctx: Context) {
             .order("id")
             .range(a, b),
         ),
-        all<Job>((a, b) =>
+        all<Job>((a, b, options) =>
           admin
             .from("email_jobs")
             .select(
               "id,campaign_id,applicant,email,due,sent_at,status,error,ses_id,template_id,content_title,sent_subject",
+              options,
             )
             .eq("course_id", courseId)
             .order("id")
             .range(a, b),
         ),
-        all<Reaction>((a, b) =>
+        all<Reaction>((a, b, options) =>
           admin
             .from("email_events")
             .select(
-              "id,job_id,occurred_at,kind,link,email_jobs!inner(course_id)",
+              "id,job_id,occurred_at,kind,link,email_jobs!inner(course_id)", options,
             )
             .eq("email_jobs.course_id", courseId)
             .order("id")

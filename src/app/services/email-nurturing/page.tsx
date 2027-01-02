@@ -28,6 +28,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   return (
     <Manager
       key={courseId}
+      viewer={user.email ?? ""}
       initialCourseId={courseId}
       courses={sortByNearestWebinar(data.filter(isSelectableCourse)).map(
         (c) => ({

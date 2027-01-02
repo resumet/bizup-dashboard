@@ -96,7 +96,7 @@ stub("../src/lib/free-students/server.ts", {
   FreeStudentsError: class extends Error {
     constructor(message, status) { super(message); this.status = status; }
   },
-  authorizeFreeStudents: async () => ({ admin, course, user }),
+  authorizeFreeStudents: async () => ({ admin, course, user, memberRole: "admin" }),
   loadFreeStudents: async () => null,
 });
 const { POST } = require("../src/app/api/email-nurturing/[courseId]/route.ts");
