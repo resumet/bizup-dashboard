@@ -8,12 +8,28 @@ import {
   currentSeoulDate,
   extractGoogleSpreadsheetId,
   filterAdPerformanceSourceRowsBeforeDate,
+  newestAdPerformanceRows,
   normalizeAdPerformanceSourceRows,
   resolveAdPerformanceSourceDate,
   updateSheetChatMembers,
 } from "./sheet-workspace";
 
 const spreadsheetId = "1tV5C6o_MBrX2UIp26fFJ-rXV2p3sFyorGZx_IVg8_4c";
+
+test("강의별 표시 순서는 연도를 해석해 최신순으로 정렬하고 원본과 날짜 없는 행의 순서를 보존한다", () => {
+  const rows = [["합계"], ["1월 1일"], ["12월31일"], ["기타"], ["2027-01-02"], ["12/30"]];
+  const snapshot = structuredClone(rows);
+  assert.deepEqual(newestAdPerformanceRows(rows, "2026-12-26").map(row => row[0]),
+    ["2027-01-02", "1월 1일", "12월31일", "12/30", "합계", "기타"]);
+  assert.deepEqual(rows, snapshot);
+});
+
+test("100행을 넘어도 최신 날짜부터 첫 페이지에 표시한다", () => {
+  const rows = Array.from({ length: 102 }, (_, i) => [new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10)]);
+  const ordered = newestAdPerformanceRows(rows, "2026-01-01");
+  assert.equal(ordered[0][0], "2026-04-12");
+  assert.deepEqual(ordered.slice(100), [["2026-01-02"], ["2026-01-01"]]);
+});
 
 test("Google Sheets URL만 허용하고 문서 ID를 추출한다", () => {
   assert.equal(

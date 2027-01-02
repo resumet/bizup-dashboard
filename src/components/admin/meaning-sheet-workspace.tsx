@@ -17,7 +17,7 @@ import {
   Upload,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -63,6 +63,7 @@ import {
   AD_PERFORMANCE_VISIBLE_SOURCE_COLUMN_COUNT,
   adPerformanceDataRows,
   firstAdSpendDate,
+  newestAdPerformanceRows,
   canonicalGoogleSpreadsheetUrl,
   extractGoogleSpreadsheetId,
 } from "@/lib/ad-performance/sheet-workspace";
@@ -209,12 +210,16 @@ export function MeaningSheetWorkspace({
     .slice(0, HEADER_ROW_COUNT)
     .map((row) => row.slice(0, AD_PERFORMANCE_VISIBLE_SOURCE_COLUMN_COUNT));
   const headers = buildAdPerformanceTableHeaders(headerRows, unifiedUpdate);
-  const dataRows = adPerformanceDataRows(sourceRows, dashboardStartDate, unifiedUpdate ? sheetState?.tracking : null, sheetState?.manualInputs);
+  const dataRows = useMemo(() => adPerformanceDataRows(
+    sheetState?.sourceRows ?? [], dashboardStartDate, unifiedUpdate ? sheetState?.tracking : null, sheetState?.manualInputs,
+  ), [sheetState, dashboardStartDate, unifiedUpdate]);
+  const displayRows = useMemo(() => unifiedUpdate ? newestAdPerformanceRows(dataRows, dashboardStartDate) : dataRows,
+    [dataRows, dashboardStartDate, unifiedUpdate]);
   const spendStart = unifiedUpdate ? firstAdSpendDate(dataRows, dashboardStartDate) : "";
   const totals = adPerformanceTableTotals(dataRows, dashboardStartDate, sheetState, unifiedUpdate);
   const pageCount = Math.max(1, Math.ceil(dataRows.length / PAGE_SIZE));
   const start = (page - 1) * PAGE_SIZE;
-  const visibleRows = dataRows.slice(start, start + PAGE_SIZE);
+  const visibleRows = displayRows.slice(start, start + PAGE_SIZE);
   const organicChannels = tracking?.organicChannels ?? [];
   const organicColumnCount = organicChannels.length + 1;
   const cumulativeDbHeading = cumulativeDbLabel.replace(/\s*DB$/u, "");
@@ -719,6 +724,7 @@ export function MeaningSheetWorkspace({
                     key={cell.key}
                     colSpan={cell.columnSpan}
                     rowSpan={cell.rowSpan}
+                    aria-sort={unifiedUpdate && cellIndex === 0 ? "descending" : undefined}
                     className={cn(
                       "sticky top-0 z-20 h-7 min-w-16 whitespace-normal border-r border-b bg-muted text-center leading-tight font-semibold",
                       cellIndex === 0 &&
@@ -897,13 +903,20 @@ export function MeaningSheetWorkspace({
                     const displayCell = formatAdPerformanceTableCell(item);
                     return columnIndex === 0 ? <TableCell key={columnIndex} className="sticky left-0 z-10 min-w-18 border-r-2 bg-background shadow-[2px_0_0_0_var(--border)]">
                       {metricDate ? <Button type="button" variant="ghost" size="sm"
-                        className="h-5 w-full justify-between gap-0.5 px-0.5 font-semibold text-primary hover:text-primary"
+                        className={cn("h-5 w-full justify-between gap-0.5 px-0.5 font-semibold",
+                          early
+                            ? "bg-slate-800 text-yellow-300 hover:bg-slate-700 hover:text-yellow-200 dark:hover:bg-slate-700"
+                            : "text-primary hover:text-primary")}
                         style={{ fontSize: "inherit" }}
                         title="톡방누적인원 입력" onClick={() => openManualInput(displayCell, metricDate)}>
-                        <span className="whitespace-nowrap">{displayCell}{early && <span className="ml-1 text-xs text-muted-foreground">광고 전</span>}</span><PencilLine className="size-3 opacity-60" />
+                        <span className="whitespace-nowrap">{displayCell}</span><PencilLine className="size-3 opacity-60" />
                       </Button> : <span className="block px-0.5 py-0">{displayCell}</span>}
                     </TableCell> : <TableCell key={columnIndex}
-                      className={cn("whitespace-nowrap border-r text-right align-middle leading-tight", metricCellClass(columnIndex, organicChannels.length, unifiedUpdate))}
+                      className={cn("whitespace-nowrap border-r text-right align-middle leading-tight",
+                        metricCellClass(columnIndex, organicChannels.length, unifiedUpdate),
+                        early && item.format === "number" && typeof item.value === "number" && (
+                          item.value === 0 ? "font-normal text-gray-400 dark:text-gray-500" : "font-bold text-purple-900 dark:text-purple-300"
+                        ))}
                       title={displayCell}>{displayCell}</TableCell>;
                   })}
                 </TableRow>;

@@ -158,6 +158,14 @@ export function resolveAdPerformanceSourceDate(
     )[0] ?? null;
 }
 
+// Sort the full display list before pagination. Keep non-date rows at the bottom.
+export function newestAdPerformanceRows<T extends readonly string[]>(rows: readonly T[], startDate: string) {
+  return rows
+    .map(row => ({ row, date: resolveAdPerformanceSourceDate(row[0], startDate) ?? "" }))
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .map(item => item.row);
+}
+
 export function filterAdPerformanceSourceRowsBeforeDate(
   rows: readonly (readonly unknown[])[],
   dashboardStartDate: string,
