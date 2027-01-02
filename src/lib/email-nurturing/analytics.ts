@@ -61,28 +61,36 @@ export function deliveryState(job: Pick<Job, "status" | "sent_at" | "error">) {
   return status;
 }
 
-export function emailSummary(jobs: Pick<Job, "id" | "status" | "sent_at" | "error">[], events: Reaction[]) {
+export function emailSummary(jobs: Pick<Job, "id" | "email" | "status" | "sent_at" | "error">[], events: Reaction[]) {
   const totals = {sent:0, queued:0, sending:0, accepted:0, failed:0, canceled:0, excluded:0, opens:0, clicks:0};
-  const ids = new Set<string>();
+  const recipients = new Map<string, string>();
   const unique = {delivered:new Set<string>(), bounced:new Set<string>(), complained:new Set<string>(),
     unsubscribed:new Set<string>(), open:new Set<string>(), click:new Set<string>()};
   for (const job of jobs) {
     const state = deliveryState(job);
     if (state === "failed" || state === "canceled" || state === "excluded" || state === "queued" || state === "sending") totals[state]++;
     if (!job.sent_at) continue;
-    ids.add(job.id);
+    recipients.set(job.id, job.email);
     if (state === "accepted") totals.accepted++;
     if (state === "delivered" || state === "bounced" || state === "complained" || state === "unsubscribed") unique[state].add(job.id);
   }
-  totals.sent = ids.size;
+  totals.sent = recipients.size;
   for (const {job_id,kind} of events) {
-    if (!ids.has(job_id)) continue;
+    if (!recipients.has(job_id)) continue;
     if (kind === "open") totals.opens++;
     if (kind === "click") totals.clicks++;
     if (Object.hasOwn(unique,kind)) unique[kind as keyof typeof unique].add(job_id);
   }
   const rate = (count:number) => totals.sent ? Math.round(count * 10000 / totals.sent) / 100 : null;
-  return {...totals, delivered:unique.delivered.size, bounced:unique.bounced.size, complained:unique.complained.size,
+  const domains = new Map<string, number>();
+  for (const id of unique.bounced) {
+    const domain = recipients.get(id)?.trim().toLowerCase().match(/^[^@\s]+@([^@\s]+)$/)?.[1];
+    if (domain) domains.set(domain, (domains.get(domain) ?? 0) + 1);
+  }
+  const bounceDomains = [...domains]
+    .sort(([a, x], [b, y]) => y - x || a.localeCompare(b, "en"))
+    .slice(0, 5);
+  return {...totals, bounceDomains, delivered:unique.delivered.size, bounced:unique.bounced.size, complained:unique.complained.size,
     unsubscribed:unique.unsubscribed.size, openRate:rate(unique.open.size), clickRate:rate(unique.click.size),
     bounceRate:rate(unique.bounced.size), deliveryRate:rate(unique.delivered.size)};
 }

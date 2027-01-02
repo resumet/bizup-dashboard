@@ -305,11 +305,22 @@ test("발송 요약은 반복 이벤트와 예약 취소, 반송 후 제외를 �
    {id:"d",status:"failed",error:"bounced"},
    {id:"e",status:"failed",error:"MessageRejected"},
    {id:"f",status:"unsubscribed",error:"unsubscribed"},
- ].map(job=>({error:null,sent_at:null,...job}));
+ ].map(job=>({email:"test@example.org",error:null,sent_at:null,...job}));
  const events=["open","open","click","delivered","delivered","bounced","bounced"].map((kind,i)=>({
    id:String(i),job_id:kind==="bounced"?"b":"a",kind,link:null,occurred_at:"2027-01-01"
  }));
  assert.deepEqual(emailSummary(jobs,events),{sent:2,delivered:1,bounced:1,failed:1,excluded:2,canceled:1,queued:0,sending:0,accepted:0,
-   opens:2,clicks:1,unsubscribed:0,complained:0,openRate:50,clickRate:50,bounceRate:50,deliveryRate:50});
+   bounceDomains:[["example.org",1]],opens:2,clicks:1,unsubscribed:0,complained:0,openRate:50,clickRate:50,bounceRate:50,deliveryRate:50});
  assert.equal(emailSummary([],events).deliveryRate,null);
+});
+
+test("반송 도메인은 발송별로 한 번만 집계하고 상위 다섯 곳만 표시한다", () => {
+  const jobs = ["z", "b", "c", "d", "a", "e", "Z", "z"].map((domain, i) => ({
+    id: String(i), email: "user@" + domain + ".org ", status: i ? "bounced" : "accepted",
+    sent_at: "2027-01-01", error: null,
+  }));
+  const event = {id:"1", job_id:"0", kind:"bounced", link:null, occurred_at:"2027-01-02"};
+  assert.deepEqual(emailSummary(jobs, [event, event]).bounceDomains, [
+    ["z.org", 3], ["a.org", 1], ["b.org", 1], ["c.org", 1], ["d.org", 1],
+  ]);
 });

@@ -366,6 +366,22 @@ function Overview({ d, compose }: { d: Dashboard; compose: ComposeFor }) {
             </div>
           ))}
         </div>
+        <div className="mt-2 rounded-lg border p-3">
+          <h3 className="text-sm font-semibold">반송 도메인 TOP 5</h3>
+          {stats.bounceDomains.length ? (
+            <ol className="mt-2 grid gap-2 md:grid-cols-3 xl:grid-cols-5">
+              {stats.bounceDomains.map(([domain, count], index) => (
+                <li key={domain} className="flex items-center gap-2 rounded-md bg-muted/50 px-3 py-2 text-sm">
+                  <span className="text-muted-foreground">{index + 1}위</span>
+                  <span className="min-w-0 flex-1 break-all">{domain}</span>
+                  <strong className="shrink-0 tabular-nums text-orange-700 dark:text-orange-300">{n(count)}통</strong>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="text-sm text-muted-foreground">{stats.bounced ? "수신 도메인을 확인할 수 없습니다." : "반송된 이메일이 없습니다."}</p>
+          )}
+        </div>
         <p className="text-muted-foreground">전체 발송은 발송 시각이 기록된 메일 기준입니다. 열람·클릭 횟수는 반복을 포함하며, 비율은 전체 발송 중 한 번 이상 해당 이벤트가 발생한 메일 기준입니다.</p>
       </section>
       <Cards items={{

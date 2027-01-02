@@ -62,7 +62,7 @@ try {
         due: "2026-12-22T00:00:00Z",
       },
     ],
-    events: [],
+    events: [{id:"bounce", job_id:"job", kind:"bounced", occurred_at:"2026-12-22T00:01:00Z", link:null}],
     sales: {
       gross: 0,
       cancel: 0,
@@ -145,7 +145,10 @@ try {
   await button("수동발송").waitFor();
   const summary = page.getByRole("region",{name:"이메일 발송 요약"});
   await summary.getByText("전체 발송",{exact:true}).waitFor();
-  assert.equal(await summary.getByText("1통",{exact:true}).count(),2);
+  await summary.getByText("반송 도메인 TOP 5",{exact:true}).waitFor();
+  const top = summary.getByRole("listitem").filter({hasText:"example.org"});
+  await top.getByText("1통",{exact:true}).waitFor();
+  assert.equal(await summary.getByText("1통",{exact:true}).count(),4);
   await summary.getByText("예약 취소",{exact:true}).waitFor();
   assert.equal(await page.getByRole("combobox",{name:"강의 연결"}).count(),0);
   assert.equal(await button("새로고침").count(),0);
